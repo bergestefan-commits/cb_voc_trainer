@@ -112,7 +112,7 @@
         <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
         <button class="btn" type="submit">Hinzufügen</button>
       </form>
-      <p class="note">Änderungen werden gespeichert, sobald du ein Feld verlässt. Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.</p>
+      <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.</p>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
     </section>
   </div>
@@ -301,8 +301,8 @@ function renderVocab(){
       inp.onchange = async () => {
         const v = inp.value.trim(); if (!v) { inp.value = w[field]; return; }
         const { error } = await sb.from("vocab").update({ [field]: v }).eq("id", w.id);
-        if (error) { inp.value = w[field]; alertMsg("Konnte nicht speichern: " + error.message); }
-        else { w[field] = v; alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
+        if (error) { inp.value = w[field]; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
+        else { w[field] = v; inp.value = v; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
       };
       td.append(inp); tr.append(td);
     }
@@ -320,6 +320,7 @@ function renderVocab(){
   }
 }
 function alertMsg(t){ $("vocabMsg").textContent = t; }
+function flash(inp, cls){ inp.classList.add(cls); setTimeout(() => inp.classList.remove(cls), 1500); }
 function newId(unit, en, taken){
   let base = "u" + slug(unit) + "-" + slug(en), id = base, i = 2;
   while (taken.has(id)) id = base + "-" + i++;
