@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**.
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -48,7 +48,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht mit Set-Zuweisung und Stufenbalken pro Richtung, „Neue pro Tag“, Ranglisten-Schalter, Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
 | `config.js` | Setzt `window.VOKABELHEFT_CONFIG` mit Supabase-Adresse, öffentlichem (publishable/anon) Schlüssel und `emailDomain`. Der Schlüssel ist absichtlich öffentlich; Schutz kommt aus RLS. |
 | `style.css` | Gemeinsames Aussehen beider Seiten. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v10`. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v11`. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, View, Belohnungstabellen. Idempotent. |
@@ -217,7 +217,7 @@ Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<
 |---|---|
 | **Anmelden** | Benutzername + PIN. Ohne Internet: Hinweis „Zum Anmelden brauchst du Internet“. Login bleibt danach gespeichert. |
 | **Laden** | „Lade deine Vokabeln …“. Hat das Kind kein Set: „Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.“ mit Abmelde-Knopf. |
-| **Üben** (Startseite, Reiter „Üben“) | Belohnungsleiste (Flamme mit Serie, Punkte, Sterne x/y, Tagesaufgabe mit Fortschritt). Set-Auswahl (nur bei mehr als einem Set; zeigt „· N fällig“ je Set, gezählt in Karten). Zahlen: heute fällig (Karten) / im Kasten / gelernt / noch neu. Knöpfe „Heute fällig: N Karten“ und „Neue Wörter lernen“. Bereich „Frei üben“ mit Unit-Auswahl (Checkboxen inkl. „Alle Units“, mit Wortzahl und Sternen je Unit). Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
+| **Üben** (Startseite, Reiter „Üben“) | Belohnungsleiste (Flamme mit Serie, Punkte, Sterne x/y, Tagesaufgabe mit Fortschritt). Set-Auswahl (nur bei mehr als einem Set; zeigt „· N fällig“ je Set, gezählt in Wörtern). Zahlen: heute fällig (Wörter mit mindestens einer fälligen Richtung) / im Kasten / gelernt / noch neu. Bereich **„Heute fällig“ mit drei Knöpfen**: „Schreiben: N fällig“ (Deutsch → Fremdsprache), „Erkennen: N fällig“ (Fremdsprache → Deutsch), „Gemischt: N fällig“ (beide Richtungen). Leere Varianten sind ausgegraut („nichts fällig“), die zuletzt gewählte ist grün hervorgehoben (Standard: Gemischt). Darunter „Neue Wörter lernen“. Bereich „Frei üben“ mit Unit-Auswahl (Checkboxen inkl. „Alle Units“, mit Wortzahl und Sternen je Unit). Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
 | **Übungsrunde** | „Beenden“, Zähler („Wiederholen · 3 von 20“, bei Wiederholungen „Nochmal · …“), Fortschrittsbalken, Karte, dann je nach Richtung vier Antwortknöpfe oder ein Eingabefeld. |
 | **Ergebnis** | „x / n“ (nur Erstversuche), Lob abhängig von der Quote (100 %, ≥ 70 %, ≥ 40 %, darunter), Belohnungen dieser Runde als Plaketten, Liste der beim ersten Versuch nicht richtigen Wörter, „Noch eine Runde“ / „Weiter wiederholen (N)“ / „Noch mehr neue Wörter“ (nur wenn noch etwas da ist), „Zurück“. |
 | **Wörter** (Reiter) | Alle Wörter des aktuellen Sets, gruppiert nach Unit, mit Sternen pro Unit, Hinweis in Klammern hinter dem Deutschen und **zwei Punktreihen** pro Wort: oben Erkennen, unten Schreiben (je 6 Punkte = Stufe; Tooltip „erkennen: Stufe n, heute fällig“ usw.). Filter nach Unit. |
@@ -231,7 +231,7 @@ Die Richtung der Karte bestimmt die Antwortform. Es gibt keinen Modus-Schalter m
 
 | Art | Welche Karten | Wie viele | Reihenfolge | Wirkung |
 |---|---|---|---|---|
-| **Heute fällig** | alle fälligen Karten des aktuellen Sets in **beiden Richtungen**, **unabhängig von der Unit-Auswahl**. Dasselbe Wort kommt in einer Runde nur in einer Richtung (die überfälligere). | max. 20 pro Runde | die 20 am längsten überfälligen (bei Gleichstand niedrige Stufe zuerst), dann gemischt | ändert Stufe, gibt Punkte |
+| **Heute fällig** | fällige Karten des aktuellen Sets, **unabhängig von der Unit-Auswahl**, je nach gewählter Variante: **Schreiben** = nur Abrufen-Karten, **Erkennen** = nur Erkennen-Karten, **Gemischt** = eine Karte pro Wort; ist ein Wort in beiden Richtungen fällig, kommt **Abrufen** dran. | max. 20 pro Runde (in jeder Variante) | die 20 am längsten überfälligen (bei Gleichstand niedrige Stufe zuerst), dann gemischt | ändert Stufe, gibt Punkte |
 | **Neue Wörter lernen** | **Erkennen**-Karten für Wörter mit Erkennen-Stufe 0 aus den gewählten Units, die heute noch nicht dran waren | bis zum Tageslimit (`new_per_day` minus heute schon eingeführte) | Buchreihenfolge (`sort`) | ändert Stufe, gibt Punkte |
 | **Frei üben** | **Abrufen**-Karten (Tippen) für alle Wörter der gewählten Units | 10 | gewichteter Zufall, Gewicht `2^(6 − Abrufen-Stufe)` (neu = 64, gelernt = 1) | **ändert nichts** an Stufe/Datum, keine Punkte, keine Wiederholung am Rundenende, zählt aber für die Tagesaufgabe |
 
@@ -253,7 +253,7 @@ Die Richtung der Karte bestimmt die Antwortform. Es gibt keinen Modus-Schalter m
 
 ### Ablauf einer Runde
 
-1. Kind wählt Rundenart. Die Runde wird einmal zusammengestellt (`pickRound`), als Liste von Karten.
+1. Kind wählt Rundenart (bei „Heute fällig“ zusätzlich die Variante). Die Runde wird einmal zusammengestellt (`pickRound`), als Liste von Karten. „Weiter wiederholen“ auf der Ergebnisseite bleibt bei derselben Variante.
 2. Für jede Karte: zeigen → Antwort → Bewertung → sofort lokal speichern und Upload in 1,5 s planen.
 3. **Wiederholung am Rundenende** (nur „Heute fällig“ und „Neue Wörter“): Falsch oder fast richtig beantwortete Karten werden hinten an die Runde angehängt, in derselben Richtung. Eine Karte verlässt die Runde, sobald sie richtig ist, spätestens nach **2 Wiederholungen**. Wiederholungen sind nur Übung: keine Stufenänderung, keine Punkte, kein Tageszähler, nicht im Ergebnis „x / n“.
 4. Am Ende: Ergebnisseite. Bei „Heute fällig“ wird geprüft, ob in **keinem** Set mehr eine Karte fällig ist (→ Tagesaufgabe). Sterne vorher/nachher werden verglichen; neue Sterne oder ein Serien-Meilenstein lösen eine Animation aus.
@@ -324,13 +324,15 @@ Konstanten im Code: `INTERVAL_DAYS = {1:1, 2:3, 3:7, 4:14, 5:30}`, `LEARNED = 6`
 
 Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkennen kein „fast richtig“ kennt, kann kein neues Wort mehr auf Stufe 0 hängen bleiben.
 
+**Schreiben deckt Erkennen mit ab:** Wird eine Abrufen-Karte beim ersten Versuch **richtig** beantwortet und ist Erkennen für dieses Wort heute ebenfalls fällig, steigt Erkennen auch um 1 (max. 6) und bekommt `last_seen = jetzt`. Es gibt dafür keine zusätzlichen Punkte, und `right_count`/`wrong_count` beim Erkennen ändern sich nicht (es wurde keine Erkennen-Karte beantwortet). Fast richtig oder falsch beim Abrufen ändert Erkennen nicht. Das gilt in jeder Variante von „Heute fällig“.
+
 ### Fälligkeit
 
 - Rechnet die App selbst, also auch offline.
 - Tage werden als **lokale Kalendertage** gezählt (`dayNum` = Tage seit 1970 in lokaler Zeit), damit „morgen“ um Mitternacht beginnt.
 - Eine Karte (Wort + Richtung) ist fällig, wenn: Zeile vorhanden **und** Stufe 1–5 **und** `heute ≥ Tag(last_seen) + Intervall(Stufe)`, beim Abrufen zusätzlich **Erkennen ≥ 2**. Fehlt `last_seen`, ist die Karte sofort fällig.
 - Stufe 0 und 6 sind nie fällig.
-- Die Zahl „heute fällig“ und der Hauptknopf zählen **Karten**; ein Wort kann mit beiden Richtungen fällig sein und kommt dann auf zwei Runden verteilt.
+- Die Zahl „heute fällig“ und „Gemischt“ zählen **Wörter** (mindestens eine Richtung fällig), „Schreiben“ und „Erkennen“ die Karten ihrer Richtung. Nach der Migration sind meist beide Richtungen gleichzeitig fällig; „Gemischt“ und „Schreiben“ erledigen dann durch die Abdeckungsregel beide auf einmal.
 
 ### Limit für neue Wörter
 
@@ -476,6 +478,7 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.unitsoff.<setId>` | **abgewählte** Units pro Set (seit Phase 1) |
 | `vh.u.<uid>.units.<setId>` | alt: gewählte Units; wird beim ersten Start einmalig in `unitsoff` umgerechnet und gelöscht |
 | `vh.u.<uid>.mode` | alt (Schreiben/Karteikarten), wird beim Start gelöscht |
+| `vh.u.<uid>.duedir` | zuletzt gewählte Variante bei „Heute fällig“: `recall`, `recognize` oder `mixed` (Standard). Nur lokal, nicht auf dem Server. |
 | `vh.u.<uid>.progress` | Lernstand, Schlüssel `"<word_id>|<richtung>"` |
 | `vh.u.<uid>.queue` | noch nicht hochgeladene Lernstand-Zeilen, gleicher Schlüssel |
 | `vh.u.<uid>.days` | Übungstage (Wörter, Punkte, Tagesaufgabe) |
@@ -590,11 +593,17 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 38. **Wiederholung beim Erkennen ist leicht:** Die richtige Antwort wurde gerade grün markiert, die Wiederholung am Rundenende (mit neu gemischten Optionen) ist daher eher Bestätigung als Übung.
 39. **Abrufen pausiert, wenn Erkennen unter 2 fällt.** Eine hohe Abrufen-Stufe wartet dann, bis Erkennen wieder Stufe 2 hat. Das ist so gewollt, kann aber Abrufen-Wiederholungen verzögern.
 40. **Ablenker-Erkennung ist rein textuell:** Synonyme mit anderem Wortlaut („groß“ / „riesig“) werden nicht als Überschneidung erkannt und können beide als Optionen erscheinen. Abhilfe heute: im Deutschen beide Bedeutungen eintragen.
-41. Die Tagesaufgabe sagt „alle fälligen Wörter oder 10 Wörter“, gezählt werden aber Karten (ein Wort kann in beiden Richtungen fällig sein).
+41. Die Tagesaufgabe zählt bei (a) beantwortete Karten, nicht Wörter. (Seit der Ergänzung zählen die Anzeigen „heute fällig“ und „Gemischt“ Wörter; nur „Schreiben“/„Erkennen“ zählen Karten ihrer Richtung.)
 42. Punkte sind in beiden Richtungen gleich (10 / 5), obwohl Abrufen schwerer ist. Geplant in Phase 2 (10 / 15 / 7).
 43. Freies Üben fragt immer Abrufen ab, auch für Wörter, die das Kind noch nie gesehen hat (Stufe 0 hat das höchste Gewicht). Das war vorher genauso, fällt jetzt aber mehr auf, weil neue Wörter sonst mit Erkennen beginnen.
 44. Nach der SQL-Migration können iPads mit der alten App-Version nicht mehr hochladen, bis sie die neue Version geladen haben (Ergebnisse gehen nicht verloren, siehe Abschnitt 7). Reihenfolge beim Deploy: erst SQL, dann App.
 45. Die Foto-Funktion füllt `hint` noch nicht (Phase 3).
+
+### Neu seit der Ergänzung „Richtung wählbar“
+
+46. **Ausweichen möglich:** Ein Kind kann dauerhaft nur „Erkennen“ wählen und das schwerere Schreiben meiden. Die Tagesaufgabe (b) verlangt zwar, dass alles fällig Erledigte weg ist, aber Weg (a) (10 Karten) geht auch nur mit Erkennen.
+47. Die gewählte Variante wird nur im Gerät gespeichert (`duedir`), nicht pro Kind auf dem Server; auf einem zweiten Gerät gilt wieder „Gemischt“.
+48. Die Abdeckungsregel ändert `last_seen` beim Erkennen, aber nicht die Zähler. In den Zählern ist dadurch nicht sichtbar, wie oft Erkennen über Schreiben mit erledigt wurde.
 
 ---
 
@@ -615,6 +624,6 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `index.html` |
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
 | Code-Umfang | `index.html` ca. 930 Zeilen, `admin.html` ca. 610, `schema.sql` ca. 275, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 195 | Repository |
-| Commits auf `main` | 26 (Phase 1 noch nicht committet) | git |
+| Commits auf `main` | 27 (Ergänzung „Richtung wählbar“ noch nicht committet) | git |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

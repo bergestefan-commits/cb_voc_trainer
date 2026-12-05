@@ -76,10 +76,16 @@
       <div><b id="st-learned">0</b> gelernt</div>
       <div><b id="st-new">0</b> noch neu</div>
     </div>
-    <div class="actions">
-      <button class="btn green hero" id="startDue"><span id="dueTitle">Heute fällig</span><small id="dueSub"></small></button>
-      <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
+    <div class="dueBox">
+      <div class="label">Heute fällig</div>
+      <div class="dueBtns">
+        <button class="btn ghost hero" id="due-recall" data-dir="recall"><span id="dueN-recall">Schreiben</span><small id="dueS-recall"></small></button>
+        <button class="btn ghost hero" id="due-recognize" data-dir="recognize"><span id="dueN-recognize">Erkennen</span><small id="dueS-recognize"></small></button>
+        <button class="btn ghost hero" id="due-mixed" data-dir="mixed"><span id="dueN-mixed">Gemischt</span><small id="dueS-mixed"></small></button>
+      </div>
+      <div class="note" id="dueNote"></div>
     </div>
+    <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
     <div class="free">
       <div class="label">Frei üben</div>
       <details class="pick" id="unitPick">
@@ -184,6 +190,8 @@ let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count
 let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen werden muss
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
+let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+const DUE_DIRS = ["recall", "recognize", "mixed"];
 
 /* ---------- Karteikasten ---------- */
 // Jedes Wort hat zwei Richtungen mit eigener Stufe:
@@ -311,9 +319,15 @@ function isDue(w, dir, today){
   if (dir === "recall" && !recallOpen(w)) return false;
   return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
 }
-function dueCards(list){
+// Fällige Karten einer Variante bei "Heute fällig". Einzelrichtung: nur Karten dieser Richtung.
+// Gemischt: eine Karte pro Wort; ist das Wort in beiden Richtungen fällig, kommt Abrufen (Schreiben) dran.
+function dueFor(variant, list){
   const t = dayNum(Date.now()), out = [];
-  for (const w of list || words()) for (const dir of DIRS) if (isDue(w, dir, t)) out.push({ w, dir });
+  for (const w of list || words()) {
+    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
+    if (variant === "recall" ? rc : variant === "recognize" ? rg : (rc || rg))
+      out.push({ w, dir: variant === "mixed" ? (rc ? "recall" : "recognize") : variant });
+  }
   return out;
 }
 function anyDue(){ const t = dayNum(Date.now()); return vocab.some(w => DIRS.some(dir => isDue(w, dir, t))); }
@@ -474,7 +488,7 @@ $("logoutBtn").onclick = async () => {
   confirmLogoutPending = false;
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   if (user) { LS.del("u." + user.id + ".queue"); LS.del("u." + user.id + ".dayqueue"); }
-  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; days = {}; dayQueue = {};
+  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; days = {}; dayQueue = {}; dueDir = "mixed";
   $("hello").textContent = "Vokabelheft"; $("sync").hidden = true;
   show("login");
 };
@@ -491,6 +505,7 @@ async function startFor(uid){
   vocab = LS.get(k + "vocab", []);
   decks = LS.get(k + "decks", []);
   deckId = LS.get(k + "deck", null); unitsFor = null;
+  dueDir = LS.get(k + "duedir", "mixed"); if (!DUE_DIRS.includes(dueDir)) dueDir = "mixed";
   progress = LS.get(k + "progress", {});
   queue = LS.get(k + "queue", {});
   if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
@@ -654,20 +669,30 @@ function renderHome(){
   $("deckPick").hidden = decks.length < 2;
   for (const d of decks){
     const c = document.createElement("button"); c.className = "chip"; c.id = "deck-" + d.id;
-    const due = dueCards(vocab.filter(v => v.deck === d.id)).length;
+    const due = dueFor("mixed", vocab.filter(v => v.deck === d.id)).length;
     c.textContent = d.name + (due ? " · " + due + " fällig" : ""); c.setAttribute("aria-pressed", d.id === deckId);
     c.onclick = () => { selectDeck(d.id); renderHome(); };
     deckBox.append(c);
   }
   const all = words();
-  const due = dueCards().length;
-  $("st-due").textContent = due;
+  $("st-due").textContent = dueFor("mixed").length;   // Wörter mit mindestens einer fälligen Richtung
   $("st-learning").textContent = all.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
   $("st-learned").textContent = all.filter(w => boxOf(w, "recall") >= LEARNED).length;
   $("st-new").textContent = all.filter(w => boxOf(w, "recognize") === 0).length;
-  $("dueTitle").textContent = due ? "Heute fällig: " + due + (due === 1 ? " Karte" : " Karten") : "Heute ist nichts fällig";
-  $("dueSub").textContent = due ? (due > DUE_ROUND ? "Runden mit je " + DUE_ROUND + " Karten" : "Los geht's!") : "Super, alles wiederholt!";
-  $("startDue").disabled = !due;
+  const L = curDeck().lang_name, NAMES = { recall: "Schreiben", recognize: "Erkennen", mixed: "Gemischt" };
+  const SUBS = { recall: "Deutsch → " + L, recognize: L + " → Deutsch", mixed: "beide Richtungen" };
+  let anyN = 0;
+  for (const v of DUE_DIRS) {
+    const n = dueFor(v).length; anyN += n;
+    const b = $("due-" + v);
+    b.disabled = !n;
+    // die zuletzt gewählte Variante ist hervorgehoben
+    b.className = "btn hero " + (v === dueDir && n ? "green" : "ghost");
+    b.setAttribute("aria-pressed", v === dueDir);
+    $("dueN-" + v).textContent = NAMES[v] + ": " + (n ? n + " fällig" : "nichts fällig");
+    $("dueS-" + v).textContent = SUBS[v];
+  }
+  $("dueNote").textContent = !anyN ? "Super, alles wiederholt!" : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
   const units = unitsOf();
   const box = $("unitChips"); box.innerHTML = "";
@@ -704,11 +729,11 @@ function renderHome(){
 // Eine Runde ist eine Liste von Karten {w, dir, rep}. rep > 0 = Wiederholung am Rundenende (nur Übung).
 let S = null;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function pickRound(kind){
+function pickRound(kind, dir){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueCards().sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed").sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
@@ -719,12 +744,15 @@ function pickRound(kind){
   return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
     .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
 }
-function start(kind){
-  const round = pickRound(kind); if (!round.length) return;
-  S = { kind, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit() };
+function start(kind, dir){
+  const round = pickRound(kind, dir); if (!round.length) return;
+  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit() };
   show("session"); renderCard();
 }
-$("startDue").onclick = () => start("due");
+for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
+  dueDir = v; if (user) LS.set("u." + user.id + ".duedir", v);
+  start("due", v);
+};
 $("startNew").onclick = () => start("new");
 $("startFree").onclick = () => start("free");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
@@ -816,6 +844,12 @@ function record(c, res){
       last_seen: now
     };
     setRow(w, dir, r);
+    // Schreiben deckt Erkennen mit ab: richtig geschrieben und Erkennen heute auch fällig → Erkennen +1,
+    // ohne zusätzliche Punkte und ohne die Zähler zu ändern (es wurde ja keine Erkennen-Karte beantwortet).
+    if (dir === "recall" && res === "ok" && isDue(w, "recognize")) {
+      const g = row(w, "recognize");
+      setRow(w, "recognize", { ...g, box: Math.min(LEARNED, g.box + 1), last_seen: now });
+    }
     // Erkennen hat Stufe 2 erreicht: Abrufen freischalten, erstmals fällig ab morgen.
     if (dir === "recognize" && r.box >= RECALL_FROM) {
       const rc = row(w, "recall");
@@ -848,12 +882,12 @@ function finish(){
   if (S.milestone) setTimeout(() => celebrate(FLAME_SVG, S.milestone + " Tage am Stück! Wahnsinn!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  const more = pickRound(S.kind).length;
+  const more = pickRound(S.kind, S.dir).length;
   $("again").hidden = !more;
-  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueCards().length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
-$("again").onclick = () => start(S ? S.kind : "free");
+$("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);
 $("home").onclick = () => show("practice");
 
 /* ---------- list ---------- */

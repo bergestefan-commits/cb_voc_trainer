@@ -118,7 +118,7 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Falsche und fast richtige Wörter kommen **am Ende der Runde noch einmal** (höchstens zweimal). Das ist nur Übung und ändert weder Stufe noch Punkte.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
-- In der App gibt es drei Wege: **Heute fällig** (Hauptknopf, mischt beide Richtungen, ein Wort pro Runde nur in einer Richtung),
+- In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
   **Neue Wörter lernen** (höchstens 10 pro Tag, in `admin.html` pro Kind unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).

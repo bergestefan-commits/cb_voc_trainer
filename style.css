@@ -126,6 +126,10 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 /* Karteikasten: Startbildschirm */
 .actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media (max-width:520px){.actions{grid-template-columns:1fr}}
+.dueBox{display:flex;flex-direction:column;gap:8px}
+.dueBtns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:520px){.dueBtns{grid-template-columns:1fr}}
+.dueBtns .btn.hero{font-size:1.05rem}
 .btn.hero{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
 .btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
 .free{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
