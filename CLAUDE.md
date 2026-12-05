@@ -20,6 +20,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [sw.js](sw.js) | Service worker, network-first with cache fallback for same-origin GETs only |
 | [supabase/schema.sql](supabase/schema.sql) | Tables, RLS policies, signup trigger, `progress_overview` view. Idempotent; run in SQL Editor |
 | [supabase/seed.sql](supabase/seed.sql) | Initial 131 words (Units 1–6). Re-runnable |
+| [supabase/migration-karteikasten.sql](supabase/migration-karteikasten.sql) | One-off, re-runnable: box range 0–6, `profiles.new_per_day`. No RLS changes |
 | [supabase/functions/vokabeln-foto/index.ts](supabase/functions/vokabeln-foto/index.ts) | Deno Edge Function: admin-only (`rpc is_admin`), sends a photo to Claude (`claude-opus-5-5`, JSON-schema output), returns `{unit, words:[{en,de}]}`. Needs secret `ANTHROPIC_API_KEY`. Stores nothing |
 | [README.md](README.md) | German setup guide for the owner (Supabase, Pages, iPad, adding words) |
 | `vocab.json`, `ANLEITUNG.md` | **Legacy** from the earlier offline-only/Netlify version. Not loaded by the current app |
@@ -29,9 +30,9 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 - `decks(id text pk, name, lang, lang_name, sort)`. `lang` is a BCP-47 code for speech synthesis, `lang_name` the label in the UI ("Was heißt das auf Französisch?"). The default deck is `englisch`.
 - `deck_access(user_id, deck_id)`: which person sees which deck. Admins see all decks via `can_see_deck()` (security definer). A new user sees nothing until assigned.
 - `vocab(id text pk, deck → decks, unit text, en, de, sort int)`. **`en` holds the foreign-language word for every deck** (historical name, also used in the import JSON). `id` is a stable slug like `u3-my-family` (`"u" + slug(unit) + "-" + slug(en)`, deduped with `-2`, `-3`…). **Ids must stay stable**: progress references them, and deleting a word cascades its progress away.
-- `profiles(id → auth.users, username, display_name, role 'kid'|'admin')`. Created automatically by the `on_auth_user_created` trigger from the email's local part.
-- `progress(user_id, word_id, box 1–5, right_count, wrong_count, last_seen)`, pk `(user_id, word_id)`.
-- `progress_overview` view (security_invoker) feeds the admin kids table.
+- `profiles(id → auth.users, username, display_name, role 'kid'|'admin', new_per_day smallint default 10)`. Created automatically by the `on_auth_user_created` trigger from the email's local part.
+- `progress(user_id, word_id, box 0–6, right_count, wrong_count, last_seen)`, pk `(user_id, word_id)`. No row = box 0 (new).
+- `progress_overview` view (security_invoker) feeds the admin kids table (name, last practice). The stage distribution is computed client-side from `progress` (paged, 1000 rows per request) restricted to the kid's assigned decks.
 - RLS: kids read decks/vocab they have `deck_access` for, read their own profile, read/write their own progress. Admin (`is_admin()`, security definer) writes vocab, reads all, updates display names. `anon` gets nothing.
 
 Auth: users are created by hand in the Supabase dashboard as `<username>@vokabelheft.local` (signups disabled, no email confirmation). The app appends `CFG.emailDomain` to the typed username. Admin login also accepts a full email.
@@ -44,8 +45,8 @@ If you change the schema, update `schema.sql` so it stays idempotent (`if not ex
 - **Decks**: `vocab` holds all words the user may see; `words()` filters to the current `deckId`, `curDeck()` gives its language. Deck chips only show when there's more than one deck. `ensureDeck()` falls back to the first deck when the saved one disappeared. Supabase auth session uses storageKey `vh.auth`.
 - **Load**: show cached data immediately, then `refreshFromServer()` fetches profile/vocab/progress in parallel. Queued local results override server rows.
 - **Save**: `record()` updates `progress` and puts the row into `queue`; `flush()` upserts the queue (debounced 1.5 s, also on `online` and when the page is hidden). Entries are only removed from the queue if they didn't change during the upload. The header pill shows "gespeichert" or "N wartet auf Internet". Logout warns once if the queue isn't empty.
-- **Leitner boxes 1–5**: correct → box+1, "near" (typo) → unchanged, wrong → box 1. Box ≥ 4 counts as "sitzt".
-- **Round selection** (`pickRound`): 10 words from the selected units, weighted random sampling (`random^(1/w)`) with `w = 2^(5-box)`, ×1.5 for unseen words, ×0.3 if seen in the last 10 minutes.
+- **Karteikasten (6 stages)**: box 0 = new (no row), 1–5 = in the box, 6 = learned. `INTERVAL_DAYS = {1:1, 2:3, 3:7, 4:14, 5:30}`. Correct → box+1 (max 6), "near" → unchanged, wrong → box 1. A word is due when local calendar day ≥ `dayNum(last_seen) + INTERVAL_DAYS[box]` (`isDue`, computed offline). Box 6 is never due.
+- **Three session kinds** (`S.kind`): `due` (all due words of the deck, most overdue first, max `DUE_ROUND`=20 per round), `new` (box-0 words from the selected units in book order, limited by `profiles.new_per_day` minus words introduced today; the per-day count is tracked locally in `u.<uid>.newday`), `free` (weighted random from selected units, `w = 2^(6-box)`). **Free practice never calls the progress update** in `record()`, so no stage or `last_seen` changes. Write/cards mode is a separate toggle (`mode`, saved in `u.<uid>.mode`).
 - **Answer checking** (`judge`): `norm()` lowercases, strips punctuation, unifies apostrophes; for English decks only it also expands contractions (`CONTR`) and maps US→UK spellings (color/favorite/mom). Alternatives in `en` are separated by ` / `. Levenshtein distance 1 (len ≥ 4) or 2 (len ≥ 12) counts as `"near"`.
 - Views are `<section id="view-*">` toggled via `show()`. `S` holds the running session; when it's non-null, the app doesn't refresh vocab on visibility change.
 - `checkMigration()` / `migrateFrom()` import progress from the old local-only version (`vh.profiles`, `vh.p.<id>`) once per user.

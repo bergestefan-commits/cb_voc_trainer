@@ -45,18 +45,25 @@ create table if not exists public.profiles (
   role          text not null default 'kid' check (role in ('kid','admin')),
   created_at    timestamptz not null default now()
 );
+-- Neue Wörter pro Tag (Karteikasten). Siehe auch migration-karteikasten.sql.
+alter table public.profiles add column if not exists new_per_day smallint not null default 10;
+alter table public.profiles drop constraint if exists profiles_new_per_day_check;
+alter table public.profiles add constraint profiles_new_per_day_check check (new_per_day between 0 and 50);
 
 -- Lernstand: eine Zeile pro Kind und Wort.
 create table if not exists public.progress (
   user_id      uuid not null references auth.users(id) on delete cascade,
   word_id      text not null references public.vocab(id) on delete cascade,
-  box          smallint not null default 1 check (box between 1 and 5),
+  box          smallint not null default 1,  -- 0 = neu, 1–5 = Karteikasten-Stufen, 6 = gelernt
   right_count  integer not null default 0,
   wrong_count  integer not null default 0,
   last_seen    timestamptz,
   updated_at   timestamptz not null default now(),
   primary key (user_id, word_id)
 );
+-- Stufen 0–6 (früher 1–5). Benannt, damit es beim erneuten Ausführen ersetzt wird.
+alter table public.progress drop constraint if exists progress_box_check;
+alter table public.progress add constraint progress_box_check check (box between 0 and 6);
 
 -- Welche Person welches Set sieht. Der Admin sieht immer alle Sets.
 create table if not exists public.deck_access (

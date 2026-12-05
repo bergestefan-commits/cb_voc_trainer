@@ -113,3 +113,24 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .tag.ändern{border-color:var(--warn);color:var(--warn)}
 .tag.anderswo{border-color:var(--ink);color:var(--ink)}
 .tag.gleich{color:var(--muted)}
+/* Karteikasten: Startbildschirm */
+.actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+@media (max-width:520px){.actions{grid-template-columns:1fr}}
+.btn.hero{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
+.btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
+.free{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.free .btn{align-self:flex-start}
+/* Stufen-Verteilung (admin.html) */
+.stages{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);min-width:160px}
+.stages i{display:block;height:100%}
+.s0{background:var(--line)}
+.s1{background:color-mix(in srgb,var(--cover) 18%,var(--sheet))}
+.s2{background:color-mix(in srgb,var(--cover) 34%,var(--sheet))}
+.s3{background:color-mix(in srgb,var(--cover) 50%,var(--sheet))}
+.s4{background:color-mix(in srgb,var(--cover) 66%,var(--sheet))}
+.s5{background:color-mix(in srgb,var(--cover) 82%,var(--sheet))}
+.s6{background:var(--cover)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+.legend b{color:var(--fg)}

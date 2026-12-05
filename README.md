@@ -14,6 +14,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `lib/supabase.js` | Supabase-Bibliothek (v2.117.3), lokal abgelegt, damit nichts von fremden Servern geladen wird |
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln |
 | `supabase/seed.sql` | Die 131 Vokabeln aus Unit 1–6 |
+| `supabase/migration-karteikasten.sql` | Einmalige Umstellung auf den Karteikasten mit 6 Stufen |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
@@ -94,6 +95,27 @@ Die Funktion musst du dafür nicht neu deployen. Den Schlüssel nie in `config.j
 
 Das Foto wird nirgends gespeichert, auch nicht in Supabase. Anthropic verarbeitet es nur für die Antwort.
 Nur Admins können die Funktion nutzen.
+
+## Karteikasten (Wiederholen nach Plan)
+
+Jedes Wort hat eine Stufe: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
+
+| Stufe | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| wieder fällig nach | 1 Tag | 3 Tagen | 7 Tagen | 14 Tagen | 30 Tagen |
+
+- **Richtig:** eine Stufe hoch. **Fast richtig** (Tippfehler): Stufe bleibt. **Falsch:** zurück auf Stufe 1.
+- Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
+  Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet.
+- In der App gibt es drei Wege: **Heute fällig** (Hauptknopf), **Neue Wörter lernen** (höchstens 10 pro Tag,
+  in `admin.html` pro Kind unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit.
+  Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
+- In `admin.html` zeigt ein Balken pro Kind, wie sich die Wörter auf die Stufen verteilen.
+- Die Abstände stehen als `INTERVAL_DAYS` oben im Skript von `index.html`.
+
+**Umstellung einer bestehenden Datenbank:** `supabase/migration-karteikasten.sql` einmal im SQL Editor ausführen,
+*bevor* die neue App-Version auf GitHub Pages geht. Der bisherige Lernstand bleibt erhalten: Stufe 1–5 behalten ihre Nummer.
+Zugriffsregeln werden dabei nicht geändert.
 
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 
