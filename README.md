@@ -17,6 +17,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-karteikasten.sql` | Einmalige Umstellung auf den Karteikasten mit 6 Stufen |
 | `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die (abschaltbare) Rangliste |
 | `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
+| `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
@@ -119,7 +120,7 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
 - In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
-  **Neue Wörter lernen** (höchstens 10 pro Tag, in `admin.html` pro Kind unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
+  **Neue Wörter lernen** (höchstens 10 pro Tag und Set, in `admin.html` pro Kind und Set unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` oben im Skript von `index.html`.
@@ -136,18 +137,41 @@ Zugriffsregeln werden nicht geändert.
 
 ## Belohnungen
 
-- **Tagesserie** (Flamme mit Zahl): Ein Tag zählt, wenn eine Wiederholungsrunde alle fälligen Wörter erledigt hat
-  oder an dem Tag mindestens 10 Wörter geübt wurden (freies Üben zählt hier mit). Ist heute noch offen, zählt die Serie bis gestern.
-- **Sterne pro Unit:** 1 Stern, wenn alle Wörter der Unit beim Schreiben mindestens Stufe 2 haben, 2 Sterne ab Stufe 4, 3 Sterne bei Stufe 6.
-- **Punkte:** Richtig +10, fast richtig +5 (nur bei „Heute fällig“ und „Neue Wörter“, nicht beim freien Üben und nicht bei der Wiederholung am Rundenende),
-  +50 Bonus, wenn die Tagesaufgabe geschafft ist.
-- Bei neuen Sternen und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
-- **Rangliste:** vorbereitet, standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
-  Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage.
-- Die Werte stehen als Konstanten oben im Skript von `index.html` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `STAR_LEVELS`).
+Belohnungen gibt es auf drei Ebenen:
+
+| Ebene | Was |
+|---|---|
+| **Unit** | Sterne 0–3 |
+| **Set** | Punkte, Fortschrittsbalken „x von y Wörtern sicher“, Set-Abzeichen |
+| **Gesamt** | Tagesserie, Level, übergreifende Abzeichen, Rangliste |
+
+- **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht beim freien Üben):
+  Erkennen richtig +10; Schreiben richtig +15, fast richtig +7. Punkte werden pro Set gesammelt.
+  Dazu +50 Bonus für die Tagesaufgabe. Gesamtpunkte = alle Sets + Boni.
+- **Tagesaufgabe** (Flamme mit Zahl): geschafft mit mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“,
+  oder wenn nach einer solchen Runde in keinem Set mehr etwas fällig ist. Freies Üben zählt nicht.
+  Ist heute noch offen, zählt die Serie bis gestern.
+- **Level:** aus den Gesamtpunkten. Level 2 ab 250, Level 3 ab 750, Level 4 ab 1.500, Level 5 ab 2.500 (jedes Level 250 Punkte mehr als das vorige).
+- **Sterne pro Unit:** ★ wenn alle Wörter beim Erkennen mindestens Stufe 2 haben, ★★ wenn alle beim Schreiben mindestens Stufe 3 haben,
+  ★★★ wenn alle beim Schreiben gelernt sind (Stufe 6). Sterne können sinken, wenn neue Wörter in eine Unit kommen.
+- **Abzeichen:** pro Set (erste Unit mit 3 Sternen, alle Units mit mindestens 1 Stern, 50 / 100 / 250 Wörter sicher, Set komplett)
+  und für alles zusammen (7 / 30 / 100 Tage Serie, in zwei Sprachen je eine Unit mit 3 Sternen, 500 Wörter sicher).
+  Einmal verdient, bleibt ein Abzeichen. Die Kinder sehen sie unter **Ich**.
+- Bei neuen Sternen, Abzeichen, einem neuen Level und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
+- **Rangliste:** standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
+  Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage (nach ihrem eigenen Kalender).
+- Die Werte stehen als Konstanten oben im Skript von `index.html` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `LEVEL_STEP`, `BADGES`, `SET_BADGES`).
 
 **Einrichten:** `supabase/migration-belohnungen.sql` einmal im SQL Editor ausführen (nach `migration-karteikasten.sql`).
 Bis dahin funktioniert die App weiter, Serie und Punkte werden dann nur auf dem Gerät gespeichert und später hochgeladen.
+
+**Umstellung auf drei Ebenen (Dezember 2026):** `supabase/migration-ebenen.sql` einmal im SQL Editor ausführen,
+*bevor* die neuen App-Dateien hochgeladen werden (nach allen anderen Migrationen). Dabei passiert:
+- Die bisherigen Punkte werden aufgeteilt: Der Tagesbonus bleibt bei den Übungstagen, die übrigen Punkte werden dem Set „Englisch“ gutgeschrieben. Die Summe bleibt gleich.
+- „Neue pro Tag“ gilt danach pro Kind **und Set**; der bisherige Wert des Kindes wird für alle seine Sets übernommen.
+- Bereits erreichte Serien von 7, 30 und 100 Tagen werden als Abzeichen nachgetragen.
+- Ein iPad mit der alten App-Version kann danach keine Tagespunkte mehr hochladen (absichtlich, sonst würden Punkte doppelt gezählt).
+  Die Ergebnisse warten auf dem Gerät und werden von der neuen Version umgerechnet und hochgeladen.
 
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 

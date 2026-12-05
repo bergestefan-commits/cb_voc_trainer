@@ -68,13 +68,14 @@
       <div class="note" id="rankingNote">Standardmäßig aus. Eingeschaltet sehen alle Kinder die Anzeigenamen und Wochenpunkte der anderen Kinder.</div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten (erkennen / schreiben)</th><th>Serie · Punkte</th><th style="width:90px">Neue pro Tag</th><th>Zuletzt geübt</th><th>Sets</th></tr></thead>
+          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten (erkennen / schreiben)</th><th>Gesamt</th><th>Zuletzt geübt</th><th style="min-width:260px">Sets</th></tr></thead>
           <tbody id="kidsBody"></tbody>
         </table>
       </div>
       <p class="note">Neue Kinder legst du im Supabase-Dashboard an (Authentication → Users → Add user) mit der E-Mail <code>benutzername@vokabelheft.local</code> und der PIN als Passwort. Anzeigenamen kannst du hier direkt ändern. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist.
         Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.
-        „Neue pro Tag“ legt fest, wie viele neue Wörter das Kind täglich lernen darf (0–50).</p>
+        Unter <b>Sets</b> siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).
+        <b>Gesamt</b> zeigt Serie, Level, alle Punkte inklusive Tagesbonus und die Zahl der Abzeichen.</p>
     </section>
 
     <section class="sheet">
@@ -179,7 +180,7 @@ const curDeck = () => decks.find(d => d.id === $("deckFilter").value) || null;
 async function loadDecks(){
   const [d, a] = await Promise.all([
     sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
-    sb.from("deck_access").select("user_id,deck_id")
+    sb.from("deck_access").select("user_id,deck_id,new_per_day")
   ]);
   if (d.error || a.error) { $("decksBody").innerHTML = '<tr><td colspan="5">Konnte nicht geladen werden: ' + esc((d.error || a.error).message) + "</td></tr>"; return; }
   decks = d.data; access = a.data;
@@ -254,14 +255,31 @@ async function loadAll(table, cols, order){
   }
 }
 const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box", ["user_id", "word_id", "direction"]);
-// Serie wie in der App: aufeinanderfolgende Tage mit erfüllter Tagesaufgabe bis heute bzw. gestern.
+// Gleiche Regeln wie in index.html (dort ausführlich kommentiert).
+// Serie: aufeinanderfolgende Tage mit erfüllter Tagesaufgabe bis heute bzw. gestern.
+const isoOf = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 function streakOf(doneDays){
-  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const t = new Date(); t.setHours(12, 0, 0, 0);
-  if (!doneDays.has(iso(t))) t.setDate(t.getDate() - 1);
+  if (!doneDays.has(isoOf(t))) t.setDate(t.getDate() - 1);
   let n = 0;
-  while (doneDays.has(iso(t))) { n++; t.setDate(t.getDate() - 1); }
+  while (doneDays.has(isoOf(t))) { n++; t.setDate(t.getDate() - 1); }
   return n;
+}
+// Level 2 ab 250, 3 ab 750, 4 ab 1500 … Punkte.
+const levelStart = n => 250 * (n - 1) * n / 2;
+function levelOf(p){ let n = 1; while (p >= levelStart(n + 1)) n++; return n; }
+// Sterne einer Unit: ★ Erkennen überall ≥ 2, ★★ Schreiben überall ≥ 3, ★★★ Schreiben überall = 6.
+function starsFor(list, box){
+  if (!list.length) return 0;
+  const rc = Math.min(...list.map(w => box(w, "recall"))), rg = Math.min(...list.map(w => box(w, "recognize")));
+  return rc >= 6 ? 3 : rc >= 3 ? 2 : rg >= 2 ? 1 : 0;
+}
+// Für ein Kind und ein Set: Wörter, sicher (Schreiben = 6), Sterne x / y.
+function deckStats(deckId, box){
+  const list = vocab.filter(v => v.deck === deckId);
+  const units = [...new Set(list.map(v => String(v.unit)))];
+  const stars = units.reduce((a, u) => a + starsFor(list.filter(v => String(v.unit) === u), box), 0);
+  return { words: list.length, secure: list.filter(w => box(w, "recall") >= 6).length, stars, starsMax: units.length * 3 };
 }
 /* ---------- Rangliste-Schalter ---------- */
 async function loadSettings(){
@@ -295,54 +313,53 @@ function stageCell(byDir){
 }
 async function loadKids(){
   const body = $("kidsBody");
-  const [{ data, error }, prof] = await Promise.all([
-    sb.from("progress_overview").select("*").order("display_name"),
-    sb.from("profiles").select("*")
-  ]);
-  if (error) { body.innerHTML = '<tr><td colspan="7">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
+  const { data, error } = await sb.from("progress_overview").select("*").order("display_name");
+  if (error) { body.innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
   const boxes = new Map();   // user_id -> Map("word_id|richtung" -> box)
   for (const r of rows) { if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map()); boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box); }
-  const perDay = new Map(((prof && prof.data) || []).map(p => [p.id, p.new_per_day]));
-  let dayRows = null;
-  try { dayRows = await loadAll("practice_days", "profile_id,datum,points,qualified", ["profile_id", "datum"]); } catch (e) {}
-  const daysBy = new Map();   // profile_id -> {done:Set, points}
-  for (const r of dayRows || []) {
-    if (!daysBy.has(r.profile_id)) daysBy.set(r.profile_id, { done: new Set(), points: 0 });
-    const x = daysBy.get(r.profile_id); x.points += r.points; if (r.qualified) x.done.add(r.datum);
+  // Belohnungen: Tagesbonus/Serie (practice_days), Punkte pro Set (deck_days), Abzeichen.
+  // Fehlen die Tabellen noch (migration-ebenen.sql nicht ausgeführt), bleibt die Spalte leer.
+  let dayRows = null, deckRows = null, badgeRows = null;
+  try {
+    [dayRows, deckRows, badgeRows] = await Promise.all([
+      loadAll("practice_days", "profile_id,datum,points,qualified", ["profile_id", "datum"]),
+      loadAll("deck_days", "profile_id,datum,deck_id,points", ["profile_id", "datum", "deck_id"]),
+      loadAll("badges", "profile_id,badge_key", ["profile_id", "badge_key"])
+    ]);
+  } catch (e) { dayRows = deckRows = badgeRows = null; }
+  const week = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return isoOf(d); })();
+  const by = new Map();   // profile_id -> {done:Set, bonus, deck: Map(deck_id -> {all, week}), badges}
+  const get = id => { if (!by.has(id)) by.set(id, { done: new Set(), bonus: 0, deck: new Map(), badges: 0 }); return by.get(id); };
+  for (const r of dayRows || []) { const x = get(r.profile_id); x.bonus += r.points; if (r.qualified) x.done.add(r.datum); }
+  for (const r of deckRows || []) {
+    const x = get(r.profile_id); if (!x.deck.has(r.deck_id)) x.deck.set(r.deck_id, { all: 0, week: 0 });
+    const d = x.deck.get(r.deck_id); d.all += r.points; if (r.datum >= week) d.week += r.points;
   }
-  if (!data.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Noch keine Kinder angelegt.</td></tr>'; return; }
+  for (const r of badgeRows || []) get(r.profile_id).badges++;
+  if (!data.length) { body.innerHTML = '<tr><td colspan="6" class="muted">Noch keine Kinder angelegt.</td></tr>'; return; }
   body.innerHTML = "";
   for (const k of data) {
     const tr = document.createElement("tr");
-    const hasDeck = id => access.some(a => a.user_id === k.user_id && a.deck_id === id);
+    const accOf = id => access.find(a => a.user_id === k.user_id && a.deck_id === id);
     const mine = boxes.get(k.user_id) || new Map();
+    const box = (w, dir) => mine.get(w.id + "|" + dir) || 0;
     const counts = { recognize: [0, 0, 0, 0, 0, 0, 0], recall: [0, 0, 0, 0, 0, 0, 0] };
-    for (const v of vocab) if (hasDeck(v.deck)) for (const dir of ["recognize", "recall"])
-      counts[dir][Math.max(0, Math.min(6, mine.get(v.id + "|" + dir) || 0))]++;
+    for (const v of vocab) if (accOf(v.deck)) for (const dir of ["recognize", "recall"])
+      counts[dir][Math.max(0, Math.min(6, box(v, dir)))]++;
     const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
     tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
     tr.append(stageCell(counts));
+    const x = by.get(k.user_id) || { done: new Set(), bonus: 0, deck: new Map(), badges: 0 };
     const rw = document.createElement("td"); rw.className = "num";
-    if (!dayRows) rw.innerHTML = '<span class="muted" title="Erst migration-belohnungen.sql ausführen">–</span>';
-    else { const x = daysBy.get(k.user_id) || { done: new Set(), points: 0 }; const st = streakOf(x.done);
-      rw.textContent = st + (st === 1 ? " Tag" : " Tage") + " · " + x.points.toLocaleString("de-DE"); }
+    if (!deckRows) rw.innerHTML = '<span class="muted" title="Erst migration-ebenen.sql ausführen">–</span>';
+    else {
+      const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakOf(x.done);
+      rw.innerHTML = esc(st + (st === 1 ? " Tag" : " Tage")) + " Serie<br>Level " + levelOf(pts) + " · " + pts.toLocaleString("de-DE") + " Punkte<br>" +
+        x.badges + " Abzeichen";
+    }
     tr.append(rw);
-    const perTd = document.createElement("td");
-    if (perDay.has(k.user_id) && perDay.get(k.user_id) != null) {
-      const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
-      n.id = "newperday-" + k.user_id; n.value = perDay.get(k.user_id); n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name);
-      n.onchange = async () => {
-        const v = Math.round(Number(n.value));
-        if (!Number.isFinite(v) || v < 0 || v > 50) { n.value = perDay.get(k.user_id); flash(n, "failed"); return; }
-        const { error } = await sb.from("profiles").update({ new_per_day: v }).eq("id", k.user_id);
-        if (error) { n.value = perDay.get(k.user_id); flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
-        perDay.set(k.user_id, v); n.value = v; flash(n, "saved");
-      };
-      perTd.append(n);
-    } else perTd.innerHTML = '<span class="muted" title="Erst migration-karteikasten.sql ausführen">–</span>';
-    tr.append(perTd);
     const lastTd = document.createElement("td"); lastTd.textContent = last; tr.append(lastTd);
     const inp = tr.querySelector("input");
     inp.onchange = async () => {
@@ -350,22 +367,49 @@ async function loadKids(){
       const { error } = await sb.from("profiles").update({ display_name: v }).eq("id", k.user_id);
       if (error) { inp.value = k.display_name; alertMsg("Name konnte nicht gespeichert werden."); } else { k.display_name = v; alertMsg("Name gespeichert."); }
     };
+    // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag".
     const sets = document.createElement("td");
     for (const d of decks) {
+      const acc = accOf(d.id);
+      const wrap = document.createElement("div"); wrap.className = "kidSet";
       const lab = document.createElement("label"); lab.className = "check";
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "access-" + k.user_id + "-" + d.id;
-      cb.checked = hasDeck(d.id);
+      cb.checked = !!acc;
       cb.onchange = async () => {
         const { error } = cb.checked
           ? await sb.from("deck_access").insert({ user_id: k.user_id, deck_id: d.id })
           : await sb.from("deck_access").delete().eq("user_id", k.user_id).eq("deck_id", d.id);
         if (error) { cb.checked = !cb.checked; alertMsg("Konnte nicht speichern: " + error.message); return; }
         access = access.filter(a => !(a.user_id === k.user_id && a.deck_id === d.id));
-        if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id });
+        if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: 10 });
         alertMsg(k.display_name + (cb.checked ? " sieht jetzt „" : " sieht nicht mehr „") + d.name + "“.");
         loadKids();
       };
-      lab.append(cb, " " + d.name); sets.append(lab);
+      lab.append(cb, " ");
+      const b = document.createElement("b"); b.textContent = d.name; lab.append(b);
+      wrap.append(lab);
+      if (acc) {
+        const st = deckStats(d.id, box), p = x.deck.get(d.id) || { all: 0, week: 0 };
+        const info = document.createElement("div"); info.className = "note";
+        info.innerHTML = esc(st.secure + " / " + st.words + " sicher · ★ " + st.stars + " / " + st.starsMax) +
+          (deckRows ? "<br>" + esc(p.all.toLocaleString("de-DE") + " Punkte · " + p.week.toLocaleString("de-DE") + " in 7 Tagen") : "");
+        wrap.append(info);
+        if (acc.new_per_day != null) {
+          const nl = document.createElement("label"); nl.className = "note perDay";
+          const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
+          n.id = "newperday-" + k.user_id + "-" + d.id; n.value = acc.new_per_day;
+          n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name);
+          n.onchange = async () => {
+            const v = Math.round(Number(n.value));
+            if (!Number.isFinite(v) || v < 0 || v > 50) { n.value = acc.new_per_day; flash(n, "failed"); return; }
+            const { error } = await sb.from("deck_access").update({ new_per_day: v }).eq("user_id", k.user_id).eq("deck_id", d.id);
+            if (error) { n.value = acc.new_per_day; flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
+            acc.new_per_day = v; n.value = v; flash(n, "saved");
+          };
+          nl.append("Neue pro Tag ", n); wrap.append(nl);
+        } else wrap.insertAdjacentHTML("beforeend", '<div class="note" title="Erst migration-ebenen.sql ausführen">Neue pro Tag: –</div>');
+      }
+      sets.append(wrap);
     }
     tr.append(sets);
     body.append(tr);
