@@ -50,20 +50,56 @@ alter table public.profiles add column if not exists new_per_day smallint not nu
 alter table public.profiles drop constraint if exists profiles_new_per_day_check;
 alter table public.profiles add constraint profiles_new_per_day_check check (new_per_day between 0 and 50);
 
--- Lernstand: eine Zeile pro Kind und Wort.
+-- Hinweis für die Abrufen-Richtung bei mehrdeutigem Deutsch (z. B. "zum Sitzen" bei "Bank").
+alter table public.vocab add column if not exists hint text;
+
+-- Lernstand: eine Zeile pro Kind, Wort und Richtung.
+-- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).
 create table if not exists public.progress (
   user_id      uuid not null references auth.users(id) on delete cascade,
   word_id      text not null references public.vocab(id) on delete cascade,
-  box          smallint not null default 1,  -- 0 = neu, 1–5 = Karteikasten-Stufen, 6 = gelernt
+  direction    text not null,
+  box          smallint not null default 0,  -- 0 = neu, 1–5 = Karteikasten-Stufen, 6 = gelernt
   right_count  integer not null default 0,
   wrong_count  integer not null default 0,
   last_seen    timestamptz,
   updated_at   timestamptz not null default now(),
-  primary key (user_id, word_id)
+  primary key (user_id, word_id, direction)
 );
 -- Stufen 0–6 (früher 1–5). Benannt, damit es beim erneuten Ausführen ersetzt wird.
 alter table public.progress drop constraint if exists progress_box_check;
 alter table public.progress add constraint progress_box_check check (box between 0 and 6);
+alter table public.progress alter column box set default 0;
+
+-- Für Datenbanken von vor den Lernrichtungen (identisch mit migration-richtungen.sql):
+-- bestehende Zeilen werden "recall", dazu je eine "recognize"-Zeile mit derselben Stufe.
+alter table public.progress add column if not exists direction text not null default 'recall';
+alter table public.progress drop constraint if exists progress_direction_check;
+alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall'));
+do $$
+declare
+  pk text;
+begin
+  if not exists (
+    select 1
+    from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+    where c.conrelid = 'public.progress'::regclass and c.contype = 'p' and a.attname = 'direction'
+  ) then
+    select conname into pk from pg_constraint
+    where conrelid = 'public.progress'::regclass and contype = 'p';
+    if pk is not null then
+      execute format('alter table public.progress drop constraint %I', pk);
+    end if;
+    alter table public.progress add primary key (user_id, word_id, direction);
+    insert into public.progress (user_id, word_id, direction, box, right_count, wrong_count, last_seen, updated_at)
+    select user_id, word_id, 'recognize', box, 0, 0, last_seen, now()
+    from public.progress
+    where direction = 'recall'
+    on conflict (user_id, word_id, direction) do nothing;
+  end if;
+end $$;
+alter table public.progress alter column direction drop default;
 
 -- Welche Person welches Set sieht. Der Admin sieht immer alle Sets.
 create table if not exists public.deck_access (
@@ -166,9 +202,9 @@ revoke all on public.decks, public.deck_access, public.vocab, public.profiles, p
 create or replace view public.progress_overview
 with (security_invoker = true) as
 select p.id as user_id, p.display_name, p.username,
-       count(pr.word_id) filter (where pr.box >= 4) as words_mastered,
-       count(pr.word_id)                            as words_seen,
-       max(pr.last_seen)                            as last_practice
+       count(distinct pr.word_id) filter (where pr.direction = 'recall' and pr.box >= 6) as words_mastered,
+       count(distinct pr.word_id)                                                      as words_seen,
+       max(pr.last_seen)                                                               as last_practice
 from public.profiles p
 left join public.progress pr on pr.user_id = p.id
 where p.role = 'kid'

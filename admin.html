@@ -68,12 +68,12 @@
       <div class="note" id="rankingNote">Standardmäßig aus. Eingeschaltet sehen alle Kinder die Anzeigenamen und Wochenpunkte der anderen Kinder.</div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten</th><th>Serie · Punkte</th><th style="width:90px">Neue pro Tag</th><th>Zuletzt geübt</th><th>Sets</th></tr></thead>
+          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten (erkennen / schreiben)</th><th>Serie · Punkte</th><th style="width:90px">Neue pro Tag</th><th>Zuletzt geübt</th><th>Sets</th></tr></thead>
           <tbody id="kidsBody"></tbody>
         </table>
       </div>
       <p class="note">Neue Kinder legst du im Supabase-Dashboard an (Authentication → Users → Add user) mit der E-Mail <code>benutzername@vokabelheft.local</code> und der PIN als Passwort. Anzeigenamen kannst du hier direkt ändern. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist.
-        Der Balken zeigt, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen: von hell (neu) bis dunkelgrün (gelernt).
+        Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.
         „Neue pro Tag“ legt fest, wie viele neue Wörter das Kind täglich lernen darf (0–50).</p>
     </section>
 
@@ -91,14 +91,14 @@
         <input type="file" id="photoIn" accept="image/*" multiple hidden>
         <span class="note">Du kannst mehrere Fotos auf einmal wählen. Claude liest die Vokabeln aus, das dauert pro Foto etwa eine halbe Minute.</span>
       </div>
-      <textarea id="importText" placeholder='[{"en": "kitchen", "de": "Küche"}, …]'></textarea>
+      <textarea id="importText" placeholder='[{"en": "kitchen", "de": "Küche"}, {"en": "bench", "de": "Bank", "hint": "zum Sitzen"}, …]'></textarea>
       <div class="row">
         <button class="btn ghost" id="previewBtn">Vorschau</button>
         <button class="btn green" id="importBtn" disabled>Importieren</button>
       </div>
       <div id="importMsg" class="feedback" hidden></div>
       <div class="tablewrap" id="previewWrap" hidden>
-        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th></tr></thead><tbody id="previewBody"></tbody></table>
+        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th><th>Hinweis</th></tr></thead><tbody id="previewBody"></tbody></table>
       </div>
     </section>
 
@@ -114,7 +114,7 @@
       </div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th style="width:90px"></th></tr></thead>
+          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th style="width:90px"></th></tr></thead>
           <tbody id="vocabBody"></tbody>
         </table>
       </div>
@@ -122,9 +122,11 @@
         <input class="textIn" id="addUnit" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
         <input class="textIn" id="addEn" style="flex:1;min-width:140px" placeholder="Englisch" required aria-label="Englisch">
         <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
+        <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
         <button class="btn" type="submit">Hinzufügen</button>
       </form>
-      <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.</p>
+      <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.
+        Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.</p>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
     </section>
   </div>
@@ -251,7 +253,7 @@ async function loadAll(table, cols, order){
     if (data.length < 1000) return out;
   }
 }
-const loadAllProgress = () => loadAll("progress", "user_id,word_id,box", ["user_id", "word_id"]);
+const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box", ["user_id", "word_id", "direction"]);
 // Serie wie in der App: aufeinanderfolgende Tage mit erfüllter Tagesaufgabe bis heute bzw. gestern.
 function streakOf(doneDays){
   const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -277,14 +279,18 @@ $("rankingToggle").onchange = async () => {
   $("rankingNote").textContent = v ? "Die Rangliste ist an. Die Kinder sehen sie unter „Ich“." : "Die Rangliste ist aus.";
 };
 const STAGE_NAMES = ["neu", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5", "gelernt"];
-function stageCell(counts){
+// Ein Balken mit Legende pro Richtung (Erkennen, Schreiben).
+function stageBar(title, counts){
   const total = counts.reduce((a, b) => a + b, 0);
-  const td = document.createElement("td");
-  if (!total) { td.innerHTML = '<span class="muted">kein Set</span>'; return td; }
-  const label = counts.map((n, i) => STAGE_NAMES[i] + ": " + n).join(", ");
-  td.innerHTML = '<div class="stages" role="img" aria-label="' + esc(label) + '">' +
+  const label = title + ": " + counts.map((n, i) => STAGE_NAMES[i] + ": " + n).join(", ");
+  return '<div class="note">' + esc(title) + '</div><div class="stages" role="img" aria-label="' + esc(label) + '">' +
     counts.map((n, i) => n ? '<i class="s' + i + '" style="width:' + (n / total * 100) + '%" title="' + esc(STAGE_NAMES[i] + ": " + n) + '"></i>' : "").join("") + "</div>" +
     '<div class="legend">' + counts.map((n, i) => '<span><i class="s' + i + '"></i>' + (i === 0 ? "neu" : i === 6 ? "gelernt" : i) + " <b>" + n + "</b></span>").join("") + "</div>";
+}
+function stageCell(byDir){
+  const td = document.createElement("td");
+  if (!byDir.recognize.reduce((a, b) => a + b, 0)) { td.innerHTML = '<span class="muted">kein Set</span>'; return td; }
+  td.innerHTML = stageBar("Erkennen", byDir.recognize) + stageBar("Schreiben", byDir.recall);
   return td;
 }
 async function loadKids(){
@@ -296,8 +302,8 @@ async function loadKids(){
   if (error) { body.innerHTML = '<tr><td colspan="7">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
-  const boxes = new Map();   // user_id -> Map(word_id -> box)
-  for (const r of rows) { if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map()); boxes.get(r.user_id).set(r.word_id, r.box); }
+  const boxes = new Map();   // user_id -> Map("word_id|richtung" -> box)
+  for (const r of rows) { if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map()); boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box); }
   const perDay = new Map(((prof && prof.data) || []).map(p => [p.id, p.new_per_day]));
   let dayRows = null;
   try { dayRows = await loadAll("practice_days", "profile_id,datum,points,qualified", ["profile_id", "datum"]); } catch (e) {}
@@ -312,8 +318,9 @@ async function loadKids(){
     const tr = document.createElement("tr");
     const hasDeck = id => access.some(a => a.user_id === k.user_id && a.deck_id === id);
     const mine = boxes.get(k.user_id) || new Map();
-    const counts = [0, 0, 0, 0, 0, 0, 0];
-    for (const v of vocab) if (hasDeck(v.deck)) counts[Math.max(0, Math.min(6, mine.get(v.id) || 0))]++;
+    const counts = { recognize: [0, 0, 0, 0, 0, 0, 0], recall: [0, 0, 0, 0, 0, 0, 0] };
+    for (const v of vocab) if (hasDeck(v.deck)) for (const dir of ["recognize", "recall"])
+      counts[dir][Math.max(0, Math.min(6, mine.get(v.id + "|" + dir) || 0))]++;
     const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
     tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
     tr.append(stageCell(counts));
@@ -369,8 +376,8 @@ $("reloadKids").onclick = async () => { await loadDecks(); loadKids(); };
 /* ---------- vocab table ---------- */
 async function loadVocab(){
   let data;
-  try { data = await loadAll("vocab", "id,deck,unit,en,de,sort", ["sort", "id"]); }
-  catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="4">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
+  try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
+  catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="5">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   vocab = data; renderFilter(); renderVocab(); renderDecks(); loadKids();
 }
 function renderFilter(){
@@ -393,14 +400,16 @@ function renderVocab(){
   const body = $("vocabBody"); body.innerHTML = "";
   for (const w of list) {
     const tr = document.createElement("tr");
-    for (const field of ["unit","en","de"]) {
+    for (const field of ["unit","en","de","hint"]) {
       const td = document.createElement("td"); const inp = document.createElement("input");
-      inp.value = w[field]; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      if (field === "hint") inp.placeholder = "–";
       inp.onchange = async () => {
-        const v = inp.value.trim(); if (!v) { inp.value = w[field]; return; }
+        // Nur der Hinweis darf leer sein (wird dann entfernt).
+        const v = inp.value.trim() || (field === "hint" ? null : ""); if (v === "") { inp.value = w[field]; return; }
         const { error } = await sb.from("vocab").update({ [field]: v }).eq("id", w.id);
-        if (error) { inp.value = w[field]; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
-        else { w[field] = v; inp.value = v; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
+        if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
+        else { w[field] = v; inp.value = v || ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
       };
       td.append(inp); tr.append(td);
     }
@@ -426,15 +435,15 @@ function newId(unit, en, taken){
 }
 $("addForm").onsubmit = async e => {
   e.preventDefault();
-  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim();
+  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null;
   const deck = $("deckFilter").value;
   if (!deck) { alertMsg("Leg zuerst oben ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
   const taken = new Set(vocab.map(v => v.id));
-  const row = { id: newId(unit, en, taken), deck, unit, en, de, sort: nextSort() };
+  const row = { id: newId(unit, en, taken), deck, unit, en, de, hint, sort: nextSort() };
   const { error } = await sb.from("vocab").insert(row);
   if (error) { alertMsg("Konnte nicht hinzufügen: " + error.message); return; }
-  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addEn").focus();
+  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addEn").focus();
   alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab(); renderDecks();
 };
 function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
@@ -465,19 +474,23 @@ function parseImport(){
     const u = String(w.unit != null && String(w.unit).trim() ? w.unit : unit).trim();
     if (!u) throw new Error("Für „" + w.en + "“ fehlt die Unit. Trag oben eine Unit ein.");
     const en = String(w.en).trim(), de = String(w.de).trim();
+    // Hinweis optional. Fehlt das Feld, bleibt ein vorhandener Hinweis erhalten; "" löscht ihn.
+    const hasHint = w.hint !== undefined && w.hint !== null;
+    const newHint = hasHint ? (String(w.hint).trim() || null) : undefined;
     const key = u + "|" + en.toLowerCase();
     if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
     seen.add(key);
     const existing = (w.id && byId.get(w.id)) || byKey.get(key);
     if (existing) {
-      const same = existing.en === en && existing.de === de && String(existing.unit) === u;
+      const hint = hasHint ? newHint : (existing.hint || null);
+      const same = existing.en === en && existing.de === de && String(existing.unit) === u && (existing.hint || null) === hint;
       out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing,
-        row: { id: existing.id, deck, unit: u, en, de, sort: existing.sort } });
+        row: { id: existing.id, deck, unit: u, en, de, hint, sort: existing.sort } });
       continue;
     }
     const elsewhere = byEn.get(en.toLowerCase());
     out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null,
-      row: { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, sort: sort++ } });
+      row: { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, hint: newHint || null, sort: sort++ } });
   }
   return out;
 }
@@ -487,10 +500,10 @@ function renderPreview(){
   for (const p of pendingImport) {
     const tr = document.createElement("tr");
     const was = p.old && p.status === "ändern"
-      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + "</div>"
+      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + (p.old.hint ? " (" + esc(p.old.hint) + ")" : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
     tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) +
-      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td>";
+      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
       cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
@@ -519,7 +532,7 @@ $("previewBtn").onclick = () => {
   } catch (e) {
     pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
     msg.className = "feedback no"; msg.hidden = false;
-    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de.";
+    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit und hint.";
   }
 };
 $("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };

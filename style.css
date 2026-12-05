@@ -68,6 +68,16 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .feedback.no{background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
 .feedback.info{background:color-mix(in srgb,var(--ink) 10%,var(--sheet));font-weight:600}
 .feedback .correct{font-family:var(--display);font-size:1.2rem;color:var(--ink);display:block}
+.card .hint{font-size:1rem;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+/* Erkennen: Multiple Choice */
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){.choices{grid-template-columns:1fr}}
+.choice{border:2px solid var(--line);background:var(--paper);border-radius:12px;padding:14px;font-weight:700;font-size:1.05rem;text-align:left;overflow-wrap:anywhere;min-height:56px}
+.choice:not(:disabled):hover{border-color:var(--ink)}
+.choice:disabled{cursor:default;opacity:.6}
+.choice.right{opacity:1;border-color:var(--cover);background:color-mix(in srgb,var(--cover) 18%,var(--sheet))}
+.choice.wrong{opacity:1;border-color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
+.levels{display:flex;flex-direction:column;gap:4px;align-items:flex-end}
 .speak{border:2px solid var(--line);background:var(--paper);border-radius:999px;padding:4px 12px;font-weight:700;font-size:.9rem;color:var(--ink);align-self:flex-start}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .big{font-family:var(--display);font-size:3rem;font-weight:800;color:var(--cover);line-height:1}
