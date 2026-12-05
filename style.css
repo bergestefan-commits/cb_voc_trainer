@@ -95,3 +95,13 @@ td input:focus{border-color:var(--ink);background:var(--paper);outline:none}
 td.num{font-variant-numeric:tabular-nums}
 textarea{width:100%;min-height:140px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.pick{margin-bottom:4px}
+.pick summary{cursor:pointer;list-style:none;font-size:1.05rem;padding:10px 40px 10px 14px;position:relative}
+.pick summary::-webkit-details-marker{display:none}
+.pick summary::after{content:"▾";position:absolute;right:14px;color:var(--muted)}
+.pick[open] summary::after{content:"▴"}
+.pickList{display:flex;flex-direction:column;gap:2px;border:2px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:8px 14px;max-height:260px;overflow-y:auto;background:var(--sheet)}
+.pick[open] summary{border-radius:12px 12px 0 0}
+.pickList .check{padding:6px 0;margin:0}
+.pickList .check input{width:20px;height:20px}
+.pickList .check.all{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:4px}
