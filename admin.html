@@ -368,8 +368,9 @@ $("reloadKids").onclick = async () => { await loadDecks(); loadKids(); };
 
 /* ---------- vocab table ---------- */
 async function loadVocab(){
-  const { data, error } = await sb.from("vocab").select("id,deck,unit,en,de,sort").order("sort").order("id");
-  if (error) { $("vocabBody").innerHTML = '<tr><td colspan="4">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
+  let data;
+  try { data = await loadAll("vocab", "id,deck,unit,en,de,sort", ["sort", "id"]); }
+  catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="4">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   vocab = data; renderFilter(); renderVocab(); renderDecks(); loadKids();
 }
 function renderFilter(){

@@ -436,14 +436,26 @@ async function startFor(uid){
   afterLoad();
   flush();
 }
+// Supabase liefert höchstens 1000 Zeilen pro Abfrage. Deshalb seitenweise laden.
+// query() muss jedes Mal eine neue, eindeutig sortierte Abfrage bauen. Ergebnis wie bei Supabase: {data, error}.
+const PAGE = 1000;
+async function fetchAll(query){
+  const data = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data: rows, error } = await query().range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    data.push(...rows);
+    if (rows.length < PAGE) return { data, error: null };
+  }
+}
 async function refreshFromServer(){
   if (!user) return false;
   try {
     const [p, d, v, pr] = await Promise.all([
       sb.from("profiles").select("*").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
-      sb.from("vocab").select("id,deck,unit,en,de,sort").order("sort").order("id"),
-      sb.from("progress").select("word_id,box,right_count,wrong_count,last_seen").eq("user_id", user.id)
+      fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,sort").order("sort").order("id")),
+      fetchAll(() => sb.from("progress").select("word_id,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id"))
     ]);
     if (p.error || d.error || v.error || pr.error) throw (p.error || d.error || v.error || pr.error);
     user = p.data; decks = d.data; vocab = v.data;
@@ -477,7 +489,7 @@ function saveLocal(){
 // Übungstage vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
 async function refreshDays(){
   try {
-    const r = await sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", user.id);
+    const r = await fetchAll(() => sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", user.id).order("datum"));
     if (r.error) return;
     const fresh = {};
     for (const x of r.data) fresh[x.datum] = { words: x.words, points: x.points, qualified: x.qualified };
