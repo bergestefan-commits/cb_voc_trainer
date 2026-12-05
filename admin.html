@@ -61,9 +61,14 @@
         <h2>Kinder</h2>
         <button class="btn ghost small" id="reloadKids">Aktualisieren</button>
       </div>
+      <label class="check" for="rankingToggle">
+        <input type="checkbox" id="rankingToggle" disabled>
+        <span>Rangliste für die Kinder anzeigen (Punkte der letzten 7 Tage, unter „Ich“)</span>
+      </label>
+      <div class="note" id="rankingNote">Standardmäßig aus. Eingeschaltet sehen alle Kinder die Anzeigenamen und Wochenpunkte der anderen Kinder.</div>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten</th><th style="width:90px">Neue pro Tag</th><th>Zuletzt geübt</th><th>Sets</th></tr></thead>
+          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten</th><th>Serie · Punkte</th><th style="width:90px">Neue pro Tag</th><th>Zuletzt geübt</th><th>Sets</th></tr></thead>
           <tbody id="kidsBody"></tbody>
         </table>
       </div>
@@ -164,7 +169,7 @@ async function boot(uid){
   me = data; $("who").textContent = "Angemeldet als " + me.display_name;
   if (me.role !== "admin") { show("denied"); return; }
   show("admin");
-  await loadDecks(); loadVocab();
+  await loadDecks(); loadVocab(); loadSettings();
 }
 
 /* ---------- vocabulary sets ---------- */
@@ -234,16 +239,43 @@ $("addDeckForm").onsubmit = async e => {
 };
 
 /* ---------- kids ---------- */
-// Alle Lernstand-Zeilen holen (die API liefert höchstens 1000 pro Abfrage).
-async function loadAllProgress(){
+// Alle Zeilen einer Tabelle holen (die API liefert höchstens 1000 pro Abfrage).
+async function loadAll(table, cols, order){
   const out = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from("progress").select("user_id,word_id,box").order("user_id").order("word_id").range(from, from + 999);
+    let q = sb.from(table).select(cols);
+    for (const o of order) q = q.order(o);
+    const { data, error } = await q.range(from, from + 999);
     if (error) throw error;
     out.push(...data);
     if (data.length < 1000) return out;
   }
 }
+const loadAllProgress = () => loadAll("progress", "user_id,word_id,box", ["user_id", "word_id"]);
+// Serie wie in der App: aufeinanderfolgende Tage mit erfüllter Tagesaufgabe bis heute bzw. gestern.
+function streakOf(doneDays){
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  if (!doneDays.has(iso(t))) t.setDate(t.getDate() - 1);
+  let n = 0;
+  while (doneDays.has(iso(t))) { n++; t.setDate(t.getDate() - 1); }
+  return n;
+}
+/* ---------- Rangliste-Schalter ---------- */
+async function loadSettings(){
+  const tg = $("rankingToggle");
+  const { data, error } = await sb.from("app_settings").select("ranking_enabled").eq("id", true).maybeSingle();
+  if (error || !data) { tg.disabled = true; $("rankingNote").textContent = "Noch nicht verfügbar: Führe zuerst supabase/migration-belohnungen.sql im SQL Editor aus."; return; }
+  tg.checked = data.ranking_enabled; tg.disabled = false;
+}
+$("rankingToggle").onchange = async () => {
+  const tg = $("rankingToggle"), v = tg.checked;
+  tg.disabled = true;
+  const { error } = await sb.from("app_settings").update({ ranking_enabled: v }).eq("id", true);
+  tg.disabled = false;
+  if (error) { tg.checked = !v; alertMsg("Konnte nicht speichern: " + error.message); return; }
+  $("rankingNote").textContent = v ? "Die Rangliste ist an. Die Kinder sehen sie unter „Ich“." : "Die Rangliste ist aus.";
+};
 const STAGE_NAMES = ["neu", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5", "gelernt"];
 function stageCell(counts){
   const total = counts.reduce((a, b) => a + b, 0);
@@ -261,13 +293,20 @@ async function loadKids(){
     sb.from("progress_overview").select("*").order("display_name"),
     sb.from("profiles").select("*")
   ]);
-  if (error) { body.innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
+  if (error) { body.innerHTML = '<tr><td colspan="7">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
   const boxes = new Map();   // user_id -> Map(word_id -> box)
   for (const r of rows) { if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map()); boxes.get(r.user_id).set(r.word_id, r.box); }
   const perDay = new Map(((prof && prof.data) || []).map(p => [p.id, p.new_per_day]));
-  if (!data.length) { body.innerHTML = '<tr><td colspan="6" class="muted">Noch keine Kinder angelegt.</td></tr>'; return; }
+  let dayRows = null;
+  try { dayRows = await loadAll("practice_days", "profile_id,datum,points,qualified", ["profile_id", "datum"]); } catch (e) {}
+  const daysBy = new Map();   // profile_id -> {done:Set, points}
+  for (const r of dayRows || []) {
+    if (!daysBy.has(r.profile_id)) daysBy.set(r.profile_id, { done: new Set(), points: 0 });
+    const x = daysBy.get(r.profile_id); x.points += r.points; if (r.qualified) x.done.add(r.datum);
+  }
+  if (!data.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Noch keine Kinder angelegt.</td></tr>'; return; }
   body.innerHTML = "";
   for (const k of data) {
     const tr = document.createElement("tr");
@@ -278,6 +317,11 @@ async function loadKids(){
     const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
     tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
     tr.append(stageCell(counts));
+    const rw = document.createElement("td"); rw.className = "num";
+    if (!dayRows) rw.innerHTML = '<span class="muted" title="Erst migration-belohnungen.sql ausführen">–</span>';
+    else { const x = daysBy.get(k.user_id) || { done: new Set(), points: 0 }; const st = streakOf(x.done);
+      rw.textContent = st + (st === 1 ? " Tag" : " Tage") + " · " + x.points.toLocaleString("de-DE"); }
+    tr.append(rw);
     const perTd = document.createElement("td");
     if (perDay.has(k.user_id) && perDay.get(k.user_id) != null) {
       const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
