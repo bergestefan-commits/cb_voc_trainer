@@ -35,6 +35,17 @@ Gleichzeitig sollen Belohnungen pro Set (Sprache) und übergreifend funktioniere
 - Der Modus-Umschalter Schreiben/Karteikarten entfällt: Die Richtung der Karte bestimmt die Antwortform.
 - **Frei üben**: Abrufen (Tippen), ohne Wirkung auf Stufen und Punkte (wie bisher).
 
+### Ergänzung nach Phase 1: Richtung bei „Heute fällig“ wählbar
+
+Beobachtung: Nach der Migration haben beide Richtungen dieselbe Stufe und dasselbe `last_seen`, sind also am selben Tag fällig. Bei Gleichstand wählt die App Erkennen, deshalb bestand „Heute fällig“ nur noch aus Multiple Choice.
+
+- Auf der Startseite drei Knöpfe statt einem: **„Schreiben: N fällig“**, **„Erkennen: N fällig“**, **„Gemischt: N fällig“**. Leere Richtungen sind ausgegraut. Die zuletzt gewählte Variante wird pro Kind gemerkt. Standard ist „Gemischt“.
+- **Gemischt:** Ist ein Wort in beiden Richtungen fällig, kommt **Abrufen** (Schreiben) dran, nicht Erkennen.
+- **Schreiben deckt Erkennen mit ab:** Wird ein Wort beim Abrufen beim ersten Versuch richtig beantwortet und ist Erkennen an diesem Tag ebenfalls fällig, steigt Erkennen auch um 1 (mit `last_seen` = jetzt, aber ohne zusätzliche Punkte). Wer ein Wort schreiben kann, erkennt es auch. So entsteht keine doppelte Arbeit.
+- Falsch beim Abrufen ändert Erkennen nicht.
+- Tagesaufgabe (b) bleibt: alle fälligen Karten in allen Sets, egal welche Richtung.
+- Einzelrichtungen ändern nichts an der Rundengröße (max. 20) und an der Wiederholung am Rundenende.
+
 ### Erkennen: Multiple Choice
 
 - Fremdwort wird gezeigt (mit „▶ Anhören“), 4 deutsche Antworten.

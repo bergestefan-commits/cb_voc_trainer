@@ -1,4 +1,5 @@
 -- Migration: Belohnungen (Tagesserie, Punkte, vorbereitete Rangliste) – Dezember 2026
+-- Hinweis: ranking() kommt seit Phase 2 aus migration-ebenen.sql.
 -- Einmal im Supabase SQL Editor ausführen, nach migration-karteikasten.sql.
 -- Kann gefahrlos mehrfach ausgeführt werden. Bestehende Tabellen und Regeln bleiben unverändert;
 -- es kommen nur neue Tabellen, deren Regeln und eine Funktion für die Rangliste dazu.
@@ -42,23 +43,6 @@ create policy "app_settings_read"  on public.app_settings for select to authenti
 create policy "app_settings_admin" on public.app_settings for update to authenticated using (public.is_admin()) with check (public.is_admin());
 revoke all on public.app_settings from anon;
 
--- ---------- Rangliste (standardmäßig aus) ----------
--- security definer: liest die Punkte aller Kinder, gibt aber NUR Anzeigename und Punktsummen heraus,
--- und nur, wenn der Admin die Rangliste eingeschaltet hat. Sonst kommt eine leere Liste zurück.
-create or replace function public.ranking()
-returns table (display_name text, points bigint, week_points bigint, is_me boolean)
-language sql stable security definer set search_path = public as $$
-  select p.display_name,
-         coalesce(sum(d.points), 0)::bigint,
-         coalesce(sum(d.points) filter (where d.datum >= current_date - 6), 0)::bigint,
-         p.id = auth.uid()
-  from public.profiles p
-  left join public.practice_days d on d.profile_id = p.id
-  where p.role = 'kid'
-    and auth.uid() is not null
-    and exists (select 1 from public.app_settings s where s.ranking_enabled)
-  group by p.id, p.display_name
-  order by 3 desc, 2 desc, p.display_name;
-$$;
-revoke all on function public.ranking() from public, anon;
-grant execute on function public.ranking() to authenticated;
+-- ---------- Rangliste ----------
+-- Die Funktion ranking() wird seit Phase 2 in migration-ebenen.sql angelegt (mit Datum vom Gerät,
+-- Punkte aus deck_days). Hier absichtlich nicht mehr, sonst entstünde eine zweite, mehrdeutige Version.

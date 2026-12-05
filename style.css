@@ -126,6 +126,10 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 /* Karteikasten: Startbildschirm */
 .actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media (max-width:520px){.actions{grid-template-columns:1fr}}
+.dueBox{display:flex;flex-direction:column;gap:8px}
+.dueBtns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:520px){.dueBtns{grid-template-columns:1fr}}
+.dueBtns .btn.hero{font-size:1.05rem}
 .btn.hero{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
 .btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
 .free{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
@@ -192,3 +196,32 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
   .flame.lit svg,.celebrate.go .burst,.celebrate.go .cIcon{animation:none}
   .celebrate.go .sparks i{animation:none;opacity:0}
 }
+/* Belohnungen auf drei Ebenen (Phase 2) */
+.level{flex:1 1 200px;min-width:0}
+.lvlHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lvlHead b{font-family:var(--display);font-size:1.1rem;color:var(--ink)}
+.lvlBar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:4px}
+.lvlBar i{display:block;height:100%;width:0;background:#f2b01e;transition:width .3s}
+.lvlBig{font-family:var(--display);font-size:3.4rem;font-weight:800;color:#f2b01e}
+.setCards{display:grid;gap:10px}
+.setCard{width:100%;text-align:left;border:2px solid var(--line);background:var(--paper);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:var(--fg)}
+.setCard[aria-pressed="true"]{border-color:var(--cover);background:color-mix(in srgb,var(--cover) 10%,var(--sheet))}
+.setHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.setHead b{font-family:var(--display);font-size:1.15rem;color:var(--ink);overflow-wrap:anywhere}
+.dueTag{font-weight:800;color:var(--cover);white-space:nowrap}
+.setBar{display:block;height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.setBar i{display:block;height:100%;background:var(--cover)}
+.setMeta{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.badgeGroup{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.badge{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:12px;padding:10px;background:var(--paper)}
+.badge .bIcon{flex:none;width:28px;text-align:center;font-size:1.5rem;line-height:1.1;color:#f2b01e}
+.badge .bIcon svg{width:26px;height:26px;fill:#e8590c}
+.badge b{display:block;font-size:.95rem;line-height:1.2}
+.badge small{display:block;color:var(--muted);font-size:.8rem;line-height:1.3}
+.badge.off{opacity:.5;filter:grayscale(1)}
+.pill .stars,.pill{white-space:nowrap}
+.kidSet{padding:4px 0 8px;border-bottom:1px dashed var(--line)}
+.kidSet:last-child{border-bottom:0}
+.kidSet .perDay{display:flex;align-items:center;gap:6px;margin-top:4px}
+.kidSet .perDay input{width:70px;min-width:0}

@@ -62,24 +62,29 @@
     </div>
     <div class="rewards">
       <div class="flame" id="flame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg><b id="streakNum">0</b><span id="streakLabel">Tage</span></div>
-      <div class="reward"><b id="pointsNum">0</b> Punkte</div>
-      <div class="reward"><span class="stars"><i class="on">★</i></span> <b id="starsNum">0</b>&thinsp;/&thinsp;<span id="starsMax">0</span></div>
+      <div class="level">
+        <div class="lvlHead"><b>Level <span id="levelNum">1</span></b><span class="note" id="lvlText"></span></div>
+        <div class="lvlBar" role="img" id="lvlBarBox"><i id="lvlBar"></i></div>
+      </div>
       <div class="dayGoal" id="dayGoal"></div>
     </div>
-    <div id="deckPick" hidden>
-      <div class="label">Welches Vokabelset?</div>
-      <div class="chips" id="deckChips"></div>
-    </div>
+    <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
     <div class="stats">
       <div><b id="st-due">0</b> heute fällig</div>
       <div><b id="st-learning">0</b> im Kasten</div>
       <div><b id="st-learned">0</b> gelernt</div>
       <div><b id="st-new">0</b> noch neu</div>
     </div>
-    <div class="actions">
-      <button class="btn green hero" id="startDue"><span id="dueTitle">Heute fällig</span><small id="dueSub"></small></button>
-      <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
+    <div class="dueBox">
+      <div class="label">Heute fällig</div>
+      <div class="dueBtns">
+        <button class="btn ghost hero" id="due-recall" data-dir="recall"><span id="dueN-recall">Schreiben</span><small id="dueS-recall"></small></button>
+        <button class="btn ghost hero" id="due-recognize" data-dir="recognize"><span id="dueN-recognize">Erkennen</span><small id="dueS-recognize"></small></button>
+        <button class="btn ghost hero" id="due-mixed" data-dir="mixed"><span id="dueN-mixed">Gemischt</span><small id="dueS-mixed"></small></button>
+      </div>
+      <div class="note" id="dueNote"></div>
     </div>
+    <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
     <div class="free">
       <div class="label">Frei üben</div>
       <details class="pick" id="unitPick">
@@ -150,6 +155,10 @@
       <button class="btn danger" id="logoutBtn">Abmelden</button>
     </div>
     <p class="note">Wenn mehrere Kinder dieses Gerät benutzen: abmelden, dann meldet sich das nächste Kind an.</p>
+    <div id="badgeBox">
+      <h3>Abzeichen</h3>
+      <div id="badgeList"></div>
+    </div>
     <div id="rankingBox" hidden>
       <h3>Rangliste</h3>
       <ol class="ranking" id="rankingList"></ol>
@@ -176,7 +185,7 @@ const LS = {
 };
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
-let user = null;         // {id, username, display_name, role, new_per_day}
+let user = null;         // {id, username, display_name, role}
 let vocab = [];          // [{id, deck, unit, en, de, hint, sort}] – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
@@ -184,6 +193,9 @@ let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count
 let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen werden muss
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
+let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (Admin ohne Zuweisung: Standard)
+const DUE_DIRS = ["recall", "recognize", "mixed"];
 
 /* ---------- Karteikasten ---------- */
 // Jedes Wort hat zwei Richtungen mit eigener Stufe:
@@ -195,7 +207,7 @@ const DIRS = ["recognize", "recall"];
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
 const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
-const NEW_PER_DAY_DEFAULT = 10;   // Admin kann es pro Kind ändern (profiles.new_per_day)
+const NEW_PER_DAY_DEFAULT = 10;   // Admin kann es pro Kind und Set ändern (deck_access.new_per_day)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
 const FREE_ROUND = 10;
 const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
@@ -203,17 +215,25 @@ const MC_OPTIONS = 4;             // Antworten beim Erkennen
 // Tage nach lokalem Kalender, damit "morgen" um Mitternacht beginnt und nicht 24 h später.
 const dayNum = t => { const d = new Date(t); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
-/* ---------- Belohnungen ---------- */
-const POINTS = { ok: 10, near: 5, no: 0 };   // nur bei "fällig" und "neu", nicht beim freien Üben und nicht bei Wiederholungen
-const DAY_BONUS = 50;                        // Tagesaufgabe geschafft
-const DAY_MIN_WORDS = 10;                    // oder so viele Wörter an einem Tag geübt
-const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation
-const STAR_LEVELS = [2, 4, 6];               // alle Wörter einer Unit beim Abrufen mind. auf Stufe … = 1 / 2 / 3 Sterne
+/* ---------- Belohnungen (drei Ebenen) ---------- */
+// Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
+// Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
+const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 } };
+const DAY_BONUS = 50;                        // Tagesaufgabe geschafft (steht in practice_days.points)
+const DAY_MIN_WORDS = 10;                    // oder so viele gewertete Antworten an einem Tag
+const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
+const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
 const FLAME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg>';
-let days = {};       // "YYYY-MM-DD" -> {words, points, qualified}
-let dayQueue = {};   // Tage, die noch hochgeladen werden müssen
+let days = {};          // "YYYY-MM-DD" -> {words, points (nur Tagesbonus), qualified}   → practice_days
+let dayQueue = {};
+let deckDays = {};      // "YYYY-MM-DD|setId" -> {words, points}                          → deck_days
+let deckDayQueue = {};
+let badges = {};        // badge_key -> {deck_id, earned_at}                              → badges
+let badgeQueue = {};
 const pad = n => String(n).padStart(2, "0");
 const isoDay = (d = new Date()) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const weekStart = () => { const d = new Date(); d.setDate(d.getDate() - 6); return isoDay(d); };
+const splitDay = k => { const i = k.indexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
 function streak(){
   const done = d => !!(days[isoDay(d)] && days[isoDay(d)].qualified);
   const t = new Date(); t.setHours(12, 0, 0, 0);
@@ -222,36 +242,102 @@ function streak(){
   while (done(t)) { n++; t.setDate(t.getDate() - 1); }
   return n;
 }
-function totalPoints(){ return Object.values(days).reduce((a, d) => a + (d.points || 0), 0); }
-// Sterne richten sich nach dem Abrufen (Deutsch → Fremdsprache), denn das ist das Lernziel.
+// Längste Serie überhaupt (für die Serien-Abzeichen).
+function bestStreak(){
+  let best = 0, run = 0, prev = null;
+  for (const d of Object.keys(days).filter(d => days[d].qualified).sort()) {
+    const n = dayNum(d + "T12:00:00");
+    run = prev !== null && n === prev + 1 ? run + 1 : 1; prev = n; best = Math.max(best, run);
+  }
+  return best;
+}
+// Punkte eines Sets, optional ab einem Datum. Gesamtpunkte = alle Sets + Tagesboni.
+function deckPoints(id, from){
+  let sum = 0;
+  for (const [k, r] of Object.entries(deckDays)) { const [d, dk] = splitDay(k); if (dk === id && (!from || d >= from)) sum += r.points || 0; }
+  return sum;
+}
+function totalPoints(){
+  return Object.values(deckDays).reduce((a, r) => a + (r.points || 0), 0) + Object.values(days).reduce((a, r) => a + (r.points || 0), 0);
+}
+const levelStart = n => LEVEL_STEP * (n - 1) * n / 2;
+function levelOf(p){ let n = 1; while (p >= levelStart(n + 1)) n++; return n; }
+// Sterne nach der niedrigsten Stufe aller Wörter der Unit; es zählt die höchste erfüllte Bedingung:
+// ★ Erkennen überall ≥ 2, ★★ Schreiben überall ≥ 3, ★★★ Schreiben überall = 6 (gelernt).
 function starsFor(list){
   if (!list.length) return 0;
-  const min = Math.min(...list.map(w => boxOf(w, "recall")));
-  return STAR_LEVELS.filter(l => min >= l).length;
+  const rc = Math.min(...list.map(w => boxOf(w, "recall"))), rg = Math.min(...list.map(w => boxOf(w, "recognize")));
+  return rc >= LEARNED ? 3 : rc >= 3 ? 2 : rg >= 2 ? 1 : 0;
 }
-function starsByUnit(){
+function unitStars(list){
   const m = {};
-  for (const u of unitsOf()) m[u] = starsFor(words().filter(v => unitKey(v) === u));
+  for (const u of unitsIn(list)) m[u] = starsFor(list.filter(v => unitKey(v) === u));
   return m;
 }
+function starsByUnit(){ return unitStars(words()); }
 function starsHtml(n){
   return '<span class="stars" aria-label="' + n + ' von 3 Sternen">' + [0, 1, 2].map(i => '<i class="' + (i < n ? "on" : "") + '">★</i>').join("") + "</span>";
 }
-// Tagesaufgabe: eine Wiederholungsrunde hat alle fälligen Karten (aller Sets) erledigt,
-// oder es wurden heute mindestens DAY_MIN_WORDS Wörter geübt.
+const secureCount = list => list.filter(w => boxOf(w, "recall") >= LEARNED).length;
+
+/* ---------- Abzeichen ---------- */
+// Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
+const BADGES = [
+  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7 },
+  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30 },
+  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100 },
+  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2 },
+  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500 }
+];
+const SET_BADGES = [
+  { key: "set_first_unit_3stars", icon: "star",  name: "Erste Unit geschafft", desc: "Eine Unit mit 3 Sternen", test: x => x.stars.some(n => n === 3) },
+  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1) },
+  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50 },
+  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100 },
+  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250 },
+  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3) }
+];
+const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆" };
+function badgeCtx(){
+  const per = decks.map(d => { const list = wordsOf(d.id); return { d, stars: Object.values(unitStars(list)), secure: secureCount(list) }; });
+  const langs = new Set(per.filter(x => x.stars.some(n => n === 3)).map(x => String(x.d.lang || "").slice(0, 2).toLowerCase()));
+  return { per, best: bestStreak(), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
+}
+// Prüft alle Abzeichen und vergibt neue. Gibt die neuen zurück (für Anzeige und Animation).
+function checkBadges(){
+  if (!user) return [];
+  const c = badgeCtx(), got = [];
+  const earn = (key, deck_id, def, deckName) => {
+    if (badges[key]) return;
+    const b = { deck_id, earned_at: new Date().toISOString() };
+    badges[key] = b; badgeQueue[key] = b; got.push({ def, deckName });
+  };
+  for (const def of BADGES) if (def.test(c)) earn(def.key, null, def);
+  for (const x of c.per) for (const def of SET_BADGES) if (def.test(x)) earn(def.key + ":" + x.d.id, x.d.id, def, x.d.name);
+  if (got.length) { saveLocal(); scheduleFlush(); }
+  return got;
+}
+const badgeTitle = b => b.def.name + (b.deckName ? " · " + b.deckName : "");
+
+// Tagesaufgabe: mindestens DAY_MIN_WORDS gewertete Antworten an einem Tag, oder eine gewertete Runde
+// endet und danach ist in keinem Set mehr etwas fällig. Freies Üben zählt nicht.
 function qualifyToday(){
   const d = isoDay(), r = days[d];
   if (!r || r.qualified) return;
-  r.qualified = true; r.points += DAY_BONUS; dayQueue[d] = r;
+  r.qualified = true; r.points = DAY_BONUS; dayQueue[d] = r;
   if (S) { S.points += DAY_BONUS; S.dayDone = true; const st = streak(); if (MILESTONES.includes(st)) S.milestone = st; }
 }
-// Zählt ein geübtes Wort für heute, vergibt Punkte und prüft die Tagesaufgabe.
-function countDay(res, scored){
-  const d = isoDay();
+// Eine gewertete Antwort (erster Versuch) zählen: Tag gesamt + Set, Punkte nach Richtung.
+function countAnswer(dir, res){
+  const d = isoDay(), pts = POINTS[dir][res] || 0;
   const r = { words: 0, points: 0, qualified: false, ...(days[d] || {}) };
   r.words++;
-  if (scored) { r.points += POINTS[res] || 0; S.points += POINTS[res] || 0; }
   days[d] = r; dayQueue[d] = r;
+  const k = d + "|" + deckId;
+  const x = { words: 0, points: 0, ...(deckDays[k] || {}) };
+  x.words++; x.points += pts;
+  deckDays[k] = x; deckDayQueue[k] = x;
+  if (S) S.points += pts;
   if (r.words >= DAY_MIN_WORDS) qualifyToday();
 }
 let celebrateTimer = null;
@@ -268,17 +354,50 @@ function renderRewards(){
   $("streakLabel").textContent = st === 1 ? "Tag" : "Tage";
   $("flame").classList.toggle("lit", !!(today && today.qualified));
   $("flame").title = today && today.qualified ? "Heute geschafft!" : "Schaffe heute deine Tagesaufgabe, damit die Serie weitergeht.";
-  $("pointsNum").textContent = totalPoints().toLocaleString("de-DE");
-  const stars = Object.values(starsByUnit());
-  $("starsNum").textContent = stars.reduce((a, b) => a + b, 0);
-  $("starsMax").textContent = stars.length * 3;
+  const pts = totalPoints(), lvl = levelOf(pts), lo = levelStart(lvl), hi = levelStart(lvl + 1);
+  $("levelNum").textContent = lvl;
+  $("lvlBar").style.width = Math.round((pts - lo) / (hi - lo) * 100) + "%";
+  $("lvlText").textContent = pts.toLocaleString("de-DE") + " Punkte · noch " + (hi - pts).toLocaleString("de-DE") + " bis Level " + (lvl + 1);
+  $("lvlBarBox").setAttribute("aria-label", "Level " + lvl + ", " + (pts - lo) + " von " + (hi - lo) + " Punkten bis Level " + (lvl + 1));
+  const n = today ? today.words : 0;
   $("dayGoal").textContent = today && today.qualified ? "Tagesaufgabe geschafft ✓"
-    : "Tagesaufgabe: alle fälligen Wörter oder " + DAY_MIN_WORDS + " Wörter üben" + (today && today.words ? " (" + Math.min(today.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS + ")" : "");
+    : "Tagesaufgabe: alles Fällige wiederholen oder " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“" + (n ? " (" + Math.min(n, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS + ")" : "");
+}
+// Eine Karte pro Set: fällige Wörter, Fortschritt, Punkte, Sterne. Tippen wählt das Set.
+function renderSets(){
+  const box = $("setCards"); box.innerHTML = "";
+  const from = weekStart();
+  for (const d of decks) {
+    const list = wordsOf(d.id), due = dueFor("mixed", list).length, sec = secureCount(list);
+    const st = Object.values(unitStars(list)), stars = st.reduce((a, b) => a + b, 0);
+    const b = document.createElement("button"); b.type = "button"; b.className = "setCard"; b.id = "set-" + d.id;
+    b.setAttribute("aria-pressed", d.id === deckId);
+    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig" : "nichts fällig") + "</span></span>" +
+      '<span class="setBar" role="img" aria-label="' + sec + " von " + list.length + ' Wörtern sicher"><i style="width:' + (list.length ? sec / list.length * 100 : 0) + '%"></i></span>' +
+      '<span class="setMeta"><span>' + sec + " von " + list.length + " Wörtern sicher</span>" +
+      "<span>" + deckPoints(d.id).toLocaleString("de-DE") + " Punkte · " + deckPoints(d.id, from).toLocaleString("de-DE") + " diese Woche</span>" +
+      '<span><span class="stars"><i class="on">★</i></span> ' + stars + " / " + st.length * 3 + "</span></span>";
+    b.onclick = () => { selectDeck(d.id); renderHome(); };
+    box.append(b);
+  }
+}
+function renderBadges(){
+  const box = $("badgeList"); box.innerHTML = "";
+  const tile = (key, def, deckName) => {
+    const b = badges[key];
+    return '<div class="badge' + (b ? "" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
+      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small></span></div>";
+  };
+  const group = (title, html) => '<div class="badgeGroup"><div class="label">' + esc(title) + '</div><div class="badges">' + html + "</div></div>";
+  let html = group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
+  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name)).join(""));
+  box.innerHTML = html;
 }
 async function loadRanking(){
   const box = $("rankingBox");
   try {
-    const { data, error } = await sb.rpc("ranking");
+    // lokales Datum mitschicken, damit "letzte 7 Tage" auch um Mitternacht stimmt (Fix 15)
+    const { data, error } = await sb.rpc("ranking", { p_today: isoDay() });
     if (error || !data || !data.length) { box.hidden = true; return; }
     $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + esc(r.display_name) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
     box.hidden = false;
@@ -311,9 +430,15 @@ function isDue(w, dir, today){
   if (dir === "recall" && !recallOpen(w)) return false;
   return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
 }
-function dueCards(list){
+// Fällige Karten einer Variante bei "Heute fällig". Einzelrichtung: nur Karten dieser Richtung.
+// Gemischt: eine Karte pro Wort; ist das Wort in beiden Richtungen fällig, kommt Abrufen (Schreiben) dran.
+function dueFor(variant, list){
   const t = dayNum(Date.now()), out = [];
-  for (const w of list || words()) for (const dir of DIRS) if (isDue(w, dir, t)) out.push({ w, dir });
+  for (const w of list || words()) {
+    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
+    if (variant === "recall" ? rc : variant === "recognize" ? rg : (rc || rg))
+      out.push({ w, dir: variant === "mixed" ? (rc ? "recall" : "recognize") : variant });
+  }
   return out;
 }
 function anyDue(){ const t = dayNum(Date.now()); return vocab.some(w => DIRS.some(dir => isDue(w, dir, t))); }
@@ -326,8 +451,10 @@ function markIntroduced(id){
   const l = newLog(); if (!l.ids.includes(id)) l.ids.push(id);
   LS.set("u." + user.id + ".newday", l);
 }
-function newLimit(){ const n = user && user.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
-function newLeft(){ return Math.max(0, newLimit() - newLog().ids.length); }
+// Limit pro Kind und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
+function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
+function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
+function newLeft(){ return Math.max(0, newLimit() - newToday()); }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
   const seenToday = new Set(newLog().ids);
@@ -403,13 +530,15 @@ function speak(text){
 }
 function esc(s){ const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 const unitKey = v => String(v.unit || "?");
-function unitsOf(){ const s = new Set(words().map(unitKey));
+function unitsIn(list){ const s = new Set(list.map(unitKey));
   return [...s].sort((a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || a.localeCompare(b)); }
+function unitsOf(){ return unitsIn(words()); }
 function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
 
 /* ---------- vocabulary sets ---------- */
 function curDeck(){ return decks.find(d => d.id === deckId) || { id: deckId, name: "", lang: "en-GB", lang_name: "Englisch" }; }
 function words(){ return vocab.filter(v => v.deck === deckId); }
+function wordsOf(id){ return vocab.filter(v => v.deck === id); }
 function unitOn(u){ return !unitsOff.has(u); }
 function saveUnits(){ if (user && deckId) LS.set("u." + user.id + ".unitsoff." + deckId, [...unitsOff]); }
 function selectDeck(id){
@@ -466,15 +595,16 @@ $("loginForm").onsubmit = async e => {
 };
 $("logoutBtn").onclick = async () => {
   await flush();
-  if (Object.keys(queue).length && !confirmLogoutPending) {
+  if (pendingCount() && !confirmLogoutPending) {
     confirmLogoutPending = true;
     $("profileSync").textContent = "Achtung: Es sind noch Ergebnisse nicht gespeichert, weil kein Internet da ist. Nochmal auf „Abmelden“ tippen, um sie zu verwerfen.";
     return;
   }
   confirmLogoutPending = false;
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
-  if (user) { LS.del("u." + user.id + ".queue"); LS.del("u." + user.id + ".dayqueue"); }
-  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; days = {}; dayQueue = {};
+  if (user) for (const q of ["queue", "dayqueue", "deckdayqueue", "badgequeue"]) LS.del("u." + user.id + "." + q);
+  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; dueDir = "mixed"; access = {};
+  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {};
   $("hello").textContent = "Vokabelheft"; $("sync").hidden = true;
   show("login");
 };
@@ -491,10 +621,15 @@ async function startFor(uid){
   vocab = LS.get(k + "vocab", []);
   decks = LS.get(k + "decks", []);
   deckId = LS.get(k + "deck", null); unitsFor = null;
+  dueDir = LS.get(k + "duedir", "mixed"); if (!DUE_DIRS.includes(dueDir)) dueDir = "mixed";
   progress = LS.get(k + "progress", {});
   queue = LS.get(k + "queue", {});
   if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
+  access = LS.get(k + "access", {});
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
+  deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});
+  badges = LS.get(k + "badges", {}); badgeQueue = LS.get(k + "badgequeue", {});
+  upgradeRewards(k);
   if (vocab.length) afterLoad();
   const online = await refreshFromServer();
   if (!vocab.length) {
@@ -505,8 +640,28 @@ async function startFor(uid){
     $("loadingLogout").onclick = () => $("logoutBtn").onclick();
     show("loading"); return;
   }
+  if (online) checkBadges();   // nachträglich verdiente Abzeichen (z. B. nach der Umstellung)
   afterLoad();
   flush();
+}
+// Bis Phase 2 enthielt practice_days.points alle Punkte des Tages. Jetzt steht dort nur der Tagesbonus,
+// die Wortpunkte stehen pro Set in deck_days. Lokal gespeicherte Tage (auch noch nicht hochgeladene)
+// werden einmalig genauso umgerechnet wie in migration-ebenen.sql (Wortpunkte → Set "englisch").
+function upgradeRewards(k){
+  if (LS.get(k + "rewardsv", 1) >= 2) return;
+  const target = decks.some(d => d.id === "englisch") ? "englisch" : (decks[0] ? decks[0].id : deckId);
+  const split = (src, deckTarget) => {
+    for (const [d, r] of Object.entries(src)) {
+      const bonus = r.qualified && r.points >= DAY_BONUS ? DAY_BONUS : 0, rest = (r.points || 0) - bonus;
+      src[d] = { words: r.words || 0, points: bonus, qualified: !!r.qualified };
+      const key = d + "|" + target;
+      if (target && (rest > 0 || r.words) && !deckTarget[key]) deckTarget[key] = { words: r.words || 0, points: rest };
+    }
+  };
+  split(days, deckDays);
+  split(dayQueue, deckDayQueue);
+  LS.set(k + "rewardsv", 2);
+  LS.set(k + "days", days); LS.set(k + "dayqueue", dayQueue); LS.set(k + "deckdays", deckDays); LS.set(k + "deckdayqueue", deckDayQueue);
 }
 // Supabase liefert höchstens 1000 Zeilen pro Abfrage. Deshalb seitenweise laden.
 // query() muss jedes Mal eine neue, eindeutig sortierte Abfrage bauen. Ergebnis wie bei Supabase: {data, error}.
@@ -523,21 +678,23 @@ async function fetchAll(query){
 async function refreshFromServer(){
   if (!user) return false;
   try {
-    const [p, d, v, pr] = await Promise.all([
-      sb.from("profiles").select("*").eq("id", user.id).single(),
+    const [p, d, v, pr, a] = await Promise.all([
+      sb.from("profiles").select("id,username,display_name,role").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
       fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,hint,sort").order("sort").order("id")),
-      fetchAll(() => sb.from("progress").select("word_id,direction,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id").order("direction"))
+      fetchAll(() => sb.from("progress").select("word_id,direction,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id").order("direction")),
+      sb.from("deck_access").select("deck_id,new_per_day").eq("user_id", user.id)
     ]);
-    if (p.error || d.error || v.error || pr.error) throw (p.error || d.error || v.error || pr.error);
+    if (p.error || d.error || v.error || pr.error || a.error) throw (p.error || d.error || v.error || pr.error || a.error);
     user = p.data; decks = d.data; vocab = v.data;
+    access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
     const fresh = {};
     for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
     for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win
     progress = fresh;
     const k = "u." + user.id + ".";
-    LS.set(k + "profile", user); LS.set(k + "decks", decks); LS.set(k + "vocab", vocab); LS.set(k + "progress", progress);
-    await refreshDays();
+    LS.set(k + "profile", user); LS.set(k + "decks", decks); LS.set(k + "vocab", vocab); LS.set(k + "progress", progress); LS.set(k + "access", access);
+    await refreshRewards();
     return true;
   } catch (e) { return false; }
 }
@@ -557,44 +714,62 @@ function saveLocal(){
   const k = "u." + user.id + ".";
   LS.set(k + "progress", progress); LS.set(k + "queue", queue);
   LS.set(k + "days", days); LS.set(k + "dayqueue", dayQueue);
+  LS.set(k + "deckdays", deckDays); LS.set(k + "deckdayqueue", deckDayQueue);
+  LS.set(k + "badges", badges); LS.set(k + "badgequeue", badgeQueue);
 }
-// Übungstage vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
-async function refreshDays(){
-  try {
-    const r = await fetchAll(() => sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", user.id).order("datum"));
-    if (r.error) return;
+// Alles, was noch hochgeladen werden muss (Lernstand, Tage, Set-Tage, Abzeichen). Fix 16.
+function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length; }
+// Belohnungen vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
+// Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
+async function refreshRewards(){
+  const uid = user.id;
+  const [pd, dd, bg] = await Promise.all([
+    fetchAll(() => sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
+    fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
+    fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e }))
+  ]);
+  if (!pd.error) {
     const fresh = {};
-    for (const x of r.data) fresh[x.datum] = { words: x.words, points: x.points, qualified: x.qualified };
-    for (const [d, x] of Object.entries(dayQueue)) fresh[d] = x;   // nicht hochgeladene Tage gewinnen
-    days = fresh; LS.set("u." + user.id + ".days", days);
+    for (const x of pd.data) fresh[x.datum] = { words: x.words, points: x.points, qualified: x.qualified };
+    for (const [d, x] of Object.entries(dayQueue)) fresh[d] = x;
+    days = fresh;
+  }
+  if (!dd.error) {
+    const fresh = {};
+    for (const x of dd.data) fresh[x.datum + "|" + x.deck_id] = { words: x.words, points: x.points };
+    for (const [k, x] of Object.entries(deckDayQueue)) fresh[k] = x;
+    deckDays = fresh;
+  }
+  if (!bg.error) {
+    const fresh = {};
+    for (const x of bg.data) fresh[x.badge_key] = { deck_id: x.deck_id, earned_at: x.earned_at };
+    for (const [k, x] of Object.entries(badgeQueue)) { if (fresh[k]) delete badgeQueue[k]; else fresh[k] = x; }
+    badges = fresh;
+  }
+  saveLocal();
+}
+// Eine Warteschlange hochladen. Nur Einträge, die sich währenddessen nicht geändert haben, werden entfernt.
+async function push(table, q, toRow, opts){
+  const keys = Object.keys(q); if (!keys.length) return;
+  const sent = { ...q }, now = new Date().toISOString();
+  try {
+    const { error } = await sb.from(table).upsert(keys.map(k => toRow(k, sent[k], now)), opts);
+    if (!error) { for (const k of keys) if (q[k] === sent[k]) delete q[k]; saveLocal(); }
   } catch (e) {}
 }
 async function flush(){
   if (!user || flushing) return;
-  const ids = Object.keys(queue), dIds = Object.keys(dayQueue);
-  if (!ids.length && !dIds.length) { updateSync(); return; }
+  if (!pendingCount()) { updateSync(); return; }
   flushing = true;
-  const now = new Date().toISOString();
-  if (ids.length) {
-    const sent = { ...queue };
-    const rows = ids.map(k => { const [word_id, direction] = splitKey(k); return { user_id: user.id, word_id, direction, ...sent[k], updated_at: now }; });
-    try {
-      const { error } = await sb.from("progress").upsert(rows, { onConflict: "user_id,word_id,direction" });
-      if (!error) {
-        // only drop entries that did not change while uploading
-        for (const k of ids) if (queue[k] === sent[k]) delete queue[k];
-        saveLocal();
-      }
-    } catch (e) {}
-  }
-  if (dIds.length) {
-    const sent = { ...dayQueue };
-    const rows = dIds.map(d => ({ profile_id: user.id, datum: d, words: sent[d].words, points: sent[d].points, qualified: sent[d].qualified, updated_at: now }));
-    try {
-      const { error } = await sb.from("practice_days").upsert(rows, { onConflict: "profile_id,datum" });
-      if (!error) { for (const d of dIds) if (dayQueue[d] === sent[d]) delete dayQueue[d]; saveLocal(); }
-    } catch (e) {}
-  }
+  const uid = user.id;
+  await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction, ...r, updated_at: now }; },
+    { onConflict: "user_id,word_id,direction" });
+  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, points: r.points, qualified: r.qualified, updated_at: now }),
+    { onConflict: "profile_id,datum" });
+  await push("deck_days", deckDayQueue, (k, r, now) => { const [datum, deck_id] = splitDay(k); return { profile_id: uid, datum, deck_id, words: r.words, points: r.points, updated_at: now }; },
+    { onConflict: "profile_id,datum,deck_id" });
+  await push("badges", badgeQueue, (k, r) => ({ profile_id: uid, badge_key: k, deck_id: r.deck_id, earned_at: r.earned_at }),
+    { onConflict: "profile_id,badge_key", ignoreDuplicates: true });
   flushing = false; updateSync();
 }
 function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }
@@ -602,10 +777,10 @@ window.addEventListener("online", flush);
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "hidden") return flush();
   // App wieder geöffnet: neue Vokabeln holen, aber nicht mitten in einer Runde
-  if (user && navigator.onLine && !S && await refreshFromServer()) afterLoad();
+  if (user && navigator.onLine && !S && await refreshFromServer()) { checkBadges(); afterLoad(); }
 });
 function updateSync(){
-  const n = Object.keys(queue).length;
+  const n = pendingCount();
   $("sync").hidden = !user;
   $("sync").classList.toggle("pending", n > 0);
   $("syncText").textContent = n ? n + " wartet auf Internet" : "gespeichert";
@@ -650,24 +825,26 @@ function migrateFrom(localId){
 /* ---------- practice home ---------- */
 function renderHome(){
   if (!user) return;
-  const deckBox = $("deckChips"); deckBox.innerHTML = "";
-  $("deckPick").hidden = decks.length < 2;
-  for (const d of decks){
-    const c = document.createElement("button"); c.className = "chip"; c.id = "deck-" + d.id;
-    const due = dueCards(vocab.filter(v => v.deck === d.id)).length;
-    c.textContent = d.name + (due ? " · " + due + " fällig" : ""); c.setAttribute("aria-pressed", d.id === deckId);
-    c.onclick = () => { selectDeck(d.id); renderHome(); };
-    deckBox.append(c);
-  }
+  renderSets();
   const all = words();
-  const due = dueCards().length;
-  $("st-due").textContent = due;
+  $("st-due").textContent = dueFor("mixed").length;   // Wörter mit mindestens einer fälligen Richtung
   $("st-learning").textContent = all.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
   $("st-learned").textContent = all.filter(w => boxOf(w, "recall") >= LEARNED).length;
   $("st-new").textContent = all.filter(w => boxOf(w, "recognize") === 0).length;
-  $("dueTitle").textContent = due ? "Heute fällig: " + due + (due === 1 ? " Karte" : " Karten") : "Heute ist nichts fällig";
-  $("dueSub").textContent = due ? (due > DUE_ROUND ? "Runden mit je " + DUE_ROUND + " Karten" : "Los geht's!") : "Super, alles wiederholt!";
-  $("startDue").disabled = !due;
+  const L = curDeck().lang_name, NAMES = { recall: "Schreiben", recognize: "Erkennen", mixed: "Gemischt" };
+  const SUBS = { recall: "Deutsch → " + L, recognize: L + " → Deutsch", mixed: "beide Richtungen" };
+  let anyN = 0;
+  for (const v of DUE_DIRS) {
+    const n = dueFor(v).length; anyN += n;
+    const b = $("due-" + v);
+    b.disabled = !n;
+    // die zuletzt gewählte Variante ist hervorgehoben
+    b.className = "btn hero " + (v === dueDir && n ? "green" : "ghost");
+    b.setAttribute("aria-pressed", v === dueDir);
+    $("dueN-" + v).textContent = NAMES[v] + ": " + (n ? n + " fällig" : "nichts fällig");
+    $("dueS-" + v).textContent = SUBS[v];
+  }
+  $("dueNote").textContent = !anyN ? "Super, alles wiederholt!" : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
   const units = unitsOf();
   const box = $("unitChips"); box.innerHTML = "";
@@ -704,11 +881,11 @@ function renderHome(){
 // Eine Runde ist eine Liste von Karten {w, dir, rep}. rep > 0 = Wiederholung am Rundenende (nur Übung).
 let S = null;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function pickRound(kind){
+function pickRound(kind, dir){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueCards().sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed").sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
@@ -719,12 +896,15 @@ function pickRound(kind){
   return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
     .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
 }
-function start(kind){
-  const round = pickRound(kind); if (!round.length) return;
-  S = { kind, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit() };
+function start(kind, dir){
+  const round = pickRound(kind, dir); if (!round.length) return;
+  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()) };
   show("session"); renderCard();
 }
-$("startDue").onclick = () => start("due");
+for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
+  dueDir = v; if (user) LS.set("u." + user.id + ".duedir", v);
+  start("due", v);
+};
 $("startNew").onclick = () => start("new");
 $("startFree").onclick = () => start("free");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
@@ -816,13 +996,19 @@ function record(c, res){
       last_seen: now
     };
     setRow(w, dir, r);
+    // Schreiben deckt Erkennen mit ab: richtig geschrieben und Erkennen heute auch fällig → Erkennen +1,
+    // ohne zusätzliche Punkte und ohne die Zähler zu ändern (es wurde ja keine Erkennen-Karte beantwortet).
+    if (dir === "recall" && res === "ok" && isDue(w, "recognize")) {
+      const g = row(w, "recognize");
+      setRow(w, "recognize", { ...g, box: Math.min(LEARNED, g.box + 1), last_seen: now });
+    }
     // Erkennen hat Stufe 2 erreicht: Abrufen freischalten, erstmals fällig ab morgen.
     if (dir === "recognize" && r.box >= RECALL_FROM) {
       const rc = row(w, "recall");
       if (!rc || rc.box < 1) setRow(w, "recall", { box: 1, right_count: rc ? rc.right_count : 0, wrong_count: rc ? rc.wrong_count : 0, last_seen: now });
     }
   }
-  countDay(res, scored);   // zählt auch beim freien Üben für die Tagesaufgabe (10 Wörter)
+  if (scored) countAnswer(dir, res);   // freies Üben zählt weder für Punkte noch für die Tagesaufgabe
   saveLocal(); updateSync(); scheduleFlush();
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
@@ -833,27 +1019,35 @@ function finish(){
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
-     S.kind === "free" ? "<br>Freies Üben zählt nicht für die Stufen und gibt keine Punkte, aber für die Tagesaufgabe." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
+     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen, Punkte und Tagesaufgabe." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
-  if (S.kind === "due" && S.results.length && !anyDue()) { qualifyToday(); saveLocal(); }
+  // Tagesaufgabe (b): eine gewertete Runde endet und danach ist in keinem Set mehr etwas fällig.
+  if (S.kind !== "free" && S.results.length && !anyDue()) { qualifyToday(); saveLocal(); }
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
+  const newBadges = S.kind === "free" ? [] : checkBadges();
+  const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
   const st = streak();
   const parts = [];
   if (S.points) parts.push('<span class="pill">+' + S.points + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
+  if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!</span>");
   for (const u of gained) parts.push('<span class="pill">' + esc(unitLabel(u)) + " " + starsHtml(after[u]) + "</span>");
+  for (const b of newBadges) parts.push('<span class="pill">' + BADGE_ICON[b.def.icon] + " " + esc(badgeTitle(b)) + "</span>");
   $("resultRewards").innerHTML = parts.join("");
+  // höchstens eine Animation: Serie > Level > Abzeichen > Sterne
   if (S.milestone) setTimeout(() => celebrate(FLAME_SVG, S.milestone + " Tage am Stück! Wahnsinn!"), 300);
+  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!"), 300);
+  else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  const more = pickRound(S.kind).length;
+  const more = pickRound(S.kind, S.dir).length;
   $("again").hidden = !more;
-  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueCards().length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
-$("again").onclick = () => start(S ? S.kind : "free");
+$("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);
 $("home").onclick = () => show("practice");
 
 /* ---------- list ---------- */
@@ -895,10 +1089,11 @@ $("listUnitSel").onchange = e => { listUnit = e.target.value; renderList(); };
 function renderProfile(){
   $("profileName").textContent = user.display_name || "Mein Profil";
   $("profileUser").textContent = "Benutzername: " + (user.username || "");
-  const n = Object.keys(queue).length;
+  const n = pendingCount();
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
   $("adminLink").hidden = user.role !== "admin";
   confirmLogoutPending = false;
+  renderBadges();
   loadRanking();
 }
 $("refreshBtn").onclick = async () => {
