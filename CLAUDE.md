@@ -5,7 +5,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 ## Stack and constraints
 
 - **No build step, no package manager, no framework.** Plain HTML/CSS/vanilla JS. Each page has one inline `<script>` wrapped in an IIFE. Edit files directly; deploy = push to the Pages branch.
-- **No third-party requests besides Supabase.** The Supabase JS client is vendored as [lib/supabase.js](lib/supabase.js) (v2.117.3, minified UMD, exposes `window.supabase`). Don't swap it for a CDN link and don't edit it by hand.
+- **No third-party requests from the browser besides Supabase.** (The `vokabeln-foto` Edge Function calls the Claude API server-side.) The Supabase JS client is vendored as [lib/supabase.js](lib/supabase.js) (v2.117.3, minified UMD, exposes `window.supabase`). Don't swap it for a CDN link and don't edit it by hand.
 - **UI copy, code comments and user docs are in German.** Keep it that way. The audience is children, so messages are short, friendly and use "du".
 - No tests or linter. To try it locally, serve the folder (e.g. `python3 -m http.server`) and open `index.html` / `admin.html`; it talks to the real Supabase project in [config.js](config.js).
 
@@ -20,6 +20,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [sw.js](sw.js) | Service worker, network-first with cache fallback for same-origin GETs only |
 | [supabase/schema.sql](supabase/schema.sql) | Tables, RLS policies, signup trigger, `progress_overview` view. Idempotent; run in SQL Editor |
 | [supabase/seed.sql](supabase/seed.sql) | Initial 131 words (Units 1–6). Re-runnable |
+| [supabase/functions/vokabeln-foto/index.ts](supabase/functions/vokabeln-foto/index.ts) | Deno Edge Function: admin-only (`rpc is_admin`), sends a photo to Claude (`claude-opus-5-5`, JSON-schema output), returns `{unit, words:[{en,de}]}`. Needs secret `ANTHROPIC_API_KEY`. Stores nothing |
 | [README.md](README.md) | German setup guide for the owner (Supabase, Pages, iPad, adding words) |
 | `vocab.json`, `ANLEITUNG.md` | **Legacy** from the earlier offline-only/Netlify version. Not loaded by the current app |
 
@@ -56,6 +57,7 @@ If you change the schema, update `schema.sql` so it stays idempotent (`if not ex
 - Sections: Vokabelsets (create/rename/delete; delete refused while the deck has words), Kinder (per-kid deck checkboxes write `deck_access`), import, word table (filtered by deck, then unit).
 - Inline edits save on `change`. Delete needs two clicks ("Wirklich?").
 - **Import** goes into the deck chosen in `importDeck` and accepts a JSON array or `{unit?, words:[...]}`, with or without ```` ``` ```` fences. Each word needs `en`, `de`, optionally `unit` and `id`. It matches existing words in that deck by `id` or by `unit|en` (case-insensitive) and classifies them as `neu` / `ändern` / `gleich`, then upserts everything except `gleich`. This is the format the owner gets from Claude when they photograph new textbook pages.
+- **Photo import**: "Foto auslesen" shrinks each image in the browser (max 2000 px JPEG), calls the `vokabeln-foto` function via `sb.functions.invoke`, writes the result as JSON into the import textarea and runs the preview. The preview additionally flags `anderswo` ("schon da": same `en` exists in another unit of the deck, unchecked by default) and skips duplicates within the batch. Each preview row has a checkbox; only checked rows (`p.use`) are upserted.
 
 ## When changing things
 

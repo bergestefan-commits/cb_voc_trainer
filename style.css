@@ -105,3 +105,11 @@ textarea{width:100%;min-height:140px;border:2px solid var(--line);border-radius:
 .pickList .check{padding:6px 0;margin:0}
 .pickList .check input{width:20px;height:20px}
 .pickList .check.all{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:4px}
+label.btn{display:inline-flex;align-items:center;cursor:pointer}
+.btn.busy{opacity:.55;pointer-events:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.8rem;font-weight:700;white-space:nowrap;background:var(--paper);border:1px solid var(--line)}
+.tag.neu{border-color:var(--cover);color:var(--cover)}
+.tag.ändern{border-color:var(--warn);color:var(--warn)}
+.tag.anderswo{border-color:var(--ink);color:var(--ink)}
+.tag.gleich{color:var(--muted)}

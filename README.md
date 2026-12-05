@@ -14,6 +14,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `lib/supabase.js` | Supabase-Bibliothek (v2.117.3), lokal abgelegt, damit nichts von fremden Servern geladen wird |
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln |
 | `supabase/seed.sql` | Die 131 Vokabeln aus Unit 1–6 |
+| `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
 
@@ -58,12 +59,41 @@ und die Zugriffsregeln in der Datenbank legen fest, wer was darf.
 
 ## 4. Neue Vokabeln
 
-1. Schick Claude Fotos der neuen Heftseiten. Du bekommst eine JSON-Liste zurück.
-2. Öffne `…/vokabelheft/admin.html`, melde dich als `stefan` an, wähle unter **Vokabeln importieren** das Set und füge die Liste ein.
-3. Mit **Vorschau** prüfen, dann **Importieren**. Die Kinder bekommen die Wörter beim nächsten Öffnen der App.
+**Mit Foto (nach Einrichtung, siehe unten):**
+
+1. Öffne `…/vokabelheft/admin.html`, wähle unter **Vokabeln importieren** das Set und tippe auf **Foto auslesen**.
+   Auf dem iPad kannst du direkt fotografieren oder Bilder aus der Mediathek wählen, auch mehrere.
+2. Die erkannten Wörter erscheinen in der Vorschau, abgeglichen mit den vorhandenen:
+   **neu**, **ändern** (gleiches Wort in derselben Unit, andere Übersetzung), **gleich** (gibt es schon genau so)
+   und **schon da** (das Wort steht bereits in einer anderen Unit, deshalb nicht angehakt).
+3. Häkchen prüfen, bei Bedarf den Text im Feld korrigieren und erneut **Vorschau**, dann **Importieren**.
+
+**Ohne Foto-Funktion:** Schick Claude im Chat Fotos der Heftseiten, füge die JSON-Liste ins Feld ein, dann **Vorschau** und **Importieren**.
+
+Die Kinder bekommen neue Wörter beim nächsten Öffnen der App.
 
 Einzelne Wörter kannst du in der Tabelle direkt korrigieren oder löschen.
 Mehrere richtige Antworten trennst du mit ` / `, z. B. `grandad / grandfather`.
+
+### Foto-Funktion einrichten (einmalig)
+
+Die Fotos werden über eine kleine Funktion in Supabase an die Claude-API von Anthropic geschickt.
+Der Browser spricht dabei weiter nur mit Supabase. Kosten: etwa 1–3 Cent pro Foto.
+
+1. Auf https://console.anthropic.com ein Konto anlegen, etwas Guthaben aufladen und unter **API Keys** einen Schlüssel erstellen.
+2. Supabase-Dashboard → **Edge Functions → Secrets**: neues Secret `ANTHROPIC_API_KEY` mit dem Schlüssel anlegen.
+3. **Edge Functions → Deploy a new function → Via Editor**: Name `vokabeln-foto`,
+   den Inhalt von `supabase/functions/vokabeln-foto/index.ts` einfügen und **Deploy** klicken.
+   (Mit der Supabase-CLI geht es auch: `supabase functions deploy vokabeln-foto`.)
+4. Meldet die Verwaltung „Invalid JWT“, schalte bei der Funktion unter **Details** „Verify JWT with legacy secret“ aus.
+   Die Funktion prüft selbst, ob ein Admin angemeldet ist.
+
+**Schlüssel abgelaufen?** Hat dein API-Schlüssel ein Ablaufdatum, meldet die Verwaltung danach „Schlüssel … abgelaufen“.
+Dann in der Anthropic Console einen neuen Schlüssel erstellen und in Supabase unter **Edge Functions → Secrets** den Wert von `ANTHROPIC_API_KEY` ersetzen.
+Die Funktion musst du dafür nicht neu deployen. Den Schlüssel nie in `config.js` oder eine andere Datei im Repository schreiben.
+
+Das Foto wird nirgends gespeichert, auch nicht in Supabase. Anthropic verarbeitet es nur für die Antwort.
+Nur Admins können die Funktion nutzen.
 
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 
@@ -90,6 +120,7 @@ und alle vorhandenen Kinder bekommen Zugriff darauf. Lernstand bleibt erhalten.
 
 Gespeichert werden pro Kind nur Benutzername, Anzeigename und Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt).
 Keine echten E-Mail-Adressen, keine Fotos, keine Geräte-Daten.
+Fotos von Vokabelseiten, die du in der Verwaltung ausliest, gehen einmalig an Anthropic (Claude) und werden nicht gespeichert.
 
 ## Wenn Supabase pausiert
 

@@ -72,12 +72,17 @@
 
     <section class="sheet">
       <h2>Vokabeln importieren</h2>
-      <p class="muted">Füge hier die Liste ein, die du von Claude bekommst (JSON). Bestehende Wörter mit gleicher ID werden aktualisiert, neue hinzugefügt.</p>
+      <p class="muted">Fotografiere eine Vokabelseite oder füge eine Liste als JSON ein. In der Vorschau siehst du, was neu ist, was sich ändert und was es schon gibt. Importiert wird nur, was angehakt ist.</p>
       <div class="row">
         <div class="field" style="max-width:240px"><label class="label" for="importDeck">Set</label>
           <select class="textIn" id="importDeck"></select></div>
         <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
           <input class="textIn" id="importUnit" inputmode="numeric" placeholder="z. B. 7"></div>
+      </div>
+      <div class="row">
+        <label class="btn" for="photoIn" id="photoBtn">Foto auslesen</label>
+        <input type="file" id="photoIn" accept="image/*" multiple hidden>
+        <span class="note">Du kannst mehrere Fotos auf einmal wählen. Claude liest die Vokabeln aus, das dauert pro Foto etwa eine halbe Minute.</span>
       </div>
       <textarea id="importText" placeholder='[{"en": "kitchen", "de": "Küche"}, …]'></textarea>
       <div class="row">
@@ -86,7 +91,7 @@
       </div>
       <div id="importMsg" class="feedback" hidden></div>
       <div class="tablewrap" id="previewWrap" hidden>
-        <table><thead><tr><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th></tr></thead><tbody id="previewBody"></tbody></table>
+        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th></tr></thead><tbody id="previewBody"></tbody></table>
       </div>
     </section>
 
@@ -356,52 +361,134 @@ function parseImport(){
   const inDeck = vocab.filter(v => v.deck === deck);
   const byId = new Map(inDeck.map(v => [v.id, v]));
   const byKey = new Map(inDeck.map(v => [String(v.unit) + "|" + v.en.toLowerCase(), v]));
+  const byEn = new Map();
+  for (const v of inDeck) { const k = v.en.toLowerCase(); if (!byEn.has(k)) byEn.set(k, v); }
   const taken = new Set(vocab.map(v => v.id));
+  const seen = new Set();
   let sort = nextSort();
-  return words.filter(w => w && w.en && w.de).map(w => {
-    const u = String(w.unit != null ? w.unit : unit).trim();
+  const out = [];
+  for (const w of words) {
+    if (!w || !w.en || !w.de) continue;
+    const u = String(w.unit != null && String(w.unit).trim() ? w.unit : unit).trim();
     if (!u) throw new Error("Für „" + w.en + "“ fehlt die Unit. Trag oben eine Unit ein.");
     const en = String(w.en).trim(), de = String(w.de).trim();
-    const existing = (w.id && byId.get(w.id)) || byKey.get(u + "|" + en.toLowerCase());
+    const key = u + "|" + en.toLowerCase();
+    if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
+    seen.add(key);
+    const existing = (w.id && byId.get(w.id)) || byKey.get(key);
     if (existing) {
       const same = existing.en === en && existing.de === de && String(existing.unit) === u;
-      return { status: same ? "gleich" : "ändern", row: { id: existing.id, deck, unit: u, en, de, sort: existing.sort } };
+      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing,
+        row: { id: existing.id, deck, unit: u, en, de, sort: existing.sort } });
+      continue;
     }
-    return { status: "neu", row: { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, sort: sort++ } };
-  });
+    const elsewhere = byEn.get(en.toLowerCase());
+    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null,
+      row: { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, sort: sort++ } });
+  }
+  return out;
+}
+const STATUS = { neu: "neu", "ändern": "ändern", gleich: "gleich", anderswo: "schon da" };
+function renderPreview(){
+  const body = $("previewBody"); body.innerHTML = "";
+  for (const p of pendingImport) {
+    const tr = document.createElement("tr");
+    const was = p.old && p.status === "ändern"
+      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + "</div>"
+      : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
+    tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) +
+      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td>";
+    if (p.status !== "gleich") {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
+      cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
+      cb.onchange = () => { p.use = cb.checked; updateImportBtn(); };
+      tr.firstChild.append(cb);
+    }
+    body.append(tr);
+  }
+}
+function updateImportBtn(){
+  const n = pendingImport.filter(p => p.use).length;
+  $("importBtn").disabled = !n;
+  $("importBtn").textContent = n ? n + " importieren" : "Importieren";
 }
 $("previewBtn").onclick = () => {
   const msg = $("importMsg");
   try {
     pendingImport = parseImport();
-    const body = $("previewBody"); body.innerHTML = "";
-    for (const p of pendingImport) {
-      const tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + esc(p.status) + "</td><td>" + esc(p.row.unit) + "</td><td>" + esc(p.row.en) + "</td><td>" + esc(p.row.de) + "</td>";
-      body.append(tr);
-    }
+    renderPreview();
     const n = s => pendingImport.filter(p => p.status === s).length;
     msg.className = "feedback info"; msg.hidden = false;
-    msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert.";
+    msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert" +
+      (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + ".";
     $("previewWrap").hidden = !pendingImport.length;
-    $("importBtn").disabled = !pendingImport.some(p => p.status !== "gleich");
+    updateImportBtn();
   } catch (e) {
     pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
     msg.className = "feedback no"; msg.hidden = false;
     msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de.";
   }
 };
-$("importText").oninput = $("importDeck").onchange = () => { $("importBtn").disabled = true; };
+$("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
 $("importBtn").onclick = async () => {
-  const rows = pendingImport.filter(p => p.status !== "gleich").map(p => p.row);
+  const rows = pendingImport.filter(p => p.use).map(p => p.row);
   if (!rows.length) return;
   $("importBtn").disabled = true;
   const { error } = await sb.from("vocab").upsert(rows, { onConflict: "id" });
   const msg = $("importMsg"); msg.hidden = false;
   if (error) { msg.className = "feedback no"; msg.textContent = "Import fehlgeschlagen: " + error.message; $("importBtn").disabled = false; return; }
   msg.className = "feedback ok"; msg.textContent = rows.length + " Vokabeln gespeichert. Die Kinder sehen sie beim nächsten Öffnen der App.";
-  $("importText").value = ""; $("previewWrap").hidden = true; pendingImport = [];
+  $("importText").value = ""; $("previewWrap").hidden = true; pendingImport = []; updateImportBtn();
   loadVocab();
+};
+
+/* ---------- photo import ---------- */
+// Verkleinert das Foto im Browser (spart Upload und Kosten) und gibt JPEG als Base64 zurück.
+async function shrink(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error("Das Bild konnte nicht geöffnet werden")); i.src = url; });
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+async function readPhoto(file, langName){
+  const image = await shrink(file);
+  const { data, error } = await sb.functions.invoke("vokabeln-foto", { body: { image, media_type: "image/jpeg", lang_name: langName } });
+  if (error) {
+    let m = "";
+    try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Auswertung ist nicht erreichbar. Ist die Funktion in Supabase eingerichtet?");
+  }
+  return data;
+}
+$("photoIn").onchange = async () => {
+  const files = [...$("photoIn").files]; $("photoIn").value = "";
+  if (!files.length) return;
+  const deck = decks.find(d => d.id === $("importDeck").value);
+  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
+  if (!deck) { msg.className = "feedback no"; msg.textContent = "Leg zuerst oben ein Vokabelset an."; return; }
+  $("photoBtn").classList.add("busy"); $("previewBtn").disabled = true; $("importBtn").disabled = true;
+  const words = []; const problems = [];
+  for (let i = 0; i < files.length; i++) {
+    msg.textContent = "Lese Foto " + (i + 1) + " von " + files.length + " …";
+    try {
+      const r = await readPhoto(files[i], deck.lang_name);
+      for (const w of r.words || []) words.push(r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de });
+    } catch (e) { problems.push("Foto " + (i + 1) + ": " + (e.message || e)); }
+  }
+  $("photoBtn").classList.remove("busy"); $("previewBtn").disabled = false;
+  if (!words.length) { msg.className = "feedback no"; msg.textContent = problems.join(" ") || "Auf dem Foto habe ich keine Vokabeln gefunden."; return; }
+  $("importText").value = JSON.stringify(words, null, 1);
+  $("previewBtn").click();
+  if (problems.length) msg.textContent += " Achtung: " + problems.join(" ");
+  if (words.some(w => !w.unit) && !$("importUnit").value.trim()) {
+    msg.className = "feedback no";
+    msg.textContent = "Ich konnte auf dem Foto keine Unit erkennen. Trag oben die Unit ein und tipp auf „Vorschau“.";
+  }
 };
 
 /* ---------- boot ---------- */
