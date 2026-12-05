@@ -76,14 +76,6 @@
       <div><b id="st-learned">0</b> gelernt</div>
       <div><b id="st-new">0</b> noch neu</div>
     </div>
-    <div>
-      <div class="label">Wie willst du üben?</div>
-      <div class="chips" style="margin-top:6px">
-        <button class="chip" id="mode-write" aria-pressed="true">Schreiben</button>
-        <button class="chip" id="mode-cards" aria-pressed="false">Karteikarten</button>
-      </div>
-      <div class="note" id="modeDesc" style="margin-top:6px"></div>
-    </div>
     <div class="actions">
       <button class="btn green hero" id="startDue"><span id="dueTitle">Heute fällig</span><small id="dueSub"></small></button>
       <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
@@ -95,7 +87,7 @@
         <div class="pickList" id="unitChips"></div>
       </details>
       <button class="btn ghost" id="startFree">Frei üben</button>
-      <div class="note">Neue Wörter kommen aus den hier gewählten Units. Freies Üben ist zum Wiederholen nach Lust und Laune und verändert deine Stufen nicht.</div>
+      <div class="note">Neue Wörter kommen aus den hier gewählten Units. Beim freien Üben schreibst du die Wörter. Es ist zum Wiederholen nach Lust und Laune und verändert deine Stufen nicht.</div>
     </div>
   </section>
 
@@ -109,23 +101,22 @@
       <div class="card">
         <div class="label" id="cardLabel"></div>
         <div class="prompt" id="prompt"></div>
-        <div class="answer" id="revealed" hidden></div>
+        <div class="hint" id="hint" hidden></div>
         <button class="speak" id="speak" hidden>▶ Anhören</button>
       </div>
-      <form id="writeForm" class="row" autocomplete="off">
+      <form id="writeForm" class="row" autocomplete="off" hidden>
         <input class="textIn" id="answer" placeholder="Auf Englisch …" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Deine Antwort">
         <div class="row" style="width:100%">
           <button class="btn" type="submit" id="check">Prüfen</button>
           <button class="btn ghost" type="button" id="skip">Weiß ich nicht</button>
         </div>
       </form>
+      <div id="mcBox" hidden>
+        <div class="choices" id="choices" role="group" aria-label="Antworten"></div>
+        <button class="btn ghost" type="button" id="mcSkip" style="margin-top:10px">Weiß ich nicht</button>
+      </div>
       <div id="feedback" class="feedback" hidden></div>
       <button class="btn green" id="next" hidden>Weiter</button>
-      <div id="cardControls" class="row" hidden><button class="btn" id="flip">Umdrehen</button></div>
-      <div id="rateControls" class="row" hidden>
-        <button class="btn green" id="knew">Gewusst</button>
-        <button class="btn ghost" id="didnt">Nicht gewusst</button>
-      </div>
     </div>
   </section>
 
@@ -143,7 +134,7 @@
   <section id="view-list" class="sheet" hidden>
     <div class="row" style="justify-content:space-between">
       <h2 id="listTitle">Alle Wörter</h2>
-      <span class="note">Punkte = Stufe im Karteikasten (6 = gelernt)</span>
+      <span class="note">Punkte = Stufe im Karteikasten, oben erkennen, unten schreiben (6 = gelernt)</span>
     </div>
     <select class="textIn" id="listUnitSel" style="margin:12px 0" aria-label="Unit"></select>
     <div id="listBody"></div>
@@ -185,32 +176,39 @@ const LS = {
 };
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
-let user = null;         // {id, username, display_name, role}
-let vocab = [];          // [{id, deck, unit, en, de, sort}] – alle Sets, die der Nutzer sehen darf
+let user = null;         // {id, username, display_name, role, new_per_day}
+let vocab = [];          // [{id, deck, unit, en, de, hint, sort}] – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
-let progress = {};       // word_id -> {box, right_count, wrong_count, last_seen}
-let queue = {};          // word_id -> row waiting for upload
-let selectedUnits = null;
-let mode = "write";      // "write" | "cards"
+let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen}
+let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen werden muss
+let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
+let unitsFor = null;        // für welches Set unitsOff geladen ist
 
 /* ---------- Karteikasten ---------- */
+// Jedes Wort hat zwei Richtungen mit eigener Stufe:
+//   recognize = Erkennen (Fremdsprache → Deutsch, Multiple Choice)
+//   recall    = Abrufen  (Deutsch → Fremdsprache, Tippen). Ziel des Ganzen.
 // Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt.
-// Abstand in Tagen je Stufe: Ein Wort ist fällig, wenn letzte Übung + Abstand erreicht ist.
+// Abstand in Tagen je Stufe: Eine Karte ist fällig, wenn letzte Übung + Abstand erreicht ist.
+const DIRS = ["recognize", "recall"];
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
 const LEARNED = 6;
+const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
 const NEW_PER_DAY_DEFAULT = 10;   // Admin kann es pro Kind ändern (profiles.new_per_day)
-const DUE_ROUND = 20;             // höchstens so viele fällige Wörter pro Runde
+const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
 const FREE_ROUND = 10;
+const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
+const MC_OPTIONS = 4;             // Antworten beim Erkennen
 // Tage nach lokalem Kalender, damit "morgen" um Mitternacht beginnt und nicht 24 h später.
 const dayNum = t => { const d = new Date(t); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
 const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
 /* ---------- Belohnungen ---------- */
-const POINTS = { ok: 10, near: 5, no: 0 };   // nur bei "fällig" und "neu", nicht beim freien Üben
+const POINTS = { ok: 10, near: 5, no: 0 };   // nur bei "fällig" und "neu", nicht beim freien Üben und nicht bei Wiederholungen
 const DAY_BONUS = 50;                        // Tagesaufgabe geschafft
 const DAY_MIN_WORDS = 10;                    // oder so viele Wörter an einem Tag geübt
 const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation
-const STAR_LEVELS = [2, 4, 6];               // alle Wörter einer Unit mind. auf Stufe … = 1 / 2 / 3 Sterne
+const STAR_LEVELS = [2, 4, 6];               // alle Wörter einer Unit beim Abrufen mind. auf Stufe … = 1 / 2 / 3 Sterne
 const FLAME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg>';
 let days = {};       // "YYYY-MM-DD" -> {words, points, qualified}
 let dayQueue = {};   // Tage, die noch hochgeladen werden müssen
@@ -225,20 +223,21 @@ function streak(){
   return n;
 }
 function totalPoints(){ return Object.values(days).reduce((a, d) => a + (d.points || 0), 0); }
+// Sterne richten sich nach dem Abrufen (Deutsch → Fremdsprache), denn das ist das Lernziel.
 function starsFor(list){
   if (!list.length) return 0;
-  const min = Math.min(...list.map(boxOf));
+  const min = Math.min(...list.map(w => boxOf(w, "recall")));
   return STAR_LEVELS.filter(l => min >= l).length;
 }
 function starsByUnit(){
   const m = {};
-  for (const u of unitsOf()) m[u] = starsFor(words().filter(v => String(v.unit || "?") === u));
+  for (const u of unitsOf()) m[u] = starsFor(words().filter(v => unitKey(v) === u));
   return m;
 }
 function starsHtml(n){
   return '<span class="stars" aria-label="' + n + ' von 3 Sternen">' + [0, 1, 2].map(i => '<i class="' + (i < n ? "on" : "") + '">★</i>').join("") + "</span>";
 }
-// Tagesaufgabe: eine Wiederholungsrunde hat alle fälligen Wörter (aller Sets) erledigt,
+// Tagesaufgabe: eine Wiederholungsrunde hat alle fälligen Karten (aller Sets) erledigt,
 // oder es wurden heute mindestens DAY_MIN_WORDS Wörter geübt.
 function qualifyToday(){
   const d = isoDay(), r = days[d];
@@ -286,13 +285,38 @@ async function loadRanking(){
   } catch (e) { box.hidden = true; }
 }
 
-function boxOf(w){ const p = progress[w.id]; return p ? p.box : 0; }
-function dueDay(p){ return p.last_seen ? dayNum(p.last_seen) + INTERVAL_DAYS[p.box] : -Infinity; }
-function isDue(w, today){
-  const p = progress[w.id];
-  return !!p && p.box >= 1 && p.box < LEARNED && (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
+/* ---------- Lernstand pro Richtung ---------- */
+const pkey = (id, dir) => id + "|" + dir;
+const splitKey = k => { const i = k.lastIndexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
+function row(w, dir){ return progress[pkey(w.id, dir)] || null; }
+function boxOf(w, dir){ const p = row(w, dir); return p ? p.box : 0; }
+function setRow(w, dir, r){ const k = pkey(w.id, dir); progress[k] = r; queue[k] = r; }
+// Lernstand aus der Zeit vor den zwei Richtungen (Schlüssel = word_id) umbauen:
+// Er gilt für beide Richtungen, beim Erkennen mit Zählern 0 (wie migration-richtungen.sql).
+function upgradeMap(m){
+  let changed = false;
+  for (const k of Object.keys(m)) {
+    if (k.includes("|")) continue;
+    const r = m[k]; delete m[k]; changed = true;
+    if (!m[pkey(k, "recall")]) m[pkey(k, "recall")] = r;
+    if (!m[pkey(k, "recognize")]) m[pkey(k, "recognize")] = { ...r, right_count: 0, wrong_count: 0 };
+  }
+  return changed;
 }
-function dueWords(){ const t = dayNum(Date.now()); return words().filter(w => isDue(w, t)); }
+function recallOpen(w){ return boxOf(w, "recognize") >= RECALL_FROM; }
+function dueDay(p){ return p.last_seen ? dayNum(p.last_seen) + INTERVAL_DAYS[p.box] : -Infinity; }
+function isDue(w, dir, today){
+  const p = row(w, dir);
+  if (!p || p.box < 1 || p.box >= LEARNED) return false;
+  if (dir === "recall" && !recallOpen(w)) return false;
+  return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
+}
+function dueCards(list){
+  const t = dayNum(Date.now()), out = [];
+  for (const w of list || words()) for (const dir of DIRS) if (isDue(w, dir, t)) out.push({ w, dir });
+  return out;
+}
+function anyDue(){ const t = dayNum(Date.now()); return vocab.some(w => DIRS.some(dir => isDue(w, dir, t))); }
 // Neue Wörter pro Tag: lokal mitgezählt (offline-fähig), pro Kind und Tag.
 function newLog(){
   const l = LS.get("u." + user.id + ".newday", null);
@@ -304,9 +328,10 @@ function markIntroduced(id){
 }
 function newLimit(){ const n = user && user.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
 function newLeft(){ return Math.max(0, newLimit() - newLog().ids.length); }
+// Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
   const seenToday = new Set(newLog().ids);
-  return words().filter(w => boxOf(w) === 0 && !seenToday.has(w.id) && selectedUnits && selectedUnits.has(String(w.unit || "?")));
+  return words().filter(w => boxOf(w, "recognize") === 0 && !seenToday.has(w.id) && unitOn(unitKey(w)));
 }
 
 /* ---------- answer checking ---------- */
@@ -323,16 +348,51 @@ function norm(s, english){
 }
 function lev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 3;const d=Array.from({length:m+1},(_,i)=>[i]);
   for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n];}
+const isEnglish = () => /^en\b/i.test(curDeck().lang);
 function judge(input, en){
-  const english = /^en\b/i.test(curDeck().lang);
+  const english = isEnglish();
   const a = norm(input, english); if (!a) return "no";
   const alts = [en, ...en.split(/\s*\/\s*/)].map(x => norm(x, english));
   if (alts.includes(a)) return "ok";
-  const best = Math.min(...alts.map(x => lev(a,x)));
-  const len = norm(en, english).length;
-  if ((len >= 4 && best === 1) || (len >= 12 && best === 2)) return "near";
+  // "Fast richtig" misst die Länge an der Alternative, die am nächsten liegt, nicht am ganzen Text.
+  for (const x of alts) {
+    const d = lev(a, x);
+    if ((d === 1 && x.length >= 4) || (d === 2 && x.length >= 12)) return "near";
+  }
   return "no";
 }
+
+/* ---------- Multiple Choice (Erkennen) ---------- */
+// Deutsche Bedeutungen eines Eintrags: getrennt an , ; /, ohne Klammern, Satzzeichen und Artikel.
+const ARTICLE = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines) /;
+function meanings(de){
+  return String(de || "").toLowerCase().replace(/\([^)]*\)/g, " ").split(/[,;/]/)
+    .map(s => s.replace(/[.!?"„“…:]/g, " ").replace(/\s+/g, " ").trim().replace(ARTICLE, ""))
+    .filter(Boolean);
+}
+const foreignAlts = (en, english) => String(en || "").split(/\s*\/\s*/).map(x => norm(x, english)).filter(Boolean);
+// Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.
+// Nie das Wort selbst, nie mit gleicher oder überlappender deutscher Bedeutung,
+// nie mit gleichem Fremdwort (sonst wären zwei Antworten richtig).
+function choicesFor(w){
+  const english = isEnglish();
+  const used = new Set(meanings(w.de)), myEn = new Set(foreignAlts(w.en, english));
+  const pick = [];
+  const take = list => {
+    for (const v of shuffle(list)) {
+      if (pick.length >= MC_OPTIONS - 1) return;
+      const ms = meanings(v.de);
+      if (v.id === w.id || !ms.length || ms.some(m => used.has(m))) continue;
+      if (foreignAlts(v.en, english).some(x => myEn.has(x))) continue;
+      ms.forEach(m => used.add(m)); pick.push(v);
+    }
+  };
+  const all = words(), u = unitKey(w);
+  take(all.filter(v => unitKey(v) === u));
+  take(all.filter(v => unitKey(v) !== u));
+  return shuffle([w, ...pick]);
+}
+
 const canSpeak = (() => { try{ return "speechSynthesis" in window; }catch(e){ return false; } })();
 function speak(text){
   const lang = curDeck().lang || "en-GB", short = lang.slice(0,2).toLowerCase();
@@ -342,23 +402,34 @@ function speak(text){
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
 }
 function esc(s){ const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
-function unitsOf(){ const s = new Set(words().map(v => String(v.unit || "?")));
+const unitKey = v => String(v.unit || "?");
+function unitsOf(){ const s = new Set(words().map(unitKey));
   return [...s].sort((a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || a.localeCompare(b)); }
 function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
-function prog(w){ return progress[w.id] || null; }
 
 /* ---------- vocabulary sets ---------- */
 function curDeck(){ return decks.find(d => d.id === deckId) || { id: deckId, name: "", lang: "en-GB", lang_name: "Englisch" }; }
 function words(){ return vocab.filter(v => v.deck === deckId); }
+function unitOn(u){ return !unitsOff.has(u); }
+function saveUnits(){ if (user && deckId) LS.set("u." + user.id + ".unitsoff." + deckId, [...unitsOff]); }
 function selectDeck(id){
-  deckId = id;
-  const u = user && deckId ? LS.get("u." + user.id + ".units." + deckId, null) : null;
-  selectedUnits = u ? new Set(u) : null;
-  if (user) LS.set("u." + user.id + ".deck", deckId);
+  deckId = id; unitsOff = new Set(); unitsFor = id;
+  if (!user || !deckId) return;
+  const k = "u." + user.id + ".";
+  let off = LS.get(k + "unitsoff." + deckId, null);
+  // Bis Dezember 2026 wurden die GEWÄHLTEN Units gespeichert. Einmalig in abgewählte umrechnen.
+  const old = LS.get(k + "units." + deckId, null);
+  if (!off && Array.isArray(old) && words().length) {
+    const keep = new Set(old);
+    off = unitsOf().filter(u => !keep.has(u));
+    LS.set(k + "unitsoff." + deckId, off); LS.del(k + "units." + deckId);
+  }
+  unitsOff = new Set(Array.isArray(off) ? off : []);
+  LS.set(k + "deck", deckId);
 }
 function ensureDeck(){
   if (!decks.some(d => d.id === deckId)) selectDeck(decks.length ? decks[0].id : null);
-  else if (!selectedUnits) selectDeck(deckId);
+  else if (unitsFor !== deckId) selectDeck(deckId);
 }
 
 /* ---------- views ---------- */
@@ -403,7 +474,7 @@ $("logoutBtn").onclick = async () => {
   confirmLogoutPending = false;
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   if (user) { LS.del("u." + user.id + ".queue"); LS.del("u." + user.id + ".dayqueue"); }
-  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; selectedUnits = null; days = {}; dayQueue = {};
+  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; days = {}; dayQueue = {};
   $("hello").textContent = "Vokabelheft"; $("sync").hidden = true;
   show("login");
 };
@@ -416,12 +487,13 @@ async function startFor(uid){
   const k = "u." + uid + ".";
   user = LS.get(k + "profile", null) || { id: uid, display_name: "", username: "", role: "kid" };
   LS.del("vocab");   // geräteweiter Cache aus der Zeit vor den Vokabelsets
+  LS.del(k + "mode");   // Schreiben/Karteikarten gibt es nicht mehr, die Richtung bestimmt die Antwortform
   vocab = LS.get(k + "vocab", []);
   decks = LS.get(k + "decks", []);
-  deckId = LS.get(k + "deck", null); selectedUnits = null;
-  mode = LS.get(k + "mode", "write") === "cards" ? "cards" : "write";
+  deckId = LS.get(k + "deck", null); unitsFor = null;
   progress = LS.get(k + "progress", {});
   queue = LS.get(k + "queue", {});
+  if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
   if (vocab.length) afterLoad();
   const online = await refreshFromServer();
@@ -454,14 +526,14 @@ async function refreshFromServer(){
     const [p, d, v, pr] = await Promise.all([
       sb.from("profiles").select("*").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
-      fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,sort").order("sort").order("id")),
-      fetchAll(() => sb.from("progress").select("word_id,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id"))
+      fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,hint,sort").order("sort").order("id")),
+      fetchAll(() => sb.from("progress").select("word_id,direction,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id").order("direction"))
     ]);
     if (p.error || d.error || v.error || pr.error) throw (p.error || d.error || v.error || pr.error);
     user = p.data; decks = d.data; vocab = v.data;
     const fresh = {};
-    for (const r of pr.data) fresh[r.word_id] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
-    for (const [id, r] of Object.entries(queue)) fresh[id] = r;   // unsaved local results win
+    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
+    for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win
     progress = fresh;
     const k = "u." + user.id + ".";
     LS.set(k + "profile", user); LS.set(k + "decks", decks); LS.set(k + "vocab", vocab); LS.set(k + "progress", progress);
@@ -505,12 +577,12 @@ async function flush(){
   const now = new Date().toISOString();
   if (ids.length) {
     const sent = { ...queue };
-    const rows = ids.map(id => ({ user_id: user.id, word_id: id, ...sent[id], updated_at: now }));
+    const rows = ids.map(k => { const [word_id, direction] = splitKey(k); return { user_id: user.id, word_id, direction, ...sent[k], updated_at: now }; });
     try {
-      const { error } = await sb.from("progress").upsert(rows, { onConflict: "user_id,word_id" });
+      const { error } = await sb.from("progress").upsert(rows, { onConflict: "user_id,word_id,direction" });
       if (!error) {
         // only drop entries that did not change while uploading
-        for (const id of ids) if (queue[id] === sent[id]) delete queue[id];
+        for (const k of ids) if (queue[k] === sent[k]) delete queue[k];
         saveLocal();
       }
     } catch (e) {}
@@ -562,14 +634,14 @@ function checkMigration(){
 }
 function migrateFrom(localId){
   const d = LS.get("p." + localId, { progress: {} });
-  const known = new Set(vocab.map(w => w.id));
+  const known = new Map(vocab.map(w => [w.id, w]));
   for (const [id, o] of Object.entries(d.progress || {})) {
-    if (!known.has(id)) continue;
-    const cur = progress[id];
-    if (cur && (cur.box || 1) >= (o.box || 1)) continue;
-    const row = { box: Math.max(1, Math.min(5, o.box || 1)), right_count: o.right || 0, wrong_count: o.wrong || 0,
-                  last_seen: o.lastSeen ? new Date(o.lastSeen).toISOString() : null };
-    progress[id] = row; queue[id] = row;
+    const w = known.get(id); if (!w) continue;
+    const box = Math.max(1, Math.min(5, o.box || 1));
+    const last_seen = o.lastSeen ? new Date(o.lastSeen).toISOString() : null;
+    // wie in migration-richtungen.sql: Stufe gilt für beide Richtungen, Zähler nur beim Abrufen
+    if (boxOf(w, "recall") < box) setRow(w, "recall", { box, right_count: o.right || 0, wrong_count: o.wrong || 0, last_seen });
+    if (boxOf(w, "recognize") < box) setRow(w, "recognize", { box, right_count: 0, wrong_count: 0, last_seen });
   }
   LS.set("u." + user.id + ".migrated", true);
   saveLocal(); $("migrateBox").hidden = true; renderHome(); flush();
@@ -582,80 +654,74 @@ function renderHome(){
   $("deckPick").hidden = decks.length < 2;
   for (const d of decks){
     const c = document.createElement("button"); c.className = "chip"; c.id = "deck-" + d.id;
-    const t = dayNum(Date.now());
-    const due = vocab.filter(v => v.deck === d.id && isDue(v, t)).length;
+    const due = dueCards(vocab.filter(v => v.deck === d.id)).length;
     c.textContent = d.name + (due ? " · " + due + " fällig" : ""); c.setAttribute("aria-pressed", d.id === deckId);
     c.onclick = () => { selectDeck(d.id); renderHome(); };
     deckBox.append(c);
   }
-  const L = curDeck().lang_name;
-  $("mode-write").setAttribute("aria-pressed", mode === "write");
-  $("mode-cards").setAttribute("aria-pressed", mode === "cards");
-  $("modeDesc").textContent = mode === "write"
-    ? "Du siehst Deutsch und tippst das Wort auf " + L + "."
-    : "Du siehst " + L + ", denkst nach und drehst um.";
   const all = words();
-  const due = dueWords().length;
+  const due = dueCards().length;
   $("st-due").textContent = due;
-  $("st-learning").textContent = all.filter(w => { const b = boxOf(w); return b >= 1 && b < LEARNED; }).length;
-  $("st-learned").textContent = all.filter(w => boxOf(w) >= LEARNED).length;
-  $("st-new").textContent = all.filter(w => boxOf(w) === 0).length;
-  $("dueTitle").textContent = due ? "Heute fällig: " + due + (due === 1 ? " Wort" : " Wörter") : "Heute ist nichts fällig";
-  $("dueSub").textContent = due ? (due > DUE_ROUND ? "Runden mit je " + DUE_ROUND + " Wörtern" : "Los geht's!") : "Super, alles wiederholt!";
+  $("st-learning").textContent = all.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
+  $("st-learned").textContent = all.filter(w => boxOf(w, "recall") >= LEARNED).length;
+  $("st-new").textContent = all.filter(w => boxOf(w, "recognize") === 0).length;
+  $("dueTitle").textContent = due ? "Heute fällig: " + due + (due === 1 ? " Karte" : " Karten") : "Heute ist nichts fällig";
+  $("dueSub").textContent = due ? (due > DUE_ROUND ? "Runden mit je " + DUE_ROUND + " Karten" : "Los geht's!") : "Super, alles wiederholt!";
   $("startDue").disabled = !due;
   renderRewards();
   const units = unitsOf();
-  if (!selectedUnits) selectedUnits = new Set(units);
   const box = $("unitChips"); box.innerHTML = "";
-  const saveUnits = () => { LS.set("u." + user.id + ".units." + deckId, [...selectedUnits]); renderHome(); };
-  const allOn = units.every(u => selectedUnits.has(u));
+  const changed = () => { saveUnits(); renderHome(); };
+  const allOn = units.every(unitOn);
   const allBox = document.createElement("label"); allBox.className = "check all";
   const allCb = document.createElement("input"); allCb.type = "checkbox"; allCb.id = "unit-alle"; allCb.checked = allOn;
-  allCb.onchange = () => { selectedUnits = new Set(allCb.checked ? units : []); saveUnits(); };
+  allCb.onchange = () => { unitsOff = new Set(allCb.checked ? [] : units); changed(); };
   allBox.append(allCb, " Alle Units"); box.append(allBox);
   for (const u of units){
-    const n = all.filter(v => String(v.unit || "?") === u).length;
+    const inUnit = all.filter(v => unitKey(v) === u);
     const lab = document.createElement("label"); lab.className = "check";
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "unit-" + u; cb.checked = selectedUnits.has(u);
-    cb.onchange = () => { cb.checked ? selectedUnits.add(u) : selectedUnits.delete(u); saveUnits(); };
-    lab.append(cb, " " + unitLabel(u) + " · " + n + " ");
-    lab.insertAdjacentHTML("beforeend", starsHtml(starsFor(all.filter(v => String(v.unit || "?") === u))));
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "unit-" + u; cb.checked = unitOn(u);
+    cb.onchange = () => { cb.checked ? unitsOff.delete(u) : unitsOff.add(u); changed(); };
+    lab.append(cb, " " + unitLabel(u) + " · " + inUnit.length + " ");
+    lab.insertAdjacentHTML("beforeend", starsHtml(starsFor(inUnit)));
     box.append(lab);
   }
-  const pool = all.filter(v => selectedUnits.has(String(v.unit || "?")));
-  const chosen = units.filter(u => selectedUnits.has(u));
+  const pool = all.filter(v => unitOn(unitKey(v)));
+  const chosen = units.filter(unitOn);
   $("unitSummary").textContent = (!chosen.length ? "Keine Unit gewählt"
     : allOn ? "Alle Units"
     : chosen.length <= 3 ? chosen.map(unitLabel).join(", ")
     : chosen.length + " Units") + (chosen.length ? " · " + pool.length + " Wörter" : "");
   $("startFree").disabled = !pool.length;
   const left = newLeft(), fresh = newPool().length;
-  $("newSub").textContent = !fresh ? (all.some(w => boxOf(w) === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
+  $("newSub").textContent = !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
     : "Heute noch " + Math.min(left, fresh) + " von " + newLimit();
   $("startNew").disabled = !left || !fresh;
 }
-$("mode-write").onclick = () => { mode = "write"; LS.set("u." + user.id + ".mode", mode); renderHome(); };
-$("mode-cards").onclick = () => { mode = "cards"; LS.set("u." + user.id + ".mode", mode); renderHome(); };
 
 /* ---------- session ---------- */
+// Eine Runde ist eine Liste von Karten {w, dir, rep}. rep > 0 = Wiederholung am Rundenende (nur Übung).
 let S = null;
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function pickRound(kind){
   if (kind === "due") {
-    // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst
-    const list = dueWords().sort((a, b) => dueDay(progress[a.id]) - dueDay(progress[b.id]) || boxOf(a) - boxOf(b));
-    return shuffle(list.slice(0, DUE_ROUND));
+    // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
+    // dasselbe Wort kommt in einer Runde nur in einer Richtung
+    const cards = dueCards().sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const seen = new Set(), list = [];
+    for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
+    return shuffle(list);
   }
-  if (kind === "new") return newPool().slice(0, newLeft());   // in Buch-Reihenfolge
-  // frei: gewichteter Zufall, niedrige Stufen öfter
-  const pool = words().filter(v => selectedUnits.has(String(v.unit || "?")));
-  return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v))) }))
-    .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => x.v);
+  if (kind === "new") return newPool().slice(0, newLeft()).map(w => ({ w, dir: "recognize", rep: 0 }));   // in Buch-Reihenfolge
+  // frei: Abrufen (Tippen), gewichteter Zufall, niedrige Stufen öfter
+  const pool = words().filter(v => unitOn(unitKey(v)));
+  return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
+    .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
 }
 function start(kind){
   const round = pickRound(kind); if (!round.length) return;
-  S = { kind, mode, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, starsBefore: starsByUnit() };
+  S = { kind, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit() };
   show("session"); renderCard();
 }
 $("startDue").onclick = () => start("due");
@@ -664,59 +730,97 @@ $("startFree").onclick = () => start("free");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
-  const w = S.round[S.i];
-  $("counter").textContent = (S.kind === "due" ? "Wiederholen · " : S.kind === "new" ? "Neu · " : "Frei · ") + (S.i + 1) + " von " + S.round.length;
+  const c = S.round[S.i], w = c.w;
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : "Frei";
+  $("counter").textContent = (c.rep ? "Nochmal" : kind) + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
-  $("feedback").hidden = true; $("next").hidden = true; $("revealed").hidden = true; $("rateControls").hidden = true;
-  $("speak").hidden = true;
-  if (S.mode === "write"){
+  $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
+  $("writeForm").hidden = true; $("mcBox").hidden = true;
+  S.answered = false;
+  if (c.dir === "recall") {
+    // Abrufen: Deutsch sehen, Fremdwort tippen
     $("cardLabel").textContent = "Was heißt das auf " + curDeck().lang_name + "?";
     $("answer").placeholder = "Auf " + curDeck().lang_name + " …";
     $("prompt").textContent = w.de;
-    $("writeForm").hidden = false; $("cardControls").hidden = true;
+    if (w.hint) { $("hint").textContent = w.hint; $("hint").hidden = false; }
+    $("speak").hidden = true;
+    $("writeForm").hidden = false;
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => $("answer").focus(), 30);
   } else {
+    // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
     $("cardLabel").textContent = "Was heißt das auf Deutsch?";
     $("prompt").textContent = w.en;
     $("speak").hidden = !canSpeak;
-    $("writeForm").hidden = true; $("cardControls").hidden = false;
+    const box = $("choices"); box.innerHTML = "";
+    choicesFor(w).forEach((v, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+      b.dataset.right = v.id === w.id ? "1" : "";
+      b.textContent = v.de;
+      b.onclick = () => { if (S.answered) return; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
+      box.append(b);
+    });
+    $("mcSkip").disabled = false;
+    $("mcBox").hidden = false;
   }
 }
-$("speak").onclick = () => speak(S.round[S.i].en);
-$("writeForm").onsubmit = e => { e.preventDefault(); if (!$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].en)); };
-$("skip").onclick = () => grade("no");
+function markChoices(chosen){
+  for (const b of $("choices").children) {
+    b.disabled = true;
+    if (b.dataset.right) b.classList.add("right");
+    else if (b === chosen) b.classList.add("wrong");
+  }
+  $("mcSkip").disabled = true;
+}
+$("speak").onclick = () => speak(S.round[S.i].w.en);
+$("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
+$("skip").onclick = () => { if (!S.answered) grade("no"); };
+$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
 function grade(res){
-  const w = S.round[S.i];
+  const c = S.round[S.i], w = c.w;
+  S.answered = true;
   $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
+  const solution = c.dir === "recall" ? w.en : w.de;
   const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
-  fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(w.en) + "</span>");
+  fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
-  record(w, res);
+  record(c, res);
 }
 $("next").onclick = nextCard;
-$("flip").onclick = () => { const w = S.round[S.i]; $("revealed").textContent = w.de; $("revealed").hidden = false; $("cardControls").hidden = true; $("rateControls").hidden = false; };
-$("knew").onclick = () => { record(S.round[S.i], "ok"); nextCard(); };
-$("didnt").onclick = () => { record(S.round[S.i], "no"); nextCard(); };
 document.addEventListener("keydown", e => {
-  if ($("view-session").hidden) return;
-  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next")) { e.preventDefault(); nextCard(); }
+  if ($("view-session").hidden || !S) return;
+  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next")) { e.preventDefault(); nextCard(); return; }
+  // Zifferntasten 1–4 wählen beim Erkennen eine Antwort
+  if (!$("mcBox").hidden && !S.answered && /^[1-9]$/.test(e.key)) {
+    const b = $("choices").children[Number(e.key) - 1];
+    if (b) { e.preventDefault(); b.click(); }
+  }
 });
-function record(w, res){
-  S.results.push({w, res});
+function record(c, res){
+  const { w, dir, rep } = c;
   const scored = S.kind !== "free";   // freies Üben verändert weder Stufe noch Datum und gibt keine Punkte
+  // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal.
+  if (scored && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
+  if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
+  S.results.push({ w, dir, res });
   if (scored) {
     if (S.kind === "new") markIntroduced(w.id);
-    const p = prog(w) || { box: 0, right_count: 0, wrong_count: 0 };
-    const row = {
+    const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0 };
+    const now = new Date().toISOString();
+    const r = {
       // richtig: eine Stufe hoch, fast richtig: bleibt, falsch: zurück auf Stufe 1
       box: res === "ok" ? Math.min(LEARNED, p.box + 1) : res === "near" ? p.box : 1,
       right_count: p.right_count + (res === "ok" ? 1 : 0),
       wrong_count: p.wrong_count + (res === "ok" ? 0 : 1),
-      last_seen: new Date().toISOString()
+      last_seen: now
     };
-    progress[w.id] = row; queue[w.id] = row;
+    setRow(w, dir, r);
+    // Erkennen hat Stufe 2 erreicht: Abrufen freischalten, erstmals fällig ab morgen.
+    if (dir === "recognize" && r.box >= RECALL_FROM) {
+      const rc = row(w, "recall");
+      if (!rc || rc.box < 1) setRow(w, "recall", { box: 1, right_count: rc ? rc.right_count : 0, wrong_count: rc ? rc.wrong_count : 0, last_seen: now });
+    }
   }
   countDay(res, scored);   // zählt auch beim freien Üben für die Tagesaufgabe (10 Wörter)
   saveLocal(); updateSync(); scheduleFlush();
@@ -731,7 +835,7 @@ function finish(){
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
      S.kind === "free" ? "<br>Freies Üben zählt nicht für die Stufen und gibt keine Punkte, aber für die Tagesaufgabe." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
-  if (S.kind === "due" && S.results.length && !vocab.some(v => isDue(v))) { qualifyToday(); saveLocal(); }
+  if (S.kind === "due" && S.results.length && !anyDue()) { qualifyToday(); saveLocal(); }
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
   const st = streak();
@@ -746,7 +850,7 @@ function finish(){
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
   const more = pickRound(S.kind).length;
   $("again").hidden = !more;
-  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueWords().length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueCards().length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
 $("again").onclick = () => start(S ? S.kind : "free");
@@ -754,6 +858,12 @@ $("home").onclick = () => show("practice");
 
 /* ---------- list ---------- */
 let listUnit = "";
+function dotsHtml(w, dir){
+  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : "erkennen";
+  const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
+  return '<span class="dots" title="' + name + ": " + state + '" aria-label="' + name + " Stufe " + lvl + " von " + LEARNED + '">' +
+    Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
+}
 function renderList(){
   const body = $("listBody"); body.innerHTML = "";
   $("listTitle").textContent = decks.length > 1 ? "Alle Wörter · " + curDeck().name : "Alle Wörter";
@@ -764,16 +874,15 @@ function renderList(){
   sel.innerHTML = '<option value="">Alle Units</option>' + units.map(u => '<option value="' + esc(u) + '">' + esc(unitLabel(u)) + "</option>").join("");
   sel.value = listUnit;
   for (const u of units.filter(u => !listUnit || u === listUnit)){
-    const unitWords = words().filter(v => String(v.unit || "?") === u);
+    const unitWords = words().filter(v => unitKey(v) === u);
     const sec = document.createElement("div"); sec.className = "unit";
-    sec.innerHTML = "<h3><span>" + (u === "?" ? "Sonstige" : "Unit " + esc(u)) + " " + starsHtml(starsFor(unitWords)) + '</span><span class="muted">' + unitWords.length + "</span></h3>";
+    sec.innerHTML = "<h3><span>" + esc(unitLabel(u)) + " " + starsHtml(starsFor(unitWords)) + '</span><span class="muted">' + unitWords.length + "</span></h3>";
     const ul = document.createElement("ul"); ul.className = "words";
     for (const w of unitWords){
-      const lvl = boxOf(w);
       const li = document.createElement("li");
-      li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) + '</span><span class="dots" title="' +
-        (lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" : "Stufe " + lvl + (isDue(w) ? ", heute fällig" : "")) + '" aria-label="Stufe ' + lvl + ' von ' + LEARNED + '">' +
-        Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
+      li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
+        (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") + "</span>" +
+        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
       ul.append(li);
     }
     sec.append(ul); body.append(sec);

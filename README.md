@@ -16,6 +16,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/seed.sql` | Die 131 Vokabeln aus Unit 1–6 |
 | `supabase/migration-karteikasten.sql` | Einmalige Umstellung auf den Karteikasten mit 6 Stufen |
 | `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die (abschaltbare) Rangliste |
+| `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
@@ -76,6 +77,8 @@ Die Kinder bekommen neue Wörter beim nächsten Öffnen der App.
 
 Einzelne Wörter kannst du in der Tabelle direkt korrigieren oder löschen.
 Mehrere richtige Antworten trennst du mit ` / `, z. B. `grandad / grandfather`.
+Ist das Deutsche mehrdeutig, trag einen **Hinweis** ein (z. B. „zum Sitzen“ bei „Bank“). Er erscheint nur beim Schreiben unter dem deutschen Wort.
+Im Import-JSON heißt das Feld `hint`: `{"en": "bench", "de": "Bank", "hint": "zum Sitzen"}`.
 
 ### Foto-Funktion einrichten (einmalig)
 
@@ -99,31 +102,44 @@ Nur Admins können die Funktion nutzen.
 
 ## Karteikasten (Wiederholen nach Plan)
 
-Jedes Wort hat eine Stufe: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
+Jedes Wort wird in **zwei Richtungen** gelernt, jede mit eigener Stufe:
+
+- **Erkennen** (Fremdsprache → Deutsch): Das Kind sieht und hört das Wort und wählt aus vier deutschen Antworten.
+- **Schreiben** (Deutsch → Fremdsprache): Das Kind tippt das Wort. Das ist das eigentliche Lernziel.
+
+Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 
 | Stufe | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | wieder fällig nach | 1 Tag | 3 Tagen | 7 Tagen | 14 Tagen | 30 Tagen |
 
-- **Richtig:** eine Stufe hoch. **Fast richtig** (Tippfehler): Stufe bleibt. **Falsch:** zurück auf Stufe 1.
+- Neue Wörter beginnen mit **Erkennen**. Sobald Erkennen Stufe 2 erreicht, kommt **Schreiben** dazu (erstmals am nächsten Tag).
+- **Richtig:** eine Stufe hoch. **Fast richtig** (Tippfehler, nur beim Schreiben): Stufe bleibt. **Falsch:** zurück auf Stufe 1.
+- Falsche und fast richtige Wörter kommen **am Ende der Runde noch einmal** (höchstens zweimal). Das ist nur Übung und ändert weder Stufe noch Punkte.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
-  Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet.
-- In der App gibt es drei Wege: **Heute fällig** (Hauptknopf), **Neue Wörter lernen** (höchstens 10 pro Tag,
-  in `admin.html` pro Kind unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit.
+  Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
+- In der App gibt es drei Wege: **Heute fällig** (Hauptknopf, mischt beide Richtungen, ein Wort pro Runde nur in einer Richtung),
+  **Neue Wörter lernen** (höchstens 10 pro Tag, in `admin.html` pro Kind unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
-- In `admin.html` zeigt ein Balken pro Kind, wie sich die Wörter auf die Stufen verteilen.
+- In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` oben im Skript von `index.html`.
 
 **Umstellung einer bestehenden Datenbank:** `supabase/migration-karteikasten.sql` einmal im SQL Editor ausführen,
 *bevor* die neue App-Version auf GitHub Pages geht. Der bisherige Lernstand bleibt erhalten: Stufe 1–5 behalten ihre Nummer.
 Zugriffsregeln werden dabei nicht geändert.
 
+**Umstellung auf zwei Richtungen (Dezember 2026):** `supabase/migration-richtungen.sql` einmal im SQL Editor ausführen,
+*bevor* die neuen App-Dateien hochgeladen werden (nach den beiden anderen Migrationen).
+Der bisherige Lernstand gilt danach für beide Richtungen: Schreiben behält Stufe und Zähler, Erkennen bekommt dieselbe Stufe mit Zählern 0.
+Ergebnisse, die auf einem iPad noch auf Internet warten, werden beim ersten Start der neuen Version ebenso umgerechnet.
+Zugriffsregeln werden nicht geändert.
+
 ## Belohnungen
 
 - **Tagesserie** (Flamme mit Zahl): Ein Tag zählt, wenn eine Wiederholungsrunde alle fälligen Wörter erledigt hat
   oder an dem Tag mindestens 10 Wörter geübt wurden (freies Üben zählt hier mit). Ist heute noch offen, zählt die Serie bis gestern.
-- **Sterne pro Unit:** 1 Stern, wenn alle Wörter der Unit mindestens Stufe 2 haben, 2 Sterne ab Stufe 4, 3 Sterne bei Stufe 6.
-- **Punkte:** Richtig +10, fast richtig +5 (nur bei „Heute fällig“ und „Neue Wörter“, nicht beim freien Üben),
+- **Sterne pro Unit:** 1 Stern, wenn alle Wörter der Unit beim Schreiben mindestens Stufe 2 haben, 2 Sterne ab Stufe 4, 3 Sterne bei Stufe 6.
+- **Punkte:** Richtig +10, fast richtig +5 (nur bei „Heute fällig“ und „Neue Wörter“, nicht beim freien Üben und nicht bei der Wiederholung am Rundenende),
   +50 Bonus, wenn die Tagesaufgabe geschafft ist.
 - Bei neuen Sternen und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
 - **Rangliste:** vorbereitet, standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
