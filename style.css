@@ -86,10 +86,30 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 table{border-collapse:collapse;width:100%;font-size:.95rem}
 th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-td input{width:100%;min-width:90px;border:2px solid transparent;border-radius:8px;padding:5px 8px;background:transparent}
+td input{width:100%;min-width:90px;border:2px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--paper);color:inherit;font:inherit;transition:border-color .3s}
+td input.saved{border-color:var(--cover)}
+td input.failed{border-color:var(--bad)}
 td input[type=checkbox]{width:auto;min-width:0}
 .check{display:inline-flex;align-items:center;gap:4px;margin-right:12px;white-space:nowrap}
 td input:focus{border-color:var(--ink);background:var(--paper);outline:none}
 td.num{font-variant-numeric:tabular-nums}
 textarea{width:100%;min-height:140px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.pick{margin-bottom:4px}
+.pick summary{cursor:pointer;list-style:none;font-size:1.05rem;padding:10px 40px 10px 14px;position:relative}
+.pick summary::-webkit-details-marker{display:none}
+.pick summary::after{content:"▾";position:absolute;right:14px;color:var(--muted)}
+.pick[open] summary::after{content:"▴"}
+.pickList{display:flex;flex-direction:column;gap:2px;border:2px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:8px 14px;max-height:260px;overflow-y:auto;background:var(--sheet)}
+.pick[open] summary{border-radius:12px 12px 0 0}
+.pickList .check{padding:6px 0;margin:0}
+.pickList .check input{width:20px;height:20px}
+.pickList .check.all{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:4px}
+label.btn{display:inline-flex;align-items:center;cursor:pointer}
+.btn.busy{opacity:.55;pointer-events:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.8rem;font-weight:700;white-space:nowrap;background:var(--paper);border:1px solid var(--line)}
+.tag.neu{border-color:var(--cover);color:var(--cover)}
+.tag.ändern{border-color:var(--warn);color:var(--warn)}
+.tag.anderswo{border-color:var(--ink);color:var(--ink)}
+.tag.gleich{color:var(--muted)}

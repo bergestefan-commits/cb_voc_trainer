@@ -1,0 +1,118 @@
+// Supabase Edge Function "vokabeln-foto"
+// Liest Vokabeln aus einem Foto einer Schulbuch- oder Heftseite.
+// Nur für Admins. Das Bild geht an die Claude-API von Anthropic, der
+// API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
+// Gespeichert wird hier nichts: Die Funktion gibt nur die erkannten Wörter
+// zurück, den Abgleich und Import macht admin.html.
+
+import Anthropic from "npm:@anthropic-ai/sdk";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_B64 = 8_000_000; // ca. 6 MB Bild; admin.html verkleinert vorher
+
+// Antwortformat, das Claude einhalten muss.
+const SCHEMA = {
+  type: "object",
+  properties: {
+    unit: { type: "string", description: "Unit/Lektion laut Seite, z. B. \"7\". Leer, wenn nicht erkennbar." },
+    words: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          en: { type: "string", description: "Wort oder Ausdruck in der Fremdsprache" },
+          de: { type: "string", description: "Deutsche Bedeutung" },
+        },
+        required: ["en", "de"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["unit", "words"],
+  additionalProperties: false,
+};
+
+const system = (lang: string) => `Du liest Vokabeln aus Fotos von Schulbuch- oder Heftseiten für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch).
+
+Regeln:
+- Übernimm jedes Vokabelpaar der Seite genau einmal, in der Reihenfolge der Seite.
+- "en" ist immer das Wort auf ${lang}, so geschrieben wie gedruckt (inklusive Artikel, z. B. "le chat" oder "to go"). Kurze Formen wie "sb./sth." darfst du so lassen.
+- "de" ist die deutsche Bedeutung. Stehen mehrere Bedeutungen da, trenne sie mit ", ".
+- Gibt es auf ${lang} mehrere gleichwertige Wörter (z. B. "grandad, grandfather"), trenne sie mit " / ".
+- Lass Lautschrift, Beispielsätze, Seitenzahlen, Abkürzungen für Wortarten und Überschriften weg.
+- Ergänze keine Wörter, die nicht auf dem Foto stehen. Ist etwas unleserlich, lass das Paar weg.
+- "unit": Nummer oder Name der Unit/Lektion, falls auf der Seite erkennbar (nur die Nummer, z. B. "7"), sonst "".`;
+
+const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
+
+  // Nur Admins dürfen die (kostenpflichtige) Auswertung auslösen.
+  const sb = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
+  );
+  const { data: isAdmin, error: authError } = await sb.rpc("is_admin");
+  if (authError || isAdmin !== true) return json({ error: "Nur für Admins." }, 403);
+
+  let body: { image?: unknown; media_type?: unknown; lang_name?: unknown };
+  try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  const image = typeof body.image === "string" ? body.image : "";
+  const mediaType = typeof body.media_type === "string" && TYPES.includes(body.media_type) ? body.media_type : "image/jpeg";
+  const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
+  if (!image) return json({ error: "Kein Bild erhalten." }, 400);
+  if (image.length > MAX_B64) return json({ error: "Das Bild ist zu groß." }, 413);
+
+  try {
+    const msg = await anthropic.beta.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      system: system(lang),
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+          { type: "text", text: `Lies alle Vokabelpaare (${lang} – Deutsch) aus diesem Foto.` },
+        ],
+      }],
+    } as any);
+
+    if (msg.stop_reason === "refusal") return json({ error: "Claude hat das Bild nicht ausgewertet." }, 422);
+    if (msg.stop_reason === "max_tokens") return json({ error: "Zu viele Wörter auf einmal. Fotografiere weniger pro Bild." }, 422);
+    const text = msg.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
+    if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
+    const out = JSON.parse(text.text);
+    const words = (Array.isArray(out.words) ? out.words : [])
+      .map((w: { en?: unknown; de?: unknown }) => ({ en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim() }))
+      .filter((w: { en: string; de: string }) => w.en && w.de);
+    return json({ unit: String(out.unit ?? "").trim(), words });
+  } catch (e) {
+    console.error(e);
+    if (e instanceof Anthropic.APIError) {
+      const err = e as { status?: number; message: string };
+      const status = err.status ?? 502;
+      const hint = status === 401 ? "Der Claude-API-Schlüssel fehlt, ist falsch oder abgelaufen. Leg in der Anthropic Console einen neuen an und trag ihn in Supabase unter Edge Functions → Secrets als ANTHROPIC_API_KEY ein."
+        : status === 402 || /credit|billing/i.test(err.message) ? "Das Guthaben bei Anthropic ist aufgebraucht. Lade in der Anthropic Console unter Billing nach."
+        : status === 429 ? "Gerade zu viele Anfragen. Versuch es gleich nochmal."
+        : status === 529 || status >= 500 ? "Claude ist gerade überlastet. Versuch es gleich nochmal."
+        : "Claude-Fehler: " + err.message;
+      return json({ error: hint }, 502);
+    }
+    return json({ error: "Auswertung fehlgeschlagen." }, 500);
+  }
+});

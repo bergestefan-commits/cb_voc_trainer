@@ -63,7 +63,10 @@
       <div><b id="st-new">0</b> noch neu</div>
     </div>
     <div class="label">Welche Units?</div>
-    <div class="chips" id="unitChips"></div>
+    <details class="pick" id="unitPick">
+      <summary class="textIn" id="unitSummary">Alle Units</summary>
+      <div class="pickList" id="unitChips"></div>
+    </details>
     <div class="label">Wie willst du üben?</div>
     <div class="modes">
       <button class="mode" id="mode-write"><b>Schreiben</b><span id="mode-write-desc">Du siehst Deutsch und tippst das englische Wort.</span></button>
@@ -117,6 +120,7 @@
       <h2 id="listTitle">Alle Wörter</h2>
       <span class="note">Punkte = wie gut das Wort sitzt</span>
     </div>
+    <select class="textIn" id="listUnitSel" style="margin:12px 0" aria-label="Unit"></select>
     <div id="listBody"></div>
   </section>
 
@@ -194,6 +198,7 @@ function speak(text){
 function esc(s){ const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 function unitsOf(){ const s = new Set(words().map(v => String(v.unit || "?")));
   return [...s].sort((a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || a.localeCompare(b)); }
+function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
 function prog(w){ return progress[w.id] || null; }
 
 /* ---------- vocabulary sets ---------- */
@@ -406,16 +411,25 @@ function renderHome(){
   const units = unitsOf();
   if (!selectedUnits) selectedUnits = new Set(units);
   const box = $("unitChips"); box.innerHTML = "";
+  const saveUnits = () => { LS.set("u." + user.id + ".units." + deckId, [...selectedUnits]); renderHome(); };
+  const allOn = units.every(u => selectedUnits.has(u));
+  const allBox = document.createElement("label"); allBox.className = "check all";
+  const allCb = document.createElement("input"); allCb.type = "checkbox"; allCb.id = "unit-alle"; allCb.checked = allOn;
+  allCb.onchange = () => { selectedUnits = new Set(allCb.checked ? units : []); saveUnits(); };
+  allBox.append(allCb, " Alle Units"); box.append(allBox);
   for (const u of units){
     const n = all.filter(v => String(v.unit || "?") === u).length;
-    const c = document.createElement("button"); c.className = "chip"; c.id = "unit-" + u;
-    c.textContent = (u === "?" ? "Sonstige" : "Unit " + u) + " · " + n;
-    c.setAttribute("aria-pressed", selectedUnits.has(u));
-    c.onclick = () => { selectedUnits.has(u) ? selectedUnits.delete(u) : selectedUnits.add(u);
-      LS.set("u." + user.id + ".units." + deckId, [...selectedUnits]); renderHome(); };
-    box.append(c);
+    const lab = document.createElement("label"); lab.className = "check";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "unit-" + u; cb.checked = selectedUnits.has(u);
+    cb.onchange = () => { cb.checked ? selectedUnits.add(u) : selectedUnits.delete(u); saveUnits(); };
+    lab.append(cb, " " + unitLabel(u) + " · " + n); box.append(lab);
   }
   const pool = all.filter(v => selectedUnits.has(String(v.unit || "?")));
+  const chosen = units.filter(u => selectedUnits.has(u));
+  $("unitSummary").textContent = (!chosen.length ? "Keine Unit gewählt"
+    : allOn ? "Alle Units"
+    : chosen.length <= 3 ? chosen.map(unitLabel).join(", ")
+    : chosen.length + " Units") + (chosen.length ? " · " + pool.length + " Wörter" : "");
   $("mode-write").disabled = $("mode-cards").disabled = !pool.length;
 }
 
@@ -503,10 +517,17 @@ $("again").onclick = () => start(S ? S.mode : "write");
 $("home").onclick = () => show("practice");
 
 /* ---------- list ---------- */
+let listUnit = "";
 function renderList(){
   const body = $("listBody"); body.innerHTML = "";
   $("listTitle").textContent = decks.length > 1 ? "Alle Wörter · " + curDeck().name : "Alle Wörter";
-  for (const u of unitsOf()){
+  const units = unitsOf();
+  if (!units.includes(listUnit)) listUnit = "";
+  const sel = $("listUnitSel");
+  sel.hidden = units.length < 2;
+  sel.innerHTML = '<option value="">Alle Units</option>' + units.map(u => '<option value="' + esc(u) + '">' + esc(unitLabel(u)) + "</option>").join("");
+  sel.value = listUnit;
+  for (const u of units.filter(u => !listUnit || u === listUnit)){
     const unitWords = words().filter(v => String(v.unit || "?") === u);
     const sec = document.createElement("div"); sec.className = "unit";
     sec.innerHTML = "<h3><span>" + (u === "?" ? "Sonstige" : "Unit " + esc(u)) + '</span><span class="muted">' + unitWords.length + "</span></h3>";
@@ -521,6 +542,8 @@ function renderList(){
     sec.append(ul); body.append(sec);
   }
 }
+
+$("listUnitSel").onchange = e => { listUnit = e.target.value; renderList(); };
 
 /* ---------- profile ---------- */
 function renderProfile(){
