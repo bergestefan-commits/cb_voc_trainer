@@ -15,6 +15,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln |
 | `supabase/seed.sql` | Die 131 Vokabeln aus Unit 1–6 |
 | `supabase/migration-karteikasten.sql` | Einmalige Umstellung auf den Karteikasten mit 6 Stufen |
+| `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die (abschaltbare) Rangliste |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
@@ -117,6 +118,21 @@ Jedes Wort hat eine Stufe: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 *bevor* die neue App-Version auf GitHub Pages geht. Der bisherige Lernstand bleibt erhalten: Stufe 1–5 behalten ihre Nummer.
 Zugriffsregeln werden dabei nicht geändert.
 
+## Belohnungen
+
+- **Tagesserie** (Flamme mit Zahl): Ein Tag zählt, wenn eine Wiederholungsrunde alle fälligen Wörter erledigt hat
+  oder an dem Tag mindestens 10 Wörter geübt wurden (freies Üben zählt hier mit). Ist heute noch offen, zählt die Serie bis gestern.
+- **Sterne pro Unit:** 1 Stern, wenn alle Wörter der Unit mindestens Stufe 2 haben, 2 Sterne ab Stufe 4, 3 Sterne bei Stufe 6.
+- **Punkte:** Richtig +10, fast richtig +5 (nur bei „Heute fällig“ und „Neue Wörter“, nicht beim freien Üben),
+  +50 Bonus, wenn die Tagesaufgabe geschafft ist.
+- Bei neuen Sternen und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
+- **Rangliste:** vorbereitet, standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
+  Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage.
+- Die Werte stehen als Konstanten oben im Skript von `index.html` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `STAR_LEVELS`).
+
+**Einrichten:** `supabase/migration-belohnungen.sql` einmal im SQL Editor ausführen (nach `migration-karteikasten.sql`).
+Bis dahin funktioniert die App weiter, Serie und Punkte werden dann nur auf dem Gerät gespeichert und später hochgeladen.
+
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
@@ -140,7 +156,11 @@ und alle vorhandenen Kinder bekommen Zugriff darauf. Lernstand bleibt erhalten.
 | Admin | alle lesen und schreiben, Sets zuweisen | alle lesen, Namen ändern | alle lesen |
 | Nicht angemeldet | nichts | nichts | nichts |
 
-Gespeichert werden pro Kind nur Benutzername, Anzeigename und Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt).
+Übungstage (Serie und Punkte) sind geregelt wie der Lernstand: jedes Kind nur die eigenen, der Admin liest alle.
+Ist die Rangliste eingeschaltet, sehen die Kinder zusätzlich Anzeigename und Wochenpunkte der anderen Kinder, sonst nichts.
+
+Gespeichert werden pro Kind nur Benutzername, Anzeigename, Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt)
+und pro Übungstag die Zahl der Wörter, die Punkte und ob die Tagesaufgabe geschafft wurde.
 Keine echten E-Mail-Adressen, keine Fotos, keine Geräte-Daten.
 Fotos von Vokabelseiten, die du in der Verwaltung ausliest, gehen einmalig an Anthropic (Claude) und werden nicht gespeichert.
 
