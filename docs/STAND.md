@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl) und **F04** (Frei üben nur mit eingeführten Wörtern).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -269,7 +269,7 @@ Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<
 | **Anmelden** | Benutzername + PIN. Ohne Internet: Hinweis „Zum Anmelden brauchst du Internet“. Login bleibt danach gespeichert. |
 | **Laden** | „Lade deine Vokabeln …“. Hat das Kind kein Set: „Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.“ mit Abmelde-Knopf. |
 | **Welche Sets?** | Kinder sehen die ihnen zugewiesenen Sets (RLS). **Admins (seit F29):** Haben sie in der Verwaltung mindestens ein Set angehakt, sehen sie in der Lern-App **nur diese** Sets (Set-Karten, Fälligkeit, Tagesaufgabe, Abzeichen-Gruppen, Wörter-Reiter); ohne Häkchen wie bisher alle Sets. Gefiltert wird im Browser (`keepVisibleDecks()` nach dem Laden und beim Start aus dem Gerätespeicher); RLS ist unverändert. Ist das zuletzt gewählte Set nicht mehr sichtbar, wechselt die App auf das erste sichtbare. Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten; ihre Punkte zählen weiter für Gesamtpunkte und Level. |
-| **Üben** (Startseite, Reiter „Üben“) | Oben: Flamme mit Serie, **Level** mit Balken bis zum nächsten Level („1.190 Punkte · noch 310 bis Level 4“), Tagesaufgabe mit Fortschritt. Darunter **eine Karte pro Set** (immer, auch bei nur einem Set): Name, „N fällig“, Fortschrittsbalken „x von y Wörtern sicher“, Punkte gesamt und diese Woche, Sterne x / y. Tippen wählt das Set (grün umrandet). Die Set-Karten zählen immer **alle** Units (Überblick). Direkt darunter der Bereich **„Welche Units übst du?“** (seit F21): Checkboxen pro Unit mit Wortzahl und Sternen, dazu „Alle Units“; einklappbar (beim ersten Anzeigen auf breiten Bildschirmen ab 600 px offen, sonst eingeklappt), eingeklappt mit Zusammenfassung („Alle Units · N Wörter“, „Units 3, 4, 5 · N Wörter“, „Unit 3 · …“, ab 6 Units „N Units · …“). Die Auswahl gilt für **alle Übungen**; alles unterhalb bezieht sich nur auf die gewählten Units. Sind alle Units abgewählt: Warnung „Wähle mindestens eine Unit.“, alle Übungsknöpfe ausgegraut. Darunter die Zahlen: heute fällig (Wörter mit mindestens einer fälligen Richtung) / im Kasten / gelernt / noch neu, jeweils **in den gewählten Units**. Bereich **„Heute fällig“ mit drei Knöpfen**: „Schreiben: N fällig“ (Deutsch → Fremdsprache), „Erkennen: N fällig“ (Fremdsprache → Deutsch), „Gemischt: N fällig“ (beide Richtungen). Leere Varianten sind ausgegraut („nichts fällig“), die zuletzt gewählte ist grün hervorgehoben (Standard: Gemischt). Die Zahlen zählen nur gewählte Units. Liegt in abgewählten Units etwas Fälliges, steht darunter der antippbare Hinweis „+ N fällig in anderen Units“ (wählt alle Units an). Darunter „Neue Wörter lernen“ und „Frei üben“. Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
+| **Üben** (Startseite, Reiter „Üben“) | Oben: Flamme mit Serie, **Level** mit Balken bis zum nächsten Level („1.190 Punkte · noch 310 bis Level 4“), Tagesaufgabe mit Fortschritt. Darunter **eine Karte pro Set** (immer, auch bei nur einem Set): Name, „N fällig im Set“ (seit F37), Fortschrittsbalken „x von y Wörtern sicher“, Punkte gesamt und diese Woche, Sterne x / y. Tippen wählt das Set (grün umrandet). Die Set-Karten zählen immer **alle** Units (Überblick). Direkt darunter der Bereich **„Welche Units übst du?“** (seit F21): Checkboxen pro Unit mit Wortzahl und Sternen, dazu „Alle Units“; einklappbar; der Zustand wird pro Person im Gerät gemerkt (`unitsopen`, seit F37), ohne gespeicherten Wert ist er ab 600 px Breite offen, sonst eingeklappt, eingeklappt mit Zusammenfassung („Alle Units · N Wörter“, „Units 3, 4, 5 · N Wörter“, „Unit 3 · …“, ab 6 Units „N Units · …“). Die Auswahl gilt für **alle Übungen**; alles unterhalb bezieht sich nur auf die gewählten Units. Sind alle Units abgewählt: Warnung „Wähle mindestens eine Unit.“, alle Übungsknöpfe ausgegraut. Darunter die Zahlen: heute fällig (Wörter mit mindestens einer fälligen Richtung) / im Kasten / gelernt / noch neu, jeweils **in den gewählten Units**, mit dem Präfix „In deiner Auswahl:“. Sind alle Units gewählt, stimmen die Zahlen mit der Set-Karte überein, dann entfällt das Präfix (seit F37). Bereich **„Heute fällig“ mit drei Knöpfen**: „Schreiben: N fällig“ (Deutsch → Fremdsprache), „Erkennen: N fällig“ (Fremdsprache → Deutsch), „Gemischt: N fällig“ (beide Richtungen). Leere Varianten sind ausgegraut („nichts fällig“), die zuletzt gewählte ist grün hervorgehoben (Standard: Gemischt). Die Zahlen zählen nur gewählte Units. Liegt in abgewählten Units etwas Fälliges, steht darunter der antippbare Hinweis „+ N fällig in anderen Units“ (wählt alle Units an). Darunter „Neue Wörter lernen“ und „Frei üben“. Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
 | **Übungsrunde** | „Beenden“, Zähler („Wiederholen · 3 von 20“, bei Wiederholungen „Nochmal · …“), Fortschrittsbalken, Karte, dann je nach Richtung vier Antwortknöpfe oder ein Eingabefeld. |
 | **Ergebnis** | „x / n“ (nur Erstversuche), Lob abhängig von der Quote (100 %, ≥ 70 %, ≥ 40 %, darunter), Belohnungen dieser Runde als Plaketten: „+N Punkte“ = **nur die Wortpunkte dieser Runde** (genau der Zuwachs in `deck_days`, ohne Bonus; entfällt bei 0, z. B. beim freien Üben), „Tagesaufgabe geschafft! +50 Bonus“ als eigene Plakette nur in der Runde, in der sie geschafft wurde, dazu Serie, neues Level (ggf. „+1 Joker“), neue Sterne, neue Abzeichen. Eine Summe aus beidem wird nicht angezeigt. Berechnung: `roundSummary()` in `js/shared/rules.js` (seit F35); Liste der beim ersten Versuch nicht richtigen Wörter, „Noch eine Runde“ / „Weiter wiederholen (N)“ / „Noch mehr neue Wörter“ (nur wenn noch etwas da ist), „Zurück“. |
 | **Wörter** (Reiter) | Alle Wörter des aktuellen Sets, gruppiert nach Unit, mit Sternen pro Unit, Hinweis in Klammern hinter dem Deutschen und **zwei Punktreihen** pro Wort: oben Erkennen, unten Schreiben (je 6 Punkte = Stufe; Tooltip „erkennen: Stufe n, heute fällig“ usw.). Filter nach Unit. |
@@ -285,7 +285,7 @@ Die Richtung der Karte bestimmt die Antwortform. Es gibt keinen Modus-Schalter m
 |---|---|---|---|---|
 | **Heute fällig** | fällige Karten des aktuellen Sets **aus den gewählten Units** (seit F21; vorher unabhängig von der Auswahl), je nach gewählter Variante: **Schreiben** = nur Abrufen-Karten, **Erkennen** = nur Erkennen-Karten, **Gemischt** = eine Karte pro Wort; ist ein Wort in beiden Richtungen fällig, kommt **Abrufen** dran. | max. 20 pro Runde (in jeder Variante) | die 20 am längsten überfälligen (bei Gleichstand niedrige Stufe zuerst), dann gemischt | ändert Stufe, gibt Punkte |
 | **Neue Wörter lernen** | **Erkennen**-Karten für Wörter mit Erkennen-Stufe 0 aus den gewählten Units, die heute noch nicht dran waren | bis zum Tageslimit des Sets (`deck_access.new_per_day` minus heute in diesem Set schon eingeführte) | Buchreihenfolge (`sort`) | ändert Stufe, gibt Punkte |
-| **Frei üben** | **Abrufen**-Karten (Tippen) für alle Wörter der gewählten Units | 10 | gewichteter Zufall, Gewicht `2^(6 − Abrufen-Stufe)` (neu = 64, gelernt = 1) | **ändert nichts** an Stufe/Datum, keine Punkte, keine Wiederholung am Rundenende, zählt **nicht** für die Tagesaufgabe |
+| **Frei üben** | **Abrufen**-Karten (Tippen) für die **schon eingeführten** Wörter der gewählten Units (Erkennen ab Stufe 1, seit F04). Gibt es keine, ist der Knopf ausgegraut mit dem Hinweis „Lerne erst neue Wörter.“ | 10 | gewichteter Zufall, Gewicht `2^(6 − Abrufen-Stufe)` (neu = 64, gelernt = 1) | **ändert nichts** an Stufe/Datum, keine Punkte, keine Wiederholung am Rundenende, zählt **nicht** für die Tagesaufgabe |
 
 ### Erkennen: Multiple Choice
 
@@ -395,7 +395,7 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ### Freies Üben
 
-- 10 Abrufen-Karten aus den gewählten Units, Gewicht `2^(6 − Abrufen-Stufe)`.
+- 10 Abrufen-Karten aus den gewählten Units, nur schon eingeführte Wörter (Erkennen ≥ 1, `freePool()` in model.js, seit F04), Gewicht `2^(6 − Abrufen-Stufe)`.
 - Ändert keine Stufe, keinen Zähler, kein Datum. Keine Punkte, keine Wiederholung am Rundenende, zählt nicht für die Tagesaufgabe (seit Phase 2).
 
 ---
@@ -446,7 +446,7 @@ Geprüft wird nach jedem erfolgreichen Laden vom Server (dadurch werden Abzeiche
 
 | Weg | Bedingung | Wann geprüft |
 |---|---|---|
-| **(a) Genug geübt** | ≥ 10 gewertete Antworten an dem Tag (ohne freies Üben, ohne Wiederholungen) **und** davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt, wenn in den sichtbaren Sets gerade keine Schreiben-Karte fällig ist. | nach jeder gewerteten Antwort |
+| **(a) Genug geübt** | ≥ 10 gewertete Antworten an dem Tag (ohne freies Üben, ohne Wiederholungen) **und** davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt, wenn in den **gewählten Units** der sichtbaren Sets (je Set dessen eigene Auswahl) gerade keine Schreiben-Karte fällig ist (seit F37, `recallDueSelected` in `situationOf`). Fälliges Schreiben in abgewählten Units zählt dafür nicht; der Hinweis zeigt dann nur „Antworten x/10“. | nach jeder gewerteten Antwort |
 | **(b) Alles erledigt** | eine gewertete Runde endet mit mindestens einer Antwort, danach ist in keinem sichtbaren Set eine Karte fällig **und** in keinem sichtbaren Set sind noch neue Wörter verfügbar (Tageslimit des Sets erreicht oder keine neuen Wörter in den gewählten Units übrig). Ein einzelnes neues Wort reicht also nicht mehr. | am Ende jeder Runde „Heute fällig“ / „Neue Wörter“ |
 | **(c) Nichts zu tun** | wie (b) ist nichts fällig und nichts Neues verfügbar; dann zählen 10 beim freien Üben beantwortete Karten an dem Tag. Freies Üben bleibt sonst ohne Punkte und ohne Wirkung auf Stufen. | am Ende jeder Frei-üben-Runde |
 
@@ -582,6 +582,7 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.vocab` | alle sichtbaren Vokabeln (alle Sets) |
 | `vh.u.<uid>.deck` | zuletzt gewähltes Set |
 | `vh.u.<uid>.unitsoff.<setId>` | **abgewählte** Units pro Set (seit Phase 1) |
+| `vh.u.<uid>.unitsopen` | Bereich „Welche Units übst du?“ auf- (`true`) oder zugeklappt (`false`), nur gespeichert, wenn das Kind selbst klappt (seit F37) |
 | `vh.u.<uid>.units.<setId>` | alt: gewählte Units; wird beim ersten Start einmalig in `unitsoff` umgerechnet und gelöscht |
 | `vh.u.<uid>.mode` | alt (Schreiben/Karteikarten), wird beim Start gelöscht |
 | `vh.u.<uid>.duedir` | zuletzt gewählte Variante bei „Heute fällig“: `recall`, `recognize` oder `mixed` (Standard). Nur lokal, nicht auf dem Server. |
@@ -708,7 +709,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 40. **Ablenker-Erkennung ist rein textuell:** Synonyme mit anderem Wortlaut („groß“ / „riesig“) werden nicht als Überschneidung erkannt und können beide als Optionen erscheinen. Abhilfe heute: im Deutschen beide Bedeutungen eintragen.
 41. Die Tagesaufgabe zählt bei (a) beantwortete Karten, nicht Wörter. (Seit der Ergänzung zählen die Anzeigen „heute fällig“ und „Gemischt“ Wörter; nur „Schreiben“/„Erkennen“ zählen Karten ihrer Richtung.)
 42. ~~Punkte in beiden Richtungen gleich.~~ **✓ Phase 2:** Erkennen 10, Schreiben 15 / 7.
-43. Freies Üben fragt immer Abrufen ab, auch für Wörter, die das Kind noch nie gesehen hat (Stufe 0 hat das höchste Gewicht). Das war vorher genauso, fällt jetzt aber mehr auf, weil neue Wörter sonst mit Erkennen beginnen.
+43. ~~Freies Üben fragte auch Wörter ab, die das Kind noch nie gesehen hat.~~ **✓ F04:** Freies Üben nimmt nur eingeführte Wörter (Erkennen ≥ 1); ohne solche ist der Knopf aus („Lerne erst neue Wörter.“).
 44. Nach der SQL-Migration können iPads mit der alten App-Version nicht mehr hochladen, bis sie die neue Version geladen haben (Ergebnisse gehen nicht verloren, siehe Abschnitt 7). Reihenfolge beim Deploy: erst SQL, dann App.
 45. Die Foto-Funktion füllt `hint` noch nicht (Phase 3).
 
@@ -760,11 +761,18 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 
 ### Neu seit F21
 
-75. Auf der Startseite stehen zwei verschiedene „fällig“-Zahlen untereinander: die Set-Karte zählt alle Units, die Zahlenzeile und die Knöpfe darunter nur die gewählten. Das ist gewollt (Überblick vs. Übung), kann aber verwirren; der Hinweis „+ N fällig in anderen Units“ erklärt den Unterschied nur, wenn er sichtbar ist.
-76. Weg (a) prüft „Schreiben fällig“ weiter über alle Units. Liegt fälliges Schreiben nur in abgewählten Units, verlangt (a) trotzdem 5 Schreib-Antworten, die in der aktuellen Auswahl nicht zu bekommen sind; der Hinweis zeigt dann (a) mit „Schreiben y/5“.
+75. ~~Zwei „fällig“-Zahlen ohne Unterscheidung.~~ **✓ F37:** Set-Karte „N fällig im Set“, Zahlenzeile mit „In deiner Auswahl:“ (entfällt, wenn alle Units gewählt sind).
+76. ~~Weg (a) verlangte 5 Schreib-Antworten auch bei fälligem Schreiben nur in abgewählten Units.~~ **✓ F37:** Die Schreib-Bedingung hängt an den gewählten Units (je Set). Siehe aber Nr. 80.
 77. Wer Units abwählt, weil sie noch nicht im Unterricht dran waren, deren Wörter aber schon im Karteikasten sind, kann (b) erst schaffen, wenn er sie wieder anwählt. Der Hinweis sagt das, ein Ausweg bleibt nur (a).
 78. „+ N fällig in anderen Units“ zählt nur im gerade gewählten Set; Fälliges in abgewählten Units anderer Sets sieht man nur an deren Set-Karte (die Tagesaufgabe berücksichtigt es trotzdem).
-79. Ob der Unit-Bereich auf- oder zugeklappt ist, wird nicht gespeichert; beim Neuladen entscheidet wieder die Bildschirmbreite.
+79. ~~Auf-/Zugeklappt wurde nicht gespeichert.~~ **✓ F37:** pro Person im Gerät (`unitsopen`).
+
+### Neu seit F37 / F04
+
+80. **Schreiben lässt sich wegklicken:** Wer die Units abwählt, in denen Schreiben fällig ist, schafft Weg (a) mit 10 Erkennen-Antworten. Das ist die Kehrseite von Nr. 76 und lässt Nr. 46 in kleinerem Umfang wieder zu. Weg (b) bleibt geschützt (Fälliges zählt in allen Units).
+81. Ein neues Kind sieht „Frei üben“ zunächst ausgegraut; erst nach der ersten Runde „Neue Wörter“ geht es. Das ist gewollt, aber für Kinder, die einfach losschreiben wollen, ein zusätzlicher Schritt.
+82. Der Klapp-Zustand ist pro Person, aber nicht pro Set gespeichert, und nur im Gerät.
+83. Das Präfix „In deiner Auswahl:“ hängt nur daran, ob alle Units gewählt sind. Sind Units abgewählt, in denen nichts fällig und nichts im Kasten ist, steht das Präfix trotzdem da, obwohl die Zahlen dann mit der Set-Karte übereinstimmen können.
 
 ---
 
@@ -787,6 +795,6 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
 | Code-Umfang | `index.html` ca. 180 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
 | Commits auf `main` | 33 (F01/F02/F03/F32 noch nicht committet) | git |
-| Tests | `tests/rules.test.js`: 48 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte und Unit-Auswahl (`node --test "tests/*.test.js"`) | Repository |
+| Tests | `tests/rules.test.js`: 51 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte und Unit-Auswahl (`node --test "tests/*.test.js"`) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

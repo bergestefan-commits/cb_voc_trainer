@@ -73,31 +73,37 @@ function noUnitSelected(units, off){ return units.length > 0 && units.every(u =>
 // Lage für die Tagesaufgabe aus allen sichtbaren Sets. perDeck = [{ entries, off, newCount }].
 // Fälliges zählt in ALLEN Units (sonst ließe sich Weg b durch Abwählen erzwingen); dueOther davon in abgewählten.
 // Neue Wörter zählen nur in gewählten Units (newCount kommt pro Set fertig gezählt, siehe newCountFor in model.js).
+// recallDueSelected = Schreiben fällig in GEWÄHLTEN Units (je Set dessen Auswahl); nur daran hängt die
+// Schreib-Bedingung von Weg (a) (seit F37). recallDue = Schreiben fällig irgendwo (zur Information).
 function situationOf(perDeck){
-  let recallDue = false, dueCount = 0, dueOther = 0, newCount = 0;
+  let recallDue = false, recallDueSelected = false, dueCount = 0, dueOther = 0, newCount = 0;
   for (const d of perDeck) {
     newCount += d.newCount || 0;
     for (const e of d.entries) {
       if (!(e.rc || e.rg)) continue;
       dueCount++;
-      if (e.rc) recallDue = true;
-      if (d.off && d.off.has(e.unit)) dueOther++;
+      const elsewhere = !!(d.off && d.off.has(e.unit));
+      if (e.rc) { recallDue = true; if (!elsewhere) recallDueSelected = true; }
+      if (elsewhere) dueOther++;
     }
   }
-  return { recallDue, anyDue: dueCount > 0, dueCount, dueOther, newAvailable: newCount > 0, newCount };
+  return { recallDue, recallDueSelected, anyDue: dueCount > 0, dueCount, dueOther, newAvailable: newCount > 0, newCount };
 }
 
 /* ---------- Tagesaufgabe (drei Wege) ---------- */
 // d = Tageszähler { words, recallWords, freeWords }: gewertete Antworten, davon beim Schreiben,
 //     und Antworten beim freien Üben (alles an diesem Tag).
-// s = Lage in den sichtbaren Sets { recallDue, anyDue, newAvailable, dueCount, newCount }:
-//     Schreiben-Karte fällig? irgendeine Karte fällig? neue Wörter verfügbar (Tageslimit nicht erreicht
-//     und in den gewählten Units noch welche)? dazu die Anzahlen für die Anzeige.
+// s = Lage in den sichtbaren Sets (situationOf) { recallDueSelected, anyDue, newAvailable, dueCount, newCount, … }:
+//     Schreiben-Karte in gewählten Units fällig? irgendeine Karte fällig (alle Units)? neue Wörter verfügbar
+//     (Tageslimit nicht erreicht und in den gewählten Units noch welche)? dazu die Anzahlen für die Anzeige.
 //
+// Gilt die Schreib-Bedingung von Weg (a)? Nur, wenn in den gewählten Units Schreiben fällig ist (F37).
+// Fehlt recallDueSelected (ältere Aufrufer), zählt recallDue.
+const recallRequired = s => !!(s.recallDueSelected !== undefined ? s.recallDueSelected : s.recallDue);
 // (a) Genug geübt: ≥ 10 gewertete Antworten, davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt,
-//     wenn gerade keine Schreiben-Karte fällig ist. Wird nach jeder gewerteten Antwort geprüft.
+//     wenn in den gewählten Units keine Schreiben-Karte fällig ist. Wird nach jeder gewerteten Antwort geprüft.
 function dayTaskByPractice(d, s){
-  return d.words >= DAY_MIN_WORDS && (d.recallWords >= DAY_MIN_RECALL || !s.recallDue);
+  return d.words >= DAY_MIN_WORDS && (d.recallWords >= DAY_MIN_RECALL || !recallRequired(s));
 }
 // Nichts mehr zu tun: keine Karte fällig und keine neuen Wörter verfügbar.
 function nothingLeft(s){ return !s.anyDue && !s.newAvailable; }
@@ -117,12 +123,12 @@ function dayTaskAfterRound(kind, answered, d, s){
 function dayTaskHint(d, s){
   if (nothingLeft(s)) return { way: "c", free: d.freeWords, freeNeed: FREE_MIN_WORDS };
   const needWords = Math.max(0, DAY_MIN_WORDS - d.words);
-  const needRecall = s.recallDue ? Math.max(0, DAY_MIN_RECALL - d.recallWords) : 0;
+  const needRecall = recallRequired(s) ? Math.max(0, DAY_MIN_RECALL - d.recallWords) : 0;
   const costA = Math.max(needWords, needRecall), costB = (s.dueCount || 0) + (s.newCount || 0);
   const other = s.dueOther || 0, selectable = (s.dueCount || 0) - other + (s.newCount || 0);
   if (other > 0 && ((costB > 0 && costB < costA) || selectable === 0)) return { way: "other", other };
   if (costB > 0 && costB < costA) return { way: "b", left: costB };
-  return { way: "a", words: d.words, recall: d.recallWords, recallNeeded: !!s.recallDue };
+  return { way: "a", words: d.words, recall: d.recallWords, recallNeeded: recallRequired(s) };
 }
 
 /* ---------- Serie und Joker ---------- */

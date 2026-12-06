@@ -257,3 +257,29 @@ test("Hinweis: genug in gewählten Units → weiter (a), auch wenn anderswo etwa
   const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
   assert.equal(R.dayTaskHint(day(0, 0), s).way, "a");
 });
+
+/* ---------- Schreib-Bedingung an die Unit-Auswahl gekoppelt (F37) ---------- */
+test("(a) Schreiben fällig nur in abgewählten Units: 10 Antworten reichen", () => {
+  const entries = [{ w: "x", unit: "1", rc: false, rg: true }, { w: "y", unit: "2", rc: true, rg: false }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(s.recallDue, true); assert.equal(s.recallDueSelected, false);
+  assert.equal(R.dayTaskByPractice(day(10, 0), s), true);
+  assert.equal(R.dayTaskHint(day(4, 0), sit({ ...s, dueCount: 30 })).recallNeeded, false);   // Hinweis nur "Antworten x/10"
+  assert.equal(s.anyDue, true);                                                               // (b) sieht weiter alle Units
+});
+test("(a) Schreiben fällig in gewählten Units: 5 Schreib-Antworten nötig", () => {
+  const entries = [{ w: "x", unit: "1", rc: true, rg: false }, { w: "y", unit: "2", rc: true, rg: false }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(s.recallDueSelected, true);
+  assert.equal(R.dayTaskByPractice(day(10, 4), s), false);
+  assert.equal(R.dayTaskByPractice(day(10, 5), s), true);
+});
+test("(a) zwei Sets mit unterschiedlicher Auswahl: jedes Set mit seiner eigenen Auswahl", () => {
+  // Set A: Schreiben fällig in Unit 2, die in A abgewählt ist. Set B: Schreiben fällig in Unit 2, in B gewählt.
+  const a = { entries: [{ w: "a", unit: "2", rc: true, rg: false }], off: new Set(["2"]), newCount: 0 };
+  const b = { entries: [{ w: "b", unit: "2", rc: true, rg: false }], off: new Set(["1"]), newCount: 0 };
+  assert.equal(R.situationOf([a]).recallDueSelected, false);
+  assert.equal(R.situationOf([a, b]).recallDueSelected, true);
+  assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a])), true);
+  assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a, b])), false);
+});

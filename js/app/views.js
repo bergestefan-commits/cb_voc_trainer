@@ -69,7 +69,7 @@ function renderSets(){
     const st = Object.values(unitStars(list)), stars = st.reduce((a, b) => a + b, 0);
     const b = document.createElement("button"); b.type = "button"; b.className = "setCard"; b.id = "set-" + d.id;
     b.setAttribute("aria-pressed", d.id === deckId);
-    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig" : "nichts fällig") + "</span></span>" +
+    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig im Set" : "nichts fällig") + "</span></span>" +
       '<span class="setBar" role="img" aria-label="' + sec + " von " + list.length + ' Wörtern sicher"><i style="width:' + (list.length ? sec / list.length * 100 : 0) + '%"></i></span>' +
       '<span class="setMeta"><span>' + sec + " von " + list.length + " Wörtern sicher</span>" +
       "<span>" + deckPoints(d.id).toLocaleString("de-DE") + " Punkte · " + deckPoints(d.id, from).toLocaleString("de-DE") + " diese Woche</span>" +
@@ -111,6 +111,8 @@ function renderHome(){
   renderUnits();  // Unit-Auswahl; alles darunter gilt nur für die gewählten Units
   const all = words(), units = unitsOf(), none = noUnitSelected(units, unitsOff);
   const chosenWords = all.filter(v => unitOn(unitKey(v)));
+  // Zahlen der Auswahl. Sind alle Units gewählt, stimmen sie mit der Set-Karte überein: dann ohne Präfix.
+  $("statsHead").hidden = units.every(unitOn);
   $("st-due").textContent = dueFor("mixed", null, unitsOff).length;   // Wörter mit mindestens einer fälligen Richtung
   $("st-learning").textContent = chosenWords.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
   $("st-learned").textContent = chosenWords.filter(w => boxOf(w, "recall") >= LEARNED).length;
@@ -136,7 +138,9 @@ function renderHome(){
     : !anyN ? (other ? "In den gewählten Units ist alles wiederholt." : "Super, alles wiederholt!")
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
-  $("startFree").disabled = !chosenWords.length;
+  const free = freePool().length;
+  $("startFree").disabled = !free;
+  $("freeHint").hidden = none || !chosenWords.length || !!free;   // Wörter da, aber noch keins eingeführt
   const left = newLeft(), fresh = newPool().length;
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
@@ -144,12 +148,16 @@ function renderHome(){
   $("startNew").disabled = !left || !fresh;
 }
 // Unit-Auswahl des aktuellen Sets (gilt für alle Übungen). Gespeichert werden die abgewählten Units.
-let unitPickInit = false;
+// Auf- oder zugeklappt: pro Person im Gerät gemerkt (unitsopen); ohne gespeicherten Wert ab 600 px offen.
+let unitPickFor = null;
 function renderUnits(){
   const all = words(), units = unitsOf();
-  if (!unitPickInit) {   // auf großen Bildschirmen offen, auf kleinen eingeklappt (danach entscheidet das Kind)
-    unitPickInit = true;
-    try { $("unitPick").open = window.matchMedia("(min-width: 600px)").matches; } catch (e) {}
+  if (unitPickFor !== user.id) {
+    unitPickFor = user.id;
+    const saved = LS.get("u." + user.id + ".unitsopen", null);
+    let open = saved;
+    if (typeof open !== "boolean") { try { open = window.matchMedia("(min-width: 600px)").matches; } catch (e) { open = false; } }
+    $("unitPick").open = open;
   }
   const box = $("unitChips"); box.innerHTML = "";
   const changed = () => { saveUnits(); renderHome(); };
@@ -173,6 +181,8 @@ function renderUnits(){
     : (allOn ? "Alle Units" : chosen.length > 5 ? chosen.length + " Units" : (chosen.length === 1 ? "Unit " : "Units ") + names.join(", ")) + " · " + pool.length + " Wörter";
   $("unitWarn").hidden = !noUnitSelected(units, unitsOff);
 }
+// Nur echtes Auf-/Zuklappen durch das Kind speichern (nicht das Setzen beim Start).
+$("unitSummary").addEventListener("click", () => setTimeout(() => { if (user) LS.set("u." + user.id + ".unitsopen", $("unitPick").open); }, 0));
 $("dueOther").onclick = () => { unitsOff = new Set(); saveUnits(); renderHome(); };
 
 /* ---------- list ---------- */

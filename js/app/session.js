@@ -16,8 +16,8 @@ function pickRound(kind, dir){
     return shuffle(list);
   }
   if (kind === "new") return newPool().slice(0, newLeft()).map(w => ({ w, dir: "recognize", rep: 0 }));   // in Buch-Reihenfolge
-  // frei: Abrufen (Tippen), gewichteter Zufall, niedrige Stufen öfter
-  const pool = words().filter(v => unitOn(unitKey(v)));
+  // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
+  const pool = freePool();
   return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
     .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
 }

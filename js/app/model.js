@@ -68,6 +68,8 @@ function keepVisibleDecks(){
 function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return Math.max(0, newLimit() - newToday()); }
+// Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
+function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
   const seenToday = new Set(newLog().ids);

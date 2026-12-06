@@ -237,3 +237,4 @@ tr.adultRow td{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
 .unitBox{display:flex;flex-direction:column;gap:6px}
 .unitBox .pick{margin-bottom:0}
 .linkBtn{align-self:flex-start;border:0;background:none;padding:2px 0;color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.stats .statsHead{flex-basis:100%;font-size:.85rem;font-weight:700;color:var(--muted)}
