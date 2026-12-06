@@ -23,7 +23,7 @@ function pickRound(kind, dir){
 }
 function start(kind, dir){
   const round = pickRound(kind, dir); if (!round.length) return;
-  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+  S = { kind, dir: dir || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -158,7 +158,9 @@ function finish(){
   const jokerText = !lvlUp ? "" : jokerGain ? " +" + jokerGain + " Joker" : isoDay() >= JOKER_START_DATE ? " Joker-Vorrat voll" : "";
   const st = streak();
   const parts = [];
-  if (S.points) parts.push('<span class="pill">+' + S.points + " Punkte</span>");
+  // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. beim freien Üben.
+  const sum = roundSummary(S.kind, S.results, S.dayDone);
+  if (sum.words) parts.push('<span class="pill">+' + sum.words + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
   if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!" + (jokerText ? " ·" + jokerText : "") + "</span>");

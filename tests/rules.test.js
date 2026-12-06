@@ -12,7 +12,7 @@ const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
-  streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan,
+  streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -169,4 +169,22 @@ test("Nach Joker-Verbrauch läuft die Serie weiter, ohne die Joker-Tage zu zähl
   for (const d of plan) m[d] = "joker";
   same(plan, [D(2)]);
   assert.equal(R.streakFrom(states(m), D(3)), 2);
+});
+
+/* ---------- Punkte einer Runde (Ergebnisseite) ---------- */
+const ans = (dir, res) => ({ dir, res });
+test("Runde mit Punkten ohne Tagesaufgabe: nur Wortpunkte, kein Bonus", () => {
+  const r = [ans("recognize", "ok"), ans("recall", "ok"), ans("recall", "near"), ans("recall", "no"), ans("recognize", "no")];
+  same(R.roundSummary("due", r, false), { words: 10 + 15 + 7, bonus: 0, total: 32 });
+});
+test("Runde mit Punkten und Tagesaufgabe: Wortpunkte und Bonus getrennt", () => {
+  const r = [ans("recall", "ok"), ans("recall", "ok")];
+  same(R.roundSummary("new", r, true), { words: 30, bonus: 50, total: 80 });
+});
+test("Frei-üben-Runde mit Weg (c): keine Wortpunkte, nur Bonus", () => {
+  const r = Array.from({ length: 10 }, () => ans("recall", "ok"));
+  same(R.roundSummary("free", r, true), { words: 0, bonus: 50, total: 50 });
+});
+test("Frei-üben-Runde ohne Tagesaufgabe: nichts", () => {
+  same(R.roundSummary("free", [ans("recall", "ok")], false), { words: 0, bonus: 0, total: 0 });
 });

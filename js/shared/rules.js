@@ -31,6 +31,14 @@ const JOKER_MAX = 3;                         // Höchstbestand an Serien-Jokern
 const JOKER_START_DATE = "2026-12-06";       // Einführungstag der Joker (= Deploy). Davor wird nichts überbrückt.
 const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
 const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
+// Punkte einer Runde für die Ergebnisseite: Wortpunkte (Summe über die ersten Versuche, also genau der
+// Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
+// in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
+function roundSummary(kind, results, dayDone){
+  const words = kind === "free" ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
+  const bonus = dayDone ? DAY_BONUS : 0;
+  return { words, bonus, total: words + bonus };
+}
 const levelStart = n => LEVEL_STEP * (n - 1) * n / 2;
 function levelOf(p){ let n = 1; while (p >= levelStart(n + 1)) n++; return n; }
 // Sterne nach der niedrigsten Stufe aller Wörter der Unit; es zählt die höchste erfüllte Bedingung:
