@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -207,7 +207,7 @@ Migration: Serien von 7 / 30 / 100 Tagen wurden aus `practice_days` nachgetragen
 | `id` | boolean, **PK**, Default true, check (`id`) | erzwingt eine einzige Zeile |
 | `ranking_enabled` | boolean, Default false | Rangliste an/aus |
 
-**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. Die Verwaltung nutzt davon nur Name, Benutzername und „zuletzt geübt“.
+**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. **Seit F29 nicht mehr benutzt:** Sie enthält nur Kinder (`role = 'kid'`); die Verwaltung baut ihre Übersicht jetzt aus `profiles` und berechnet „Zuletzt geübt“ selbst aus `progress.last_seen`. Die View steht unverändert in der Datenbank.
 
 ### Beziehungen
 
@@ -264,6 +264,7 @@ Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<
 |---|---|
 | **Anmelden** | Benutzername + PIN. Ohne Internet: Hinweis „Zum Anmelden brauchst du Internet“. Login bleibt danach gespeichert. |
 | **Laden** | „Lade deine Vokabeln …“. Hat das Kind kein Set: „Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.“ mit Abmelde-Knopf. |
+| **Welche Sets?** | Kinder sehen die ihnen zugewiesenen Sets (RLS). **Admins (seit F29):** Haben sie in der Verwaltung mindestens ein Set angehakt, sehen sie in der Lern-App **nur diese** Sets (Set-Karten, Fälligkeit, Tagesaufgabe, Abzeichen-Gruppen, Wörter-Reiter); ohne Häkchen wie bisher alle Sets. Gefiltert wird im Browser (`keepVisibleDecks()` nach dem Laden und beim Start aus dem Gerätespeicher); RLS ist unverändert. Ist das zuletzt gewählte Set nicht mehr sichtbar, wechselt die App auf das erste sichtbare. Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten; ihre Punkte zählen weiter für Gesamtpunkte und Level. |
 | **Üben** (Startseite, Reiter „Üben“) | Oben: Flamme mit Serie, **Level** mit Balken bis zum nächsten Level („1.190 Punkte · noch 310 bis Level 4“), Tagesaufgabe mit Fortschritt. Darunter **eine Karte pro Set** (immer, auch bei nur einem Set): Name, „N fällig“, Fortschrittsbalken „x von y Wörtern sicher“, Punkte gesamt und diese Woche, Sterne x / y. Tippen wählt das Set (grün umrandet). Zahlen: heute fällig (Wörter mit mindestens einer fälligen Richtung) / im Kasten / gelernt / noch neu. Bereich **„Heute fällig“ mit drei Knöpfen**: „Schreiben: N fällig“ (Deutsch → Fremdsprache), „Erkennen: N fällig“ (Fremdsprache → Deutsch), „Gemischt: N fällig“ (beide Richtungen). Leere Varianten sind ausgegraut („nichts fällig“), die zuletzt gewählte ist grün hervorgehoben (Standard: Gemischt). Darunter „Neue Wörter lernen“. Bereich „Frei üben“ mit Unit-Auswahl (Checkboxen inkl. „Alle Units“, mit Wortzahl und Sternen je Unit). Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
 | **Übungsrunde** | „Beenden“, Zähler („Wiederholen · 3 von 20“, bei Wiederholungen „Nochmal · …“), Fortschrittsbalken, Karte, dann je nach Richtung vier Antwortknöpfe oder ein Eingabefeld. |
 | **Ergebnis** | „x / n“ (nur Erstversuche), Lob abhängig von der Quote (100 %, ≥ 70 %, ≥ 40 %, darunter), Belohnungen dieser Runde als Plaketten (Punkte, Tagesaufgabe, Serie, neues Level, neue Sterne, neue Abzeichen), Liste der beim ersten Versuch nicht richtigen Wörter, „Noch eine Runde“ / „Weiter wiederholen (N)“ / „Noch mehr neue Wörter“ (nur wenn noch etwas da ist), „Zurück“. |
@@ -383,7 +384,7 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ### Limit für neue Wörter
 
-- `deck_access.new_per_day` (Default 10, 0–50), vom Admin **pro Kind und Set** einstellbar. Der Admin selbst hat ohne Zuweisung den Standard 10.
+- `deck_access.new_per_day` (Default 10, 0–50), in der Verwaltung **pro Person und Set** einstellbar, seit F29 auch für Admins. Admins ohne Zuweisung üben mit dem Standard 10.
 - Gezählt wird lokal im Gerät (`u.<uid>.newday` = `{day, ids[]}`): jedes Wort, das in einer „Neue Wörter“-Runde beim ersten Versuch beantwortet wurde; für das Limit eines Sets zählen nur dessen Wörter. Am nächsten Kalendertag beginnt die Zählung neu.
 - Wörter, die heute schon eingeführt wurden, kommen heute nicht noch einmal in den Neu-Pool.
 - Neue Wörter kommen nur aus den **ausgewählten Units**. Gespeichert werden seit Phase 1 die **abgewählten** Units; neu importierte Units sind dadurch automatisch ausgewählt (Fix 8).
@@ -455,10 +456,11 @@ Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. I
 - Neues Set: Name, Sprache, Sprachcode → id = Slug des Namens (eindeutig gemacht), `sort` = bisheriges Maximum + 1.
 - Löschen: nur wenn das Set keine Wörter hat, mit Doppelklick-Bestätigung („Wirklich?“). Zuweisungen werden mitgelöscht.
 
-**Kinder**
+**Kinder und Erwachsene**
 - Schalter „Rangliste für die Kinder anzeigen“ (`app_settings.ranking_enabled`).
-- Pro Kind: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
-- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10.
+- Liste aller Profile (`profiles`, nicht mehr die View `progress_overview`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
+- Pro Person: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
+- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
 - „Aktualisieren“ lädt Sets und Kinder neu.
 - Kinder anlegen geht **nicht** hier, sondern im Supabase-Dashboard.
 
@@ -533,7 +535,7 @@ Vorrang der Unit: Unit im Eintrag > Unit-Feld der Seite > `unit` im Objekt. Geh�
 ### Was pro Set eingerichtet werden muss
 
 1. Set anlegen: Name, Sprache (Beschriftung) und Sprachcode (Stimme, z. B. `fr-FR`).
-2. Den Kindern per Checkbox zuweisen (für den Admin selbst nicht nötig, er sieht alle Sets).
+2. Den Kindern per Checkbox zuweisen. Admins sehen ohne Häkchen alle Sets; wer als Admin nur bestimmte Sets üben will, hakt sie bei sich unter „Erwachsene“ an.
 3. Wörter importieren, jedes Wort mit Unit.
 
 Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-Schwellen und die beiden Richtungen sind für alle Sets gleich. Bei mehrdeutigem Deutsch lohnt sich ein Hinweis pro Wort. „Neue pro Tag“ stellt man pro Kind und Set bei den Kindern ein.
@@ -560,7 +562,7 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.days` / `dayqueue` | Übungstage (gewertete Antworten, Tagesbonus, Tagesaufgabe) und deren Warteschlange → `practice_days` |
 | `vh.u.<uid>.deckdays` / `deckdayqueue` | Punkte pro Set und Tag, Schlüssel `"<datum>|<set>"`, und Warteschlange → `deck_days` |
 | `vh.u.<uid>.badges` / `badgequeue` | Abzeichen und noch nicht hochgeladene → `badges` |
-| `vh.u.<uid>.access` | eigene Set-Zuweisungen mit „Neue pro Tag“ |
+| `vh.u.<uid>.access` | eigene Set-Zuweisungen mit „Neue pro Tag“. Bestimmt seit F29 auch offline, welche Sets ein Admin sieht. |
 | `vh.u.<uid>.rewardsv` | `2` = lokale Tageswerte sind ins Phase-2-Format umgerechnet |
 | `vh.u.<uid>.newday` | heute eingeführte neue Wörter (nur lokal, nie auf dem Server) |
 | `vh.u.<uid>.migrated` | Übernahme aus Altversion erledigt |
@@ -573,7 +575,7 @@ Zusätzlich hält der Service Worker die App-Dateien vor (erst Netz, bei Fehler 
 
 1. Gecachte Daten sofort anzeigen.
 2. Parallel vom Server holen: Profil, Sets, Vokabeln (seitenweise je 1000), eigener Lernstand (seitenweise), eigene Set-Zuweisungen; danach Übungstage, Set-Tage und Abzeichen (seitenweise). Fehlt eine der drei Belohnungstabellen, läuft der Rest trotzdem. Danach werden Abzeichen geprüft.
-3. Serverdaten ersetzen den Cache, **außer** Einträge, die noch in einer Warteschlange liegen: die lokalen gewinnen.
+3. Serverdaten ersetzen den Cache, **außer** Einträge, die noch in einer Warteschlange liegen: die lokalen gewinnen. Sets und Vokabeln werden vor dem Speichern auf die sichtbaren Sets gefiltert (F29); der Cache eines Admins mit Häkchen enthält also nur diese Sets. Beim Start aus dem Gerätespeicher wird dieselbe Filterung angewendet, damit auch ein Offline-Start (und ein älterer Cache mit allen Sets) die gespeicherte Zuweisung beachtet.
 4. Neu geladen wird auch, wenn die App wieder in den Vordergrund kommt (nicht während einer laufenden Runde oder auf der Ergebnisseite).
 
 Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben komplett offline.
@@ -655,7 +657,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 28. Import: Vergleich „gleich“ ist groß/klein-sensitiv, Abgleich „ändern“ nicht; eine id aus einem anderen Set wird still durch eine neue ersetzt. Das Unit-Feld hat eine Zifferntastatur, obwohl Units Text sind.
 29. `loadKids()` wird beim Start der Verwaltung mehrfach parallel ausgelöst (doppelte Abfragen, kurzzeitig evtl. falsche Wortzahlen).
 30. `schema.sql` enthält den Inhalt von `migration-belohnungen.sql`, `migration-richtungen.sql` und `migration-ebenen.sql` doppelt; Änderungen müssen an zwei Stellen gepflegt werden.
-31. Admin-Konto sieht in der Kinder-App alle Sets, taucht aber nicht in Verwaltung oder Rangliste auf.
+31. ~~Admin-Konto sieht in der Kinder-App alle Sets und taucht nicht in der Verwaltung auf.~~ **✓ F29:** Admins stehen in der Verwaltung unter „Erwachsene“ und können ihre Lern-Sets wählen. In der Rangliste fehlen sie weiterhin (geplant mit F30).
 
 ### Sicherheit und Datenschutz
 
@@ -695,10 +697,18 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 53. `profiles.new_per_day` ist eine tote Spalte (nur noch als Kommentar „veraltet“ markiert).
 54. Der Constraint `practice_days.points in (0, 50)` koppelt die Datenbank an `DAY_BONUS = 50`. Wer den Bonus ändert, muss den Constraint mit ändern.
 55. ~~Level-, Serien- und Sterne-Formeln standen doppelt.~~ **✓ Aufteilung Dezember 2026:** Sie stehen nur noch in `js/shared/rules.js`, App und Verwaltung nutzen dieselben Funktionen (`levelOf`, `starsOf`, `streakFrom`). Auch Supabase-Client, `esc` und seitenweises Laden gibt es nur noch einmal (`js/shared/store.js`).
-56. „Neue pro Tag“ kann der Admin nur für zugewiesene Sets einstellen; das Admin-Konto selbst übt immer mit dem Standard 10.
+56. ~~Das Admin-Konto übte immer mit „Neue pro Tag“ = 10.~~ **✓ F29:** Kommt auch für Admins aus `deck_access`; ohne Zuweisung gilt weiter 10.
 57. Das nachgetragene Datum der Serien-Abzeichen ist eine Annäherung (12 Uhr des Tages, an dem die Marke erreicht wurde).
 58. Abzeichen und Level sind ebenso manipulierbar wie Punkte (Nr. 14): Ein Kind kann über die API eigene Abzeichen anlegen.
 59. In der Rangliste zählen alle Sets zusammen; ein Kind mit zwei Sets kann mehr Punkte pro Woche sammeln als eins mit einem.
+
+### Neu seit F29
+
+60. Die Set-Auswahl der Admins ist nur eine Anzeige-Filterung im Browser. Über die API sieht ein Admin weiterhin alle Sets (gewollt, die Verwaltung braucht das).
+61. Das gesamtweite Abzeichen „500 Wörter sicher“ und „Zwei Sprachen“ zählen nur die gerade sichtbaren Sets. Bei Admins mit Häkchen können ausgeblendete Sets also nicht dazu beitragen (einmal verdiente Abzeichen bleiben).
+62. Die Tagesaufgabe (b) „nichts mehr fällig“ prüft nur sichtbare Sets; Fälliges in ausgeblendeten Sets eines Admins zählt nicht.
+63. Die View `progress_overview` wird nicht mehr benutzt und könnte in einer späteren Migration entfernt werden.
+64. Die Überschrift des Abschnitts in der Verwaltung heißt weiter „Kinder“, obwohl dort jetzt auch Erwachsene stehen.
 
 ---
 

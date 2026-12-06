@@ -34,6 +34,7 @@ async function refreshFromServer(){
     if (p.error || d.error || v.error || pr.error || a.error) throw (p.error || d.error || v.error || pr.error || a.error);
     user = p.data; decks = d.data; vocab = v.data;
     access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
+    keepVisibleDecks();
     const fresh = {};
     for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
     for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win

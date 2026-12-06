@@ -10,7 +10,7 @@ let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen we
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
 let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
-let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (Admin ohne Zuweisung: Standard)
+let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
 
 /* ---------- Lernstand pro Richtung ---------- */
@@ -61,6 +61,14 @@ function markIntroduced(id){
   LS.set("u." + user.id + ".newday", l);
 }
 // Limit pro Kind und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
+// Sichtbare Sets: Wer Zuweisungen hat, übt nur diese Sets. Kinder bekommen über RLS ohnehin nur zugewiesene
+// Sets; Admins bekommen alle (die Verwaltung braucht das) und sehen ohne eigene Zuweisung weiter alle.
+// Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten (Gesamtpunkte und Level zählen sie mit).
+function keepVisibleDecks(){
+  if (!Object.keys(access).length) return;
+  decks = decks.filter(d => access[d.id]);
+  vocab = vocab.filter(v => access[v.deck]);
+}
 function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return Math.max(0, newLimit() - newToday()); }

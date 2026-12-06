@@ -225,3 +225,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .kidSet:last-child{border-bottom:0}
 .kidSet .perDay{display:flex;align-items:center;gap:6px;margin-top:4px}
 .kidSet .perDay input{width:70px;min-width:0}
+/* Verwaltung: Gruppen "Kinder" / "Erwachsene" */
+tr.groupRow th{padding-top:16px;font-size:.85rem;color:var(--ink);border-bottom:2px solid var(--line)}
+tr.groupRow th .note{font-weight:400;letter-spacing:0;text-transform:none;margin-left:6px}
+tr.adultRow td{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}

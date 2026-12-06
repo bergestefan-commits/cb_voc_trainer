@@ -182,7 +182,9 @@ Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „F
 
 - **Set anlegen:** In `admin.html` unter **Vokabelsets** Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
   Der Sprachcode bestimmt die Vorlesestimme, die Sprache die Beschriftung in der App („Was heißt das auf Französisch?“).
-- **Wer sieht was:** Unter **Kinder** hakst du pro Kind die Sets an. Du als Admin siehst immer alle Sets.
+- **Wer sieht was:** Unter **Kinder** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
+  Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten (z. B. nur „Französisch Papa“). „Neue pro Tag“ stellst du dort genauso ein wie bei den Kindern.
+  In der Verwaltung selbst siehst du immer alle Sets.
   Ein neu angelegtes Kind sieht erst etwas, wenn du ihm ein Set zuweist.
 - **Üben:** Wer mehr als ein Set sieht, wählt es in der App unter **Üben** oben aus.
 - Im Import-JSON heißt das Feld für die Fremdsprache immer `en`, auch bei Französisch usw.

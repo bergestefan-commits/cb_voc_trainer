@@ -107,10 +107,10 @@ async function loadAll(table, cols, order){
   if (r.error) throw r.error;
   return r.data;
 }
-const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box", ["user_id", "word_id", "direction"]);
+const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box,last_seen", ["user_id", "word_id", "direction"]);
 // Serie, Level und Sterne kommen aus js/shared/rules.js (dieselben Regeln wie in der App).
 const streakOf = doneDays => streakFrom(d => doneDays.has(d));
-// Für ein Kind und ein Set: Wörter, sicher (Schreiben = 6), Sterne x / y.
+// Für eine Person und ein Set: Wörter, sicher (Schreiben = 6), Sterne x / y.
 function deckStats(deckId, box){
   const list = vocab.filter(v => v.deck === deckId);
   const units = [...new Set(list.map(v => String(v.unit)))];
@@ -147,14 +147,22 @@ function stageCell(byDir){
   td.innerHTML = stageBar("Erkennen", byDir.recognize) + stageBar("Schreiben", byDir.recall);
   return td;
 }
+// Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Admins).
+// Alle Zeilen werden mit derselben Funktion gebaut (personRow), also mit denselben Regeln.
+// Quelle ist profiles (der Admin darf alle lesen), nicht die View progress_overview: die zeigt nur Kinder.
 async function loadKids(){
   const body = $("kidsBody");
-  const { data, error } = await sb.from("progress_overview").select("*").order("display_name");
+  const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").order("display_name");
   if (error) { body.innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
   const boxes = new Map();   // user_id -> Map("word_id|richtung" -> box)
-  for (const r of rows) { if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map()); boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box); }
+  const lastSeen = new Map();   // user_id -> letzter Zeitpunkt einer gewerteten Übung
+  for (const r of rows) {
+    if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map());
+    boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box);
+    if (r.last_seen && (!lastSeen.has(r.user_id) || r.last_seen > lastSeen.get(r.user_id))) lastSeen.set(r.user_id, r.last_seen);
+  }
   // Belohnungen: Tagesbonus/Serie (practice_days), Punkte pro Set (deck_days), Abzeichen.
   // Fehlen die Tabellen noch (migration-ebenen.sql nicht ausgeführt), bleibt die Spalte leer.
   let dayRows = null, deckRows = null, badgeRows = null;
@@ -174,82 +182,104 @@ async function loadKids(){
     const d = x.deck.get(r.deck_id); d.all += r.points; if (r.datum >= week) d.week += r.points;
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
-  if (!data.length) { body.innerHTML = '<tr><td colspan="6" class="muted">Noch keine Kinder angelegt.</td></tr>'; return; }
+  const ctx = { boxes, lastSeen, by, hasRewards: !!deckRows };
+  const kids = people.filter(p => p.role !== "admin"), adults = people.filter(p => p.role === "admin");
   body.innerHTML = "";
-  for (const k of data) {
-    const tr = document.createElement("tr");
-    const accOf = id => access.find(a => a.user_id === k.user_id && a.deck_id === id);
-    const mine = boxes.get(k.user_id) || new Map();
-    const box = (w, dir) => mine.get(w.id + "|" + dir) || 0;
-    const counts = { recognize: [0, 0, 0, 0, 0, 0, 0], recall: [0, 0, 0, 0, 0, 0, 0] };
-    for (const v of vocab) if (accOf(v.deck)) for (const dir of ["recognize", "recall"])
-      counts[dir][Math.max(0, Math.min(6, box(v, dir)))]++;
-    const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
-    tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
-    tr.append(stageCell(counts));
-    const x = by.get(k.user_id) || { done: new Set(), bonus: 0, deck: new Map(), badges: 0 };
-    const rw = document.createElement("td"); rw.className = "num";
-    if (!deckRows) rw.innerHTML = '<span class="muted" title="Erst migration-ebenen.sql ausführen">–</span>';
-    else {
-      const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakOf(x.done);
-      rw.innerHTML = esc(st + (st === 1 ? " Tag" : " Tage")) + " Serie<br>Level " + levelOf(pts) + " · " + pts.toLocaleString("de-DE") + " Punkte<br>" +
-        x.badges + " Abzeichen";
-    }
-    tr.append(rw);
-    const lastTd = document.createElement("td"); lastTd.textContent = last; tr.append(lastTd);
-    const inp = tr.querySelector("input");
-    inp.onchange = async () => {
-      const v = inp.value.trim(); if (!v) { inp.value = k.display_name; return; }
-      const { error } = await sb.from("profiles").update({ display_name: v }).eq("id", k.user_id);
-      if (error) { inp.value = k.display_name; alertMsg("Name konnte nicht gespeichert werden."); } else { k.display_name = v; alertMsg("Name gespeichert."); }
-    };
-    // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag".
-    const sets = document.createElement("td");
-    for (const d of decks) {
-      const acc = accOf(d.id);
-      const wrap = document.createElement("div"); wrap.className = "kidSet";
-      const lab = document.createElement("label"); lab.className = "check";
-      const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "access-" + k.user_id + "-" + d.id;
-      cb.checked = !!acc;
-      cb.onchange = async () => {
-        const { error } = cb.checked
-          ? await sb.from("deck_access").insert({ user_id: k.user_id, deck_id: d.id })
-          : await sb.from("deck_access").delete().eq("user_id", k.user_id).eq("deck_id", d.id);
-        if (error) { cb.checked = !cb.checked; alertMsg("Konnte nicht speichern: " + error.message); return; }
-        access = access.filter(a => !(a.user_id === k.user_id && a.deck_id === d.id));
-        if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: 10 });
-        alertMsg(k.display_name + (cb.checked ? " sieht jetzt „" : " sieht nicht mehr „") + d.name + "“.");
-        loadKids();
-      };
-      lab.append(cb, " ");
-      const b = document.createElement("b"); b.textContent = d.name; lab.append(b);
-      wrap.append(lab);
-      if (acc) {
-        const st = deckStats(d.id, box), p = x.deck.get(d.id) || { all: 0, week: 0 };
-        const info = document.createElement("div"); info.className = "note";
-        info.innerHTML = esc(st.secure + " / " + st.words + " sicher · ★ " + st.stars + " / " + st.starsMax) +
-          (deckRows ? "<br>" + esc(p.all.toLocaleString("de-DE") + " Punkte · " + p.week.toLocaleString("de-DE") + " in 7 Tagen") : "");
-        wrap.append(info);
-        if (acc.new_per_day != null) {
-          const nl = document.createElement("label"); nl.className = "note perDay";
-          const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
-          n.id = "newperday-" + k.user_id + "-" + d.id; n.value = acc.new_per_day;
-          n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name);
-          n.onchange = async () => {
-            const v = Math.round(Number(n.value));
-            if (!Number.isFinite(v) || v < 0 || v > 50) { n.value = acc.new_per_day; flash(n, "failed"); return; }
-            const { error } = await sb.from("deck_access").update({ new_per_day: v }).eq("user_id", k.user_id).eq("deck_id", d.id);
-            if (error) { n.value = acc.new_per_day; flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
-            acc.new_per_day = v; n.value = v; flash(n, "saved");
-          };
-          nl.append("Neue pro Tag ", n); wrap.append(nl);
-        } else wrap.insertAdjacentHTML("beforeend", '<div class="note" title="Erst migration-ebenen.sql ausführen">Neue pro Tag: –</div>');
-      }
-      sets.append(wrap);
-    }
-    tr.append(sets);
+  const group = (title, note) => {
+    const tr = document.createElement("tr"); tr.className = "groupRow";
+    tr.innerHTML = '<th colspan="6">' + esc(title) + (note ? ' <span class="note">' + esc(note) + "</span>" : "") + "</th>";
     body.append(tr);
+  };
+  if (adults.length) group("Kinder");
+  if (!kids.length) body.insertAdjacentHTML("beforeend", '<tr><td colspan="6" class="muted">Noch keine Kinder angelegt.</td></tr>');
+  for (const k of kids) body.append(personRow(k, ctx));
+  if (adults.length) {
+    group("Erwachsene", "Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten.");
+    for (const k of adults) body.append(personRow(k, ctx));
   }
+}
+// Eine Zeile für eine Person (Kind oder Admin).
+function personRow(p, ctx){
+  const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
+  const isAdult = k.role === "admin";
+  const tr = document.createElement("tr");
+  if (isAdult) tr.className = "adultRow";
+  const accOf = id => access.find(a => a.user_id === k.user_id && a.deck_id === id);
+  // Admins ohne eigene Zuweisung üben alle Sets; dann zählt der Stufenbalken auch über alle Sets.
+  const noneChosen = isAdult && !access.some(a => a.user_id === k.user_id);
+  const counted = id => noneChosen || !!accOf(id);
+  const mine = ctx.boxes.get(k.user_id) || new Map();
+  const box = (w, dir) => mine.get(w.id + "|" + dir) || 0;
+  const counts = { recognize: [0, 0, 0, 0, 0, 0, 0], recall: [0, 0, 0, 0, 0, 0, 0] };
+  for (const v of vocab) if (counted(v.deck)) for (const dir of ["recognize", "recall"])
+    counts[dir][Math.max(0, Math.min(6, box(v, dir)))]++;
+  const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
+  tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
+  tr.append(stageCell(counts));
+  const x = ctx.by.get(k.user_id) || { done: new Set(), bonus: 0, deck: new Map(), badges: 0 };
+  const rw = document.createElement("td"); rw.className = "num";
+  if (!ctx.hasRewards) rw.innerHTML = '<span class="muted" title="Erst migration-ebenen.sql ausführen">–</span>';
+  else {
+    const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakOf(x.done);
+    rw.innerHTML = esc(st + (st === 1 ? " Tag" : " Tage")) + " Serie<br>Level " + levelOf(pts) + " · " + pts.toLocaleString("de-DE") + " Punkte<br>" +
+      x.badges + " Abzeichen";
+  }
+  tr.append(rw);
+  const lastTd = document.createElement("td"); lastTd.textContent = last; tr.append(lastTd);
+  const inp = tr.querySelector("input");
+  inp.onchange = async () => {
+    const v = inp.value.trim(); if (!v) { inp.value = k.display_name; return; }
+    const { error } = await sb.from("profiles").update({ display_name: v }).eq("id", k.user_id);
+    if (error) { inp.value = k.display_name; alertMsg("Name konnte nicht gespeichert werden."); } else { k.display_name = v; p.display_name = v; alertMsg("Name gespeichert."); }
+  };
+  // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag".
+  const sets = document.createElement("td");
+  if (noneChosen) sets.insertAdjacentHTML("beforeend", '<div class="note">Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10).</div>');
+  for (const d of decks) {
+    const acc = accOf(d.id);
+    const wrap = document.createElement("div"); wrap.className = "kidSet";
+    const lab = document.createElement("label"); lab.className = "check";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "access-" + k.user_id + "-" + d.id;
+    cb.checked = !!acc;
+    cb.onchange = async () => {
+      const { error } = cb.checked
+        ? await sb.from("deck_access").insert({ user_id: k.user_id, deck_id: d.id })
+        : await sb.from("deck_access").delete().eq("user_id", k.user_id).eq("deck_id", d.id);
+      if (error) { cb.checked = !cb.checked; alertMsg("Konnte nicht speichern: " + error.message); return; }
+      access = access.filter(a => !(a.user_id === k.user_id && a.deck_id === d.id));
+      if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: 10 });
+      alertMsg(k.display_name + (cb.checked ? " sieht jetzt „" : " sieht nicht mehr „") + d.name + "“." +
+        (isAdult && !access.some(a => a.user_id === k.user_id) ? " Ohne Häkchen gelten wieder alle Sets." : ""));
+      loadKids();
+    };
+    lab.append(cb, " ");
+    const b = document.createElement("b"); b.textContent = d.name; lab.append(b);
+    wrap.append(lab);
+    if (acc) {
+      const st = deckStats(d.id, box), pd = x.deck.get(d.id) || { all: 0, week: 0 };
+      const info = document.createElement("div"); info.className = "note";
+      info.innerHTML = esc(st.secure + " / " + st.words + " sicher · ★ " + st.stars + " / " + st.starsMax) +
+        (ctx.hasRewards ? "<br>" + esc(pd.all.toLocaleString("de-DE") + " Punkte · " + pd.week.toLocaleString("de-DE") + " in 7 Tagen") : "");
+      wrap.append(info);
+      if (acc.new_per_day != null) {
+        const nl = document.createElement("label"); nl.className = "note perDay";
+        const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
+        n.id = "newperday-" + k.user_id + "-" + d.id; n.value = acc.new_per_day;
+        n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name);
+        n.onchange = async () => {
+          const v = Math.round(Number(n.value));
+          if (!Number.isFinite(v) || v < 0 || v > 50) { n.value = acc.new_per_day; flash(n, "failed"); return; }
+          const { error } = await sb.from("deck_access").update({ new_per_day: v }).eq("user_id", k.user_id).eq("deck_id", d.id);
+          if (error) { n.value = acc.new_per_day; flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
+          acc.new_per_day = v; n.value = v; flash(n, "saved");
+        };
+        nl.append("Neue pro Tag ", n); wrap.append(nl);
+      } else wrap.insertAdjacentHTML("beforeend", '<div class="note" title="Erst migration-ebenen.sql ausführen">Neue pro Tag: –</div>');
+    }
+    sets.append(wrap);
+  }
+  tr.append(sets);
+  return tr;
 }
 $("reloadKids").onclick = async () => { await loadDecks(); loadKids(); };
 

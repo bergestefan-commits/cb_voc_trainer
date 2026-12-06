@@ -55,6 +55,7 @@ async function startFor(uid){
   queue = LS.get(k + "queue", {});
   if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
   access = LS.get(k + "access", {});
+  keepVisibleDecks();   // auch offline: gespeicherte Zuweisung gilt (ältere Caches enthielten bei Admins alle Sets)
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
   deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});
   badges = LS.get(k + "badges", {}); badgeQueue = LS.get(k + "badgequeue", {});
