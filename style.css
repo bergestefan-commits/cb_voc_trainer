@@ -229,3 +229,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 tr.groupRow th{padding-top:16px;font-size:.85rem;color:var(--ink);border-bottom:2px solid var(--line)}
 tr.groupRow th .note{font-weight:400;letter-spacing:0;text-transform:none;margin-left:6px}
 tr.adultRow td{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
+/* Serien-Joker neben der Flamme */
+.joker{display:inline-flex;align-items:center;gap:3px;font-size:1.05rem}
+.joker b{font-family:var(--display);font-size:1.2rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.joker.empty{opacity:.45;filter:grayscale(1)}

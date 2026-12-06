@@ -1,0 +1,172 @@
+// Tests für die Regeln in js/shared/rules.js (Tagesaufgabe, Serie, Joker).
+// Laufen ohne Browser:  node --test tests/
+// Die App-Dateien sind klassische Skripte; sie werden hier in einen eigenen Kontext geladen,
+// in dem ihre Namen auf oberster Ebene liegen (wie im Browser).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ctx = vm.createContext({});
+for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
+const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
+  streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan,
+  DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
+
+// Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
+const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+const day = (words, recallWords, freeWords = 0) => ({ words, recallWords, freeWords });
+const sit = (o = {}) => ({ recallDue: true, anyDue: true, newAvailable: true, dueCount: 5, newCount: 5, ...o });
+const NOTHING = sit({ recallDue: false, anyDue: false, newAvailable: false, dueCount: 0, newCount: 0 });
+const S0 = R.JOKER_START_DATE;
+const D = n => R.addDays(S0, n);              // Tag n nach dem Einführungstag
+const states = m => d => m[d] || null;        // { "YYYY-MM-DD": "done" | "joker" }
+
+/* ---------- Tagesaufgabe (a): genug geübt ---------- */
+test("(a) 10 Antworten, davon genau 5 beim Schreiben: geschafft", () => {
+  assert.equal(R.dayTaskByPractice(day(10, 5), sit()), true);
+});
+test("(a) 10 Antworten, nur 4 beim Schreiben, Schreiben fällig: nicht geschafft", () => {
+  assert.equal(R.dayTaskByPractice(day(10, 4), sit()), false);
+});
+test("(a) 9 Antworten mit 9 beim Schreiben: nicht geschafft", () => {
+  assert.equal(R.dayTaskByPractice(day(9, 9), sit()), false);
+});
+test("(a) keine Schreiben-Karte fällig: 10 Antworten ohne Schreiben reichen", () => {
+  assert.equal(R.dayTaskByPractice(day(10, 0), sit({ recallDue: false })), true);
+});
+test("(a) gilt auch über dayTaskAfterRound, egal welche Runde", () => {
+  assert.equal(R.dayTaskAfterRound("due", 3, day(10, 5), sit()), "a");
+  assert.equal(R.dayTaskAfterRound("free", 0, day(10, 5), sit()), "a");
+});
+
+/* ---------- Tagesaufgabe (b): alles erledigt ---------- */
+test("(b) gewertete Runde, danach nichts fällig und Neu-Limit erreicht: geschafft", () => {
+  assert.equal(R.dayTaskAfterRound("due", 1, day(1, 0), NOTHING), "b");
+});
+test("(b) nichts fällig, aber neue Wörter übrig: nicht geschafft (ein Wort reicht nicht mehr)", () => {
+  const s = sit({ recallDue: false, anyDue: false, dueCount: 0, newAvailable: true, newCount: 9 });
+  assert.equal(R.dayTaskAfterRound("new", 1, day(1, 0), s), null);
+});
+test("(b) noch etwas fällig: nicht geschafft", () => {
+  assert.equal(R.dayTaskAfterRound("due", 4, day(4, 2), sit({ newAvailable: false, newCount: 0 })), null);
+});
+test("(b) Runde ohne Antwort zählt nicht", () => {
+  assert.equal(R.dayTaskAfterRound("due", 0, day(0, 0), NOTHING), null);
+});
+test("(b) Frei-üben-Runde zählt nicht als (b)", () => {
+  assert.equal(R.dayTaskAfterRound("free", 5, day(0, 0, 5), NOTHING), null);
+});
+
+/* ---------- Tagesaufgabe (c): nichts zu tun ---------- */
+test("(c) nichts zu tun, 10 Antworten beim freien Üben: geschafft", () => {
+  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), NOTHING), "c");
+});
+test("(c) nichts zu tun, erst 9 frei: nicht geschafft", () => {
+  assert.equal(R.dayTaskAfterRound("free", 9, day(0, 0, 9), NOTHING), null);
+});
+test("(c) freies Üben zählt nicht, solange neue Wörter verfügbar sind", () => {
+  const s = sit({ recallDue: false, anyDue: false, dueCount: 0, newAvailable: true, newCount: 2 });
+  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);
+});
+test("(c) freies Üben zählt nicht, solange etwas fällig ist", () => {
+  const s = sit({ newAvailable: false, newCount: 0 });
+  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);
+});
+
+/* ---------- Anzeige: nächster Weg ---------- */
+test("Anzeige: nichts zu tun → Weg (c) mit Fortschritt", () => {
+  same(R.dayTaskHint(day(0, 0, 3), NOTHING), { way: "c", free: 3, freeNeed: 10 });
+});
+test("Anzeige: viel offen → Weg (a) mit beiden Zählern", () => {
+  const h = R.dayTaskHint(day(4, 1), sit({ dueCount: 30, newCount: 10 }));
+  assert.equal(h.way, "a"); assert.equal(h.words, 4); assert.equal(h.recall, 1); assert.equal(h.recallNeeded, true);
+});
+test("Anzeige: nur noch 2 Karten bis alles erledigt → Weg (b)", () => {
+  same(R.dayTaskHint(day(2, 0), sit({ dueCount: 1, newCount: 1 })), { way: "b", left: 2 });
+});
+
+/* ---------- Serie ---------- */
+test("Serie zählt geschaffte Tage bis gestern, wenn heute offen", () => {
+  const m = { [D(1)]: "done", [D(2)]: "done", [D(3)]: "done" };
+  assert.equal(R.streakFrom(states(m), D(4)), 3);
+  assert.equal(R.streakFrom(states({ ...m, [D(4)]: "done" }), D(4)), 4);
+});
+test("Serie: Joker-Tage überbrücken, zählen aber nicht mit", () => {
+  const m = { [D(1)]: "done", [D(2)]: "joker", [D(3)]: "joker", [D(4)]: "done" };
+  assert.equal(R.streakFrom(states(m), D(5)), 2);
+});
+test("Serie: true wird wie geschafft behandelt (Verwaltung)", () => {
+  assert.equal(R.streakFrom(d => d === D(1) || d === D(2), D(3)), 2);
+});
+test("Längste Serie (Abzeichen) zählt Joker-Tage nicht mit", () => {
+  const m = {};
+  for (let i = 0; i < 6; i++) m[D(i)] = "done";
+  m[D(6)] = "joker";
+  m[D(7)] = "done";
+  assert.equal(R.bestStreakFrom(states(m), Object.keys(m)), 7);   // 6 + 1, der Joker-Tag nicht
+  delete m[D(6)];
+  assert.equal(R.bestStreakFrom(states(m), Object.keys(m)), 6);   // ohne Joker reißt sie
+});
+
+/* ---------- Joker-Bestand ---------- */
+const lv = n => 250 * (n - 1) * n / 2;   // Punkte, ab denen Level n beginnt
+test("Joker: vor dem Einführungstag 0, am Einführungstag 1", () => {
+  assert.equal(R.jokerStock({}, () => false, D(-1)), 0);
+  assert.equal(R.jokerStock({}, () => false, S0), 1);
+});
+test("Joker: Levelaufstiege vor dem Einführungstag geben nichts", () => {
+  assert.equal(R.jokerStock({ [D(-10)]: lv(5) }, () => false, D(3)), 1);
+});
+test("Joker: +1 pro Levelaufstieg, Höchstbestand 3", () => {
+  const p = { [D(1)]: lv(2), [D(2)]: lv(3) - lv(2) };
+  assert.equal(R.jokerStock(p, () => false, D(1)), 2);   // 1 + Level 2
+  assert.equal(R.jokerStock(p, () => false, D(2)), 3);   // + Level 3
+  p[D(3)] = lv(4) - lv(3);
+  assert.equal(R.jokerStock(p, () => false, D(3)), 3);   // Level 4: Joker verfällt
+});
+test("Joker: zwei Level an einem Tag geben zwei Joker (bis zum Höchstbestand)", () => {
+  assert.equal(R.jokerStock({ [D(1)]: lv(3) }, () => false, D(1)), 3);
+});
+test("Joker: Joker-Tage ziehen ab, danach wird wieder aufgefüllt", () => {
+  const p = { [D(1)]: lv(2) };   // Bestand 2
+  const j = new Set([D(3), D(4)]);
+  assert.equal(R.jokerStock(p, d => j.has(d), D(4)), 0);
+  p[D(5)] = lv(3) - lv(2);
+  assert.equal(R.jokerStock(p, d => j.has(d), D(5)), 1);
+});
+
+/* ---------- Joker-Verbrauch ---------- */
+test("Lücke von 1 Tag mit 1 Joker: wird überbrückt", () => {
+  const m = { [D(1)]: "done" };
+  same(R.jokerPlan(states(m), Object.keys(m), {}, D(3)), [D(2)]);
+});
+test("Lücke von 2 Tagen mit 2 Jokern: beide überbrückt", () => {
+  const m = { [D(1)]: "done" };
+  const p = { [D(1)]: lv(2) };   // Bestand 2
+  same(R.jokerPlan(states(m), Object.keys(m), p, D(4)), [D(2), D(3)]);
+});
+test("Lücke größer als der Bestand: kein Joker wird verbraucht", () => {
+  const m = { [D(1)]: "done" };
+  same(R.jokerPlan(states(m), Object.keys(m), {}, D(4)), []);   // 2 Tage Lücke, 1 Joker
+});
+test("Keine Lücke, wenn gestern geschafft oder überbrückt", () => {
+  same(R.jokerPlan(states({ [D(2)]: "done" }), [D(2)], {}, D(3)), []);
+  same(R.jokerPlan(states({ [D(1)]: "done", [D(2)]: "joker" }), [D(1), D(2)], {}, D(3)), []);
+});
+test("Lücke vor dem Einführungstag wird nicht überbrückt", () => {
+  const m = { [D(-3)]: "done" };
+  same(R.jokerPlan(states(m), Object.keys(m), {}, D(1)), []);
+});
+test("Ohne jeden geschafften Tag gibt es keine Lücke", () => {
+  same(R.jokerGap(states({}), [], D(5)), []);
+});
+test("Nach Joker-Verbrauch läuft die Serie weiter, ohne die Joker-Tage zu zählen", () => {
+  const m = { [D(0)]: "done", [D(1)]: "done" };
+  const plan = R.jokerPlan(states(m), Object.keys(m), {}, D(3));
+  for (const d of plan) m[d] = "joker";
+  same(plan, [D(2)]);
+  assert.equal(R.streakFrom(states(m), D(3)), 2);
+});

@@ -108,8 +108,8 @@ async function loadAll(table, cols, order){
   return r.data;
 }
 const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box,last_seen", ["user_id", "word_id", "direction"]);
-// Serie, Level und Sterne kommen aus js/shared/rules.js (dieselben Regeln wie in der App).
-const streakOf = doneDays => streakFrom(d => doneDays.has(d));
+// Serie, Level, Sterne und Joker kommen aus js/shared/rules.js (dieselben Regeln wie in der App).
+const dayStateIn = x => d => x.done.has(d) ? "done" : x.jokerDays.has(d) ? "joker" : null;
 // Für eine Person und ein Set: Wörter, sicher (Schreiben = 6), Sterne x / y.
 function deckStats(deckId, box){
   const list = vocab.filter(v => v.deck === deckId);
@@ -168,18 +168,24 @@ async function loadKids(){
   let dayRows = null, deckRows = null, badgeRows = null;
   try {
     [dayRows, deckRows, badgeRows] = await Promise.all([
-      loadAll("practice_days", "profile_id,datum,points,qualified", ["profile_id", "datum"]),
+      loadAll("practice_days", "profile_id,datum,points,qualified,joker", ["profile_id", "datum"]),
       loadAll("deck_days", "profile_id,datum,deck_id,points", ["profile_id", "datum", "deck_id"]),
       loadAll("badges", "profile_id,badge_key", ["profile_id", "badge_key"])
     ]);
   } catch (e) { dayRows = deckRows = badgeRows = null; }
   const week = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return isoDay(d); })();
-  const by = new Map();   // profile_id -> {done:Set, bonus, deck: Map(deck_id -> {all, week}), badges}
-  const get = id => { if (!by.has(id)) by.set(id, { done: new Set(), bonus: 0, deck: new Map(), badges: 0 }); return by.get(id); };
-  for (const r of dayRows || []) { const x = get(r.profile_id); x.bonus += r.points; if (r.qualified) x.done.add(r.datum); }
+  // profile_id -> {done:Set, jokerDays:Set, bonus, perDay: {datum -> Punkte}, deck: Map(deck_id -> {all, week}), badges}
+  const by = new Map();
+  const empty = () => ({ done: new Set(), jokerDays: new Set(), bonus: 0, perDay: {}, deck: new Map(), badges: 0 });
+  const get = id => { if (!by.has(id)) by.set(id, empty()); return by.get(id); };
+  for (const r of dayRows || []) {
+    const x = get(r.profile_id); x.bonus += r.points; x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
+    if (r.qualified) x.done.add(r.datum); if (r.joker) x.jokerDays.add(r.datum);
+  }
   for (const r of deckRows || []) {
     const x = get(r.profile_id); if (!x.deck.has(r.deck_id)) x.deck.set(r.deck_id, { all: 0, week: 0 });
     const d = x.deck.get(r.deck_id); d.all += r.points; if (r.datum >= week) d.week += r.points;
+    x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
   const ctx = { boxes, lastSeen, by, hasRewards: !!deckRows };
@@ -216,13 +222,14 @@ function personRow(p, ctx){
   const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
   tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
   tr.append(stageCell(counts));
-  const x = ctx.by.get(k.user_id) || { done: new Set(), bonus: 0, deck: new Map(), badges: 0 };
+  const x = ctx.by.get(k.user_id) || { done: new Set(), jokerDays: new Set(), bonus: 0, perDay: {}, deck: new Map(), badges: 0 };
   const rw = document.createElement("td"); rw.className = "num";
   if (!ctx.hasRewards) rw.innerHTML = '<span class="muted" title="Erst migration-ebenen.sql ausführen">–</span>';
   else {
-    const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakOf(x.done);
+    const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakFrom(dayStateIn(x));
+    const jk = jokerStock(x.perDay, d => x.jokerDays.has(d), isoDay());
     rw.innerHTML = esc(st + (st === 1 ? " Tag" : " Tage")) + " Serie<br>Level " + levelOf(pts) + " · " + pts.toLocaleString("de-DE") + " Punkte<br>" +
-      x.badges + " Abzeichen";
+      x.badges + " Abzeichen · " + jk + " Joker";
   }
   tr.append(rw);
   const lastTd = document.createElement("td"); lastTd.textContent = last; tr.append(lastTd);

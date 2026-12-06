@@ -23,7 +23,7 @@ function pickRound(kind, dir){
 }
 function start(kind, dir){
   const round = pickRound(kind, dir); if (!round.length) return;
-  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()) };
+  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -133,7 +133,8 @@ function record(c, res){
       if (!rc || rc.box < 1) setRow(w, "recall", { box: 1, right_count: rc ? rc.right_count : 0, wrong_count: rc ? rc.wrong_count : 0, last_seen: now });
     }
   }
-  if (scored) countAnswer(dir, res);   // freies Üben zählt weder für Punkte noch für die Tagesaufgabe
+  if (scored) countAnswer(dir, res);   // freies Üben gibt keine Punkte …
+  else countFree();                     // … zählt aber für Weg (c), wenn sonst nichts zu tun ist
   saveLocal(); updateSync(); scheduleFlush();
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
@@ -144,26 +145,29 @@ function finish(){
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
-     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen, Punkte und Tagesaufgabe." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
+     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
-  // Tagesaufgabe (b): eine gewertete Runde endet und danach ist in keinem Set mehr etwas fällig.
-  if (S.kind !== "free" && S.results.length && !anyDue()) { qualifyToday(); saveLocal(); }
+  // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
+  checkDayAfterRound(S.kind, S.results.length);
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
   const newBadges = S.kind === "free" ? [] : checkBadges();
   const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
+  // Joker für den Levelaufstieg: "+1 Joker", oder der Vorrat war schon voll.
+  const jokerGain = Math.max(0, jokers() - S.jokersBefore);
+  const jokerText = !lvlUp ? "" : jokerGain ? " +" + jokerGain + " Joker" : isoDay() >= JOKER_START_DATE ? " Joker-Vorrat voll" : "";
   const st = streak();
   const parts = [];
   if (S.points) parts.push('<span class="pill">+' + S.points + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
-  if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!</span>");
+  if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!" + (jokerText ? " ·" + jokerText : "") + "</span>");
   for (const u of gained) parts.push('<span class="pill">' + esc(unitLabel(u)) + " " + starsHtml(after[u]) + "</span>");
   for (const b of newBadges) parts.push('<span class="pill">' + BADGE_ICON[b.def.icon] + " " + esc(badgeTitle(b)) + "</span>");
   $("resultRewards").innerHTML = parts.join("");
   // höchstens eine Animation: Serie > Level > Abzeichen > Sterne
   if (S.milestone) setTimeout(() => celebrate(FLAME_SVG, S.milestone + " Tage am Stück! Wahnsinn!"), 300);
-  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!"), 300);
+  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!" + jokerText), 300);
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);

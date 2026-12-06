@@ -7,6 +7,7 @@ function starsHtml(n){
   return '<span class="stars" aria-label="' + n + ' von 3 Sternen">' + [0, 1, 2].map(i => '<i class="' + (i < n ? "on" : "") + '">★</i>').join("") + "</span>";
 }
 const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆" };
+const JOKER_ICON = "🛡️";
 function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
 
 /* ---------- views ---------- */
@@ -42,9 +43,21 @@ function renderRewards(){
   $("lvlBar").style.width = Math.round((pts - lo) / (hi - lo) * 100) + "%";
   $("lvlText").textContent = pts.toLocaleString("de-DE") + " Punkte · noch " + (hi - pts).toLocaleString("de-DE") + " bis Level " + (lvl + 1);
   $("lvlBarBox").setAttribute("aria-label", "Level " + lvl + ", " + (pts - lo) + " von " + (hi - lo) + " Punkten bis Level " + (lvl + 1));
-  const n = today ? today.words : 0;
-  $("dayGoal").textContent = today && today.qualified ? "Tagesaufgabe geschafft ✓"
-    : "Tagesaufgabe: alles Fällige wiederholen oder " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“" + (n ? " (" + Math.min(n, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS + ")" : "");
+  const jk = jokers();
+  $("jokerNum").textContent = jk;
+  $("joker").classList.toggle("empty", !jk);
+  $("joker").title = jk ? (jk === 1 ? "1 Joker" : jk + " Joker") + ": rettet deine Serie, wenn du einen Tag verpasst. Für jedes neue Level gibt es einen (höchstens " + JOKER_MAX + ")."
+    : "Noch kein Joker. Für jedes neue Level bekommst du einen.";
+  $("dayGoal").textContent = today && today.qualified ? "Tagesaufgabe geschafft ✓" : dayGoalText(dayTaskHint(dayCounters(), daySituation()));
+}
+// Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
+function dayGoalText(h){
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
+  const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
+  return h.recallNeeded
+    ? "Tagesaufgabe: " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“, davon " + DAY_MIN_RECALL + " beim Schreiben (" + words + " · Schreiben " + Math.min(h.recall, DAY_MIN_RECALL) + "/" + DAY_MIN_RECALL + ")"
+    : "Tagesaufgabe: " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“ (" + words + ")";
 }
 // Eine Karte pro Set: fällige Wörter, Fortschritt, Punkte, Sterne. Tippen wählt das Set.
 function renderSets(){
@@ -90,6 +103,9 @@ async function loadRanking(){
 /* ---------- practice home ---------- */
 function renderHome(){
   if (!user) return;
+  // Beim Start und nach einem Tageswechsel: Lücken in der Serie mit Jokern überbrücken.
+  const used = useJokers();
+  if (used) setTimeout(() => celebrate(JOKER_ICON, used === 1 ? "Ein Joker hat deine Serie gerettet!" : used + " Joker haben deine Serie gerettet!"), 300);
   renderSets();
   const all = words();
   $("st-due").textContent = dueFor("mixed").length;   // Wörter mit mindestens einer fälligen Richtung

@@ -63,16 +63,17 @@ function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue
 async function refreshRewards(){
   const uid = user.id;
   const [pd, dd, bg] = await Promise.all([
-    fetchAll(() => sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
+    fetchAll(() => sb.from("practice_days").select("datum,words,recall_words,points,qualified,joker").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
     fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
     fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e }))
   ]);
   if (!pd.error) {
     const fresh = {};
-    for (const x of pd.data) fresh[x.datum] = { words: x.words, points: x.points, qualified: x.qualified };
+    for (const x of pd.data) fresh[x.datum] = { words: x.words, recall_words: x.recall_words, points: x.points, qualified: x.qualified, joker: x.joker };
     for (const [d, x] of Object.entries(dayQueue)) fresh[d] = x;
     days = fresh;
   }
+  rewardsFresh = !pd.error;   // Joker nur mit frischen Tagen vom Server verbrauchen
   if (!dd.error) {
     const fresh = {};
     for (const x of dd.data) fresh[x.datum + "|" + x.deck_id] = { words: x.words, points: x.points };
@@ -103,7 +104,7 @@ async function flush(){
   const uid = user.id;
   await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction, ...r, updated_at: now }; },
     { onConflict: "user_id,word_id,direction" });
-  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, points: r.points, qualified: r.qualified, updated_at: now }),
+  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
     { onConflict: "profile_id,datum" });
   await push("deck_days", deckDayQueue, (k, r, now) => { const [datum, deck_id] = splitDay(k); return { profile_id: uid, datum, deck_id, words: r.words, points: r.points, updated_at: now }; },
     { onConflict: "profile_id,datum,deck_id" });

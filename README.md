@@ -21,6 +21,8 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die (abschaltbare) Rangliste |
 | `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
 | `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
+| `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
+| `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
 ---
@@ -151,9 +153,13 @@ Belohnungen gibt es auf drei Ebenen:
 - **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht beim freien Üben):
   Erkennen richtig +10; Schreiben richtig +15, fast richtig +7. Punkte werden pro Set gesammelt.
   Dazu +50 Bonus für die Tagesaufgabe. Gesamtpunkte = alle Sets + Boni.
-- **Tagesaufgabe** (Flamme mit Zahl): geschafft mit mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“,
-  oder wenn nach einer solchen Runde in keinem Set mehr etwas fällig ist. Freies Üben zählt nicht.
-  Ist heute noch offen, zählt die Serie bis gestern.
+- **Tagesaufgabe** (Flamme mit Zahl), einer von drei Wegen:
+  **(a)** mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“, davon 5 beim Schreiben (die 5 entfallen, wenn nichts zum Schreiben fällig ist);
+  **(b)** nach einer solchen Runde ist nichts mehr fällig und es gibt heute keine neuen Wörter mehr (Tageslimit erreicht oder keine übrig);
+  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten beim freien Üben.
+  Die Startseite zeigt immer den Weg, der gerade am nächsten liegt. Ist heute noch offen, zählt die Serie bis gestern.
+- **Serien-Joker** (🛡️ neben der Flamme): Für jedes neue Level gibt es einen Joker, höchstens 3; am Einführungstag bekommt jedes Kind einen.
+  Verpasst ein Kind Tage, überbrücken Joker die Lücke automatisch, wenn sie für alle verpassten Tage reichen. Die Serie läuft dann weiter, wird durch die Joker-Tage aber nicht länger.
 - **Level:** aus den Gesamtpunkten. Level 2 ab 250, Level 3 ab 750, Level 4 ab 1.500, Level 5 ab 2.500 (jedes Level 250 Punkte mehr als das vorige).
 - **Sterne pro Unit:** ★ wenn alle Wörter beim Erkennen mindestens Stufe 2 haben, ★★ wenn alle beim Schreiben mindestens Stufe 3 haben,
   ★★★ wenn alle beim Schreiben gelernt sind (Stufe 6). Sterne können sinken, wenn neue Wörter in eine Unit kommen.
@@ -167,6 +173,10 @@ Belohnungen gibt es auf drei Ebenen:
 
 **Einrichten:** `supabase/migration-belohnungen.sql` einmal im SQL Editor ausführen (nach `migration-karteikasten.sql`).
 Bis dahin funktioniert die App weiter, Serie und Punkte werden dann nur auf dem Gerät gespeichert und später hochgeladen.
+
+**Neue Tagesaufgabe und Serien-Joker (Dezember 2026):** `supabase/migration-tagesaufgabe.sql` einmal im SQL Editor ausführen,
+*bevor* die neuen App-Dateien hochgeladen werden (nach allen anderen Migrationen). Es kommen nur zwei Spalten mit Standardwert dazu,
+bestehende Tage bleiben unverändert. Vorher in `js/shared/rules.js` `JOKER_START_DATE` auf den Tag des Hochladens setzen.
 
 **Umstellung auf drei Ebenen (Dezember 2026):** `supabase/migration-ebenen.sql` einmal im SQL Editor ausführen,
 *bevor* die neuen App-Dateien hochgeladen werden (nach allen anderen Migrationen). Dabei passiert:

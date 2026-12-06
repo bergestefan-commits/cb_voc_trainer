@@ -50,7 +50,6 @@ function dueFor(variant, list){
   }
   return out;
 }
-function anyDue(){ const t = dayNum(Date.now()); return vocab.some(w => DIRS.some(dir => isDue(w, dir, t))); }
 // Neue Wörter pro Tag: lokal mitgezählt (offline-fähig), pro Kind und Tag.
 function newLog(){
   const l = LS.get("u." + user.id + ".newday", null);
@@ -60,7 +59,6 @@ function markIntroduced(id){
   const l = newLog(); if (!l.ids.includes(id)) l.ids.push(id);
   LS.set("u." + user.id + ".newday", l);
 }
-// Limit pro Kind und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
 // Sichtbare Sets: Wer Zuweisungen hat, übt nur diese Sets. Kinder bekommen über RLS ohnehin nur zugewiesene
 // Sets; Admins bekommen alle (die Verwaltung braucht das) und sehen ohne eigene Zuweisung weiter alle.
 // Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten (Gesamtpunkte und Level zählen sie mit).
@@ -69,6 +67,7 @@ function keepVisibleDecks(){
   decks = decks.filter(d => access[d.id]);
   vocab = vocab.filter(v => access[v.deck]);
 }
+// Limit pro Person und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
 function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return Math.max(0, newLimit() - newToday()); }
@@ -76,6 +75,32 @@ function newLeft(){ return Math.max(0, newLimit() - newToday()); }
 function newPool(){
   const seenToday = new Set(newLog().ids);
   return words().filter(w => boxOf(w, "recognize") === 0 && !seenToday.has(w.id) && unitOn(unitKey(w)));
+}
+// Abgewählte Units eines Sets (für das aktuelle Set im Speicher, für andere aus dem Gerätespeicher).
+function unitsOffFor(id){
+  if (id === deckId) return unitsOff;
+  const off = user ? LS.get("u." + user.id + ".unitsoff." + id, null) : null;
+  return new Set(Array.isArray(off) ? off : []);
+}
+// Wie viele neue Wörter in einem Set heute noch drankommen können (Tageslimit und gewählte Units).
+function newCountFor(id){
+  const left = Math.max(0, newLimit(id) - newToday(id));
+  if (!left) return 0;
+  const off = unitsOffFor(id), seen = new Set(newLog().ids);
+  const pool = wordsOf(id).filter(w => boxOf(w, "recognize") === 0 && !seen.has(w.id) && !off.has(unitKey(w))).length;
+  return Math.min(left, pool);
+}
+// Lage in den sichtbaren Sets für die Tagesaufgabe (siehe dayTaskAfterRound in js/shared/rules.js).
+function daySituation(){
+  const t = dayNum(Date.now());
+  let recallDue = false, dueCount = 0;
+  for (const w of vocab) {
+    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
+    if (rc) recallDue = true;
+    if (rc || rg) dueCount++;
+  }
+  const newCount = decks.reduce((a, d) => a + newCountFor(d.id), 0);
+  return { recallDue, anyDue: dueCount > 0, dueCount, newAvailable: newCount > 0, newCount };
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
 const unitKey = v => String(v.unit || "?");

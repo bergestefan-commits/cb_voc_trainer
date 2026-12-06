@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -170,9 +170,13 @@ Migration (Phase 1): Jede bisherige Zeile wurde `recall` (Stufe und Zähler blei
 | `datum` | date | Lokales Datum des Geräts |
 | `words` | integer ≥ 0 | gewertete Antworten an dem Tag, alle Sets (ohne freies Üben, ohne Wiederholungen; vor Phase 2 inkl. freies Üben) |
 | `points` | integer, check **in (0, 50)** | **nur der Tagesbonus** (seit Phase 2). Die Wortpunkte stehen in `deck_days`. Der Constraint verhindert, dass eine alte App-Version Gesamtpunkte hochlädt. |
+| `recall_words` | integer ≥ 0, Default 0 | davon beim Schreiben (Abrufen); seit F02, für Weg (a) der Tagesaufgabe. Tage davor haben 0. |
 | `qualified` | boolean | Tagesaufgabe geschafft → zählt für die Serie |
+| `joker` | boolean, Default false | Tag durch einen Serien-Joker überbrückt (seit F32). Check: Ein Joker-Tag hat `qualified = false` und `points = 0`. |
 | `updated_at` | timestamptz | |
 | | **PK (`profile_id`, `datum`)** | |
+
+Migration (`migration-tagesaufgabe.sql`): nur die zwei Spalten mit Standardwert; bestehende Tage bleiben unverändert (qualified wird nicht neu berechnet). Eine alte App-Version kann weiter hochladen. Antworten beim freien Üben (für Weg c) werden **nicht** in der Datenbank gespeichert, nur im Gerät.
 
 **`deck_days`** – Punkte pro Kind, Tag und Set (seit Phase 2)
 
@@ -413,8 +417,9 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules
 | **Punkte** | Erkennen: richtig +10, falsch 0. Schreiben: richtig +15, fast richtig +7, falsch 0. Nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch (nicht bei Wiederholungen am Rundenende, nicht beim freien Üben). Die Abdeckungsregel (Schreiben hebt Erkennen mit an) gibt keine Extrapunkte. | `POINTS = {recognize:{ok:10}, recall:{ok:15, near:7}}` | pro Set und Tag in `deck_days.points` (lokal `deckDays`, dann Upload) | **Set** |
 | **Tagesbonus** | +50, sobald die Tagesaufgabe geschafft ist (einmal pro Tag) | `DAY_BONUS = 50` | `practice_days.points` (nur 0 oder 50), `qualified = true` | gesamt |
 | **Gesamtpunkte** | Summe aller Set-Punkte + aller Tagesboni | – | berechnet | gesamt |
-| **Tagesaufgabe** | geschafft, wenn **(a)** an dem Tag ≥ 10 **gewertete** Antworten gegeben wurden (alle Sets zusammen; freies Üben und Wiederholungen zählen nicht) **oder (b)** eine **gewertete** Runde („Heute fällig“ oder „Neue Wörter“) mit mindestens einer Antwort endet und danach in **keinem** Set mehr eine Karte fällig ist | `DAY_MIN_WORDS = 10` | `practice_days.qualified`, `practice_days.words` | gesamt |
-| **Serie (Flamme)** | Anzahl aufeinanderfolgender Tage mit Tagesaufgabe, rückwärts ab heute; ist heute noch nicht geschafft, ab gestern. Flamme leuchtet, wenn heute geschafft. Eine Serie über alle Sets. | – | aus `days` berechnet | gesamt |
+| **Tagesaufgabe** | einer von drei Wegen, siehe eigener Abschnitt unten (seit F01–F03) | `DAY_MIN_WORDS = 10`, `DAY_MIN_RECALL = 5`, `FREE_MIN_WORDS = 10` | `practice_days.qualified`, `.words`, `.recall_words`; freie Antworten nur im Gerät (`freeday`) | gesamt |
+| **Serie (Flamme)** | Anzahl aufeinanderfolgender Tage mit Tagesaufgabe, rückwärts ab heute; ist heute noch nicht geschafft, ab gestern. **Joker-Tage überbrücken, zählen aber nicht mit** (die Serie wächst nur an echten Tagen). Flamme leuchtet, wenn heute geschafft. Eine Serie über alle Sets. | – | `streakFrom()` aus `days` | gesamt |
+| **Serien-Joker** | siehe eigener Abschnitt unten (seit F32) | `JOKER_MAX = 3`, `JOKER_START_DATE` | Bestand berechnet, Joker-Tage in `practice_days.joker` | gesamt |
 | **Level** | aus den Gesamtpunkten. Level n beginnt bei `250 · (n−1) · n / 2`: Level 2 ab 250, 3 ab 750, 4 ab 1.500, 5 ab 2.500, 6 ab 3.750 … Balken zeigt den Weg zum nächsten Level. | `LEVEL_STEP = 250` | berechnet, nicht gespeichert | gesamt |
 | **Sterne pro Unit** | nach der **niedrigsten** Stufe aller Wörter der Unit, es zählt die höchste erfüllte Bedingung: ★★★ Schreiben überall = 6; sonst ★★ Schreiben überall ≥ 3; sonst ★ Erkennen überall ≥ 2; sonst 0. Sterne können sinken (neue Wörter in der Unit, Rückfall auf Stufe 1). | – | live aus `progress` berechnet | **Unit**; Summe „★ x / y“ pro Set auf der Set-Karte |
 | **Fortschritt Set** | „x von y Wörtern sicher“ = Wörter mit Schreiben auf Stufe 6 | – | berechnet | **Set** |
@@ -425,7 +430,7 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules
 
 | Schlüssel | Name in der App | Bedingung | Ebene |
 |---|---|---|---|
-| `streak_7` / `streak_30` / `streak_100` | Eine Woche dabei / Ein Monat dabei / 100 Tage! | längste Serie (über alle bekannten Tage) ≥ 7 / 30 / 100 | gesamt |
+| `streak_7` / `streak_30` / `streak_100` | Eine Woche dabei / Ein Monat dabei / 100 Tage! | längste Serie (über alle bekannten Tage; Joker-Tage überbrücken, zählen nicht mit) ≥ 7 / 30 / 100 | gesamt |
 | `two_languages_3stars` | Zwei Sprachen | in Sets mit zwei verschiedenen Sprachen (erste zwei Buchstaben von `lang`) je mindestens eine Unit mit 3 Sternen | gesamt |
 | `words_500` | 500 Wörter sicher | 500 Wörter mit Schreiben = 6 über alle Sets | gesamt |
 | `set_first_unit_3stars:<set>` | Erste Unit geschafft | eine Unit des Sets mit 3 Sternen | Set |
@@ -434,6 +439,27 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules
 | `set_complete:<set>` | Set komplett | alle Units des Sets mit 3 Sternen | Set |
 
 Geprüft wird nach jedem erfolgreichen Laden vom Server (dadurch werden Abzeichen für schon erreichte Ziele nachträglich vergeben) und am Ende jeder gewerteten Runde.
+
+### Tagesaufgabe: drei Wege (seit F01, F02, F03)
+
+„Sichtbare Sets“ = die Sets, die die Person in der Lern-App sieht (F29). Regeln: `dayTaskByPractice`, `dayTaskAfterRound`, `nothingLeft`, `dayTaskHint` in `js/shared/rules.js`; die Lage in den Sets liefert `daySituation()` in `js/app/model.js`.
+
+| Weg | Bedingung | Wann geprüft |
+|---|---|---|
+| **(a) Genug geübt** | ≥ 10 gewertete Antworten an dem Tag (ohne freies Üben, ohne Wiederholungen) **und** davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt, wenn in den sichtbaren Sets gerade keine Schreiben-Karte fällig ist. | nach jeder gewerteten Antwort |
+| **(b) Alles erledigt** | eine gewertete Runde endet mit mindestens einer Antwort, danach ist in keinem sichtbaren Set eine Karte fällig **und** in keinem sichtbaren Set sind noch neue Wörter verfügbar (Tageslimit des Sets erreicht oder keine neuen Wörter in den gewählten Units übrig). Ein einzelnes neues Wort reicht also nicht mehr. | am Ende jeder Runde „Heute fällig“ / „Neue Wörter“ |
+| **(c) Nichts zu tun** | wie (b) ist nichts fällig und nichts Neues verfügbar; dann zählen 10 beim freien Üben beantwortete Karten an dem Tag. Freies Üben bleibt sonst ohne Punkte und ohne Wirkung auf Stufen. | am Ende jeder Frei-üben-Runde |
+
+Tagesbonus +50, egal über welchen Weg. Neue Wörter werden pro Set mit dessen Tageslimit und **dessen** Unit-Auswahl gezählt.
+
+**Anzeige** auf der Startseite: immer der Weg, der gerade am nächsten liegt (`dayTaskHint`). Ist nichts zu tun: „Heute ist nichts fällig: übe 10 Wörter frei, damit deine Serie weiterläuft (x/10)“. Sonst (b), wenn weniger Karten bis „alles erledigt“ fehlen als bis (a) („noch N Karten, dann ist für heute alles erledigt“), sonst (a) mit beiden Zählern („Antworten x/10 · Schreiben y/5“; ohne fällige Schreiben-Karte nur „Antworten x/10“).
+
+### Serien-Joker (seit F32)
+
+- **Bestand** wird nicht gespeichert, sondern aus den Daten berechnet (`jokerStock` in `rules.js`, gleich in App und Verwaltung): am Einführungstag `JOKER_START_DATE` 1 Joker; danach Tag für Tag das Level aus den kumulierten Punkten (alle Sets, auch ausgeblendete, plus Tagesboni), +1 Joker pro Levelaufstieg, höchstens 3 (darüber verfällt er), −1 pro Joker-Tag. Vor dem Einführungstag gibt es keine Joker und keine für frühere Levelaufstiege.
+- **Verbrauch** (`jokerPlan` in `rules.js`, `useJokers()` in `js/app/rewards.js`): beim Aufbau der Startseite (also beim Start und nach einem Tageswechsel) werden die Tage zwischen dem letzten geschafften oder überbrückten Tag und gestern gesucht. Reicht der Bestand (Stand gestern) für **alle**, wird jeder dieser Tage als Joker-Tag gespeichert (`joker = true`, `qualified = false`, `points = 0`). Reicht er nicht, wird nichts verbraucht und die Serie reißt. Lücken, die vor dem Einführungstag beginnen, werden nie überbrückt.
+- Verbraucht wird nur, wenn die Tage in dieser Sitzung frisch vom Server geladen wurden (`rewardsFresh`). So wird kein Tag als Joker-Tag überschrieben, den ein anderes Gerät schon geschafft hat. Offline wird die Prüfung beim nächsten Laden nachgeholt.
+- **Anzeige:** 🛡️ mit Zahl neben der Flamme (grau bei 0). Nach einem Verbrauch einmalig die Animation „Ein Joker hat deine Serie gerettet!“ bzw. „2 Joker haben …“. Beim Levelaufstieg in Animation und Plakette zusätzlich „+1 Joker“ oder „Joker-Vorrat voll“. In der Verwaltung steht der Bestand in der Spalte „Gesamt“.
 
 ### Animationen
 
@@ -565,6 +591,7 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.access` | eigene Set-Zuweisungen mit „Neue pro Tag“. Bestimmt seit F29 auch offline, welche Sets ein Admin sieht. |
 | `vh.u.<uid>.rewardsv` | `2` = lokale Tageswerte sind ins Phase-2-Format umgerechnet |
 | `vh.u.<uid>.newday` | heute eingeführte neue Wörter (nur lokal, nie auf dem Server) |
+| `vh.u.<uid>.freeday` | `{day, n}`: heute beim freien Üben beantwortete Karten, für Weg (c) der Tagesaufgabe (nur lokal, nie auf dem Server) |
 | `vh.u.<uid>.migrated` | Übernahme aus Altversion erledigt |
 | `vh.profiles`, `vh.p.<id>` | Lernstand der alten Offline-Version (nur gelesen) |
 | `vh.vocab` | alter geräteweiter Cache, wird beim Login gelöscht |
@@ -596,7 +623,8 @@ Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben kompl
 
 - Es gibt keine echte Konfliktauflösung, sondern **„der letzte Upload gewinnt“** pro Zeile (Wort + Richtung, Tag, Set-Tag). Ausnahme Abzeichen: Dort gewinnt das zuerst gespeicherte, und beim Laden gilt das Datum vom Server. `updated_at` wird gesetzt, aber nie verglichen.
 - Beim Laden gewinnen lokale, noch nicht hochgeladene Zeilen gegen den Server.
-- Übt ein Kind auf zwei Geräten, überschreibt das zuletzt hochladende Gerät die Zähler (`right_count`, `wrong_count`, Tageswörter, Tagespunkte) mit seinem Stand; Zuwächse des anderen Geräts können verloren gehen.
+- Übt ein Kind auf zwei Geräten, überschreibt das zuletzt hochladende Gerät die Zähler (`right_count`, `wrong_count`, Tageswörter, Schreib-Antworten, Tagespunkte) mit seinem Stand; Zuwächse des anderen Geräts können verloren gehen.
+- **Joker-Tage** werden nur geschrieben, nachdem die Tage in derselben Sitzung frisch vom Server geladen wurden; damit wird ein auf einem anderen Gerät geschaffter Tag nicht überschrieben (siehe Abschnitt 5).
 
 ---
 
@@ -684,14 +712,14 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 ### Neu seit der Ergänzung „Richtung wählbar“
 
-46. **Ausweichen möglich:** Ein Kind kann dauerhaft nur „Erkennen“ wählen und das schwerere Schreiben meiden. Die Tagesaufgabe (b) verlangt zwar, dass alles fällig Erledigte weg ist, aber Weg (a) (10 Karten) geht auch nur mit Erkennen.
+46. ~~**Ausweichen möglich:** Weg (a) ging auch nur mit Erkennen.~~ **✓ F02:** Weg (a) verlangt 5 Schreib-Antworten, solange etwas zum Schreiben fällig ist.
 47. Die gewählte Variante wird nur im Gerät gespeichert (`duedir`), nicht pro Kind auf dem Server; auf einem zweiten Gerät gilt wieder „Gemischt“.
 48. Die Abdeckungsregel ändert `last_seen` beim Erkennen, aber nicht die Zähler. In den Zählern ist dadurch nicht sichtbar, wie oft Erkennen über Schreiben mit erledigt wurde.
 
 ### Neu seit Phase 2
 
-49. **Tage ohne Aufgabe brechen die Serie:** Ist nichts fällig und das Neu-Limit erreicht (oder es gibt keine neuen Wörter mehr), kann die Tagesaufgabe nicht geschafft werden. Bei vollständig gelernten Sets betrifft das jeden Tag.
-50. Tagesaufgabe (b) über „Neue Wörter“ ist billig: Ist nichts fällig, reicht ein einziges neues Wort für +50 Bonus und den Serientag.
+49. ~~**Tage ohne Aufgabe brechen die Serie.**~~ **✓ F01:** Weg (c): Ist nichts zu tun, zählen 10 Antworten beim freien Üben. Dazu überbrücken Serien-Joker (F32) verpasste Tage.
+50. ~~Weg (b) über ein einziges neues Wort.~~ **✓ F03:** (b) verlangt zusätzlich, dass in keinem sichtbaren Set noch neue Wörter verfügbar sind.
 51. Abzeichen werden nur nach erfolgreichem Laden vom Server und am Ende gewerteter Runden geprüft. Startet die App offline, gibt es bis zur nächsten Runde keine nachträgliche Vergabe.
 52. Ein Set löschen löscht (per Cascade) auch seine `deck_days` und Set-Abzeichen; die Gesamtpunkte und das Level des Kindes sinken dann.
 53. `profiles.new_per_day` ist eine tote Spalte (nur noch als Kommentar „veraltet“ markiert).
@@ -709,6 +737,17 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 62. Die Tagesaufgabe (b) „nichts mehr fällig“ prüft nur sichtbare Sets; Fälliges in ausgeblendeten Sets eines Admins zählt nicht.
 63. Die View `progress_overview` wird nicht mehr benutzt und könnte in einer späteren Migration entfernt werden.
 64. Die Überschrift des Abschnitts in der Verwaltung heißt weiter „Kinder“, obwohl dort jetzt auch Erwachsene stehen.
+
+### Neu seit F01/F02/F03/F32
+
+65. **`JOKER_START_DATE` steht fest auf `2026-12-06`** (Tag der Umsetzung). Wird später ausgerollt, sollte der Wert vorher auf das echte Deploy-Datum gesetzt werden; sonst kann der Start-Joker eine Lücke zwischen diesem Datum und dem Deploy überbrücken.
+66. Antworten beim freien Üben (Weg c) zählen nur im Gerät. Auf einem zweiten Gerät beginnt der Zähler bei 0, und nach Neuinstallation ist er weg.
+67. Weg (b) kann man durch Abwählen von Units erreichen: Neue Wörter zählen nur in den gewählten Units. Wer alle Units mit neuen Wörtern abwählt, hat „nichts Neues verfügbar“.
+68. Weg (c) ist billig, wenn ein Set vollständig gelernt ist: 10 freie Antworten, auch falsche, reichen für +50 Bonus und den Serientag.
+69. Die Joker-Prüfung läuft beim Aufbau der Startseite. Bleibt die App über Mitternacht offen, ohne dass die Startseite neu gezeichnet wird, wird der Joker erst beim nächsten Anzeigen der Startseite verbraucht.
+70. Der Joker-Bestand hängt an den Punkten pro Tag. Gehen Punkte verloren (Nr. 17, zwei Geräte) oder wird ein Set gelöscht (Nr. 52), kann der berechnete Bestand nachträglich sinken, auch unter die Zahl der schon verbrauchten Joker (dann 0).
+71. „Schreiben fällig“ für Weg (a) wird im Moment der Antwort geprüft. Wer erst alle Schreiben-Karten richtig beantwortet und danach 10 Antworten erreicht, braucht keine 5 Schreib-Antworten mehr. Das ist gewollt, kann aber überraschen.
+72. Im Ergebnis einer Frei-üben-Runde mit Weg (c) stehen „+50 Punkte“ und „Tagesaufgabe geschafft! +50 Bonus“ nebeneinander, obwohl es nur der Bonus ist (gilt auch für die anderen Wege).
 
 ---
 
@@ -729,7 +768,8 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Vokabeln | **131**: Unit 1: 26, Unit 2: 27, Unit 3: 17, Unit 4: 29, Unit 5: 21, Unit 6: 11 | `seed.sql` (Stand 26.10.2026); `vocab.json` enthält dieselben 131 |
 | Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `js/shared/rules.js` |
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
-| Code-Umfang | `index.html` ca. 180 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.500 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
-| Commits auf `main` | 31 (Aufteilung der Skripte noch nicht committet) | git |
+| Code-Umfang | `index.html` ca. 180 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
+| Commits auf `main` | 33 (F01/F02/F03/F32 noch nicht committet) | git |
+| Tests | `tests/rules.test.js`: 33 Node-Tests für Tagesaufgabe, Serie und Joker (`node --test "tests/*.test.js"`) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

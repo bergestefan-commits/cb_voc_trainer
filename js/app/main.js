@@ -33,7 +33,7 @@ $("logoutBtn").onclick = async () => {
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   if (user) for (const q of ["queue", "dayqueue", "deckdayqueue", "badgequeue"]) LS.del("u." + user.id + "." + q);
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; dueDir = "mixed"; access = {};
-  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {};
+  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; rewardsFresh = false;
   $("hello").textContent = "Vokabelheft"; $("sync").hidden = true;
   show("login");
 };

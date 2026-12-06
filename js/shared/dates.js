@@ -7,3 +7,5 @@ const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + (d
 const pad = n => String(n).padStart(2, "0");
 const isoDay = (d = new Date()) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const weekStart = () => { const d = new Date(); d.setDate(d.getDate() - 6); return isoDay(d); };
+// "YYYY-MM-DD" plus n Kalendertage (n darf negativ sein). Mittags gerechnet, damit Zeitumstellungen nicht stören.
+const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
