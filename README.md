@@ -9,6 +9,9 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
 | `admin.html` | Verwaltung: Vokabeln importieren und bearbeiten, Übersicht der Kinder |
+| `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
+| `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
+| `js/admin/` | Programm der Verwaltung |
 | `config.js` | Supabase-Adresse und öffentlicher Schlüssel, **musst du ausfüllen** |
 | `style.css`, `sw.js`, `manifest.webmanifest`, `icon-*.png` | Aussehen, Offline-Modus, App-Symbol |
 | `lib/supabase.js` | Supabase-Bibliothek (v2.117.3), lokal abgelegt, damit nichts von fremden Servern geladen wird |
@@ -123,7 +126,7 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
   **Neue Wörter lernen** (höchstens 10 pro Tag und Set, in `admin.html` pro Kind und Set unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
-- Die Abstände stehen als `INTERVAL_DAYS` oben im Skript von `index.html`.
+- Die Abstände stehen als `INTERVAL_DAYS` in `js/shared/rules.js`.
 
 **Umstellung einer bestehenden Datenbank:** `supabase/migration-karteikasten.sql` einmal im SQL Editor ausführen,
 *bevor* die neue App-Version auf GitHub Pages geht. Der bisherige Lernstand bleibt erhalten: Stufe 1–5 behalten ihre Nummer.
@@ -160,7 +163,7 @@ Belohnungen gibt es auf drei Ebenen:
 - Bei neuen Sternen, Abzeichen, einem neuen Level und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
 - **Rangliste:** standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
   Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage (nach ihrem eigenen Kalender).
-- Die Werte stehen als Konstanten oben im Skript von `index.html` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `LEVEL_STEP`, `BADGES`, `SET_BADGES`).
+- Die Werte stehen als Konstanten in `js/shared/rules.js` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `LEVEL_STEP`, `BADGES`, `SET_BADGES`).
 
 **Einrichten:** `supabase/migration-belohnungen.sql` einmal im SQL Editor ausführen (nach `migration-karteikasten.sql`).
 Bis dahin funktioniert die App weiter, Serie und Punkte werden dann nur auf dem Gerät gespeichert und später hochgeladen.

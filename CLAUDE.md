@@ -4,7 +4,8 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 
 ## Stack and constraints
 
-- **No build step, no package manager, no framework.** Plain HTML/CSS/vanilla JS. Each page has one inline `<script>` wrapped in an IIFE. Edit files directly; deploy = push to the Pages branch.
+- **No build step, no package manager, no framework.** Plain HTML/CSS/vanilla JS. Edit files directly; deploy = push to the Pages branch.
+- **Scripts are classic `<script src>` files under [js/](js/), not ES modules.** All files of a page share one top-level scope (that's how they share mutable state like `user`, `progress`, `S`). Consequences: load order in the HTML matters (dependencies first, `main.js` last); a top-level `let`/`const` name must be unique across all files of a page (a duplicate aborts the page with a SyntaxError); top-level code that runs at load may only use names from the same or earlier files (handlers/closures may use anything). Don't wrap files in IIFEs or convert them to modules without changing all state access.
 - **No third-party requests from the browser besides Supabase.** (The `vokabeln-foto` Edge Function calls the Claude API server-side.) The Supabase JS client is vendored as [lib/supabase.js](lib/supabase.js) (v2.117.3, minified UMD, exposes `window.supabase`). Don't swap it for a CDN link and don't edit it by hand.
 - **UI copy, code comments and user docs are in German.** Keep it that way. The audience is children, so messages are short, friendly and use "du".
 - No tests or linter. To try it locally, serve the folder (e.g. `python3 -m http.server`) and open `index.html` / `admin.html`; it talks to the real Supabase project in [config.js](config.js).
@@ -13,8 +14,19 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 
 | File | Role |
 |---|---|
-| [index.html](index.html) | Kids' app: login, practice (write / flashcards), word list, profile |
-| [admin.html](admin.html) | Admin: kids overview, edit/delete/add words, JSON import with preview |
+| [index.html](index.html) | Kids' app markup; loads `js/shared/*` then `js/app/*` |
+| [admin.html](admin.html) | Admin markup; loads `js/shared/*` then `js/admin/main.js` |
+| [js/shared/store.js](js/shared/store.js) | Both pages: `$`, `CFG`, Supabase client `sb`, `LS`, `esc`, `fetchAll` |
+| [js/shared/dates.js](js/shared/dates.js) | `dayNum`, `isoDay`, `todayKey`, `weekStart` (local calendar) |
+| [js/shared/rules.js](js/shared/rules.js) | Single source of rules for app and admin: intervals, round sizes, points, `levelOf`, `starsOf(list, box)`, `streakFrom(done)`, `BADGES`/`SET_BADGES`. No DOM, no app state |
+| [js/app/check.js](js/app/check.js) | `norm`, `lev`, `judge(input, en, english)`, `meanings`, `foreignAlts`. No DOM |
+| [js/app/model.js](js/app/model.js) | App state, progress per direction, due logic, new-word limits, decks and units |
+| [js/app/rewards.js](js/app/rewards.js) | Reward state (days, deck days, badges), streak, points, stars, `checkBadges`, `countAnswer` |
+| [js/app/sync.js](js/app/sync.js) | Server refresh, `saveLocal`, queues, `flush`, conversions of old local data |
+| [js/app/views.js](js/app/views.js) | `show`, home with set cards, rewards bar, celebration, badges, ranking, word list, profile |
+| [js/app/session.js](js/app/session.js) | Rounds, cards, multiple choice, grading, `record`, result screen, speech |
+| [js/app/main.js](js/app/main.js) | Login/logout, `startFor`, `afterLoad`, boot, service worker registration. Loaded last |
+| [js/admin/main.js](js/admin/main.js) | Whole admin page logic |
 | [config.js](config.js) | `window.VOKABELHEFT_CONFIG` = Supabase URL, publishable (anon) key, `emailDomain`. The anon key is public by design; never put the service_role key here |
 | [style.css](style.css) | Shared styles for both pages |
 | [sw.js](sw.js) | Service worker, network-first with cache fallback for same-origin GETs only |
@@ -48,7 +60,7 @@ Auth: users are created by hand in the Supabase dashboard as `<username>@vokabel
 
 If you change the schema, update `schema.sql` so it stays idempotent (`if not exists`, `drop policy if exists` before `create policy`), and mention the manual migration step in README.md, since there's no migration tooling.
 
-## index.html internals
+## Kids' app internals (js/app/)
 
 - **Offline-first state in localStorage**, all keys prefixed `vh.` via the `LS` helper, all per user: `u.<uid>.profile|vocab|decks|deck|progress|queue|migrated` and `u.<uid>.unitsoff.<deckId>` (**deselected** units, so new units are on by default; the old `units.<deckId>` list of selected units is converted once). `progress` and `queue` are keyed `"<word_id>|<direction>"`; `upgradeMap()` converts old word_id-keyed caches on start. (The old device-wide `vh.vocab` key is deleted on login, since different users may see different decks.)
 - **Decks**: `vocab` holds all words the user may see; `words()` filters to the current `deckId`, `curDeck()` gives its language. Deck chips only show when there's more than one deck. `ensureDeck()` falls back to the first deck when the saved one disappeared. Supabase auth session uses storageKey `vh.auth`.
@@ -63,7 +75,7 @@ If you change the schema, update `schema.sql` so it stays idempotent (`if not ex
 - `checkMigration()` / `migrateFrom()` import progress from the old local-only version (`vh.profiles`, `vh.p.<id>`) once per user.
 - Speech: `speechSynthesis` with the deck's `lang` (exact voice match, else same language prefix), reads only the first alternative. Shown immediately on recognize cards, after grading on recall cards.
 
-## admin.html internals
+## Admin internals (js/admin/main.js)
 
 - Checks `profiles.role === 'admin'` client-side for the UI. Actual enforcement is RLS.
 - Sections: Vokabelsets (create/rename/delete; delete refused while the deck has words), Kinder (per kid: two stage bars, Gesamt = streak/level/points/badge count, and per deck: checkbox writing `deck_access`, secure words, stars, points total/7 days, `new_per_day` input), import, word table (filtered by deck, then unit; `hint` editable, may be empty).
@@ -73,7 +85,7 @@ If you change the schema, update `schema.sql` so it stays idempotent (`if not ex
 
 ## When changing things
 
-- **Bump `CACHE` in [sw.js](sw.js)** (`vokabelheft-db-vN`) whenever you add or rename app files, and keep the `APP` list in sync. Otherwise installed iPad PWAs keep serving stale assets.
+- **Bump `CACHE` in [sw.js](sw.js)** (`vokabelheft-db-vN`) whenever you change, add or rename app files, and keep the `APP` list in sync (every `js/` file a page loads must be listed). Otherwise installed iPad PWAs keep serving stale assets.
 - Keep both pages working offline-tolerant and iPad Safari/home-screen compatible (no APIs that fail in standalone mode, wrap storage in try/catch as the existing code does).
 - Escape any user/DB text inserted via `innerHTML` with `esc()`.
 - Privacy is a stated goal (README "Wer darf was"): store only username, display name and per-word progress. Don't add analytics, real emails, or external resources.

@@ -1,8 +1,8 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
-Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
+Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
 
 Begriffe, die im Text immer gleich verwendet werden:
@@ -26,8 +26,8 @@ Begriffe, die im Text immer gleich verwendet werden:
 ```
  iPad / Browser (PWA)                      Supabase (Region Frankfurt)                 Anthropic
  ┌───────────────────────────┐   HTTPS    ┌──────────────────────────────┐   HTTPS   ┌─────────────┐
- │ index.html  (Kinder-App)  │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
- │ admin.html  (Verwaltung)  │           │ PostgREST: Tabellen, View, RPC│           │             │
+ │ index.html + js/app/      │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
+ │ admin.html + js/admin/    │           │ PostgREST: Tabellen, View, RPC│           │             │
  │ sw.js       (Offline)     │           │ Postgres mit RLS              │           │             │
  │ localStorage (Cache+Queue)│──────────▶│ Edge Function „vokabeln-foto“ │─────────▶│             │
  └───────────────────────────┘           └──────────────────────────────┘           └─────────────┘
@@ -44,11 +44,24 @@ Begriffe, die im Text immer gleich verwendet werden:
 
 | Datei | Aufgabe |
 |---|---|
-| `index.html` | Kinder-App: Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Ein Inline-Skript (IIFE), ca. 900 Zeilen JS. |
+| `index.html` | Kinder-App (nur Markup): Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Lädt die Skripte aus `js/shared/` und `js/app/`. |
 | `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht (Stufenbalken pro Richtung, Serie/Level/Punkte/Abzeichen, pro Set: Zuweisung, Fortschritt, Sterne, Punkte, „Neue pro Tag“), Ranglisten-Schalter, Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
 | `config.js` | Setzt `window.VOKABELHEFT_CONFIG` mit Supabase-Adresse, öffentlichem (publishable/anon) Schlüssel und `emailDomain`. Der Schlüssel ist absichtlich öffentlich; Schutz kommt aus RLS. |
 | `style.css` | Gemeinsames Aussehen beider Seiten. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v12`. |
+| `js/shared/store.js` | Beide Seiten: Supabase-Client, localStorage-Helfer, HTML-Escaping, seitenweises Laden (`fetchAll`). |
+| `js/shared/dates.js` | Datumshilfen nach lokalem Kalender. |
+| `js/shared/rules.js` | **Eine Quelle für alle Regeln** (App und Verwaltung): Intervalle, Rundengrößen, Punkte, Level, Sterne, Serie, Abzeichen-Bedingungen. Ohne DOM und ohne App-Zustand. |
+| `js/app/check.js` | Antwortprüfung (`norm`, `judge`) und Bedeutungsvergleich für Multiple Choice. Ohne DOM. |
+| `js/app/model.js` | App-Zustand, Lernstand pro Richtung, Fälligkeit, Neu-Limits, Sets und Units. |
+| `js/app/rewards.js` | Belohnungszustand (Tage, Set-Tage, Abzeichen), Serie, Punkte, Sterne, Abzeichen vergeben, Tagesaufgabe. |
+| `js/app/sync.js` | Laden vom Server, lokales Speichern, Warteschlangen, Hochladen, Umrechnung alter Stände. |
+| `js/app/views.js` | Bildschirme: Startseite, Belohnungsanzeige, Animation, Abzeichen, Rangliste, Wortliste, Profil. |
+| `js/app/session.js` | Übungsrunden: Rundenaufbau, Karten, Bewertung, Wiederholung, Ergebnis, Aussprache. |
+| `js/app/main.js` | Anmelden, Abmelden, Laden, Start. Wird zuletzt geladen. |
+| `js/admin/main.js` | Programm der Verwaltung. |
+
+**Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` lassen sich ohne Browser in Node laden und testen. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v13`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, View, Belohnungstabellen. Idempotent. |
@@ -384,7 +397,7 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ## 5. Belohnungssystem
 
-Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten oben im Skript von `index.html`.
+Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules.js`.
 
 | Ebene | Belohnungen |
 |---|---|
@@ -427,7 +440,7 @@ Reines CSS, respektieren „Bewegung reduzieren“, verschwinden nach 2,8 s oder
 
 ### Verwaltung
 
-Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fortschritt, Sterne und Punkte (gesamt und letzte 7 Tage). Die Rechenregeln für Serie, Level und Sterne sind in `admin.html` nachgebaut (gleiche Formeln).
+Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fortschritt, Sterne und Punkte (gesamt und letzte 7 Tage). Serie, Level und Sterne rechnet sie mit denselben Funktionen wie die App (`js/shared/rules.js`).
 
 ---
 
@@ -681,7 +694,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 52. Ein Set löschen löscht (per Cascade) auch seine `deck_days` und Set-Abzeichen; die Gesamtpunkte und das Level des Kindes sinken dann.
 53. `profiles.new_per_day` ist eine tote Spalte (nur noch als Kommentar „veraltet“ markiert).
 54. Der Constraint `practice_days.points in (0, 50)` koppelt die Datenbank an `DAY_BONUS = 50`. Wer den Bonus ändert, muss den Constraint mit ändern.
-55. Level-, Serien- und Sterne-Formeln stehen doppelt (in `index.html` und `admin.html`).
+55. ~~Level-, Serien- und Sterne-Formeln standen doppelt.~~ **✓ Aufteilung Dezember 2026:** Sie stehen nur noch in `js/shared/rules.js`, App und Verwaltung nutzen dieselben Funktionen (`levelOf`, `starsOf`, `streakFrom`). Auch Supabase-Client, `esc` und seitenweises Laden gibt es nur noch einmal (`js/shared/store.js`).
 56. „Neue pro Tag“ kann der Admin nur für zugewiesene Sets einstellen; das Admin-Konto selbst übt immer mit dem Standard 10.
 57. Das nachgetragene Datum der Serien-Abzeichen ist eine Annäherung (12 Uhr des Tages, an dem die Marke erreicht wurde).
 58. Abzeichen und Level sind ebenso manipulierbar wie Punkte (Nr. 14): Ein Kind kann über die API eigene Abzeichen anlegen.
@@ -696,7 +709,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Tabellen (public) | **9**: `decks`, `deck_access`, `vocab`, `profiles`, `progress`, `practice_days`, `app_settings`, `deck_days`, `badges` | `schema.sql` |
 | Views | 1 (`progress_overview`) | `schema.sql` |
 | Funktionen | 4 (`is_admin`, `can_see_deck`, `handle_new_user`, `ranking(date)`) | `schema.sql` |
-| Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `index.html` |
+| Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `js/shared/rules.js` |
 | Trigger | 1 (`on_auth_user_created`) | `schema.sql` |
 | RLS-Policies | 26 (18 + je 4 für `deck_days` und `badges`) | `schema.sql` |
 | Edge Functions | 1 (`vokabeln-foto`) | `supabase/functions` |
@@ -704,9 +717,9 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Sets | 1 fest angelegt (`englisch`, en-GB) | `schema.sql` |
 | Units | 6 (Unit 1–6) | `seed.sql` |
 | Vokabeln | **131**: Unit 1: 26, Unit 2: 27, Unit 3: 17, Unit 4: 29, Unit 5: 21, Unit 6: 11 | `seed.sql` (Stand 26.10.2026); `vocab.json` enthält dieselben 131 |
-| Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `index.html` |
+| Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `js/shared/rules.js` |
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
-| Code-Umfang | `index.html` ca. 1.120 Zeilen, `admin.html` ca. 650, `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
-| Commits auf `main` | 28 (Phase 2 noch nicht committet) | git |
+| Code-Umfang | `index.html` ca. 180 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.500 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
+| Commits auf `main` | 31 (Aufteilung der Skripte noch nicht committet) | git |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

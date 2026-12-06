@@ -1,0 +1,161 @@
+// Vokabelheft – Laden vom Server, lokales Speichern, Warteschlangen und Hochladen,
+// Umrechnung alter Stände (Phase 2, alte Offline-Version).
+// Braucht vorher: js/shared/*, js/app/model.js, js/app/rewards.js.
+
+// Bis Phase 2 enthielt practice_days.points alle Punkte des Tages. Jetzt steht dort nur der Tagesbonus,
+// die Wortpunkte stehen pro Set in deck_days. Lokal gespeicherte Tage (auch noch nicht hochgeladene)
+// werden einmalig genauso umgerechnet wie in migration-ebenen.sql (Wortpunkte → Set "englisch").
+function upgradeRewards(k){
+  if (LS.get(k + "rewardsv", 1) >= 2) return;
+  const target = decks.some(d => d.id === "englisch") ? "englisch" : (decks[0] ? decks[0].id : deckId);
+  const split = (src, deckTarget) => {
+    for (const [d, r] of Object.entries(src)) {
+      const bonus = r.qualified && r.points >= DAY_BONUS ? DAY_BONUS : 0, rest = (r.points || 0) - bonus;
+      src[d] = { words: r.words || 0, points: bonus, qualified: !!r.qualified };
+      const key = d + "|" + target;
+      if (target && (rest > 0 || r.words) && !deckTarget[key]) deckTarget[key] = { words: r.words || 0, points: rest };
+    }
+  };
+  split(days, deckDays);
+  split(dayQueue, deckDayQueue);
+  LS.set(k + "rewardsv", 2);
+  LS.set(k + "days", days); LS.set(k + "dayqueue", dayQueue); LS.set(k + "deckdays", deckDays); LS.set(k + "deckdayqueue", deckDayQueue);
+}
+async function refreshFromServer(){
+  if (!user) return false;
+  try {
+    const [p, d, v, pr, a] = await Promise.all([
+      sb.from("profiles").select("id,username,display_name,role").eq("id", user.id).single(),
+      sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
+      fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,hint,sort").order("sort").order("id")),
+      fetchAll(() => sb.from("progress").select("word_id,direction,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id").order("direction")),
+      sb.from("deck_access").select("deck_id,new_per_day").eq("user_id", user.id)
+    ]);
+    if (p.error || d.error || v.error || pr.error || a.error) throw (p.error || d.error || v.error || pr.error || a.error);
+    user = p.data; decks = d.data; vocab = v.data;
+    access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
+    const fresh = {};
+    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
+    for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win
+    progress = fresh;
+    const k = "u." + user.id + ".";
+    LS.set(k + "profile", user); LS.set(k + "decks", decks); LS.set(k + "vocab", vocab); LS.set(k + "progress", progress); LS.set(k + "access", access);
+    await refreshRewards();
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ---------- saving progress (with offline queue) ---------- */
+let flushing = false, flushTimer = null;
+function saveLocal(){
+  if (!user) return;
+  const k = "u." + user.id + ".";
+  LS.set(k + "progress", progress); LS.set(k + "queue", queue);
+  LS.set(k + "days", days); LS.set(k + "dayqueue", dayQueue);
+  LS.set(k + "deckdays", deckDays); LS.set(k + "deckdayqueue", deckDayQueue);
+  LS.set(k + "badges", badges); LS.set(k + "badgequeue", badgeQueue);
+}
+// Alles, was noch hochgeladen werden muss (Lernstand, Tage, Set-Tage, Abzeichen). Fix 16.
+function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length; }
+// Belohnungen vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
+// Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
+async function refreshRewards(){
+  const uid = user.id;
+  const [pd, dd, bg] = await Promise.all([
+    fetchAll(() => sb.from("practice_days").select("datum,words,points,qualified").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
+    fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
+    fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e }))
+  ]);
+  if (!pd.error) {
+    const fresh = {};
+    for (const x of pd.data) fresh[x.datum] = { words: x.words, points: x.points, qualified: x.qualified };
+    for (const [d, x] of Object.entries(dayQueue)) fresh[d] = x;
+    days = fresh;
+  }
+  if (!dd.error) {
+    const fresh = {};
+    for (const x of dd.data) fresh[x.datum + "|" + x.deck_id] = { words: x.words, points: x.points };
+    for (const [k, x] of Object.entries(deckDayQueue)) fresh[k] = x;
+    deckDays = fresh;
+  }
+  if (!bg.error) {
+    const fresh = {};
+    for (const x of bg.data) fresh[x.badge_key] = { deck_id: x.deck_id, earned_at: x.earned_at };
+    for (const [k, x] of Object.entries(badgeQueue)) { if (fresh[k]) delete badgeQueue[k]; else fresh[k] = x; }
+    badges = fresh;
+  }
+  saveLocal();
+}
+// Eine Warteschlange hochladen. Nur Einträge, die sich währenddessen nicht geändert haben, werden entfernt.
+async function push(table, q, toRow, opts){
+  const keys = Object.keys(q); if (!keys.length) return;
+  const sent = { ...q }, now = new Date().toISOString();
+  try {
+    const { error } = await sb.from(table).upsert(keys.map(k => toRow(k, sent[k], now)), opts);
+    if (!error) { for (const k of keys) if (q[k] === sent[k]) delete q[k]; saveLocal(); }
+  } catch (e) {}
+}
+async function flush(){
+  if (!user || flushing) return;
+  if (!pendingCount()) { updateSync(); return; }
+  flushing = true;
+  const uid = user.id;
+  await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction, ...r, updated_at: now }; },
+    { onConflict: "user_id,word_id,direction" });
+  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, points: r.points, qualified: r.qualified, updated_at: now }),
+    { onConflict: "profile_id,datum" });
+  await push("deck_days", deckDayQueue, (k, r, now) => { const [datum, deck_id] = splitDay(k); return { profile_id: uid, datum, deck_id, words: r.words, points: r.points, updated_at: now }; },
+    { onConflict: "profile_id,datum,deck_id" });
+  await push("badges", badgeQueue, (k, r) => ({ profile_id: uid, badge_key: k, deck_id: r.deck_id, earned_at: r.earned_at }),
+    { onConflict: "profile_id,badge_key", ignoreDuplicates: true });
+  flushing = false; updateSync();
+}
+function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }
+window.addEventListener("online", flush);
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "hidden") return flush();
+  // App wieder geöffnet: neue Vokabeln holen, aber nicht mitten in einer Runde
+  if (user && navigator.onLine && !S && await refreshFromServer()) { checkBadges(); afterLoad(); }
+});
+function updateSync(){
+  const n = pendingCount();
+  $("sync").hidden = !user;
+  $("sync").classList.toggle("pending", n > 0);
+  $("syncText").textContent = n ? n + " wartet auf Internet" : "gespeichert";
+}
+
+/* ---------- migration from the old offline version ---------- */
+function checkMigration(){
+  const box = $("migrateBox");
+  if (!user || LS.get("u." + user.id + ".migrated", false)) { box.hidden = true; return; }
+  const old = (LS.get("profiles", []) || []).filter(p => {
+    const d = LS.get("p." + p.id, null); return d && d.progress && Object.keys(d.progress).length;
+  });
+  if (!old.length) { box.hidden = true; return; }
+  const wrap = $("migrateChoices"); wrap.innerHTML = "";
+  for (const p of old) {
+    const b = document.createElement("button"); b.className = "btn small green"; b.id = "migrate-" + p.id;
+    b.textContent = p.name + " übernehmen";
+    b.onclick = () => migrateFrom(p.id);
+    wrap.append(b);
+  }
+  const no = document.createElement("button"); no.className = "btn small ghost"; no.id = "migrate-none";
+  no.textContent = "Keiner davon";
+  no.onclick = () => { LS.set("u." + user.id + ".migrated", true); box.hidden = true; };
+  wrap.append(no);
+  box.hidden = false;
+}
+function migrateFrom(localId){
+  const d = LS.get("p." + localId, { progress: {} });
+  const known = new Map(vocab.map(w => [w.id, w]));
+  for (const [id, o] of Object.entries(d.progress || {})) {
+    const w = known.get(id); if (!w) continue;
+    const box = Math.max(1, Math.min(5, o.box || 1));
+    const last_seen = o.lastSeen ? new Date(o.lastSeen).toISOString() : null;
+    // wie in migration-richtungen.sql: Stufe gilt für beide Richtungen, Zähler nur beim Abrufen
+    if (boxOf(w, "recall") < box) setRow(w, "recall", { box, right_count: o.right || 0, wrong_count: o.wrong || 0, last_seen });
+    if (boxOf(w, "recognize") < box) setRow(w, "recognize", { box, right_count: 0, wrong_count: 0, last_seen });
+  }
+  LS.set("u." + user.id + ".migrated", true);
+  saveLocal(); $("migrateBox").hidden = true; renderHome(); flush();
+}
