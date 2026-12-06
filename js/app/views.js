@@ -1,0 +1,206 @@
+// Vokabelheft – Bildschirme: Umschalten, Startseite mit Set-Karten, Belohnungsanzeige, Animation,
+// Abzeichen, Rangliste, Wortliste, Profil.
+// Braucht vorher: js/shared/*, js/app/model.js, js/app/rewards.js.
+
+const FLAME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg>';
+function starsHtml(n){
+  return '<span class="stars" aria-label="' + n + ' von 3 Sternen">' + [0, 1, 2].map(i => '<i class="' + (i < n ? "on" : "") + '">★</i>').join("") + "</span>";
+}
+const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆" };
+const JOKER_ICON = "🛡️";
+function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
+
+/* ---------- views ---------- */
+const VIEWS = ["login","loading","practice","session","result","list","profile"];
+function show(view){
+  for (const v of VIEWS) $("view-" + v).hidden = v !== view;
+  $("nav").hidden = ["login","loading"].includes(view);
+  const tab = (view === "session" || view === "result") ? "practice" : view;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === tab));
+  if (view === "list") renderList();
+  if (view === "profile") renderProfile();
+  if (view === "practice") renderHome();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S = null; show(b.dataset.view); });
+
+let celebrateTimer = null;
+function celebrate(icon, text){
+  const c = $("celebrate");
+  $("celebrateIcon").innerHTML = icon; $("celebrateText").textContent = text;
+  c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
+  clearTimeout(celebrateTimer); celebrateTimer = setTimeout(() => { c.hidden = true; }, 2800);
+}
+$("celebrate").onclick = () => { $("celebrate").hidden = true; };
+function renderRewards(){
+  const st = streak(), today = days[isoDay()];
+  $("streakNum").textContent = st;
+  $("streakLabel").textContent = st === 1 ? "Tag" : "Tage";
+  $("flame").classList.toggle("lit", !!(today && today.qualified));
+  $("flame").title = today && today.qualified ? "Heute geschafft!" : "Schaffe heute deine Tagesaufgabe, damit die Serie weitergeht.";
+  const pts = totalPoints(), lvl = levelOf(pts), lo = levelStart(lvl), hi = levelStart(lvl + 1);
+  $("levelNum").textContent = lvl;
+  $("lvlBar").style.width = Math.round((pts - lo) / (hi - lo) * 100) + "%";
+  $("lvlText").textContent = pts.toLocaleString("de-DE") + " Punkte · noch " + (hi - pts).toLocaleString("de-DE") + " bis Level " + (lvl + 1);
+  $("lvlBarBox").setAttribute("aria-label", "Level " + lvl + ", " + (pts - lo) + " von " + (hi - lo) + " Punkten bis Level " + (lvl + 1));
+  const jk = jokers();
+  $("jokerNum").textContent = jk;
+  $("joker").classList.toggle("empty", !jk);
+  $("joker").title = jk ? (jk === 1 ? "1 Joker" : jk + " Joker") + ": rettet deine Serie, wenn du einen Tag verpasst. Für jedes neue Level gibt es einen (höchstens " + JOKER_MAX + ")."
+    : "Noch kein Joker. Für jedes neue Level bekommst du einen.";
+  $("dayGoal").textContent = today && today.qualified ? "Tagesaufgabe geschafft ✓" : dayGoalText(dayTaskHint(dayCounters(), daySituation()));
+}
+// Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
+function dayGoalText(h){
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
+  const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
+  return h.recallNeeded
+    ? "Tagesaufgabe: " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“, davon " + DAY_MIN_RECALL + " beim Schreiben (" + words + " · Schreiben " + Math.min(h.recall, DAY_MIN_RECALL) + "/" + DAY_MIN_RECALL + ")"
+    : "Tagesaufgabe: " + DAY_MIN_WORDS + " Antworten bei „Heute fällig“ oder „Neue Wörter“ (" + words + ")";
+}
+// Eine Karte pro Set: fällige Wörter, Fortschritt, Punkte, Sterne. Tippen wählt das Set.
+function renderSets(){
+  const box = $("setCards"); box.innerHTML = "";
+  const from = weekStart();
+  for (const d of decks) {
+    const list = wordsOf(d.id), due = dueFor("mixed", list).length, sec = secureCount(list);
+    const st = Object.values(unitStars(list)), stars = st.reduce((a, b) => a + b, 0);
+    const b = document.createElement("button"); b.type = "button"; b.className = "setCard"; b.id = "set-" + d.id;
+    b.setAttribute("aria-pressed", d.id === deckId);
+    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig" : "nichts fällig") + "</span></span>" +
+      '<span class="setBar" role="img" aria-label="' + sec + " von " + list.length + ' Wörtern sicher"><i style="width:' + (list.length ? sec / list.length * 100 : 0) + '%"></i></span>' +
+      '<span class="setMeta"><span>' + sec + " von " + list.length + " Wörtern sicher</span>" +
+      "<span>" + deckPoints(d.id).toLocaleString("de-DE") + " Punkte · " + deckPoints(d.id, from).toLocaleString("de-DE") + " diese Woche</span>" +
+      '<span><span class="stars"><i class="on">★</i></span> ' + stars + " / " + st.length * 3 + "</span></span>";
+    b.onclick = () => { selectDeck(d.id); renderHome(); };
+    box.append(b);
+  }
+}
+function renderBadges(){
+  const box = $("badgeList"); box.innerHTML = "";
+  const tile = (key, def, deckName) => {
+    const b = badges[key];
+    return '<div class="badge' + (b ? "" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
+      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small></span></div>";
+  };
+  const group = (title, html) => '<div class="badgeGroup"><div class="label">' + esc(title) + '</div><div class="badges">' + html + "</div></div>";
+  let html = group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
+  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name)).join(""));
+  box.innerHTML = html;
+}
+async function loadRanking(){
+  const box = $("rankingBox");
+  try {
+    // lokales Datum mitschicken, damit "letzte 7 Tage" auch um Mitternacht stimmt (Fix 15)
+    const { data, error } = await sb.rpc("ranking", { p_today: isoDay() });
+    if (error || !data || !data.length) { box.hidden = true; return; }
+    $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + esc(r.display_name) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
+    box.hidden = false;
+  } catch (e) { box.hidden = true; }
+}
+
+/* ---------- practice home ---------- */
+function renderHome(){
+  if (!user) return;
+  // Beim Start und nach einem Tageswechsel: Lücken in der Serie mit Jokern überbrücken.
+  const used = useJokers();
+  if (used) setTimeout(() => celebrate(JOKER_ICON, used === 1 ? "Ein Joker hat deine Serie gerettet!" : used + " Joker haben deine Serie gerettet!"), 300);
+  renderSets();
+  const all = words();
+  $("st-due").textContent = dueFor("mixed").length;   // Wörter mit mindestens einer fälligen Richtung
+  $("st-learning").textContent = all.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
+  $("st-learned").textContent = all.filter(w => boxOf(w, "recall") >= LEARNED).length;
+  $("st-new").textContent = all.filter(w => boxOf(w, "recognize") === 0).length;
+  const L = curDeck().lang_name, NAMES = { recall: "Schreiben", recognize: "Erkennen", mixed: "Gemischt" };
+  const SUBS = { recall: "Deutsch → " + L, recognize: L + " → Deutsch", mixed: "beide Richtungen" };
+  let anyN = 0;
+  for (const v of DUE_DIRS) {
+    const n = dueFor(v).length; anyN += n;
+    const b = $("due-" + v);
+    b.disabled = !n;
+    // die zuletzt gewählte Variante ist hervorgehoben
+    b.className = "btn hero " + (v === dueDir && n ? "green" : "ghost");
+    b.setAttribute("aria-pressed", v === dueDir);
+    $("dueN-" + v).textContent = NAMES[v] + ": " + (n ? n + " fällig" : "nichts fällig");
+    $("dueS-" + v).textContent = SUBS[v];
+  }
+  $("dueNote").textContent = !anyN ? "Super, alles wiederholt!" : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
+  renderRewards();
+  const units = unitsOf();
+  const box = $("unitChips"); box.innerHTML = "";
+  const changed = () => { saveUnits(); renderHome(); };
+  const allOn = units.every(unitOn);
+  const allBox = document.createElement("label"); allBox.className = "check all";
+  const allCb = document.createElement("input"); allCb.type = "checkbox"; allCb.id = "unit-alle"; allCb.checked = allOn;
+  allCb.onchange = () => { unitsOff = new Set(allCb.checked ? [] : units); changed(); };
+  allBox.append(allCb, " Alle Units"); box.append(allBox);
+  for (const u of units){
+    const inUnit = all.filter(v => unitKey(v) === u);
+    const lab = document.createElement("label"); lab.className = "check";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "unit-" + u; cb.checked = unitOn(u);
+    cb.onchange = () => { cb.checked ? unitsOff.delete(u) : unitsOff.add(u); changed(); };
+    lab.append(cb, " " + unitLabel(u) + " · " + inUnit.length + " ");
+    lab.insertAdjacentHTML("beforeend", starsHtml(starsFor(inUnit)));
+    box.append(lab);
+  }
+  const pool = all.filter(v => unitOn(unitKey(v)));
+  const chosen = units.filter(unitOn);
+  $("unitSummary").textContent = (!chosen.length ? "Keine Unit gewählt"
+    : allOn ? "Alle Units"
+    : chosen.length <= 3 ? chosen.map(unitLabel).join(", ")
+    : chosen.length + " Units") + (chosen.length ? " · " + pool.length + " Wörter" : "");
+  $("startFree").disabled = !pool.length;
+  const left = newLeft(), fresh = newPool().length;
+  $("newSub").textContent = !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
+    : !left ? "Für heute geschafft, morgen geht's weiter"
+    : "Heute noch " + Math.min(left, fresh) + " von " + newLimit();
+  $("startNew").disabled = !left || !fresh;
+}
+
+/* ---------- list ---------- */
+let listUnit = "";
+function dotsHtml(w, dir){
+  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : "erkennen";
+  const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
+  return '<span class="dots" title="' + name + ": " + state + '" aria-label="' + name + " Stufe " + lvl + " von " + LEARNED + '">' +
+    Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
+}
+function renderList(){
+  const body = $("listBody"); body.innerHTML = "";
+  $("listTitle").textContent = decks.length > 1 ? "Alle Wörter · " + curDeck().name : "Alle Wörter";
+  const units = unitsOf();
+  if (!units.includes(listUnit)) listUnit = "";
+  const sel = $("listUnitSel");
+  sel.hidden = units.length < 2;
+  sel.innerHTML = '<option value="">Alle Units</option>' + units.map(u => '<option value="' + esc(u) + '">' + esc(unitLabel(u)) + "</option>").join("");
+  sel.value = listUnit;
+  for (const u of units.filter(u => !listUnit || u === listUnit)){
+    const unitWords = words().filter(v => unitKey(v) === u);
+    const sec = document.createElement("div"); sec.className = "unit";
+    sec.innerHTML = "<h3><span>" + esc(unitLabel(u)) + " " + starsHtml(starsFor(unitWords)) + '</span><span class="muted">' + unitWords.length + "</span></h3>";
+    const ul = document.createElement("ul"); ul.className = "words";
+    for (const w of unitWords){
+      const li = document.createElement("li");
+      li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
+        (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") + "</span>" +
+        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
+      ul.append(li);
+    }
+    sec.append(ul); body.append(sec);
+  }
+}
+
+$("listUnitSel").onchange = e => { listUnit = e.target.value; renderList(); };
+
+/* ---------- profile ---------- */
+function renderProfile(){
+  $("profileName").textContent = user.display_name || "Mein Profil";
+  $("profileUser").textContent = "Benutzername: " + (user.username || "");
+  const n = pendingCount();
+  $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
+  $("adminLink").hidden = user.role !== "admin";
+  confirmLogoutPending = false;
+  renderBadges();
+  loadRanking();
+}

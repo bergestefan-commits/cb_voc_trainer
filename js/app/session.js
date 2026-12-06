@@ -1,0 +1,211 @@
+// Vokabelheft – Übungsrunden: Rundenaufbau, Karten (Multiple Choice / Tippen), Bewertung,
+// Wiederholung am Rundenende, Lernstand fortschreiben, Ergebnisseite, Aussprache.
+// Braucht vorher: js/shared/*, js/app/check.js, model.js, rewards.js, sync.js, views.js.
+
+/* ---------- session ---------- */
+// Eine Runde ist eine Liste von Karten {w, dir, rep}. rep > 0 = Wiederholung am Rundenende (nur Übung).
+let S = null;
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function pickRound(kind, dir){
+  if (kind === "due") {
+    // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
+    // dasselbe Wort kommt in einer Runde nur in einer Richtung
+    const cards = dueFor(dir || "mixed").sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const seen = new Set(), list = [];
+    for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
+    return shuffle(list);
+  }
+  if (kind === "new") return newPool().slice(0, newLeft()).map(w => ({ w, dir: "recognize", rep: 0 }));   // in Buch-Reihenfolge
+  // frei: Abrufen (Tippen), gewichteter Zufall, niedrige Stufen öfter
+  const pool = words().filter(v => unitOn(unitKey(v)));
+  return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
+    .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
+}
+function start(kind, dir){
+  const round = pickRound(kind, dir); if (!round.length) return;
+  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+  show("session"); renderCard();
+}
+for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
+  dueDir = v; if (user) LS.set("u." + user.id + ".duedir", v);
+  start("due", v);
+};
+$("startNew").onclick = () => start("new");
+$("startFree").onclick = () => start("free");
+$("quit").onclick = () => { S = null; flush(); show("practice"); };
+
+function renderCard(){
+  const c = S.round[S.i], w = c.w;
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : "Frei";
+  $("counter").textContent = (c.rep ? "Nochmal" : kind) + " · " + (S.i + 1) + " von " + S.round.length;
+  $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
+  $("writeForm").hidden = true; $("mcBox").hidden = true;
+  S.answered = false;
+  if (c.dir === "recall") {
+    // Abrufen: Deutsch sehen, Fremdwort tippen
+    $("cardLabel").textContent = "Was heißt das auf " + curDeck().lang_name + "?";
+    $("answer").placeholder = "Auf " + curDeck().lang_name + " …";
+    $("prompt").textContent = w.de;
+    if (w.hint) { $("hint").textContent = w.hint; $("hint").hidden = false; }
+    $("speak").hidden = true;
+    $("writeForm").hidden = false;
+    $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => $("answer").focus(), 30);
+  } else {
+    // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
+    $("cardLabel").textContent = "Was heißt das auf Deutsch?";
+    $("prompt").textContent = w.en;
+    $("speak").hidden = !canSpeak;
+    const box = $("choices"); box.innerHTML = "";
+    choicesFor(w).forEach((v, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+      b.dataset.right = v.id === w.id ? "1" : "";
+      b.textContent = v.de;
+      b.onclick = () => { if (S.answered) return; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
+      box.append(b);
+    });
+    $("mcSkip").disabled = false;
+    $("mcBox").hidden = false;
+  }
+}
+function markChoices(chosen){
+  for (const b of $("choices").children) {
+    b.disabled = true;
+    if (b.dataset.right) b.classList.add("right");
+    else if (b === chosen) b.classList.add("wrong");
+  }
+  $("mcSkip").disabled = true;
+}
+$("speak").onclick = () => speak(S.round[S.i].w.en);
+$("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
+$("skip").onclick = () => { if (!S.answered) grade("no"); };
+$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
+function grade(res){
+  const c = S.round[S.i], w = c.w;
+  S.answered = true;
+  $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
+  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
+  const solution = c.dir === "recall" ? w.en : w.de;
+  const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
+  fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
+  $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
+  record(c, res);
+}
+$("next").onclick = nextCard;
+document.addEventListener("keydown", e => {
+  if ($("view-session").hidden || !S) return;
+  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next")) { e.preventDefault(); nextCard(); return; }
+  // Zifferntasten 1–4 wählen beim Erkennen eine Antwort
+  if (!$("mcBox").hidden && !S.answered && /^[1-9]$/.test(e.key)) {
+    const b = $("choices").children[Number(e.key) - 1];
+    if (b) { e.preventDefault(); b.click(); }
+  }
+});
+function record(c, res){
+  const { w, dir, rep } = c;
+  const scored = S.kind !== "free";   // freies Üben verändert weder Stufe noch Datum und gibt keine Punkte
+  // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal.
+  if (scored && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
+  if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
+  S.results.push({ w, dir, res });
+  if (scored) {
+    if (S.kind === "new") markIntroduced(w.id);
+    const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0 };
+    const now = new Date().toISOString();
+    const r = {
+      // richtig: eine Stufe hoch, fast richtig: bleibt, falsch: zurück auf Stufe 1
+      box: res === "ok" ? Math.min(LEARNED, p.box + 1) : res === "near" ? p.box : 1,
+      right_count: p.right_count + (res === "ok" ? 1 : 0),
+      wrong_count: p.wrong_count + (res === "ok" ? 0 : 1),
+      last_seen: now
+    };
+    setRow(w, dir, r);
+    // Schreiben deckt Erkennen mit ab: richtig geschrieben und Erkennen heute auch fällig → Erkennen +1,
+    // ohne zusätzliche Punkte und ohne die Zähler zu ändern (es wurde ja keine Erkennen-Karte beantwortet).
+    if (dir === "recall" && res === "ok" && isDue(w, "recognize")) {
+      const g = row(w, "recognize");
+      setRow(w, "recognize", { ...g, box: Math.min(LEARNED, g.box + 1), last_seen: now });
+    }
+    // Erkennen hat Stufe 2 erreicht: Abrufen freischalten, erstmals fällig ab morgen.
+    if (dir === "recognize" && r.box >= RECALL_FROM) {
+      const rc = row(w, "recall");
+      if (!rc || rc.box < 1) setRow(w, "recall", { box: 1, right_count: rc ? rc.right_count : 0, wrong_count: rc ? rc.wrong_count : 0, last_seen: now });
+    }
+  }
+  if (scored) countAnswer(dir, res);   // freies Üben gibt keine Punkte …
+  else countFree();                     // … zählt aber für Weg (c), wenn sonst nichts zu tun ist
+  saveLocal(); updateSync(); scheduleFlush();
+}
+function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
+function finish(){
+  const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
+  $("score").textContent = ok + " / " + n;
+  $("resultTitle").textContent = ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";
+  const miss = S.results.filter(r => r.res !== "ok");
+  $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
+    (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
+     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
+  // Belohnungen dieser Runde
+  // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
+  checkDayAfterRound(S.kind, S.results.length);
+  const after = starsByUnit();
+  const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
+  const newBadges = S.kind === "free" ? [] : checkBadges();
+  const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
+  // Joker für den Levelaufstieg: "+1 Joker", oder der Vorrat war schon voll.
+  const jokerGain = Math.max(0, jokers() - S.jokersBefore);
+  const jokerText = !lvlUp ? "" : jokerGain ? " +" + jokerGain + " Joker" : isoDay() >= JOKER_START_DATE ? " Joker-Vorrat voll" : "";
+  const st = streak();
+  const parts = [];
+  if (S.points) parts.push('<span class="pill">+' + S.points + " Punkte</span>");
+  if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
+  if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
+  if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!" + (jokerText ? " ·" + jokerText : "") + "</span>");
+  for (const u of gained) parts.push('<span class="pill">' + esc(unitLabel(u)) + " " + starsHtml(after[u]) + "</span>");
+  for (const b of newBadges) parts.push('<span class="pill">' + BADGE_ICON[b.def.icon] + " " + esc(badgeTitle(b)) + "</span>");
+  $("resultRewards").innerHTML = parts.join("");
+  // höchstens eine Animation: Serie > Level > Abzeichen > Sterne
+  if (S.milestone) setTimeout(() => celebrate(FLAME_SVG, S.milestone + " Tage am Stück! Wahnsinn!"), 300);
+  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!" + jokerText), 300);
+  else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
+  else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
+    gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
+  const more = pickRound(S.kind, S.dir).length;
+  $("again").hidden = !more;
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  flush(); show("result");
+}
+$("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);
+$("home").onclick = () => show("practice");
+
+// Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.
+// Nie das Wort selbst, nie mit gleicher oder überlappender deutscher Bedeutung,
+// nie mit gleichem Fremdwort (sonst wären zwei Antworten richtig).
+function choicesFor(w){
+  const english = isEnglish();
+  const used = new Set(meanings(w.de)), myEn = new Set(foreignAlts(w.en, english));
+  const pick = [];
+  const take = list => {
+    for (const v of shuffle(list)) {
+      if (pick.length >= MC_OPTIONS - 1) return;
+      const ms = meanings(v.de);
+      if (v.id === w.id || !ms.length || ms.some(m => used.has(m))) continue;
+      if (foreignAlts(v.en, english).some(x => myEn.has(x))) continue;
+      ms.forEach(m => used.add(m)); pick.push(v);
+    }
+  };
+  const all = words(), u = unitKey(w);
+  take(all.filter(v => unitKey(v) === u));
+  take(all.filter(v => unitKey(v) !== u));
+  return shuffle([w, ...pick]);
+}
+
+const canSpeak = (() => { try{ return "speechSynthesis" in window; }catch(e){ return false; } })();
+function speak(text){
+  const lang = curDeck().lang || "en-GB", short = lang.slice(0,2).toLowerCase();
+  try{ const u = new SpeechSynthesisUtterance(text.split(" / ")[0]); u.lang = lang; u.rate = .9;
+    const voices = speechSynthesis.getVoices(), same = l => l.replace("_","-").toLowerCase();
+    const v = voices.find(v => same(v.lang) === lang.toLowerCase()) || voices.find(v => same(v.lang).startsWith(short)); if (v) u.voice = v;
+    speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
+}

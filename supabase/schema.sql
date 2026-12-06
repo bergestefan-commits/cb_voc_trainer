@@ -395,3 +395,19 @@ grant execute on function public.ranking(date) to authenticated;
 -- select sum(points) from public.practice_days;                  -- nur noch Boni (Vielfache von 50)
 -- select deck_id, count(*), sum(points) from public.deck_days group by deck_id;
 -- select badge_key, count(*) from public.badges group by badge_key;
+
+-- ========== Neue Tagesaufgabe und Serien-Joker (identisch mit migration-tagesaufgabe.sql) ==========
+-- Gewertete Antworten beim Schreiben (Abrufen) an dem Tag; Weg (a) verlangt davon mindestens 5.
+alter table public.practice_days add column if not exists recall_words integer not null default 0;
+alter table public.practice_days drop constraint if exists practice_days_recall_words_check;
+alter table public.practice_days add constraint practice_days_recall_words_check check (recall_words >= 0);
+comment on column public.practice_days.recall_words is 'gewertete Antworten beim Schreiben (Abrufen) an dem Tag';
+
+-- Tag wurde durch einen Serien-Joker überbrückt. Ein Joker-Tag ist nie geschafft und hat keinen Bonus.
+alter table public.practice_days add column if not exists joker boolean not null default false;
+alter table public.practice_days drop constraint if exists practice_days_joker_check;
+alter table public.practice_days add constraint practice_days_joker_check check (not joker or (not qualified and points = 0));
+comment on column public.practice_days.joker is 'Tag durch einen Serien-Joker überbrückt (dann qualified = false, points = 0)';
+
+-- Kontrolle:
+-- select count(*) filter (where joker) as joker_tage, sum(recall_words) as schreib_antworten from public.practice_days;

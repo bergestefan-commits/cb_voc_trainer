@@ -1,0 +1,135 @@
+// Vokabelheft – App-Zustand, Lernstand pro Richtung, Fälligkeit, Sets und Units.
+// Braucht vorher: js/shared/*.
+
+let user = null;         // {id, username, display_name, role}
+let vocab = [];          // [{id, deck, unit, en, de, hint, sort}] – alle Sets, die der Nutzer sehen darf
+let decks = [];          // [{id, name, lang, lang_name, sort}]
+let deckId = null;       // aktuell gewähltes Set
+let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen}
+let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen werden muss
+let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
+let unitsFor = null;        // für welches Set unitsOff geladen ist
+let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
+const DUE_DIRS = ["recall", "recognize", "mixed"];
+
+/* ---------- Lernstand pro Richtung ---------- */
+const pkey = (id, dir) => id + "|" + dir;
+const splitKey = k => { const i = k.lastIndexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
+function row(w, dir){ return progress[pkey(w.id, dir)] || null; }
+function boxOf(w, dir){ const p = row(w, dir); return p ? p.box : 0; }
+function setRow(w, dir, r){ const k = pkey(w.id, dir); progress[k] = r; queue[k] = r; }
+// Lernstand aus der Zeit vor den zwei Richtungen (Schlüssel = word_id) umbauen:
+// Er gilt für beide Richtungen, beim Erkennen mit Zählern 0 (wie migration-richtungen.sql).
+function upgradeMap(m){
+  let changed = false;
+  for (const k of Object.keys(m)) {
+    if (k.includes("|")) continue;
+    const r = m[k]; delete m[k]; changed = true;
+    if (!m[pkey(k, "recall")]) m[pkey(k, "recall")] = r;
+    if (!m[pkey(k, "recognize")]) m[pkey(k, "recognize")] = { ...r, right_count: 0, wrong_count: 0 };
+  }
+  return changed;
+}
+function recallOpen(w){ return boxOf(w, "recognize") >= RECALL_FROM; }
+function dueDay(p){ return p.last_seen ? dayNum(p.last_seen) + INTERVAL_DAYS[p.box] : -Infinity; }
+function isDue(w, dir, today){
+  const p = row(w, dir);
+  if (!p || p.box < 1 || p.box >= LEARNED) return false;
+  if (dir === "recall" && !recallOpen(w)) return false;
+  return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
+}
+// Fällige Karten einer Variante bei "Heute fällig". Einzelrichtung: nur Karten dieser Richtung.
+// Gemischt: eine Karte pro Wort; ist das Wort in beiden Richtungen fällig, kommt Abrufen (Schreiben) dran.
+function dueFor(variant, list){
+  const t = dayNum(Date.now()), out = [];
+  for (const w of list || words()) {
+    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
+    if (variant === "recall" ? rc : variant === "recognize" ? rg : (rc || rg))
+      out.push({ w, dir: variant === "mixed" ? (rc ? "recall" : "recognize") : variant });
+  }
+  return out;
+}
+// Neue Wörter pro Tag: lokal mitgezählt (offline-fähig), pro Kind und Tag.
+function newLog(){
+  const l = LS.get("u." + user.id + ".newday", null);
+  return l && l.day === todayKey() ? l : { day: todayKey(), ids: [] };
+}
+function markIntroduced(id){
+  const l = newLog(); if (!l.ids.includes(id)) l.ids.push(id);
+  LS.set("u." + user.id + ".newday", l);
+}
+// Sichtbare Sets: Wer Zuweisungen hat, übt nur diese Sets. Kinder bekommen über RLS ohnehin nur zugewiesene
+// Sets; Admins bekommen alle (die Verwaltung braucht das) und sehen ohne eigene Zuweisung weiter alle.
+// Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten (Gesamtpunkte und Level zählen sie mit).
+function keepVisibleDecks(){
+  if (!Object.keys(access).length) return;
+  decks = decks.filter(d => access[d.id]);
+  vocab = vocab.filter(v => access[v.deck]);
+}
+// Limit pro Person und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
+function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
+function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
+function newLeft(){ return Math.max(0, newLimit() - newToday()); }
+// Neue Wörter beginnen immer mit Erkennen.
+function newPool(){
+  const seenToday = new Set(newLog().ids);
+  return words().filter(w => boxOf(w, "recognize") === 0 && !seenToday.has(w.id) && unitOn(unitKey(w)));
+}
+// Abgewählte Units eines Sets (für das aktuelle Set im Speicher, für andere aus dem Gerätespeicher).
+function unitsOffFor(id){
+  if (id === deckId) return unitsOff;
+  const off = user ? LS.get("u." + user.id + ".unitsoff." + id, null) : null;
+  return new Set(Array.isArray(off) ? off : []);
+}
+// Wie viele neue Wörter in einem Set heute noch drankommen können (Tageslimit und gewählte Units).
+function newCountFor(id){
+  const left = Math.max(0, newLimit(id) - newToday(id));
+  if (!left) return 0;
+  const off = unitsOffFor(id), seen = new Set(newLog().ids);
+  const pool = wordsOf(id).filter(w => boxOf(w, "recognize") === 0 && !seen.has(w.id) && !off.has(unitKey(w))).length;
+  return Math.min(left, pool);
+}
+// Lage in den sichtbaren Sets für die Tagesaufgabe (siehe dayTaskAfterRound in js/shared/rules.js).
+function daySituation(){
+  const t = dayNum(Date.now());
+  let recallDue = false, dueCount = 0;
+  for (const w of vocab) {
+    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
+    if (rc) recallDue = true;
+    if (rc || rg) dueCount++;
+  }
+  const newCount = decks.reduce((a, d) => a + newCountFor(d.id), 0);
+  return { recallDue, anyDue: dueCount > 0, dueCount, newAvailable: newCount > 0, newCount };
+}
+const isEnglish = () => /^en\b/i.test(curDeck().lang);
+const unitKey = v => String(v.unit || "?");
+function unitsIn(list){ const s = new Set(list.map(unitKey));
+  return [...s].sort((a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || a.localeCompare(b)); }
+function unitsOf(){ return unitsIn(words()); }
+
+/* ---------- vocabulary sets ---------- */
+function curDeck(){ return decks.find(d => d.id === deckId) || { id: deckId, name: "", lang: "en-GB", lang_name: "Englisch" }; }
+function words(){ return vocab.filter(v => v.deck === deckId); }
+function wordsOf(id){ return vocab.filter(v => v.deck === id); }
+function unitOn(u){ return !unitsOff.has(u); }
+function saveUnits(){ if (user && deckId) LS.set("u." + user.id + ".unitsoff." + deckId, [...unitsOff]); }
+function selectDeck(id){
+  deckId = id; unitsOff = new Set(); unitsFor = id;
+  if (!user || !deckId) return;
+  const k = "u." + user.id + ".";
+  let off = LS.get(k + "unitsoff." + deckId, null);
+  // Bis Dezember 2026 wurden die GEWÄHLTEN Units gespeichert. Einmalig in abgewählte umrechnen.
+  const old = LS.get(k + "units." + deckId, null);
+  if (!off && Array.isArray(old) && words().length) {
+    const keep = new Set(old);
+    off = unitsOf().filter(u => !keep.has(u));
+    LS.set(k + "unitsoff." + deckId, off); LS.del(k + "units." + deckId);
+  }
+  unitsOff = new Set(Array.isArray(off) ? off : []);
+  LS.set(k + "deck", deckId);
+}
+function ensureDeck(){
+  if (!decks.some(d => d.id === deckId)) selectDeck(decks.length ? decks[0].id : null);
+  else if (unitsFor !== deckId) selectDeck(deckId);
+}

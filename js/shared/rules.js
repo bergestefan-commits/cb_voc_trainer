@@ -1,0 +1,156 @@
+// Vokabelheft – Regeln für Karteikasten und Belohnungen.
+// Eine Quelle für App und Verwaltung: Intervalle, Punkte, Level, Sterne, Serie, Abzeichen-Bedingungen.
+// Kein DOM und kein App-Zustand; Funktionen bekommen, was sie brauchen, als Parameter.
+// Braucht vorher: js/shared/dates.js (isoDay, addDays).
+
+/* ---------- Karteikasten ---------- */
+// Jedes Wort hat zwei Richtungen mit eigener Stufe:
+//   recognize = Erkennen (Fremdsprache → Deutsch, Multiple Choice)
+//   recall    = Abrufen  (Deutsch → Fremdsprache, Tippen). Ziel des Ganzen.
+// Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt.
+// Abstand in Tagen je Stufe: Eine Karte ist fällig, wenn letzte Übung + Abstand erreicht ist.
+const DIRS = ["recognize", "recall"];
+const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
+const LEARNED = 6;
+const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
+const NEW_PER_DAY_DEFAULT = 10;   // Admin kann es pro Kind und Set ändern (deck_access.new_per_day)
+const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
+const FREE_ROUND = 10;
+const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
+const MC_OPTIONS = 4;             // Antworten beim Erkennen
+
+/* ---------- Belohnungen (drei Ebenen) ---------- */
+// Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
+// Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
+const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 } };
+const DAY_BONUS = 50;                        // Tagesaufgabe geschafft (steht in practice_days.points)
+const DAY_MIN_WORDS = 10;                    // Weg (a): so viele gewertete Antworten an einem Tag …
+const DAY_MIN_RECALL = 5;                    // … davon so viele beim Schreiben (entfällt, wenn nichts zum Schreiben fällig ist)
+const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten beim freien Üben, wenn sonst nichts zu tun ist
+const JOKER_MAX = 3;                         // Höchstbestand an Serien-Jokern
+const JOKER_START_DATE = "2026-12-06";       // Einführungstag der Joker (= Deploy). Davor wird nichts überbrückt.
+const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
+const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
+const levelStart = n => LEVEL_STEP * (n - 1) * n / 2;
+function levelOf(p){ let n = 1; while (p >= levelStart(n + 1)) n++; return n; }
+// Sterne nach der niedrigsten Stufe aller Wörter der Unit; es zählt die höchste erfüllte Bedingung:
+// ★ Erkennen überall ≥ 2, ★★ Schreiben überall ≥ 3, ★★★ Schreiben überall = 6 (gelernt).
+// box(wort, richtung) liefert die Stufe; so funktioniert die Regel in App und Verwaltung gleich.
+function starsOf(list, box){
+  if (!list.length) return 0;
+  const rc = Math.min(...list.map(w => box(w, "recall"))), rg = Math.min(...list.map(w => box(w, "recognize")));
+  return rc >= LEARNED ? 3 : rc >= 3 ? 2 : rg >= 2 ? 1 : 0;
+}
+/* ---------- Tagesaufgabe (drei Wege) ---------- */
+// d = Tageszähler { words, recallWords, freeWords }: gewertete Antworten, davon beim Schreiben,
+//     und Antworten beim freien Üben (alles an diesem Tag).
+// s = Lage in den sichtbaren Sets { recallDue, anyDue, newAvailable, dueCount, newCount }:
+//     Schreiben-Karte fällig? irgendeine Karte fällig? neue Wörter verfügbar (Tageslimit nicht erreicht
+//     und in den gewählten Units noch welche)? dazu die Anzahlen für die Anzeige.
+//
+// (a) Genug geübt: ≥ 10 gewertete Antworten, davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt,
+//     wenn gerade keine Schreiben-Karte fällig ist. Wird nach jeder gewerteten Antwort geprüft.
+function dayTaskByPractice(d, s){
+  return d.words >= DAY_MIN_WORDS && (d.recallWords >= DAY_MIN_RECALL || !s.recallDue);
+}
+// Nichts mehr zu tun: keine Karte fällig und keine neuen Wörter verfügbar.
+function nothingLeft(s){ return !s.anyDue && !s.newAvailable; }
+// Am Ende einer Runde: welcher Weg ist erfüllt? "a", "b", "c" oder null.
+// (b) Alles erledigt: gewertete Runde mit mindestens einer Antwort, danach nichts mehr zu tun.
+// (c) Nichts zu tun: Frei-üben-Runde, nichts mehr zu tun, heute ≥ 10 Antworten beim freien Üben.
+function dayTaskAfterRound(kind, answered, d, s){
+  if (dayTaskByPractice(d, s)) return "a";
+  if (kind !== "free" && answered > 0 && nothingLeft(s)) return "b";
+  if (kind === "free" && nothingLeft(s) && d.freeWords >= FREE_MIN_WORDS) return "c";
+  return null;
+}
+// Welcher Weg liegt gerade am nächsten (für die Anzeige)? Ist nichts zu tun, (c).
+// Sonst (b), wenn weniger Karten bis "alles erledigt" fehlen als bis (a), sonst (a).
+function dayTaskHint(d, s){
+  if (nothingLeft(s)) return { way: "c", free: d.freeWords, freeNeed: FREE_MIN_WORDS };
+  const needWords = Math.max(0, DAY_MIN_WORDS - d.words);
+  const needRecall = s.recallDue ? Math.max(0, DAY_MIN_RECALL - d.recallWords) : 0;
+  const costA = Math.max(needWords, needRecall), costB = (s.dueCount || 0) + (s.newCount || 0);
+  if (costB > 0 && costB < costA) return { way: "b", left: costB };
+  return { way: "a", words: d.words, recall: d.recallWords, recallNeeded: !!s.recallDue };
+}
+
+/* ---------- Serie und Joker ---------- */
+// stateOf("YYYY-MM-DD") liefert für einen Tag: "done" (oder true) = Tagesaufgabe geschafft,
+// "joker" = durch einen Joker überbrückt, sonst nichts.
+const dayStateOf = s => s === "joker" ? "joker" : s ? "done" : null;
+// Serie: aufeinanderfolgende geschaffte Tage rückwärts ab heute; ist heute noch offen, ab gestern.
+// Joker-Tage überbrücken die Serie, zählen aber nicht mit.
+function streakFrom(stateOf, today = isoDay()){
+  const st = d => dayStateOf(stateOf(d));
+  let d = st(today) === "done" ? today : addDays(today, -1);   // heute noch offen: Serie von gestern zählt weiter
+  let n = 0;
+  for (let i = 0; i < 100000; i++) {
+    const s = st(d);
+    if (s === "done") n++; else if (s !== "joker") break;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+// Längste Serie überhaupt (für die Serien-Abzeichen); Joker-Tage überbrücken, zählen nicht mit.
+function bestStreakFrom(stateOf, knownDays){
+  let best = 0, run = 0, prev = null;
+  for (const d of knownDays.filter(x => dayStateOf(stateOf(x))).sort()) {
+    if (prev === null || d !== addDays(prev, 1)) run = 0;
+    if (dayStateOf(stateOf(d)) === "done") run++;
+    prev = d; best = Math.max(best, run);
+  }
+  return best;
+}
+// Joker-Bestand am Ende des Tages upto, deterministisch aus den Daten:
+// am Einführungstag 1 Joker, +1 pro Levelaufstieg (Level aus den kumulierten Punkten), höchstens JOKER_MAX
+// (darüber verfällt er), −1 pro Joker-Tag. Vor JOKER_START_DATE gibt es keine Joker.
+// pointsByDay = { "YYYY-MM-DD": Punkte des Tages (alle Sets + Bonus) }, isJoker(tag) → bool.
+function jokerStock(pointsByDay, isJoker, upto){
+  if (upto < JOKER_START_DATE) return 0;
+  let sum = 0;
+  for (const [d, p] of Object.entries(pointsByDay)) if (d < JOKER_START_DATE) sum += p || 0;
+  let level = levelOf(sum), stock = 1;
+  for (let d = JOKER_START_DATE; d <= upto; d = addDays(d, 1)) {
+    if (isJoker(d)) stock = Math.max(0, stock - 1);
+    sum += pointsByDay[d] || 0;
+    const l = levelOf(sum);
+    if (l > level) { stock = Math.min(JOKER_MAX, stock + (l - level)); level = l; }
+  }
+  return stock;
+}
+// Lücke: Tage zwischen dem letzten geschafften oder überbrückten Tag und gestern, an denen beides fehlt.
+// Lücken, die vor JOKER_START_DATE beginnen, werden nicht überbrückt.
+function jokerGap(stateOf, knownDays, today){
+  const covered = knownDays.filter(d => d < today && dayStateOf(stateOf(d))).sort();
+  if (!covered.length) return [];
+  const gap = [];
+  for (let d = addDays(covered[covered.length - 1], 1); d < today; d = addDays(d, 1)) gap.push(d);
+  return gap.length && gap[0] < JOKER_START_DATE ? [] : gap;
+}
+// Welche Tage jetzt mit Jokern überbrückt werden: alle Tage der Lücke, wenn der Bestand (Stand gestern)
+// für ALLE reicht, sonst keiner (die Serie reißt).
+function jokerPlan(stateOf, knownDays, pointsByDay, today){
+  const gap = jokerGap(stateOf, knownDays, today);
+  if (!gap.length) return [];
+  const isJoker = d => dayStateOf(stateOf(d)) === "joker";
+  return jokerStock(pointsByDay, isJoker, addDays(today, -1)) >= gap.length ? gap : [];
+}
+
+/* ---------- Abzeichen ---------- */
+// Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
+const BADGES = [
+  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7 },
+  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30 },
+  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100 },
+  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2 },
+  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500 }
+];
+const SET_BADGES = [
+  { key: "set_first_unit_3stars", icon: "star",  name: "Erste Unit geschafft", desc: "Eine Unit mit 3 Sternen", test: x => x.stars.some(n => n === 3) },
+  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1) },
+  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50 },
+  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100 },
+  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250 },
+  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3) }
+];

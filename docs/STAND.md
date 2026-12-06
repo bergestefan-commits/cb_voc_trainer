@@ -1,8 +1,8 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
-Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
+Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
 
 Begriffe, die im Text immer gleich verwendet werden:
@@ -26,8 +26,8 @@ Begriffe, die im Text immer gleich verwendet werden:
 ```
  iPad / Browser (PWA)                      Supabase (Region Frankfurt)                 Anthropic
  ┌───────────────────────────┐   HTTPS    ┌──────────────────────────────┐   HTTPS   ┌─────────────┐
- │ index.html  (Kinder-App)  │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
- │ admin.html  (Verwaltung)  │           │ PostgREST: Tabellen, View, RPC│           │             │
+ │ index.html + js/app/      │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
+ │ admin.html + js/admin/    │           │ PostgREST: Tabellen, View, RPC│           │             │
  │ sw.js       (Offline)     │           │ Postgres mit RLS              │           │             │
  │ localStorage (Cache+Queue)│──────────▶│ Edge Function „vokabeln-foto“ │─────────▶│             │
  └───────────────────────────┘           └──────────────────────────────┘           └─────────────┘
@@ -44,11 +44,24 @@ Begriffe, die im Text immer gleich verwendet werden:
 
 | Datei | Aufgabe |
 |---|---|
-| `index.html` | Kinder-App: Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Ein Inline-Skript (IIFE), ca. 900 Zeilen JS. |
+| `index.html` | Kinder-App (nur Markup): Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Lädt die Skripte aus `js/shared/` und `js/app/`. |
 | `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht (Stufenbalken pro Richtung, Serie/Level/Punkte/Abzeichen, pro Set: Zuweisung, Fortschritt, Sterne, Punkte, „Neue pro Tag“), Ranglisten-Schalter, Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
 | `config.js` | Setzt `window.VOKABELHEFT_CONFIG` mit Supabase-Adresse, öffentlichem (publishable/anon) Schlüssel und `emailDomain`. Der Schlüssel ist absichtlich öffentlich; Schutz kommt aus RLS. |
 | `style.css` | Gemeinsames Aussehen beider Seiten. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v12`. |
+| `js/shared/store.js` | Beide Seiten: Supabase-Client, localStorage-Helfer, HTML-Escaping, seitenweises Laden (`fetchAll`). |
+| `js/shared/dates.js` | Datumshilfen nach lokalem Kalender. |
+| `js/shared/rules.js` | **Eine Quelle für alle Regeln** (App und Verwaltung): Intervalle, Rundengrößen, Punkte, Level, Sterne, Serie, Abzeichen-Bedingungen. Ohne DOM und ohne App-Zustand. |
+| `js/app/check.js` | Antwortprüfung (`norm`, `judge`) und Bedeutungsvergleich für Multiple Choice. Ohne DOM. |
+| `js/app/model.js` | App-Zustand, Lernstand pro Richtung, Fälligkeit, Neu-Limits, Sets und Units. |
+| `js/app/rewards.js` | Belohnungszustand (Tage, Set-Tage, Abzeichen), Serie, Punkte, Sterne, Abzeichen vergeben, Tagesaufgabe. |
+| `js/app/sync.js` | Laden vom Server, lokales Speichern, Warteschlangen, Hochladen, Umrechnung alter Stände. |
+| `js/app/views.js` | Bildschirme: Startseite, Belohnungsanzeige, Animation, Abzeichen, Rangliste, Wortliste, Profil. |
+| `js/app/session.js` | Übungsrunden: Rundenaufbau, Karten, Bewertung, Wiederholung, Ergebnis, Aussprache. |
+| `js/app/main.js` | Anmelden, Abmelden, Laden, Start. Wird zuletzt geladen. |
+| `js/admin/main.js` | Programm der Verwaltung. |
+
+**Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` lassen sich ohne Browser in Node laden und testen. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v13`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, View, Belohnungstabellen. Idempotent. |
@@ -157,9 +170,13 @@ Migration (Phase 1): Jede bisherige Zeile wurde `recall` (Stufe und Zähler blei
 | `datum` | date | Lokales Datum des Geräts |
 | `words` | integer ≥ 0 | gewertete Antworten an dem Tag, alle Sets (ohne freies Üben, ohne Wiederholungen; vor Phase 2 inkl. freies Üben) |
 | `points` | integer, check **in (0, 50)** | **nur der Tagesbonus** (seit Phase 2). Die Wortpunkte stehen in `deck_days`. Der Constraint verhindert, dass eine alte App-Version Gesamtpunkte hochlädt. |
+| `recall_words` | integer ≥ 0, Default 0 | davon beim Schreiben (Abrufen); seit F02, für Weg (a) der Tagesaufgabe. Tage davor haben 0. |
 | `qualified` | boolean | Tagesaufgabe geschafft → zählt für die Serie |
+| `joker` | boolean, Default false | Tag durch einen Serien-Joker überbrückt (seit F32). Check: Ein Joker-Tag hat `qualified = false` und `points = 0`. |
 | `updated_at` | timestamptz | |
 | | **PK (`profile_id`, `datum`)** | |
+
+Migration (`migration-tagesaufgabe.sql`): nur die zwei Spalten mit Standardwert; bestehende Tage bleiben unverändert (qualified wird nicht neu berechnet). Eine alte App-Version kann weiter hochladen. Antworten beim freien Üben (für Weg c) werden **nicht** in der Datenbank gespeichert, nur im Gerät.
 
 **`deck_days`** – Punkte pro Kind, Tag und Set (seit Phase 2)
 
@@ -194,7 +211,7 @@ Migration: Serien von 7 / 30 / 100 Tagen wurden aus `practice_days` nachgetragen
 | `id` | boolean, **PK**, Default true, check (`id`) | erzwingt eine einzige Zeile |
 | `ranking_enabled` | boolean, Default false | Rangliste an/aus |
 
-**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. Die Verwaltung nutzt davon nur Name, Benutzername und „zuletzt geübt“.
+**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. **Seit F29 nicht mehr benutzt:** Sie enthält nur Kinder (`role = 'kid'`); die Verwaltung baut ihre Übersicht jetzt aus `profiles` und berechnet „Zuletzt geübt“ selbst aus `progress.last_seen`. Die View steht unverändert in der Datenbank.
 
 ### Beziehungen
 
@@ -251,6 +268,7 @@ Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<
 |---|---|
 | **Anmelden** | Benutzername + PIN. Ohne Internet: Hinweis „Zum Anmelden brauchst du Internet“. Login bleibt danach gespeichert. |
 | **Laden** | „Lade deine Vokabeln …“. Hat das Kind kein Set: „Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.“ mit Abmelde-Knopf. |
+| **Welche Sets?** | Kinder sehen die ihnen zugewiesenen Sets (RLS). **Admins (seit F29):** Haben sie in der Verwaltung mindestens ein Set angehakt, sehen sie in der Lern-App **nur diese** Sets (Set-Karten, Fälligkeit, Tagesaufgabe, Abzeichen-Gruppen, Wörter-Reiter); ohne Häkchen wie bisher alle Sets. Gefiltert wird im Browser (`keepVisibleDecks()` nach dem Laden und beim Start aus dem Gerätespeicher); RLS ist unverändert. Ist das zuletzt gewählte Set nicht mehr sichtbar, wechselt die App auf das erste sichtbare. Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten; ihre Punkte zählen weiter für Gesamtpunkte und Level. |
 | **Üben** (Startseite, Reiter „Üben“) | Oben: Flamme mit Serie, **Level** mit Balken bis zum nächsten Level („1.190 Punkte · noch 310 bis Level 4“), Tagesaufgabe mit Fortschritt. Darunter **eine Karte pro Set** (immer, auch bei nur einem Set): Name, „N fällig“, Fortschrittsbalken „x von y Wörtern sicher“, Punkte gesamt und diese Woche, Sterne x / y. Tippen wählt das Set (grün umrandet). Zahlen: heute fällig (Wörter mit mindestens einer fälligen Richtung) / im Kasten / gelernt / noch neu. Bereich **„Heute fällig“ mit drei Knöpfen**: „Schreiben: N fällig“ (Deutsch → Fremdsprache), „Erkennen: N fällig“ (Fremdsprache → Deutsch), „Gemischt: N fällig“ (beide Richtungen). Leere Varianten sind ausgegraut („nichts fällig“), die zuletzt gewählte ist grün hervorgehoben (Standard: Gemischt). Darunter „Neue Wörter lernen“. Bereich „Frei üben“ mit Unit-Auswahl (Checkboxen inkl. „Alle Units“, mit Wortzahl und Sternen je Unit). Einmaliger Hinweis zur Übernahme von Lernstand aus der alten Version. Den Umschalter Schreiben/Karteikarten gibt es nicht mehr. |
 | **Übungsrunde** | „Beenden“, Zähler („Wiederholen · 3 von 20“, bei Wiederholungen „Nochmal · …“), Fortschrittsbalken, Karte, dann je nach Richtung vier Antwortknöpfe oder ein Eingabefeld. |
 | **Ergebnis** | „x / n“ (nur Erstversuche), Lob abhängig von der Quote (100 %, ≥ 70 %, ≥ 40 %, darunter), Belohnungen dieser Runde als Plaketten (Punkte, Tagesaufgabe, Serie, neues Level, neue Sterne, neue Abzeichen), Liste der beim ersten Versuch nicht richtigen Wörter, „Noch eine Runde“ / „Weiter wiederholen (N)“ / „Noch mehr neue Wörter“ (nur wenn noch etwas da ist), „Zurück“. |
@@ -370,7 +388,7 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ### Limit für neue Wörter
 
-- `deck_access.new_per_day` (Default 10, 0–50), vom Admin **pro Kind und Set** einstellbar. Der Admin selbst hat ohne Zuweisung den Standard 10.
+- `deck_access.new_per_day` (Default 10, 0–50), in der Verwaltung **pro Person und Set** einstellbar, seit F29 auch für Admins. Admins ohne Zuweisung üben mit dem Standard 10.
 - Gezählt wird lokal im Gerät (`u.<uid>.newday` = `{day, ids[]}`): jedes Wort, das in einer „Neue Wörter“-Runde beim ersten Versuch beantwortet wurde; für das Limit eines Sets zählen nur dessen Wörter. Am nächsten Kalendertag beginnt die Zählung neu.
 - Wörter, die heute schon eingeführt wurden, kommen heute nicht noch einmal in den Neu-Pool.
 - Neue Wörter kommen nur aus den **ausgewählten Units**. Gespeichert werden seit Phase 1 die **abgewählten** Units; neu importierte Units sind dadurch automatisch ausgewählt (Fix 8).
@@ -384,7 +402,7 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ## 5. Belohnungssystem
 
-Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten oben im Skript von `index.html`.
+Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules.js`.
 
 | Ebene | Belohnungen |
 |---|---|
@@ -399,8 +417,9 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten oben im Skript von 
 | **Punkte** | Erkennen: richtig +10, falsch 0. Schreiben: richtig +15, fast richtig +7, falsch 0. Nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch (nicht bei Wiederholungen am Rundenende, nicht beim freien Üben). Die Abdeckungsregel (Schreiben hebt Erkennen mit an) gibt keine Extrapunkte. | `POINTS = {recognize:{ok:10}, recall:{ok:15, near:7}}` | pro Set und Tag in `deck_days.points` (lokal `deckDays`, dann Upload) | **Set** |
 | **Tagesbonus** | +50, sobald die Tagesaufgabe geschafft ist (einmal pro Tag) | `DAY_BONUS = 50` | `practice_days.points` (nur 0 oder 50), `qualified = true` | gesamt |
 | **Gesamtpunkte** | Summe aller Set-Punkte + aller Tagesboni | – | berechnet | gesamt |
-| **Tagesaufgabe** | geschafft, wenn **(a)** an dem Tag ≥ 10 **gewertete** Antworten gegeben wurden (alle Sets zusammen; freies Üben und Wiederholungen zählen nicht) **oder (b)** eine **gewertete** Runde („Heute fällig“ oder „Neue Wörter“) mit mindestens einer Antwort endet und danach in **keinem** Set mehr eine Karte fällig ist | `DAY_MIN_WORDS = 10` | `practice_days.qualified`, `practice_days.words` | gesamt |
-| **Serie (Flamme)** | Anzahl aufeinanderfolgender Tage mit Tagesaufgabe, rückwärts ab heute; ist heute noch nicht geschafft, ab gestern. Flamme leuchtet, wenn heute geschafft. Eine Serie über alle Sets. | – | aus `days` berechnet | gesamt |
+| **Tagesaufgabe** | einer von drei Wegen, siehe eigener Abschnitt unten (seit F01–F03) | `DAY_MIN_WORDS = 10`, `DAY_MIN_RECALL = 5`, `FREE_MIN_WORDS = 10` | `practice_days.qualified`, `.words`, `.recall_words`; freie Antworten nur im Gerät (`freeday`) | gesamt |
+| **Serie (Flamme)** | Anzahl aufeinanderfolgender Tage mit Tagesaufgabe, rückwärts ab heute; ist heute noch nicht geschafft, ab gestern. **Joker-Tage überbrücken, zählen aber nicht mit** (die Serie wächst nur an echten Tagen). Flamme leuchtet, wenn heute geschafft. Eine Serie über alle Sets. | – | `streakFrom()` aus `days` | gesamt |
+| **Serien-Joker** | siehe eigener Abschnitt unten (seit F32) | `JOKER_MAX = 3`, `JOKER_START_DATE` | Bestand berechnet, Joker-Tage in `practice_days.joker` | gesamt |
 | **Level** | aus den Gesamtpunkten. Level n beginnt bei `250 · (n−1) · n / 2`: Level 2 ab 250, 3 ab 750, 4 ab 1.500, 5 ab 2.500, 6 ab 3.750 … Balken zeigt den Weg zum nächsten Level. | `LEVEL_STEP = 250` | berechnet, nicht gespeichert | gesamt |
 | **Sterne pro Unit** | nach der **niedrigsten** Stufe aller Wörter der Unit, es zählt die höchste erfüllte Bedingung: ★★★ Schreiben überall = 6; sonst ★★ Schreiben überall ≥ 3; sonst ★ Erkennen überall ≥ 2; sonst 0. Sterne können sinken (neue Wörter in der Unit, Rückfall auf Stufe 1). | – | live aus `progress` berechnet | **Unit**; Summe „★ x / y“ pro Set auf der Set-Karte |
 | **Fortschritt Set** | „x von y Wörtern sicher“ = Wörter mit Schreiben auf Stufe 6 | – | berechnet | **Set** |
@@ -411,7 +430,7 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten oben im Skript von 
 
 | Schlüssel | Name in der App | Bedingung | Ebene |
 |---|---|---|---|
-| `streak_7` / `streak_30` / `streak_100` | Eine Woche dabei / Ein Monat dabei / 100 Tage! | längste Serie (über alle bekannten Tage) ≥ 7 / 30 / 100 | gesamt |
+| `streak_7` / `streak_30` / `streak_100` | Eine Woche dabei / Ein Monat dabei / 100 Tage! | längste Serie (über alle bekannten Tage; Joker-Tage überbrücken, zählen nicht mit) ≥ 7 / 30 / 100 | gesamt |
 | `two_languages_3stars` | Zwei Sprachen | in Sets mit zwei verschiedenen Sprachen (erste zwei Buchstaben von `lang`) je mindestens eine Unit mit 3 Sternen | gesamt |
 | `words_500` | 500 Wörter sicher | 500 Wörter mit Schreiben = 6 über alle Sets | gesamt |
 | `set_first_unit_3stars:<set>` | Erste Unit geschafft | eine Unit des Sets mit 3 Sternen | Set |
@@ -421,13 +440,34 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten oben im Skript von 
 
 Geprüft wird nach jedem erfolgreichen Laden vom Server (dadurch werden Abzeichen für schon erreichte Ziele nachträglich vergeben) und am Ende jeder gewerteten Runde.
 
+### Tagesaufgabe: drei Wege (seit F01, F02, F03)
+
+„Sichtbare Sets“ = die Sets, die die Person in der Lern-App sieht (F29). Regeln: `dayTaskByPractice`, `dayTaskAfterRound`, `nothingLeft`, `dayTaskHint` in `js/shared/rules.js`; die Lage in den Sets liefert `daySituation()` in `js/app/model.js`.
+
+| Weg | Bedingung | Wann geprüft |
+|---|---|---|
+| **(a) Genug geübt** | ≥ 10 gewertete Antworten an dem Tag (ohne freies Üben, ohne Wiederholungen) **und** davon ≥ 5 beim Schreiben. Die Schreib-Bedingung entfällt, wenn in den sichtbaren Sets gerade keine Schreiben-Karte fällig ist. | nach jeder gewerteten Antwort |
+| **(b) Alles erledigt** | eine gewertete Runde endet mit mindestens einer Antwort, danach ist in keinem sichtbaren Set eine Karte fällig **und** in keinem sichtbaren Set sind noch neue Wörter verfügbar (Tageslimit des Sets erreicht oder keine neuen Wörter in den gewählten Units übrig). Ein einzelnes neues Wort reicht also nicht mehr. | am Ende jeder Runde „Heute fällig“ / „Neue Wörter“ |
+| **(c) Nichts zu tun** | wie (b) ist nichts fällig und nichts Neues verfügbar; dann zählen 10 beim freien Üben beantwortete Karten an dem Tag. Freies Üben bleibt sonst ohne Punkte und ohne Wirkung auf Stufen. | am Ende jeder Frei-üben-Runde |
+
+Tagesbonus +50, egal über welchen Weg. Neue Wörter werden pro Set mit dessen Tageslimit und **dessen** Unit-Auswahl gezählt.
+
+**Anzeige** auf der Startseite: immer der Weg, der gerade am nächsten liegt (`dayTaskHint`). Ist nichts zu tun: „Heute ist nichts fällig: übe 10 Wörter frei, damit deine Serie weiterläuft (x/10)“. Sonst (b), wenn weniger Karten bis „alles erledigt“ fehlen als bis (a) („noch N Karten, dann ist für heute alles erledigt“), sonst (a) mit beiden Zählern („Antworten x/10 · Schreiben y/5“; ohne fällige Schreiben-Karte nur „Antworten x/10“).
+
+### Serien-Joker (seit F32)
+
+- **Bestand** wird nicht gespeichert, sondern aus den Daten berechnet (`jokerStock` in `rules.js`, gleich in App und Verwaltung): am Einführungstag `JOKER_START_DATE` 1 Joker; danach Tag für Tag das Level aus den kumulierten Punkten (alle Sets, auch ausgeblendete, plus Tagesboni), +1 Joker pro Levelaufstieg, höchstens 3 (darüber verfällt er), −1 pro Joker-Tag. Vor dem Einführungstag gibt es keine Joker und keine für frühere Levelaufstiege.
+- **Verbrauch** (`jokerPlan` in `rules.js`, `useJokers()` in `js/app/rewards.js`): beim Aufbau der Startseite (also beim Start und nach einem Tageswechsel) werden die Tage zwischen dem letzten geschafften oder überbrückten Tag und gestern gesucht. Reicht der Bestand (Stand gestern) für **alle**, wird jeder dieser Tage als Joker-Tag gespeichert (`joker = true`, `qualified = false`, `points = 0`). Reicht er nicht, wird nichts verbraucht und die Serie reißt. Lücken, die vor dem Einführungstag beginnen, werden nie überbrückt.
+- Verbraucht wird nur, wenn die Tage in dieser Sitzung frisch vom Server geladen wurden (`rewardsFresh`). So wird kein Tag als Joker-Tag überschrieben, den ein anderes Gerät schon geschafft hat. Offline wird die Prüfung beim nächsten Laden nachgeholt.
+- **Anzeige:** 🛡️ mit Zahl neben der Flamme (grau bei 0). Nach einem Verbrauch einmalig die Animation „Ein Joker hat deine Serie gerettet!“ bzw. „2 Joker haben …“. Beim Levelaufstieg in Animation und Plakette zusätzlich „+1 Joker“ oder „Joker-Vorrat voll“. In der Verwaltung steht der Bestand in der Spalte „Gesamt“.
+
 ### Animationen
 
 Reines CSS, respektieren „Bewegung reduzieren“, verschwinden nach 2,8 s oder per Tipp. Pro Runde höchstens eine: Serien-Meilenstein (7/30/100) > neues Level > neues Abzeichen > neue Sterne.
 
 ### Verwaltung
 
-Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fortschritt, Sterne und Punkte (gesamt und letzte 7 Tage). Die Rechenregeln für Serie, Level und Sterne sind in `admin.html` nachgebaut (gleiche Formeln).
+Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fortschritt, Sterne und Punkte (gesamt und letzte 7 Tage). Serie, Level und Sterne rechnet sie mit denselben Funktionen wie die App (`js/shared/rules.js`).
 
 ---
 
@@ -442,10 +482,11 @@ Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. I
 - Neues Set: Name, Sprache, Sprachcode → id = Slug des Namens (eindeutig gemacht), `sort` = bisheriges Maximum + 1.
 - Löschen: nur wenn das Set keine Wörter hat, mit Doppelklick-Bestätigung („Wirklich?“). Zuweisungen werden mitgelöscht.
 
-**Kinder**
+**Kinder und Erwachsene**
 - Schalter „Rangliste für die Kinder anzeigen“ (`app_settings.ranking_enabled`).
-- Pro Kind: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
-- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10.
+- Liste aller Profile (`profiles`, nicht mehr die View `progress_overview`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
+- Pro Person: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
+- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
 - „Aktualisieren“ lädt Sets und Kinder neu.
 - Kinder anlegen geht **nicht** hier, sondern im Supabase-Dashboard.
 
@@ -520,7 +561,7 @@ Vorrang der Unit: Unit im Eintrag > Unit-Feld der Seite > `unit` im Objekt. Geh�
 ### Was pro Set eingerichtet werden muss
 
 1. Set anlegen: Name, Sprache (Beschriftung) und Sprachcode (Stimme, z. B. `fr-FR`).
-2. Den Kindern per Checkbox zuweisen (für den Admin selbst nicht nötig, er sieht alle Sets).
+2. Den Kindern per Checkbox zuweisen. Admins sehen ohne Häkchen alle Sets; wer als Admin nur bestimmte Sets üben will, hakt sie bei sich unter „Erwachsene“ an.
 3. Wörter importieren, jedes Wort mit Unit.
 
 Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-Schwellen und die beiden Richtungen sind für alle Sets gleich. Bei mehrdeutigem Deutsch lohnt sich ein Hinweis pro Wort. „Neue pro Tag“ stellt man pro Kind und Set bei den Kindern ein.
@@ -547,9 +588,10 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.days` / `dayqueue` | Übungstage (gewertete Antworten, Tagesbonus, Tagesaufgabe) und deren Warteschlange → `practice_days` |
 | `vh.u.<uid>.deckdays` / `deckdayqueue` | Punkte pro Set und Tag, Schlüssel `"<datum>|<set>"`, und Warteschlange → `deck_days` |
 | `vh.u.<uid>.badges` / `badgequeue` | Abzeichen und noch nicht hochgeladene → `badges` |
-| `vh.u.<uid>.access` | eigene Set-Zuweisungen mit „Neue pro Tag“ |
+| `vh.u.<uid>.access` | eigene Set-Zuweisungen mit „Neue pro Tag“. Bestimmt seit F29 auch offline, welche Sets ein Admin sieht. |
 | `vh.u.<uid>.rewardsv` | `2` = lokale Tageswerte sind ins Phase-2-Format umgerechnet |
 | `vh.u.<uid>.newday` | heute eingeführte neue Wörter (nur lokal, nie auf dem Server) |
+| `vh.u.<uid>.freeday` | `{day, n}`: heute beim freien Üben beantwortete Karten, für Weg (c) der Tagesaufgabe (nur lokal, nie auf dem Server) |
 | `vh.u.<uid>.migrated` | Übernahme aus Altversion erledigt |
 | `vh.profiles`, `vh.p.<id>` | Lernstand der alten Offline-Version (nur gelesen) |
 | `vh.vocab` | alter geräteweiter Cache, wird beim Login gelöscht |
@@ -560,7 +602,7 @@ Zusätzlich hält der Service Worker die App-Dateien vor (erst Netz, bei Fehler 
 
 1. Gecachte Daten sofort anzeigen.
 2. Parallel vom Server holen: Profil, Sets, Vokabeln (seitenweise je 1000), eigener Lernstand (seitenweise), eigene Set-Zuweisungen; danach Übungstage, Set-Tage und Abzeichen (seitenweise). Fehlt eine der drei Belohnungstabellen, läuft der Rest trotzdem. Danach werden Abzeichen geprüft.
-3. Serverdaten ersetzen den Cache, **außer** Einträge, die noch in einer Warteschlange liegen: die lokalen gewinnen.
+3. Serverdaten ersetzen den Cache, **außer** Einträge, die noch in einer Warteschlange liegen: die lokalen gewinnen. Sets und Vokabeln werden vor dem Speichern auf die sichtbaren Sets gefiltert (F29); der Cache eines Admins mit Häkchen enthält also nur diese Sets. Beim Start aus dem Gerätespeicher wird dieselbe Filterung angewendet, damit auch ein Offline-Start (und ein älterer Cache mit allen Sets) die gespeicherte Zuweisung beachtet.
 4. Neu geladen wird auch, wenn die App wieder in den Vordergrund kommt (nicht während einer laufenden Runde oder auf der Ergebnisseite).
 
 Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben komplett offline.
@@ -581,7 +623,8 @@ Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben kompl
 
 - Es gibt keine echte Konfliktauflösung, sondern **„der letzte Upload gewinnt“** pro Zeile (Wort + Richtung, Tag, Set-Tag). Ausnahme Abzeichen: Dort gewinnt das zuerst gespeicherte, und beim Laden gilt das Datum vom Server. `updated_at` wird gesetzt, aber nie verglichen.
 - Beim Laden gewinnen lokale, noch nicht hochgeladene Zeilen gegen den Server.
-- Übt ein Kind auf zwei Geräten, überschreibt das zuletzt hochladende Gerät die Zähler (`right_count`, `wrong_count`, Tageswörter, Tagespunkte) mit seinem Stand; Zuwächse des anderen Geräts können verloren gehen.
+- Übt ein Kind auf zwei Geräten, überschreibt das zuletzt hochladende Gerät die Zähler (`right_count`, `wrong_count`, Tageswörter, Schreib-Antworten, Tagespunkte) mit seinem Stand; Zuwächse des anderen Geräts können verloren gehen.
+- **Joker-Tage** werden nur geschrieben, nachdem die Tage in derselben Sitzung frisch vom Server geladen wurden; damit wird ein auf einem anderen Gerät geschaffter Tag nicht überschrieben (siehe Abschnitt 5).
 
 ---
 
@@ -642,7 +685,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 28. Import: Vergleich „gleich“ ist groß/klein-sensitiv, Abgleich „ändern“ nicht; eine id aus einem anderen Set wird still durch eine neue ersetzt. Das Unit-Feld hat eine Zifferntastatur, obwohl Units Text sind.
 29. `loadKids()` wird beim Start der Verwaltung mehrfach parallel ausgelöst (doppelte Abfragen, kurzzeitig evtl. falsche Wortzahlen).
 30. `schema.sql` enthält den Inhalt von `migration-belohnungen.sql`, `migration-richtungen.sql` und `migration-ebenen.sql` doppelt; Änderungen müssen an zwei Stellen gepflegt werden.
-31. Admin-Konto sieht in der Kinder-App alle Sets, taucht aber nicht in Verwaltung oder Rangliste auf.
+31. ~~Admin-Konto sieht in der Kinder-App alle Sets und taucht nicht in der Verwaltung auf.~~ **✓ F29:** Admins stehen in der Verwaltung unter „Erwachsene“ und können ihre Lern-Sets wählen. In der Rangliste fehlen sie weiterhin (geplant mit F30).
 
 ### Sicherheit und Datenschutz
 
@@ -669,23 +712,42 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 ### Neu seit der Ergänzung „Richtung wählbar“
 
-46. **Ausweichen möglich:** Ein Kind kann dauerhaft nur „Erkennen“ wählen und das schwerere Schreiben meiden. Die Tagesaufgabe (b) verlangt zwar, dass alles fällig Erledigte weg ist, aber Weg (a) (10 Karten) geht auch nur mit Erkennen.
+46. ~~**Ausweichen möglich:** Weg (a) ging auch nur mit Erkennen.~~ **✓ F02:** Weg (a) verlangt 5 Schreib-Antworten, solange etwas zum Schreiben fällig ist.
 47. Die gewählte Variante wird nur im Gerät gespeichert (`duedir`), nicht pro Kind auf dem Server; auf einem zweiten Gerät gilt wieder „Gemischt“.
 48. Die Abdeckungsregel ändert `last_seen` beim Erkennen, aber nicht die Zähler. In den Zählern ist dadurch nicht sichtbar, wie oft Erkennen über Schreiben mit erledigt wurde.
 
 ### Neu seit Phase 2
 
-49. **Tage ohne Aufgabe brechen die Serie:** Ist nichts fällig und das Neu-Limit erreicht (oder es gibt keine neuen Wörter mehr), kann die Tagesaufgabe nicht geschafft werden. Bei vollständig gelernten Sets betrifft das jeden Tag.
-50. Tagesaufgabe (b) über „Neue Wörter“ ist billig: Ist nichts fällig, reicht ein einziges neues Wort für +50 Bonus und den Serientag.
+49. ~~**Tage ohne Aufgabe brechen die Serie.**~~ **✓ F01:** Weg (c): Ist nichts zu tun, zählen 10 Antworten beim freien Üben. Dazu überbrücken Serien-Joker (F32) verpasste Tage.
+50. ~~Weg (b) über ein einziges neues Wort.~~ **✓ F03:** (b) verlangt zusätzlich, dass in keinem sichtbaren Set noch neue Wörter verfügbar sind.
 51. Abzeichen werden nur nach erfolgreichem Laden vom Server und am Ende gewerteter Runden geprüft. Startet die App offline, gibt es bis zur nächsten Runde keine nachträgliche Vergabe.
 52. Ein Set löschen löscht (per Cascade) auch seine `deck_days` und Set-Abzeichen; die Gesamtpunkte und das Level des Kindes sinken dann.
 53. `profiles.new_per_day` ist eine tote Spalte (nur noch als Kommentar „veraltet“ markiert).
 54. Der Constraint `practice_days.points in (0, 50)` koppelt die Datenbank an `DAY_BONUS = 50`. Wer den Bonus ändert, muss den Constraint mit ändern.
-55. Level-, Serien- und Sterne-Formeln stehen doppelt (in `index.html` und `admin.html`).
-56. „Neue pro Tag“ kann der Admin nur für zugewiesene Sets einstellen; das Admin-Konto selbst übt immer mit dem Standard 10.
+55. ~~Level-, Serien- und Sterne-Formeln standen doppelt.~~ **✓ Aufteilung Dezember 2026:** Sie stehen nur noch in `js/shared/rules.js`, App und Verwaltung nutzen dieselben Funktionen (`levelOf`, `starsOf`, `streakFrom`). Auch Supabase-Client, `esc` und seitenweises Laden gibt es nur noch einmal (`js/shared/store.js`).
+56. ~~Das Admin-Konto übte immer mit „Neue pro Tag“ = 10.~~ **✓ F29:** Kommt auch für Admins aus `deck_access`; ohne Zuweisung gilt weiter 10.
 57. Das nachgetragene Datum der Serien-Abzeichen ist eine Annäherung (12 Uhr des Tages, an dem die Marke erreicht wurde).
 58. Abzeichen und Level sind ebenso manipulierbar wie Punkte (Nr. 14): Ein Kind kann über die API eigene Abzeichen anlegen.
 59. In der Rangliste zählen alle Sets zusammen; ein Kind mit zwei Sets kann mehr Punkte pro Woche sammeln als eins mit einem.
+
+### Neu seit F29
+
+60. Die Set-Auswahl der Admins ist nur eine Anzeige-Filterung im Browser. Über die API sieht ein Admin weiterhin alle Sets (gewollt, die Verwaltung braucht das).
+61. Das gesamtweite Abzeichen „500 Wörter sicher“ und „Zwei Sprachen“ zählen nur die gerade sichtbaren Sets. Bei Admins mit Häkchen können ausgeblendete Sets also nicht dazu beitragen (einmal verdiente Abzeichen bleiben).
+62. Die Tagesaufgabe (b) „nichts mehr fällig“ prüft nur sichtbare Sets; Fälliges in ausgeblendeten Sets eines Admins zählt nicht.
+63. Die View `progress_overview` wird nicht mehr benutzt und könnte in einer späteren Migration entfernt werden.
+64. Die Überschrift des Abschnitts in der Verwaltung heißt weiter „Kinder“, obwohl dort jetzt auch Erwachsene stehen.
+
+### Neu seit F01/F02/F03/F32
+
+65. **`JOKER_START_DATE` steht fest auf `2026-12-06`** (Tag der Umsetzung). Wird später ausgerollt, sollte der Wert vorher auf das echte Deploy-Datum gesetzt werden; sonst kann der Start-Joker eine Lücke zwischen diesem Datum und dem Deploy überbrücken.
+66. Antworten beim freien Üben (Weg c) zählen nur im Gerät. Auf einem zweiten Gerät beginnt der Zähler bei 0, und nach Neuinstallation ist er weg.
+67. Weg (b) kann man durch Abwählen von Units erreichen: Neue Wörter zählen nur in den gewählten Units. Wer alle Units mit neuen Wörtern abwählt, hat „nichts Neues verfügbar“.
+68. Weg (c) ist billig, wenn ein Set vollständig gelernt ist: 10 freie Antworten, auch falsche, reichen für +50 Bonus und den Serientag.
+69. Die Joker-Prüfung läuft beim Aufbau der Startseite. Bleibt die App über Mitternacht offen, ohne dass die Startseite neu gezeichnet wird, wird der Joker erst beim nächsten Anzeigen der Startseite verbraucht.
+70. Der Joker-Bestand hängt an den Punkten pro Tag. Gehen Punkte verloren (Nr. 17, zwei Geräte) oder wird ein Set gelöscht (Nr. 52), kann der berechnete Bestand nachträglich sinken, auch unter die Zahl der schon verbrauchten Joker (dann 0).
+71. „Schreiben fällig“ für Weg (a) wird im Moment der Antwort geprüft. Wer erst alle Schreiben-Karten richtig beantwortet und danach 10 Antworten erreicht, braucht keine 5 Schreib-Antworten mehr. Das ist gewollt, kann aber überraschen.
+72. Im Ergebnis einer Frei-üben-Runde mit Weg (c) stehen „+50 Punkte“ und „Tagesaufgabe geschafft! +50 Bonus“ nebeneinander, obwohl es nur der Bonus ist (gilt auch für die anderen Wege).
 
 ---
 
@@ -696,7 +758,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Tabellen (public) | **9**: `decks`, `deck_access`, `vocab`, `profiles`, `progress`, `practice_days`, `app_settings`, `deck_days`, `badges` | `schema.sql` |
 | Views | 1 (`progress_overview`) | `schema.sql` |
 | Funktionen | 4 (`is_admin`, `can_see_deck`, `handle_new_user`, `ranking(date)`) | `schema.sql` |
-| Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `index.html` |
+| Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `js/shared/rules.js` |
 | Trigger | 1 (`on_auth_user_created`) | `schema.sql` |
 | RLS-Policies | 26 (18 + je 4 für `deck_days` und `badges`) | `schema.sql` |
 | Edge Functions | 1 (`vokabeln-foto`) | `supabase/functions` |
@@ -704,9 +766,10 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 | Sets | 1 fest angelegt (`englisch`, en-GB) | `schema.sql` |
 | Units | 6 (Unit 1–6) | `seed.sql` |
 | Vokabeln | **131**: Unit 1: 26, Unit 2: 27, Unit 3: 17, Unit 4: 29, Unit 5: 21, Unit 6: 11 | `seed.sql` (Stand 26.10.2026); `vocab.json` enthält dieselben 131 |
-| Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `index.html` |
+| Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `js/shared/rules.js` |
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
-| Code-Umfang | `index.html` ca. 1.120 Zeilen, `admin.html` ca. 650, `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
-| Commits auf `main` | 28 (Phase 2 noch nicht committet) | git |
+| Code-Umfang | `index.html` ca. 180 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 230 | Repository |
+| Commits auf `main` | 33 (F01/F02/F03/F32 noch nicht committet) | git |
+| Tests | `tests/rules.test.js`: 33 Node-Tests für Tagesaufgabe, Serie und Joker (`node --test "tests/*.test.js"`) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

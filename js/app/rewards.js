@@ -1,0 +1,117 @@
+// Vokabelheft – Belohnungen auf drei Ebenen: Zustand (Tage, Set-Tage, Abzeichen), Serie, Punkte,
+// Sterne, Abzeichen vergeben, Tagesaufgabe, gewertete Antworten zählen.
+// Die Regeln selbst stehen in js/shared/rules.js. Braucht vorher: js/shared/*, js/app/model.js.
+
+let days = {};          // "YYYY-MM-DD" -> {words, recall_words, points (nur Tagesbonus), qualified, joker} → practice_days
+let dayQueue = {};
+let deckDays = {};      // "YYYY-MM-DD|setId" -> {words, points}                          → deck_days
+let deckDayQueue = {};
+let badges = {};        // badge_key -> {deck_id, earned_at}                              → badges
+let badgeQueue = {};
+const splitDay = k => { const i = k.indexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
+let rewardsFresh = false;   // Tage in dieser Sitzung vom Server geladen? Erst dann werden Joker verbraucht.
+// Zustand eines Tages für Serie und Joker: "done", "joker" oder null (Regeln in js/shared/rules.js).
+function dayState(d){ const r = days[d]; return r ? (r.qualified ? "done" : r.joker ? "joker" : null) : null; }
+function streak(){ return streakFrom(dayState); }
+// Längste Serie überhaupt (für die Serien-Abzeichen); Joker-Tage überbrücken, zählen nicht mit.
+function bestStreak(){ return bestStreakFrom(dayState, Object.keys(days)); }
+// Punkte pro Tag (alle Sets, auch ausgeblendete, plus Tagesbonus) für Level und Joker-Bestand.
+function pointsByDay(){
+  const m = {};
+  for (const [k, r] of Object.entries(deckDays)) { const d = splitDay(k)[0]; m[d] = (m[d] || 0) + (r.points || 0); }
+  for (const [d, r] of Object.entries(days)) m[d] = (m[d] || 0) + (r.points || 0);
+  return m;
+}
+// Joker-Bestand am Ende des Tages upto (Standard: heute), berechnet aus den Daten.
+function jokers(upto){ return jokerStock(pointsByDay(), d => dayState(d) === "joker", upto || isoDay()); }
+// Lücken mit Jokern überbrücken (beim Start und nach einem Tageswechsel, über renderHome).
+// Nur nach frischem Laden vom Server, damit kein Tag überschrieben wird, den ein anderes Gerät schon
+// geschafft hat. Gibt die Zahl der verbrauchten Joker zurück.
+function useJokers(){
+  if (!user || !rewardsFresh) return 0;
+  const plan = jokerPlan(dayState, Object.keys(days), pointsByDay(), isoDay());
+  for (const d of plan) {
+    const r = { words: 0, recall_words: 0, ...(days[d] || {}), points: 0, qualified: false, joker: true };
+    days[d] = r; dayQueue[d] = r;
+  }
+  if (plan.length) { saveLocal(); scheduleFlush(); }
+  return plan.length;
+}
+// Antworten beim freien Üben heute (für Weg c). Nur im Gerät gespeichert, wie das Neu-Limit.
+function freeLog(){
+  const l = LS.get("u." + user.id + ".freeday", null);
+  return l && l.day === isoDay() ? l : { day: isoDay(), n: 0 };
+}
+function countFree(){ const l = freeLog(); l.n++; LS.set("u." + user.id + ".freeday", l); }
+// Tageszähler für die Regeln der Tagesaufgabe.
+function dayCounters(){
+  const r = days[isoDay()] || {};
+  return { words: r.words || 0, recallWords: r.recall_words || 0, freeWords: user ? freeLog().n : 0 };
+}
+// Punkte eines Sets, optional ab einem Datum. Gesamtpunkte = alle Sets + Tagesboni.
+function deckPoints(id, from){
+  let sum = 0;
+  for (const [k, r] of Object.entries(deckDays)) { const [d, dk] = splitDay(k); if (dk === id && (!from || d >= from)) sum += r.points || 0; }
+  return sum;
+}
+function totalPoints(){
+  return Object.values(deckDays).reduce((a, r) => a + (r.points || 0), 0) + Object.values(days).reduce((a, r) => a + (r.points || 0), 0);
+}
+function starsFor(list){ return starsOf(list, boxOf); }
+function unitStars(list){
+  const m = {};
+  for (const u of unitsIn(list)) m[u] = starsFor(list.filter(v => unitKey(v) === u));
+  return m;
+}
+function starsByUnit(){ return unitStars(words()); }
+const secureCount = list => list.filter(w => boxOf(w, "recall") >= LEARNED).length;
+
+function badgeCtx(){
+  const per = decks.map(d => { const list = wordsOf(d.id); return { d, stars: Object.values(unitStars(list)), secure: secureCount(list) }; });
+  const langs = new Set(per.filter(x => x.stars.some(n => n === 3)).map(x => String(x.d.lang || "").slice(0, 2).toLowerCase()));
+  return { per, best: bestStreak(), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
+}
+// Prüft alle Abzeichen und vergibt neue. Gibt die neuen zurück (für Anzeige und Animation).
+function checkBadges(){
+  if (!user) return [];
+  const c = badgeCtx(), got = [];
+  const earn = (key, deck_id, def, deckName) => {
+    if (badges[key]) return;
+    const b = { deck_id, earned_at: new Date().toISOString() };
+    badges[key] = b; badgeQueue[key] = b; got.push({ def, deckName });
+  };
+  for (const def of BADGES) if (def.test(c)) earn(def.key, null, def);
+  for (const x of c.per) for (const def of SET_BADGES) if (def.test(x)) earn(def.key + ":" + x.d.id, x.d.id, def, x.d.name);
+  if (got.length) { saveLocal(); scheduleFlush(); }
+  return got;
+}
+const badgeTitle = b => b.def.name + (b.deckName ? " · " + b.deckName : "");
+
+// Tagesaufgabe geschafft (Weg a, b oder c, Regeln in js/shared/rules.js): Bonus und Serientag.
+function qualifyToday(){
+  const d = isoDay();
+  if (days[d] && days[d].qualified) return;
+  const r = { words: 0, recall_words: 0, points: 0, qualified: false, ...(days[d] || {}) };
+  r.qualified = true; r.points = DAY_BONUS; r.joker = false; days[d] = r; dayQueue[d] = r;
+  if (S) { S.points += DAY_BONUS; S.dayDone = true; const st = streak(); if (MILESTONES.includes(st)) S.milestone = st; }
+}
+// Eine gewertete Antwort (erster Versuch) zählen: Tag gesamt + Set, Punkte nach Richtung.
+function countAnswer(dir, res){
+  const d = isoDay(), pts = POINTS[dir][res] || 0;
+  const r = { words: 0, recall_words: 0, points: 0, qualified: false, ...(days[d] || {}) };
+  r.words++;
+  if (dir === "recall") r.recall_words = (r.recall_words || 0) + 1;
+  days[d] = r; dayQueue[d] = r;
+  const k = d + "|" + deckId;
+  const x = { words: 0, points: 0, ...(deckDays[k] || {}) };
+  x.words++; x.points += pts;
+  deckDays[k] = x; deckDayQueue[k] = x;
+  if (S) S.points += pts;
+  if (dayTaskByPractice(dayCounters(), daySituation())) qualifyToday();   // Weg (a)
+}
+// Am Ende einer Runde Weg (a), (b) oder (c) prüfen.
+function checkDayAfterRound(kind, answered){
+  const way = dayTaskAfterRound(kind, answered, dayCounters(), daySituation());
+  if (way) { qualifyToday(); saveLocal(); }
+  return way;
+}
