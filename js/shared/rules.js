@@ -49,6 +49,44 @@ function starsOf(list, box){
   const rc = Math.min(...list.map(w => box(w, "recall"))), rg = Math.min(...list.map(w => box(w, "recognize")));
   return rc >= LEARNED ? 3 : rc >= 3 ? 2 : rg >= 2 ? 1 : 0;
 }
+/* ---------- Unit-Auswahl (F21) ---------- */
+// entries = [{ w, unit, rc, rg }]: pro Wort seine Unit und ob Schreiben (rc) bzw. Erkennen (rg) heute fällig ist.
+// off = Set der abgewählten Units (leer oder fehlend = alle gewählt). Neue Units sind nie in off, also gewählt.
+// Fällige Karten einer Variante, nur aus gewählten Units. Gemischt: eine Karte pro Wort, Schreiben hat Vorrang.
+function dueCardsOf(entries, variant, off){
+  const out = [];
+  for (const e of entries) {
+    if (off && off.has(e.unit)) continue;
+    if (variant === "recall" ? e.rc : variant === "recognize" ? e.rg : (e.rc || e.rg))
+      out.push({ w: e.w, dir: variant === "mixed" ? (e.rc ? "recall" : "recognize") : variant });
+  }
+  return out;
+}
+// Fällige Wörter (mindestens eine Richtung) in abgewählten Units: "+ N fällig in anderen Units".
+function dueElsewhere(entries, off){
+  let n = 0;
+  for (const e of entries) if (off && off.has(e.unit) && (e.rc || e.rg)) n++;
+  return n;
+}
+// Sind alle Units abgewählt? (Ein Set ohne Units zählt nicht als leere Auswahl.)
+function noUnitSelected(units, off){ return units.length > 0 && units.every(u => off && off.has(u)); }
+// Lage für die Tagesaufgabe aus allen sichtbaren Sets. perDeck = [{ entries, off, newCount }].
+// Fälliges zählt in ALLEN Units (sonst ließe sich Weg b durch Abwählen erzwingen); dueOther davon in abgewählten.
+// Neue Wörter zählen nur in gewählten Units (newCount kommt pro Set fertig gezählt, siehe newCountFor in model.js).
+function situationOf(perDeck){
+  let recallDue = false, dueCount = 0, dueOther = 0, newCount = 0;
+  for (const d of perDeck) {
+    newCount += d.newCount || 0;
+    for (const e of d.entries) {
+      if (!(e.rc || e.rg)) continue;
+      dueCount++;
+      if (e.rc) recallDue = true;
+      if (d.off && d.off.has(e.unit)) dueOther++;
+    }
+  }
+  return { recallDue, anyDue: dueCount > 0, dueCount, dueOther, newAvailable: newCount > 0, newCount };
+}
+
 /* ---------- Tagesaufgabe (drei Wege) ---------- */
 // d = Tageszähler { words, recallWords, freeWords }: gewertete Antworten, davon beim Schreiben,
 //     und Antworten beim freien Üben (alles an diesem Tag).
@@ -73,12 +111,16 @@ function dayTaskAfterRound(kind, answered, d, s){
   return null;
 }
 // Welcher Weg liegt gerade am nächsten (für die Anzeige)? Ist nichts zu tun, (c).
+// Liegt Fälliges in abgewählten Units und wäre (b) der nähere Weg, oder gibt es in den gewählten Units gar
+// nichts mehr zu üben, "other": Hinweis auf die anderen Units statt eines unerreichbaren Wegs.
 // Sonst (b), wenn weniger Karten bis "alles erledigt" fehlen als bis (a), sonst (a).
 function dayTaskHint(d, s){
   if (nothingLeft(s)) return { way: "c", free: d.freeWords, freeNeed: FREE_MIN_WORDS };
   const needWords = Math.max(0, DAY_MIN_WORDS - d.words);
   const needRecall = s.recallDue ? Math.max(0, DAY_MIN_RECALL - d.recallWords) : 0;
   const costA = Math.max(needWords, needRecall), costB = (s.dueCount || 0) + (s.newCount || 0);
+  const other = s.dueOther || 0, selectable = (s.dueCount || 0) - other + (s.newCount || 0);
+  if (other > 0 && ((costB > 0 && costB < costA) || selectable === 0)) return { way: "other", other };
   if (costB > 0 && costB < costA) return { way: "b", left: costB };
   return { way: "a", words: d.words, recall: d.recallWords, recallNeeded: !!s.recallDue };
 }

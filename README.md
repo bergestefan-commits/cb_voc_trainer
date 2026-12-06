@@ -125,7 +125,7 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
 - In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
-  **Neue Wörter lernen** (höchstens 10 pro Tag und Set, in `admin.html` pro Kind und Set unter „Neue pro Tag“ einstellbar) und **Frei üben** pro Unit (Schreiben).
+  **Neue Wörter lernen** (höchstens 10 pro Tag und Set, in `admin.html` pro Kind und Set unter „Neue pro Tag“ einstellbar) und **Frei üben** (Schreiben). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` in `js/shared/rules.js`.

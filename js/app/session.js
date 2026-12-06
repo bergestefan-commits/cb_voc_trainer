@@ -10,7 +10,7 @@ function pickRound(kind, dir){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueFor(dir || "mixed").sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
@@ -175,7 +175,7 @@ function finish(){
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
   const more = pickRound(S.kind, S.dir).length;
   $("again").hidden = !more;
-  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
 $("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);

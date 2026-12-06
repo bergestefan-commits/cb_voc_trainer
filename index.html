@@ -70,6 +70,15 @@
       <div class="dayGoal" id="dayGoal"></div>
     </div>
     <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
+    <div class="unitBox">
+      <div class="label" id="unitHead">Welche Units übst du?</div>
+      <details class="pick" id="unitPick">
+        <summary class="textIn" id="unitSummary" aria-describedby="unitHead">Alle Units</summary>
+        <div class="pickList" id="unitChips"></div>
+      </details>
+      <div class="feedback no" id="unitWarn" hidden>Wähle mindestens eine Unit.</div>
+      <div class="note">Gilt für alle Übungen. Die Set-Karte oben zählt trotzdem alles, was fällig ist.</div>
+    </div>
     <div class="stats">
       <div><b id="st-due">0</b> heute fällig</div>
       <div><b id="st-learning">0</b> im Kasten</div>
@@ -83,17 +92,14 @@
         <button class="btn ghost hero" id="due-recognize" data-dir="recognize"><span id="dueN-recognize">Erkennen</span><small id="dueS-recognize"></small></button>
         <button class="btn ghost hero" id="due-mixed" data-dir="mixed"><span id="dueN-mixed">Gemischt</span><small id="dueS-mixed"></small></button>
       </div>
+      <button class="linkBtn" type="button" id="dueOther" hidden></button>
       <div class="note" id="dueNote"></div>
     </div>
     <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
     <div class="free">
       <div class="label">Frei üben</div>
-      <details class="pick" id="unitPick">
-        <summary class="textIn" id="unitSummary">Alle Units</summary>
-        <div class="pickList" id="unitChips"></div>
-      </details>
       <button class="btn ghost" id="startFree">Frei üben</button>
-      <div class="note">Neue Wörter kommen aus den hier gewählten Units. Beim freien Üben schreibst du die Wörter. Es ist zum Wiederholen nach Lust und Laune und verändert deine Stufen nicht.</div>
+      <div class="note">Beim freien Üben schreibst du Wörter aus den gewählten Units. Es ist zum Wiederholen nach Lust und Laune und verändert deine Stufen nicht.</div>
     </div>
   </section>
 
