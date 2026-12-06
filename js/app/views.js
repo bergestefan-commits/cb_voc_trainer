@@ -53,6 +53,7 @@ function renderRewards(){
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
   if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
   return h.recallNeeded
@@ -68,7 +69,7 @@ function renderSets(){
     const st = Object.values(unitStars(list)), stars = st.reduce((a, b) => a + b, 0);
     const b = document.createElement("button"); b.type = "button"; b.className = "setCard"; b.id = "set-" + d.id;
     b.setAttribute("aria-pressed", d.id === deckId);
-    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig" : "nichts fällig") + "</span></span>" +
+    b.innerHTML = '<span class="setHead"><b>' + esc(d.name) + '</b><span class="' + (due ? "dueTag" : "muted") + '">' + (due ? due + " fällig im Set" : "nichts fällig") + "</span></span>" +
       '<span class="setBar" role="img" aria-label="' + sec + " von " + list.length + ' Wörtern sicher"><i style="width:' + (list.length ? sec / list.length * 100 : 0) + '%"></i></span>' +
       '<span class="setMeta"><span>' + sec + " von " + list.length + " Wörtern sicher</span>" +
       "<span>" + deckPoints(d.id).toLocaleString("de-DE") + " Punkte · " + deckPoints(d.id, from).toLocaleString("de-DE") + " diese Woche</span>" +
@@ -106,28 +107,58 @@ function renderHome(){
   // Beim Start und nach einem Tageswechsel: Lücken in der Serie mit Jokern überbrücken.
   const used = useJokers();
   if (used) setTimeout(() => celebrate(JOKER_ICON, used === 1 ? "Ein Joker hat deine Serie gerettet!" : used + " Joker haben deine Serie gerettet!"), 300);
-  renderSets();
-  const all = words();
-  $("st-due").textContent = dueFor("mixed").length;   // Wörter mit mindestens einer fälligen Richtung
-  $("st-learning").textContent = all.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
-  $("st-learned").textContent = all.filter(w => boxOf(w, "recall") >= LEARNED).length;
-  $("st-new").textContent = all.filter(w => boxOf(w, "recognize") === 0).length;
+  renderSets();   // Set-Karten: Überblick über ALLE Units
+  renderUnits();  // Unit-Auswahl; alles darunter gilt nur für die gewählten Units
+  const all = words(), units = unitsOf(), none = noUnitSelected(units, unitsOff);
+  const chosenWords = all.filter(v => unitOn(unitKey(v)));
+  // Zahlen der Auswahl. Sind alle Units gewählt, stimmen sie mit der Set-Karte überein: dann ohne Präfix.
+  $("statsHead").hidden = units.every(unitOn);
+  $("st-due").textContent = dueFor("mixed", null, unitsOff).length;   // Wörter mit mindestens einer fälligen Richtung
+  $("st-learning").textContent = chosenWords.filter(w => boxOf(w, "recognize") >= 1 && boxOf(w, "recall") < LEARNED).length;
+  $("st-learned").textContent = chosenWords.filter(w => boxOf(w, "recall") >= LEARNED).length;
+  $("st-new").textContent = chosenWords.filter(w => boxOf(w, "recognize") === 0).length;
   const L = curDeck().lang_name, NAMES = { recall: "Schreiben", recognize: "Erkennen", mixed: "Gemischt" };
   const SUBS = { recall: "Deutsch → " + L, recognize: L + " → Deutsch", mixed: "beide Richtungen" };
   let anyN = 0;
   for (const v of DUE_DIRS) {
-    const n = dueFor(v).length; anyN += n;
+    const n = dueFor(v, null, unitsOff).length; anyN += n;
     const b = $("due-" + v);
-    b.disabled = !n;
+    b.disabled = !n;   // bei leerer Auswahl ist n = 0
     // die zuletzt gewählte Variante ist hervorgehoben
     b.className = "btn hero " + (v === dueDir && n ? "green" : "ghost");
     b.setAttribute("aria-pressed", v === dueDir);
     $("dueN-" + v).textContent = NAMES[v] + ": " + (n ? n + " fällig" : "nichts fällig");
     $("dueS-" + v).textContent = SUBS[v];
   }
-  $("dueNote").textContent = !anyN ? "Super, alles wiederholt!" : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
+  // Fälliges in abgewählten Units nicht unbemerkt liegen lassen; Antippen wählt alle Units an.
+  const other = dueElsewhere(dueEntries(), unitsOff);
+  $("dueOther").hidden = !other;
+  $("dueOther").textContent = "+ " + other + " fällig in anderen Units";
+  $("dueNote").textContent = none ? "Wähle mindestens eine Unit."
+    : !anyN ? (other ? "In den gewählten Units ist alles wiederholt." : "Super, alles wiederholt!")
+    : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
-  const units = unitsOf();
+  const free = freePool().length;
+  $("startFree").disabled = !free;
+  $("freeHint").hidden = none || !chosenWords.length || !!free;   // Wörter da, aber noch keins eingeführt
+  const left = newLeft(), fresh = newPool().length;
+  $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
+    : !left ? "Für heute geschafft, morgen geht's weiter"
+    : "Heute noch " + Math.min(left, fresh) + " von " + newLimit();
+  $("startNew").disabled = !left || !fresh;
+}
+// Unit-Auswahl des aktuellen Sets (gilt für alle Übungen). Gespeichert werden die abgewählten Units.
+// Auf- oder zugeklappt: pro Person im Gerät gemerkt (unitsopen); ohne gespeicherten Wert ab 600 px offen.
+let unitPickFor = null;
+function renderUnits(){
+  const all = words(), units = unitsOf();
+  if (unitPickFor !== user.id) {
+    unitPickFor = user.id;
+    const saved = LS.get("u." + user.id + ".unitsopen", null);
+    let open = saved;
+    if (typeof open !== "boolean") { try { open = window.matchMedia("(min-width: 600px)").matches; } catch (e) { open = false; } }
+    $("unitPick").open = open;
+  }
   const box = $("unitChips"); box.innerHTML = "";
   const changed = () => { saveUnits(); renderHome(); };
   const allOn = units.every(unitOn);
@@ -144,19 +175,15 @@ function renderHome(){
     lab.insertAdjacentHTML("beforeend", starsHtml(starsFor(inUnit)));
     box.append(lab);
   }
-  const pool = all.filter(v => unitOn(unitKey(v)));
-  const chosen = units.filter(unitOn);
-  $("unitSummary").textContent = (!chosen.length ? "Keine Unit gewählt"
-    : allOn ? "Alle Units"
-    : chosen.length <= 3 ? chosen.map(unitLabel).join(", ")
-    : chosen.length + " Units") + (chosen.length ? " · " + pool.length + " Wörter" : "");
-  $("startFree").disabled = !pool.length;
-  const left = newLeft(), fresh = newPool().length;
-  $("newSub").textContent = !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
-    : !left ? "Für heute geschafft, morgen geht's weiter"
-    : "Heute noch " + Math.min(left, fresh) + " von " + newLimit();
-  $("startNew").disabled = !left || !fresh;
+  const chosen = units.filter(unitOn), pool = all.filter(v => unitOn(unitKey(v)));
+  const names = chosen.map(u => u === "?" ? "Sonstige" : u);
+  $("unitSummary").textContent = !chosen.length ? "Keine Unit gewählt"
+    : (allOn ? "Alle Units" : chosen.length > 5 ? chosen.length + " Units" : (chosen.length === 1 ? "Unit " : "Units ") + names.join(", ")) + " · " + pool.length + " Wörter";
+  $("unitWarn").hidden = !noUnitSelected(units, unitsOff);
 }
+// Nur echtes Auf-/Zuklappen durch das Kind speichern (nicht das Setzen beim Start).
+$("unitSummary").addEventListener("click", () => setTimeout(() => { if (user) LS.set("u." + user.id + ".unitsopen", $("unitPick").open); }, 0));
+$("dueOther").onclick = () => { unitsOff = new Set(); saveUnits(); renderHome(); };
 
 /* ---------- list ---------- */
 let listUnit = "";

@@ -39,17 +39,14 @@ function isDue(w, dir, today){
   if (dir === "recall" && !recallOpen(w)) return false;
   return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
 }
-// Fällige Karten einer Variante bei "Heute fällig". Einzelrichtung: nur Karten dieser Richtung.
-// Gemischt: eine Karte pro Wort; ist das Wort in beiden Richtungen fällig, kommt Abrufen (Schreiben) dran.
-function dueFor(variant, list){
-  const t = dayNum(Date.now()), out = [];
-  for (const w of list || words()) {
-    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
-    if (variant === "recall" ? rc : variant === "recognize" ? rg : (rc || rg))
-      out.push({ w, dir: variant === "mixed" ? (rc ? "recall" : "recognize") : variant });
-  }
-  return out;
+// Pro Wort: Unit und ob Schreiben (rc) bzw. Erkennen (rg) heute fällig ist (Eingabe für die Regeln in rules.js).
+function dueEntries(list){
+  const t = dayNum(Date.now());
+  return (list || words()).map(w => ({ w, unit: unitKey(w), rc: isDue(w, "recall", t), rg: isDue(w, "recognize", t) }));
 }
+// Fällige Karten einer Variante ("recall", "recognize", "mixed"), siehe dueCardsOf in rules.js.
+// off = abgewählte Units; ohne off zählen alle Units (Set-Karten, Überblick).
+function dueFor(variant, list, off){ return dueCardsOf(dueEntries(list), variant, off); }
 // Neue Wörter pro Tag: lokal mitgezählt (offline-fähig), pro Kind und Tag.
 function newLog(){
   const l = LS.get("u." + user.id + ".newday", null);
@@ -71,6 +68,8 @@ function keepVisibleDecks(){
 function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return Math.max(0, newLimit() - newToday()); }
+// Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
+function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
   const seenToday = new Set(newLog().ids);
@@ -91,16 +90,9 @@ function newCountFor(id){
   return Math.min(left, pool);
 }
 // Lage in den sichtbaren Sets für die Tagesaufgabe (siehe dayTaskAfterRound in js/shared/rules.js).
+// Fälliges zählt in allen Units der sichtbaren Sets, neue Wörter nur in den gewählten (situationOf in rules.js).
 function daySituation(){
-  const t = dayNum(Date.now());
-  let recallDue = false, dueCount = 0;
-  for (const w of vocab) {
-    const rc = isDue(w, "recall", t), rg = isDue(w, "recognize", t);
-    if (rc) recallDue = true;
-    if (rc || rg) dueCount++;
-  }
-  const newCount = decks.reduce((a, d) => a + newCountFor(d.id), 0);
-  return { recallDue, anyDue: dueCount > 0, dueCount, newAvailable: newCount > 0, newCount };
+  return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: newCountFor(d.id) })));
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
 const unitKey = v => String(v.unit || "?");

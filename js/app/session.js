@@ -10,20 +10,20 @@ function pickRound(kind, dir){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueFor(dir || "mixed").sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
   }
   if (kind === "new") return newPool().slice(0, newLeft()).map(w => ({ w, dir: "recognize", rep: 0 }));   // in Buch-Reihenfolge
-  // frei: Abrufen (Tippen), gewichteter Zufall, niedrige Stufen öfter
-  const pool = words().filter(v => unitOn(unitKey(v)));
+  // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
+  const pool = freePool();
   return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
     .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
 }
 function start(kind, dir){
   const round = pickRound(kind, dir); if (!round.length) return;
-  S = { kind, dir: dir || null, round, i: 0, results: [], points: 0, dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+  S = { kind, dir: dir || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -158,7 +158,9 @@ function finish(){
   const jokerText = !lvlUp ? "" : jokerGain ? " +" + jokerGain + " Joker" : isoDay() >= JOKER_START_DATE ? " Joker-Vorrat voll" : "";
   const st = streak();
   const parts = [];
-  if (S.points) parts.push('<span class="pill">+' + S.points + " Punkte</span>");
+  // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. beim freien Üben.
+  const sum = roundSummary(S.kind, S.results, S.dayDone);
+  if (sum.words) parts.push('<span class="pill">+' + sum.words + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
   if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!" + (jokerText ? " ·" + jokerText : "") + "</span>");
@@ -173,7 +175,7 @@ function finish(){
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
   const more = pickRound(S.kind, S.dir).length;
   $("again").hidden = !more;
-  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
 $("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);

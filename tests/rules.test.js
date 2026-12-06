@@ -12,7 +12,8 @@ const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
-  streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan,
+  streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
+  dueCardsOf, dueElsewhere, noUnitSelected, situationOf,
   DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -169,4 +170,116 @@ test("Nach Joker-Verbrauch läuft die Serie weiter, ohne die Joker-Tage zu zähl
   for (const d of plan) m[d] = "joker";
   same(plan, [D(2)]);
   assert.equal(R.streakFrom(states(m), D(3)), 2);
+});
+
+/* ---------- Punkte einer Runde (Ergebnisseite) ---------- */
+const ans = (dir, res) => ({ dir, res });
+test("Runde mit Punkten ohne Tagesaufgabe: nur Wortpunkte, kein Bonus", () => {
+  const r = [ans("recognize", "ok"), ans("recall", "ok"), ans("recall", "near"), ans("recall", "no"), ans("recognize", "no")];
+  same(R.roundSummary("due", r, false), { words: 10 + 15 + 7, bonus: 0, total: 32 });
+});
+test("Runde mit Punkten und Tagesaufgabe: Wortpunkte und Bonus getrennt", () => {
+  const r = [ans("recall", "ok"), ans("recall", "ok")];
+  same(R.roundSummary("new", r, true), { words: 30, bonus: 50, total: 80 });
+});
+test("Frei-üben-Runde mit Weg (c): keine Wortpunkte, nur Bonus", () => {
+  const r = Array.from({ length: 10 }, () => ans("recall", "ok"));
+  same(R.roundSummary("free", r, true), { words: 0, bonus: 50, total: 50 });
+});
+test("Frei-üben-Runde ohne Tagesaufgabe: nichts", () => {
+  same(R.roundSummary("free", [ans("recall", "ok")], false), { words: 0, bonus: 0, total: 0 });
+});
+
+/* ---------- Unit-Auswahl (F21) ---------- */
+// Wörter: a (Unit 1, Schreiben und Erkennen fällig), b (Unit 1, nur Erkennen), c (Unit 2, nur Schreiben),
+// d (Unit 3, nichts fällig)
+const E = [
+  { w: "a", unit: "1", rc: true,  rg: true },
+  { w: "b", unit: "1", rc: false, rg: true },
+  { w: "c", unit: "2", rc: true,  rg: false },
+  { w: "d", unit: "3", rc: false, rg: false }
+];
+const ids = cards => cards.map(c => c.w + ":" + c.dir).join();
+test("Filter Schreiben: nur gewählte Units", () => {
+  assert.equal(ids(R.dueCardsOf(E, "recall", new Set())), "a:recall,c:recall");
+  assert.equal(ids(R.dueCardsOf(E, "recall", new Set(["2"]))), "a:recall");
+});
+test("Filter Erkennen: nur gewählte Units", () => {
+  assert.equal(ids(R.dueCardsOf(E, "recognize", new Set())), "a:recognize,b:recognize");
+  assert.equal(ids(R.dueCardsOf(E, "recognize", new Set(["1"]))), "");
+});
+test("Filter Gemischt: ein Karte pro Wort, Schreiben hat Vorrang, nur gewählte Units", () => {
+  assert.equal(ids(R.dueCardsOf(E, "mixed", new Set())), "a:recall,b:recognize,c:recall");
+  assert.equal(ids(R.dueCardsOf(E, "mixed", new Set(["1"]))), "c:recall");
+  assert.equal(ids(R.dueCardsOf(E, "mixed")), "a:recall,b:recognize,c:recall");   // ohne Auswahl = alle Units
+});
+test("+N fällig in anderen Units zählt Wörter in abgewählten Units", () => {
+  assert.equal(R.dueElsewhere(E, new Set()), 0);
+  assert.equal(R.dueElsewhere(E, new Set(["1"])), 2);
+  assert.equal(R.dueElsewhere(E, new Set(["1", "2", "3"])), 3);   // d ist nicht fällig
+});
+test("Leere Auswahl", () => {
+  assert.equal(R.noUnitSelected(["1", "2"], new Set(["1", "2"])), true);
+  assert.equal(R.noUnitSelected(["1", "2"], new Set(["1"])), false);
+  assert.equal(R.noUnitSelected(["1", "2", "3"], new Set(["1", "2"])), false);   // neue Unit 3 ist automatisch gewählt
+  assert.equal(R.noUnitSelected([], new Set()), false);
+});
+test("Weg (b): Fälliges nur in abgewählten Units erfüllt (b) NICHT", () => {
+  // gewählte Unit 1 ist erledigt, in der abgewählten Unit 2 ist noch etwas fällig, keine neuen Wörter
+  const entries = [{ w: "x", unit: "1", rc: false, rg: false }, { w: "y", unit: "2", rc: false, rg: true }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(s.anyDue, true); assert.equal(s.dueOther, 1);
+  assert.equal(R.dayTaskAfterRound("due", 3, day(3, 0), s), null);
+  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);   // auch (c) nicht
+});
+test("Weg (b): alles in allen Units erledigt, nichts Neues: erfüllt", () => {
+  const entries = [{ w: "x", unit: "1", rc: false, rg: false }, { w: "y", unit: "2", rc: false, rg: false }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(R.dayTaskAfterRound("due", 1, day(1, 0), s), "b");
+});
+test("Neue Wörter zählen nur in gewählten Units (newCount pro Set)", () => {
+  const s = R.situationOf([{ entries: [], off: new Set(["2"]), newCount: 0 }, { entries: [], off: new Set(), newCount: 3 }]);
+  assert.equal(s.newAvailable, true); assert.equal(s.newCount, 3);
+});
+test("Hinweis: (b) nur durch abgewählte Units blockiert → 'other'", () => {
+  // 1 Karte in gewählter Unit, 1 in abgewählter: (b) wäre mit 2 Karten näher als (a), ist aber blockiert
+  const entries = [{ w: "x", unit: "1", rc: false, rg: true }, { w: "y", unit: "2", rc: false, rg: true }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  same(R.dayTaskHint(day(0, 0), s), { way: "other", other: 1 });
+});
+test("Hinweis: in gewählten Units nichts mehr, Fälliges nur anderswo → 'other'", () => {
+  const entries = Array.from({ length: 20 }, (_, i) => ({ w: "y" + i, unit: "2", rc: false, rg: true }));
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  same(R.dayTaskHint(day(0, 0), s), { way: "other", other: 20 });
+});
+test("Hinweis: genug in gewählten Units → weiter (a), auch wenn anderswo etwas fällig ist", () => {
+  const entries = Array.from({ length: 30 }, (_, i) => ({ w: "x" + i, unit: i < 25 ? "1" : "2", rc: false, rg: true }));
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(R.dayTaskHint(day(0, 0), s).way, "a");
+});
+
+/* ---------- Schreib-Bedingung an die Unit-Auswahl gekoppelt (F37) ---------- */
+test("(a) Schreiben fällig nur in abgewählten Units: 10 Antworten reichen", () => {
+  const entries = [{ w: "x", unit: "1", rc: false, rg: true }, { w: "y", unit: "2", rc: true, rg: false }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(s.recallDue, true); assert.equal(s.recallDueSelected, false);
+  assert.equal(R.dayTaskByPractice(day(10, 0), s), true);
+  assert.equal(R.dayTaskHint(day(4, 0), sit({ ...s, dueCount: 30 })).recallNeeded, false);   // Hinweis nur "Antworten x/10"
+  assert.equal(s.anyDue, true);                                                               // (b) sieht weiter alle Units
+});
+test("(a) Schreiben fällig in gewählten Units: 5 Schreib-Antworten nötig", () => {
+  const entries = [{ w: "x", unit: "1", rc: true, rg: false }, { w: "y", unit: "2", rc: true, rg: false }];
+  const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
+  assert.equal(s.recallDueSelected, true);
+  assert.equal(R.dayTaskByPractice(day(10, 4), s), false);
+  assert.equal(R.dayTaskByPractice(day(10, 5), s), true);
+});
+test("(a) zwei Sets mit unterschiedlicher Auswahl: jedes Set mit seiner eigenen Auswahl", () => {
+  // Set A: Schreiben fällig in Unit 2, die in A abgewählt ist. Set B: Schreiben fällig in Unit 2, in B gewählt.
+  const a = { entries: [{ w: "a", unit: "2", rc: true, rg: false }], off: new Set(["2"]), newCount: 0 };
+  const b = { entries: [{ w: "b", unit: "2", rc: true, rg: false }], off: new Set(["1"]), newCount: 0 };
+  assert.equal(R.situationOf([a]).recallDueSelected, false);
+  assert.equal(R.situationOf([a, b]).recallDueSelected, true);
+  assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a])), true);
+  assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a, b])), false);
 });

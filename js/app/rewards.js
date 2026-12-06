@@ -93,7 +93,7 @@ function qualifyToday(){
   if (days[d] && days[d].qualified) return;
   const r = { words: 0, recall_words: 0, points: 0, qualified: false, ...(days[d] || {}) };
   r.qualified = true; r.points = DAY_BONUS; r.joker = false; days[d] = r; dayQueue[d] = r;
-  if (S) { S.points += DAY_BONUS; S.dayDone = true; const st = streak(); if (MILESTONES.includes(st)) S.milestone = st; }
+  if (S) { S.dayDone = true; const st = streak(); if (MILESTONES.includes(st)) S.milestone = st; }
 }
 // Eine gewertete Antwort (erster Versuch) zählen: Tag gesamt + Set, Punkte nach Richtung.
 function countAnswer(dir, res){
@@ -106,7 +106,6 @@ function countAnswer(dir, res){
   const x = { words: 0, points: 0, ...(deckDays[k] || {}) };
   x.words++; x.points += pts;
   deckDays[k] = x; deckDayQueue[k] = x;
-  if (S) S.points += pts;
   if (dayTaskByPractice(dayCounters(), daySituation())) qualifyToday();   // Weg (a)
 }
 // Am Ende einer Runde Weg (a), (b) oder (c) prüfen.
