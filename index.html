@@ -20,6 +20,16 @@
     <div class="cText" id="celebrateText"></div>
   </div>
 </div>
+<div class="helpOverlay" id="help" hidden>
+  <div class="sheet helpSheet" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="topbar">
+      <h2 id="helpTitle">So funktioniert's</h2>
+      <button class="btn ghost small" type="button" id="helpClose">Schließen</button>
+    </div>
+    <div id="helpBody"></div>
+    <button class="btn green" type="button" id="helpDone">Alles klar!</button>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div>
@@ -61,12 +71,12 @@
       <div class="row" id="migrateChoices" style="margin-top:10px"></div>
     </div>
     <div class="rewards">
-      <div class="flame" id="flame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg><b id="streakNum">0</b><span id="streakLabel">Tage</span></div>
-      <div class="joker" id="joker"><span aria-hidden="true">🛡️</span><b id="jokerNum">0</b><span class="sr">Joker</span></div>
-      <div class="level">
-        <div class="lvlHead"><b>Level <span id="levelNum">1</span></b><span class="note" id="lvlText"></span></div>
-        <div class="lvlBar" role="img" id="lvlBarBox"><i id="lvlBar"></i></div>
-      </div>
+      <button type="button" class="tap flame" id="flame" data-help="streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg><b id="streakNum">0</b><span id="streakLabel">Tage</span></button>
+      <button type="button" class="tap joker" id="joker" data-help="joker"><span aria-hidden="true">🛡️</span><b id="jokerNum">0</b><span class="sr">Joker</span></button>
+      <button type="button" class="tap level" id="levelBox" data-help="level" title="So funktioniert das Level">
+        <span class="lvlHead"><b>Level <span id="levelNum">1</span></b><span class="note" id="lvlText"></span></span>
+        <span class="lvlBar" role="img" id="lvlBarBox"><i id="lvlBar"></i></span>
+      </button>
       <div class="dayGoal" id="dayGoal"></div>
     </div>
     <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
@@ -172,6 +182,10 @@
       <h3>Rangliste</h3>
       <ol class="ranking" id="rankingList"></ol>
       <p class="note">Punkte der letzten 7 Tage.</p>
+    </div>
+    <div id="helpBox">
+      <h3>So funktioniert's</h3>
+      <div id="helpInline"></div>
     </div>
   </section>
 </div>

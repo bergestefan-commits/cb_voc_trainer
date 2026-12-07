@@ -81,6 +81,7 @@ function afterLoad(){
   checkMigration();
   if ($("view-practice").hidden && $("view-session").hidden && $("view-result").hidden && $("view-list").hidden && $("view-profile").hidden) show("practice");
   else if (!$("view-practice").hidden) renderHome();
+  maybeShowHelp();   // F38: Erklärung der Belohnungen einmalig zeigen
 }
 
 $("refreshBtn").onclick = async () => {
