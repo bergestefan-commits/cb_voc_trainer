@@ -1,4 +1,4 @@
-// Vokabelheft – Verwaltung (admin.html): Sets, Kinder, Import (JSON und Foto), Wörtertabelle.
+// Vokabelheft – Verwaltung (admin.html): Sets, Lernende, Import (JSON und Foto), Wörtertabelle.
 // Nur für Admins; die eigentliche Absicherung macht RLS in der Datenbank.
 // Braucht vorher: lib/supabase.js, config.js, js/shared/store.js, dates.js, rules.js.
 
@@ -149,7 +149,7 @@ function stageCell(byDir){
 }
 // Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Admins).
 // Alle Zeilen werden mit derselben Funktion gebaut (personRow), also mit denselben Regeln.
-// Quelle ist profiles (der Admin darf alle lesen), nicht die View progress_overview: die zeigt nur Kinder.
+// Quelle ist profiles (der Admin darf alle lesen).
 async function loadKids(){
   const body = $("kidsBody");
   const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").order("display_name");

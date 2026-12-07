@@ -19,14 +19,17 @@ begin
   if not exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'deck_access' and column_name = 'new_per_day') then
     alter table public.deck_access add column new_per_day smallint not null default 10;
-    update public.deck_access a set new_per_day = p.new_per_day
-    from public.profiles p where p.id = a.user_id and p.new_per_day is not null;
+    -- Alten Wert nur übernehmen, solange es profiles.new_per_day noch gibt (seit F14 gelöscht).
+    if exists (select 1 from information_schema.columns
+               where table_schema = 'public' and table_name = 'profiles' and column_name = 'new_per_day') then
+      execute 'update public.deck_access a set new_per_day = p.new_per_day
+               from public.profiles p where p.id = a.user_id and p.new_per_day is not null';
+    end if;
   end if;
 end $$;
 alter table public.deck_access drop constraint if exists deck_access_new_per_day_check;
 alter table public.deck_access add constraint deck_access_new_per_day_check check (new_per_day between 0 and 50);
--- profiles.new_per_day bleibt vorerst stehen (wird von der App nicht mehr benutzt).
-comment on column public.profiles.new_per_day is 'veraltet seit Phase 2, ersetzt durch deck_access.new_per_day';
+-- profiles.new_per_day wird nicht mehr benutzt und mit F14 gelöscht (migration-aufraeumen.sql).
 
 -- ---------- 2) Punkte pro Set und Tag ----------
 create table if not exists public.deck_days (

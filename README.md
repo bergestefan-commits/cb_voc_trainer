@@ -1,6 +1,6 @@
 # Vokabelheft
 
-Englisch-Vokabeltrainer für Kinder. Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Frankfurt).
+Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Frankfurt).
 Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der Admin.
 
 ## Was wo liegt
@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung: Vokabeln importieren und bearbeiten, Übersicht der Kinder |
+| `admin.html` | Verwaltung: Vokabeln importieren und bearbeiten, Übersicht der Lernenden |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -22,6 +22,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
 | `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
 | `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
+| `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
 
@@ -167,7 +168,7 @@ Belohnungen gibt es auf drei Ebenen:
   und für alles zusammen (7 / 30 / 100 Tage Serie, in zwei Sprachen je eine Unit mit 3 Sternen, 500 Wörter sicher).
   Einmal verdient, bleibt ein Abzeichen. Die Kinder sehen sie unter **Ich**.
 - Bei neuen Sternen, Abzeichen, einem neuen Level und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
-- **Rangliste:** standardmäßig aus. Einschalten in `admin.html` unter **Kinder**.
+- **Rangliste:** standardmäßig aus. Einschalten in `admin.html` unter **Lernende**.
   Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage (nach ihrem eigenen Kalender).
 - Die Werte stehen als Konstanten in `js/shared/rules.js` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `LEVEL_STEP`, `BADGES`, `SET_BADGES`).
 
@@ -186,13 +187,19 @@ bestehende Tage bleiben unverändert. Vorher in `js/shared/rules.js` `JOKER_STAR
 - Ein iPad mit der alten App-Version kann danach keine Tagespunkte mehr hochladen (absichtlich, sonst würden Punkte doppelt gezählt).
   Die Ergebnisse warten auf dem Gerät und werden von der neuen Version umgerechnet und hochgeladen.
 
+**Aufräumen (F14, Dezember 2026):** `supabase/migration-aufraeumen.sql` einmal im SQL Editor ausführen (nach allen anderen Migrationen).
+Gelöscht werden nur Dinge, die die App nicht mehr benutzt: die Spalte `profiles.new_per_day` (ersetzt durch „Neue pro Tag“ pro Set)
+und die View `progress_overview`. Lernstand, Punkte und Einstellungen bleiben unverändert. Die Reihenfolge zum Hochladen der App ist egal,
+alte und neue App-Version laufen mit und ohne diese Migration. Führst du danach eine ältere Migration noch einmal aus
+(`migration-karteikasten.sql`, `migration-richtungen.sql`), kommen Spalte bzw. View zurück; dann diese Datei einfach erneut ausführen.
+
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
 
 - **Set anlegen:** In `admin.html` unter **Vokabelsets** Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
   Der Sprachcode bestimmt die Vorlesestimme, die Sprache die Beschriftung in der App („Was heißt das auf Französisch?“).
-- **Wer sieht was:** Unter **Kinder** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
+- **Wer sieht was:** Unter **Lernende** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
   Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten (z. B. nur „Französisch Papa“). „Neue pro Tag“ stellst du dort genauso ein wie bei den Kindern.
   In der Verwaltung selbst siehst du immer alle Sets.
   Ein neu angelegtes Kind sieht erst etwas, wenn du ihm ein Set zuweist.
