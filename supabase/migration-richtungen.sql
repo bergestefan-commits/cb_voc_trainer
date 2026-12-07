@@ -52,6 +52,7 @@ alter table public.progress alter column box set default 0;
 alter table public.vocab add column if not exists hint text;
 
 -- 5) Admin-Übersicht: Zeilen gibt es jetzt doppelt (pro Richtung).
+--    Veraltet: die View wird seit F29 nicht mehr benutzt und mit F14 (migration-aufraeumen.sql) gelöscht.
 --    words_mastered = Abrufen auf Stufe 6 (gelernt), words_seen = Wörter mit irgendeinem Lernstand.
 create or replace view public.progress_overview
 with (security_invoker = true) as

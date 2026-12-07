@@ -1,7 +1,7 @@
 {
   "name": "Vokabelheft",
   "short_name": "Vokabeln",
-  "description": "Englisch-Vokabeln üben, offline und ohne Anmeldung.",
+  "description": "Vokabeln üben mit Karteikasten, für Englisch und andere Sprachen.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

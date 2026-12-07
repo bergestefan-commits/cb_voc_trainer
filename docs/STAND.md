@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -61,20 +61,20 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/admin/main.js` | Programm der Verwaltung. |
 
 **Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` lassen sich ohne Browser in Node laden und testen. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v13`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v20`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
-| `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, View, Belohnungstabellen. Idempotent. |
+| `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, Belohnungstabellen. Idempotent. Endet mit dem Aufräum-Block aus `migration-aufraeumen.sql`. |
 | `supabase/seed.sql` | 131 Englisch-Vokabeln Unit 1–6. Wiederholbar (Upsert). |
-| `supabase/migration-karteikasten.sql` | Einmalig: Stufen 0–6 erlauben, Spalte `profiles.new_per_day`. |
+| `supabase/migration-karteikasten.sql` | Einmalig: Stufen 0–6 erlauben, Spalte `profiles.new_per_day` (seit F14 wieder gelöscht). |
 | `supabase/migration-belohnungen.sql` | Einmalig: `practice_days`, `app_settings`. Die frühere `ranking()` daraus wurde in Phase 2 entfernt (sonst entstünde beim erneuten Ausführen eine zweite, mehrdeutige Version). |
-| `supabase/migration-ebenen.sql` | Einmalig (Phase 2): `deck_access.new_per_day`, Tabellen `deck_days` und `badges` mit RLS, Aufteilung der bisherigen Punkte, Nachtragen der Serien-Abzeichen, neue `ranking(p_today)`. Derselbe Block steht auch in `schema.sql`. |
-| `supabase/migration-richtungen.sql` | Einmalig (Phase 1): Spalte `progress.direction`, neuer Primärschlüssel, Verdopplung des bisherigen Lernstands, `box` Default 0, `vocab.hint`, angepasste View. Derselbe Block steht auch in `schema.sql`. |
+| `supabase/migration-ebenen.sql` | Einmalig (Phase 2): `deck_access.new_per_day`, Tabellen `deck_days` und `badges` mit RLS, Aufteilung der bisherigen Punkte, Nachtragen der Serien-Abzeichen, neue `ranking(p_today)`. Übernimmt den alten Wert aus `profiles.new_per_day` nur, solange es die Spalte gibt (seit F14). Derselbe Block steht auch in `schema.sql`. |
+| `supabase/migration-aufraeumen.sql` | Einmalig (F14): löscht die View `progress_overview` und die Spalte `profiles.new_per_day`. Ändert keine Daten, die die App benutzt, und kein RLS. Derselbe Block steht am Ende von `schema.sql`. |
+| `supabase/migration-richtungen.sql` | Einmalig (Phase 1): Spalte `progress.direction`, neuer Primärschlüssel, Verdopplung des bisherigen Lernstands, `box` Default 0, `vocab.hint`, angepasste View (die View ist seit F14 gelöscht). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/functions/vokabeln-foto/index.ts` | Edge Function (Deno): Foto → Vokabelliste über Claude. |
 | `README.md` | Einrichtungsanleitung für die Eltern (Deutsch). |
 | `CLAUDE.md` | Hinweise für KI-Assistenten, die am Code arbeiten. |
 | `docs/STAND.md`, `docs/KONZEPT.md` | Dieses Dokument und das Konzept für die Phasen 1–3. |
-| `vocab.json`, `ANLEITUNG.md` | **Altlasten** aus der früheren Offline-Version (Netlify, ohne Datenbank). Werden nicht mehr geladen. |
 
 ### Datenflüsse
 
@@ -143,7 +143,6 @@ Index `vocab_deck_idx` auf `deck`.
 | `username` | text, not null, **unique** | Teil der E-Mail vor dem @, kleingeschrieben |
 | `display_name` | text, not null | Anfangs `initcap(username)`, änderbar durch Admin |
 | `role` | text, Default `'kid'`, check in (`kid`, `admin`) | Admin wird per SQL gesetzt |
-| `new_per_day` | smallint, not null, Default 10, check 0–50 | **veraltet seit Phase 2**, wird nicht mehr benutzt (ersetzt durch `deck_access.new_per_day`), steht nur noch zur Sicherheit in der Tabelle |
 | `created_at` | timestamptz | |
 
 **`progress`** – Lernstand pro Kind, Wort und Richtung
@@ -211,7 +210,7 @@ Migration: Serien von 7 / 30 / 100 Tagen wurden aus `practice_days` nachgetragen
 | `id` | boolean, **PK**, Default true, check (`id`) | erzwingt eine einzige Zeile |
 | `ranking_enabled` | boolean, Default false | Rangliste an/aus |
 
-**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. **Seit F29 nicht mehr benutzt:** Sie enthält nur Kinder (`role = 'kid'`); die Verwaltung baut ihre Übersicht jetzt aus `profiles` und berechnet „Zuletzt geübt“ selbst aus `progress.last_seen`. Die View steht unverändert in der Datenbank.
+**View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. **Seit F29 nicht mehr benutzt, mit F14 gelöscht** (`migration-aufraeumen.sql`). Die Verwaltung baut ihre Übersicht aus `profiles` und berechnet „Zuletzt geübt“ selbst aus `progress.last_seen`.
 
 ### Beziehungen
 
@@ -489,9 +488,9 @@ Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. I
 - Neues Set: Name, Sprache, Sprachcode → id = Slug des Namens (eindeutig gemacht), `sort` = bisheriges Maximum + 1.
 - Löschen: nur wenn das Set keine Wörter hat, mit Doppelklick-Bestätigung („Wirklich?“). Zuweisungen werden mitgelöscht.
 
-**Kinder und Erwachsene**
+**Lernende** (Kinder und Erwachsene; bis F14 hieß der Abschnitt „Kinder“)
 - Schalter „Rangliste für die Kinder anzeigen“ (`app_settings.ranking_enabled`).
-- Liste aller Profile (`profiles`, nicht mehr die View `progress_overview`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
+- Liste aller Profile (`profiles`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
 - Pro Person: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
 - Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
 - „Aktualisieren“ lädt Sets und Kinder neu.
@@ -685,7 +684,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 ### Datenmodell und Admin
 
 21. ~~`progress.box` hat Default 1, obwohl 0 „neu“ bedeutet.~~ **✓ Phase 1:** Default 0.
-22. ~~`progress_overview.words_mastered` zählte Stufe ≥ 4.~~ **✓ Phase 1:** zählt jetzt Wörter mit Abrufen = 6 (weiterhin über alle Sets und von der Verwaltung nicht verwendet).
+22. ~~`progress_overview.words_mastered` zählte Stufe ≥ 4.~~ **✓ Phase 1:** zählt jetzt Wörter mit Abrufen = 6 (weiterhin über alle Sets und von der Verwaltung nicht verwendet; die View ist seit F14 gelöscht).
 23. `practice_days`, `deck_days` und `badges` verweisen auf `profiles`, `progress` und `deck_access` auf `auth.users`.
 24. Units sind nur Text: kein Name, keine Reihenfolge, keine Umbenennung in einem Schritt (jedes Wort einzeln), Tippfehler erzeugen eine neue Unit.
 25. `vocab.sort` ist global über alle Sets fortlaufend; die Wort-id enthält das Set nicht (gleiches Wort in gleicher Unit in zwei Sets → `-2`).
@@ -703,9 +702,9 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 ### Veraltete Texte und Altlasten
 
-34. `manifest.webmanifest`: Beschreibung „Englisch-Vokabeln üben, offline und ohne Anmeldung.“ stimmt nicht mehr.
-35. README-Titel „Englisch-Vokabeltrainer“ ist durch die Sets überholt.
-36. `vocab.json` und `ANLEITUNG.md` (Netlify-Version) liegen noch im Repository.
+34. ~~`manifest.webmanifest`: Beschreibung „Englisch-Vokabeln üben, offline und ohne Anmeldung.“ stimmt nicht mehr.~~ **✓ F14:** „Vokabeln üben mit Karteikasten, für Englisch und andere Sprachen.“
+35. ~~README-Titel „Englisch-Vokabeltrainer“ ist durch die Sets überholt.~~ **✓ F14:** „Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets).“
+36. ~~`vocab.json` und `ANLEITUNG.md` (Netlify-Version) liegen noch im Repository.~~ **✓ F14:** gelöscht.
 37. Zwei Datumsformate im Code (`todayKey` ohne führende Nullen für das Neu-Limit, `isoDay` mit Nullen für Übungstage).
 
 ### Neu seit Phase 1
@@ -731,7 +730,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 50. ~~Weg (b) über ein einziges neues Wort.~~ **✓ F03:** (b) verlangt zusätzlich, dass in keinem sichtbaren Set noch neue Wörter verfügbar sind.
 51. Abzeichen werden nur nach erfolgreichem Laden vom Server und am Ende gewerteter Runden geprüft. Startet die App offline, gibt es bis zur nächsten Runde keine nachträgliche Vergabe.
 52. Ein Set löschen löscht (per Cascade) auch seine `deck_days` und Set-Abzeichen; die Gesamtpunkte und das Level des Kindes sinken dann.
-53. `profiles.new_per_day` ist eine tote Spalte (nur noch als Kommentar „veraltet“ markiert).
+53. ~~`profiles.new_per_day` ist eine tote Spalte.~~ **✓ F14:** gelöscht (`migration-aufraeumen.sql`).
 54. Der Constraint `practice_days.points in (0, 50)` koppelt die Datenbank an `DAY_BONUS = 50`. Wer den Bonus ändert, muss den Constraint mit ändern.
 55. ~~Level-, Serien- und Sterne-Formeln standen doppelt.~~ **✓ Aufteilung Dezember 2026:** Sie stehen nur noch in `js/shared/rules.js`, App und Verwaltung nutzen dieselben Funktionen (`levelOf`, `starsOf`, `streakFrom`). Auch Supabase-Client, `esc` und seitenweises Laden gibt es nur noch einmal (`js/shared/store.js`).
 56. ~~Das Admin-Konto übte immer mit „Neue pro Tag“ = 10.~~ **✓ F29:** Kommt auch für Admins aus `deck_access`; ohne Zuweisung gilt weiter 10.
@@ -744,8 +743,8 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 60. Die Set-Auswahl der Admins ist nur eine Anzeige-Filterung im Browser. Über die API sieht ein Admin weiterhin alle Sets (gewollt, die Verwaltung braucht das).
 61. Das gesamtweite Abzeichen „500 Wörter sicher“ und „Zwei Sprachen“ zählen nur die gerade sichtbaren Sets. Bei Admins mit Häkchen können ausgeblendete Sets also nicht dazu beitragen (einmal verdiente Abzeichen bleiben).
 62. Die Tagesaufgabe (b) „nichts mehr fällig“ prüft nur sichtbare Sets; Fälliges in ausgeblendeten Sets eines Admins zählt nicht.
-63. Die View `progress_overview` wird nicht mehr benutzt und könnte in einer späteren Migration entfernt werden.
-64. Die Überschrift des Abschnitts in der Verwaltung heißt weiter „Kinder“, obwohl dort jetzt auch Erwachsene stehen.
+63. ~~Die View `progress_overview` wird nicht mehr benutzt.~~ **✓ F14:** gelöscht (`migration-aufraeumen.sql`).
+64. ~~Die Überschrift des Abschnitts in der Verwaltung heißt weiter „Kinder“, obwohl dort jetzt auch Erwachsene stehen.~~ **✓ F14:** heißt jetzt „Lernende“, darin die Untergruppen „Kinder“ und „Erwachsene“.
 
 ### Neu seit F01/F02/F03/F32
 
@@ -786,6 +785,11 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 85. `helpseen` liegt nur im Gerät: Wer auf zwei Geräten lernt, sieht die Erklärung auf jedem einmal automatisch; nach dem Leeren der Website-Daten erneut.
 86. Die Sterne-Erklärung vereinfacht: „Du erkennst alle Wörter“ heißt technisch Erkennen überall ≥ Stufe 2, „ein paar Mal richtig geschrieben“ heißt Schreiben überall ≥ Stufe 3.
 
+### Neu seit F14
+
+87. Ältere Migrationen holen Gelöschtes zurück: Wird `migration-karteikasten.sql` oder `migration-richtungen.sql` nach `migration-aufraeumen.sql` noch einmal ausgeführt, entstehen Spalte bzw. View wieder (ungenutzt, harmlos). `schema.sql` räumt am Ende selbst auf; sonst `migration-aufraeumen.sql` erneut ausführen.
+88. Die Rangliste-Texte in der Verwaltung sprechen weiter von „Kindern“. Das stimmt, solange Admins nicht in der Rangliste stehen (kommt mit F30).
+
 ---
 
 ## 10. Kennzahlen
@@ -793,7 +797,7 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Kennzahl | Wert | Quelle |
 |---|---|---|
 | Tabellen (public) | **9**: `decks`, `deck_access`, `vocab`, `profiles`, `progress`, `practice_days`, `app_settings`, `deck_days`, `badges` | `schema.sql` |
-| Views | 1 (`progress_overview`) | `schema.sql` |
+| Views | 0 (`progress_overview` seit F14 gelöscht) | `schema.sql` |
 | Funktionen | 4 (`is_admin`, `can_see_deck`, `handle_new_user`, `ranking(date)`) | `schema.sql` |
 | Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `js/shared/rules.js` |
 | Trigger | 1 (`on_auth_user_created`) | `schema.sql` |
@@ -802,7 +806,7 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Profile | nicht aus Dateien ersichtlich (werden im Dashboard angelegt) | – |
 | Sets | 1 fest angelegt (`englisch`, en-GB) | `schema.sql` |
 | Units | 6 (Unit 1–6) | `seed.sql` |
-| Vokabeln | **131**: Unit 1: 26, Unit 2: 27, Unit 3: 17, Unit 4: 29, Unit 5: 21, Unit 6: 11 | `seed.sql` (Stand 26.10.2026); `vocab.json` enthält dieselben 131 |
+| Vokabeln | **131**: Unit 1: 26, Unit 2: 27, Unit 3: 17, Unit 4: 29, Unit 5: 21, Unit 6: 11 | `seed.sql` (Stand 26.10.2026) |
 | Karteikasten-Stufen | 7 (0–6) **pro Richtung**, 2 Richtungen, 5 Intervalle | `js/shared/rules.js` |
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
 | Code-Umfang | `index.html` ca. 205 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 270 | Repository |

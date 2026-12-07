@@ -10,6 +10,8 @@ alter table public.progress drop constraint if exists progress_box_check;
 alter table public.progress add constraint progress_box_check check (box between 0 and 6);
 
 -- 2) Wie viele neue Wörter ein Kind pro Tag lernen darf. Stellt der Admin in admin.html ein.
+--    Veraltet: seit Phase 2 pro Set in deck_access.new_per_day, die Spalte wird mit F14
+--    (migration-aufraeumen.sql) wieder gelöscht.
 --    Kinder können ihr eigenes Profil lesen, aber nicht ändern (bestehende Regeln).
 alter table public.profiles add column if not exists new_per_day smallint not null default 10;
 alter table public.profiles drop constraint if exists profiles_new_per_day_check;

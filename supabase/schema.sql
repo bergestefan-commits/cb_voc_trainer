@@ -45,11 +45,6 @@ create table if not exists public.profiles (
   role          text not null default 'kid' check (role in ('kid','admin')),
   created_at    timestamptz not null default now()
 );
--- Neue Wörter pro Tag (Karteikasten). Siehe auch migration-karteikasten.sql.
-alter table public.profiles add column if not exists new_per_day smallint not null default 10;
-alter table public.profiles drop constraint if exists profiles_new_per_day_check;
-alter table public.profiles add constraint profiles_new_per_day_check check (new_per_day between 0 and 50);
-
 -- Hinweis für die Abrufen-Richtung bei mehrdeutigem Deutsch (z. B. "zum Sitzen" bei "Bank").
 alter table public.vocab add column if not exists hint text;
 
@@ -198,19 +193,8 @@ create policy "progress_delete" on public.progress for delete to authenticated u
 -- Nicht angemeldete Besucher bekommen gar nichts.
 revoke all on public.decks, public.deck_access, public.vocab, public.profiles, public.progress from anon;
 
--- ---------- Übersicht für den Admin ----------
-create or replace view public.progress_overview
-with (security_invoker = true) as
-select p.id as user_id, p.display_name, p.username,
-       count(distinct pr.word_id) filter (where pr.direction = 'recall' and pr.box >= 6) as words_mastered,
-       count(distinct pr.word_id)                                                      as words_seen,
-       max(pr.last_seen)                                                               as last_practice
-from public.profiles p
-left join public.progress pr on pr.user_id = p.id
-where p.role = 'kid'
-group by p.id, p.display_name, p.username;
-
-revoke all on public.progress_overview from anon;
+-- Die frühere View progress_overview wird seit F29 nicht mehr benutzt und mit F14 gelöscht
+-- (siehe Abschnitt "Aufräumen" am Ende und migration-aufraeumen.sql).
 
 -- ========== Belohnungen (identisch mit migration-belohnungen.sql) ==========
 -- ---------- Übungstage (für Serie und Punkte) ----------
@@ -264,14 +248,17 @@ begin
   if not exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'deck_access' and column_name = 'new_per_day') then
     alter table public.deck_access add column new_per_day smallint not null default 10;
-    update public.deck_access a set new_per_day = p.new_per_day
-    from public.profiles p where p.id = a.user_id and p.new_per_day is not null;
+    -- Alten Wert nur übernehmen, solange es profiles.new_per_day noch gibt (seit F14 gelöscht).
+    if exists (select 1 from information_schema.columns
+               where table_schema = 'public' and table_name = 'profiles' and column_name = 'new_per_day') then
+      execute 'update public.deck_access a set new_per_day = p.new_per_day
+               from public.profiles p where p.id = a.user_id and p.new_per_day is not null';
+    end if;
   end if;
 end $$;
 alter table public.deck_access drop constraint if exists deck_access_new_per_day_check;
 alter table public.deck_access add constraint deck_access_new_per_day_check check (new_per_day between 0 and 50);
--- profiles.new_per_day bleibt vorerst stehen (wird von der App nicht mehr benutzt).
-comment on column public.profiles.new_per_day is 'veraltet seit Phase 2, ersetzt durch deck_access.new_per_day';
+-- profiles.new_per_day wird nicht mehr benutzt und mit F14 gelöscht (migration-aufraeumen.sql).
 
 -- ---------- 2) Punkte pro Set und Tag ----------
 create table if not exists public.deck_days (
@@ -411,3 +398,9 @@ comment on column public.practice_days.joker is 'Tag durch einen Serien-Joker ü
 
 -- Kontrolle:
 -- select count(*) filter (where joker) as joker_tage, sum(recall_words) as schreib_antworten from public.practice_days;
+
+-- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
+-- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
+drop view if exists public.progress_overview;
+alter table public.profiles drop constraint if exists profiles_new_per_day_check;
+alter table public.profiles drop column if exists new_per_day;
