@@ -1,5 +1,5 @@
 // Vokabelheft – Bildschirme: Umschalten, Startseite mit Set-Karten, Belohnungsanzeige, Animation,
-// Abzeichen, Rangliste, Wortliste, Profil.
+// Abzeichen, Rangliste, Wortliste, Profil, Erklärung „So funktioniert's“.
 // Braucht vorher: js/shared/*, js/app/model.js, js/app/rewards.js.
 
 const FLAME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg>';
@@ -99,6 +99,91 @@ async function loadRanking(){
     $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + esc(r.display_name) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
     box.hidden = false;
   } catch (e) { box.hidden = true; }
+}
+
+/* ---------- So funktioniert's (F38) ---------- */
+// Kindgerechte Erklärung der Belohnungen. Alle Zahlen kommen aus den Konstanten in rules.js.
+// Wird im Overlay (Antippen von Flamme, Schild oder Level; einmalig nach dem Update) und im Reiter „Ich“ gezeigt.
+const fmtNum = n => Number(n).toLocaleString("de-DE");
+const andList = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : a.join("");
+function helpHtml(inOverlay){
+  const sec = (key, icon, title, body) => '<section class="helpSec" data-sec="' + key + '"><span class="hIcon" aria-hidden="true">' + icon +
+    '</span><div><h3>' + title + "</h3>" + body + "</div></section>";
+  const P = POINTS, lv = [2, 3, 4, 5, 6];
+  const gaps = Object.keys(INTERVAL_DAYS).sort((a, b) => a - b).map(k => INTERVAL_DAYS[k]);
+  return [
+    sec("due", "📅", "Was heißt „fällig“?",
+      "<p>„Fällig“ heißt: Dieses Wort ist heute wieder dran.</p>" +
+      "<p>Jedes Wort wandert durch einen Karteikasten. Weißt du es, kommt es erst nach einer längeren Pause wieder: nach " + andList(gaps) + " Tagen. " +
+      "Weißt du es nicht, kommt es schon morgen wieder.</p>" +
+      "<p>Erkennen und Schreiben zählen getrennt. Hast du ein Wort oft genug richtig geschrieben, ist es gelernt und kommt nicht mehr dran.</p>" +
+      "<p>Übst du ein paar Tage nicht, sammeln sich fällige Wörter an. Das ist nicht schlimm, du holst sie einfach nach.</p>"),
+    sec("streak", FLAME_SVG, "Flamme und Serie",
+      "<p>Die Zahl neben der Flamme zeigt, wie viele Tage hintereinander du deine Tagesaufgabe geschafft hast.</p>" +
+      "<p>Hast du sie heute geschafft, leuchtet die Flamme. Bis Mitternacht hast du Zeit.</p>" +
+      "<p>Bei " + andList(MILESTONES) + " Tagen am Stück bekommst du ein Abzeichen.</p>"),
+    sec("day", "✅", "Tagesaufgabe",
+      "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
+      "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
+      "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Frei üben“.</li></ul>" +
+      "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
+    sec("joker", JOKER_ICON, "Schilde (Joker)",
+      "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
+      "<p>Bei jedem neuen Level bekommst du einen Schild, höchstens " + JOKER_MAX + ".</p>" +
+      "<p>Ein Joker-Tag hält deine Serie, zählt aber nicht als zusätzlicher Tag. Fehlen mehr Tage, als du Schilde hast, fängt die Serie neu an.</p>"),
+    sec("level", "🚀", "Level und Punkte",
+      "<p>Für richtige Antworten bei „Heute fällig“ und „Neue Wörter“ bekommst du Punkte (nur beim ersten Versuch):</p><ul>" +
+      "<li>Erkennen richtig: <b>" + P.recognize.ok + "</b></li>" +
+      "<li>Schreiben richtig: <b>" + P.recall.ok + "</b>, fast richtig: <b>" + P.recall.near + "</b></li></ul>" +
+      "<p>Dein Level zählt alle Sprachen zusammen plus deine Tagesboni. Bei jedem neuen Level gibt es einen Schild.</p>" +
+      '<table class="helpLv"><tr><th>Level</th>' + lv.map(n => "<td>" + n + "</td>").join("") + "</tr>" +
+      "<tr><th>ab Punkten</th>" + lv.map(n => '<td class="num">' + fmtNum(levelStart(n)) + "</td>").join("") + "</tr></table>" +
+      '<p class="note">Auf den Set-Karten stehen nur die Wortpunkte, ohne Bonus.</p>'),
+    sec("stars", '<span class="stars"><i class="on">★</i></span>', "Sterne pro Unit",
+      "<p>Jede Unit kann bis zu 3 Sterne bekommen:</p><ul class=\"helpStars\">" +
+      "<li>" + starsHtml(1) + " Du erkennst alle Wörter.</li>" +
+      "<li>" + starsHtml(2) + " Du hast alle Wörter ein paar Mal richtig geschrieben.</li>" +
+      "<li>" + starsHtml(3) + " Du schreibst alle Wörter sicher: gelernt!</li></ul>" +
+      "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
+    sec("badges", "🏅", "Abzeichen",
+      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie oder eine Unit mit 3 Sternen.</p>" +
+      "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst.</p>" +
+      (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
+  ].join("");
+}
+let helpOpener = null;
+function openHelp(key){
+  const o = $("help");
+  helpOpener = document.activeElement;
+  $("helpBody").innerHTML = helpHtml(true);
+  $("helpToBadges").onclick = () => { closeHelp(); S = null; show("profile"); $("badgeBox").scrollIntoView(); };
+  o.hidden = false; $("helpBody").scrollTop = 0;
+  document.body.classList.add("noScroll");
+  const target = key && $("helpBody").querySelector('[data-sec="' + key + '"]');
+  if (target) {
+    target.classList.add("hl");
+    try { target.scrollIntoView({ block: "start" }); } catch (e) { target.scrollIntoView(); }
+  }
+  $("helpClose").focus({ preventScroll: true });
+}
+function closeHelp(){
+  $("help").hidden = true;
+  document.body.classList.remove("noScroll");
+  if (helpOpener && helpOpener.focus && document.contains(helpOpener)) helpOpener.focus({ preventScroll: true });
+  helpOpener = null;
+}
+$("helpClose").onclick = closeHelp;
+$("helpDone").onclick = closeHelp;
+$("help").onclick = e => { if (e.target === $("help")) closeHelp(); };   // Tipp neben das Fenster schließt
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("help").hidden) closeHelp(); });
+for (const id of ["flame", "joker", "levelBox"]) $(id).onclick = () => openHelp($(id).dataset.help);
+// Einmalig nach dem Update (bzw. beim allerersten Start) automatisch zeigen, pro Person im Gerät gemerkt.
+function maybeShowHelp(){
+  const k = "u." + user.id + ".helpseen";
+  if (LS.get(k, false) || $("view-practice").hidden) return;
+  LS.set(k, true);
+  openHelp(null);
 }
 
 /* ---------- practice home ---------- */
@@ -230,4 +315,5 @@ function renderProfile(){
   confirmLogoutPending = false;
   renderBadges();
   loadRanking();
+  $("helpInline").innerHTML = helpHtml(false);
 }
