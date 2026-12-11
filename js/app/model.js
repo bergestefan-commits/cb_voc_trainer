@@ -64,10 +64,11 @@ function keepVisibleDecks(){
   decks = decks.filter(d => access[d.id]);
   vocab = vocab.filter(v => access[v.deck]);
 }
-// Limit pro Person und Set (deck_access.new_per_day); gezählt werden die heute eingeführten Wörter dieses Sets.
-function newLimit(id){ const a = access[id || deckId], n = a && a.new_per_day; return Number.isInteger(n) && n >= 0 ? n : NEW_PER_DAY_DEFAULT; }
+// Limit pro Person und Set (deck_access.new_per_day); leer = kein Limit (Infinity, newLimitOf in rules.js).
+// Gezählt werden die heute eingeführten Wörter dieses Sets.
+function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.new_per_day); }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
-function newLeft(){ return Math.max(0, newLimit() - newToday()); }
+function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Neue Wörter beginnen immer mit Erkennen.
@@ -83,7 +84,7 @@ function unitsOffFor(id){
 }
 // Wie viele neue Wörter in einem Set heute noch drankommen können (Tageslimit und gewählte Units).
 function newCountFor(id){
-  const left = Math.max(0, newLimit(id) - newToday(id));
+  const left = newLeftOf(newLimit(id), newToday(id));
   if (!left) return 0;
   const off = unitsOffFor(id), seen = new Set(newLog().ids);
   const pool = wordsOf(id).filter(w => boxOf(w, "recognize") === 0 && !seen.has(w.id) && !off.has(unitKey(w))).length;

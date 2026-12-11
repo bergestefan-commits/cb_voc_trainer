@@ -13,7 +13,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
-  dueCardsOf, dueElsewhere, noUnitSelected, situationOf,
+  dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -282,4 +282,23 @@ test("(a) zwei Sets mit unterschiedlicher Auswahl: jedes Set mit seiner eigenen 
   assert.equal(R.situationOf([a, b]).recallDueSelected, true);
   assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a])), true);
   assert.equal(R.dayTaskByPractice(day(10, 0), R.situationOf([a, b])), false);
+});
+
+/* ---------- Neue Wörter pro Tag: leer = kein Limit ---------- */
+test("Neue pro Tag: leer oder ungültig = kein Limit", () => {
+  for (const n of [null, undefined, -1, 2.5, "10"]) assert.equal(R.newLimitOf(n), Infinity);
+  assert.equal(R.newLimitOf(0), 0);
+  assert.equal(R.newLimitOf(120), 120);   // keine Obergrenze 50 mehr
+});
+test("Neue pro Tag: Rest des Tages", () => {
+  assert.equal(R.newLeftOf(null, 37), Infinity);
+  assert.equal(R.newLeftOf(10, 4), 6);
+  assert.equal(R.newLeftOf(10, 12), 0);
+  assert.equal(R.newLeftOf(0, 0), 0);
+});
+test("Runde Neue Wörter: höchstens NEW_ROUND, Limit und Vorrat zählen", () => {
+  assert.equal(R.newRoundSize(Infinity, 131), R.NEW_ROUND);
+  assert.equal(R.newRoundSize(Infinity, 3), 3);
+  assert.equal(R.newRoundSize(4, 131), 4);
+  assert.equal(R.newRoundSize(0, 131), 0);
 });

@@ -256,9 +256,21 @@ begin
     end if;
   end if;
 end $$;
-alter table public.deck_access drop constraint if exists deck_access_new_per_day_check;
-alter table public.deck_access add constraint deck_access_new_per_day_check check (new_per_day between 0 and 50);
 -- profiles.new_per_day wird nicht mehr benutzt und mit F14 gelöscht (migration-aufraeumen.sql).
+-- Kein Standard-Limit (identisch mit migration-neue-pro-tag.sql): leer (null) = ohne Limit, keine Obergrenze.
+-- Beim ersten Lauf wird der alte Standard 10 zu "ohne Limit".
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'deck_access'
+               and column_name = 'new_per_day' and is_nullable = 'NO') then
+    alter table public.deck_access alter column new_per_day drop not null;
+    update public.deck_access set new_per_day = null where new_per_day = 10;
+  end if;
+end $$;
+alter table public.deck_access alter column new_per_day set default null;
+alter table public.deck_access drop constraint if exists deck_access_new_per_day_check;
+alter table public.deck_access add constraint deck_access_new_per_day_check check (new_per_day is null or new_per_day >= 0);
 
 -- ---------- 2) Punkte pro Set und Tag ----------
 create table if not exists public.deck_days (
