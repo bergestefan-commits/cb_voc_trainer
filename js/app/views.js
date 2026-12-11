@@ -229,6 +229,7 @@ function renderHome(){
   const left = newLeft(), fresh = newPool().length;
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
+    : left === Infinity ? "Noch " + fresh + (fresh === 1 ? " neues Wort" : " neue Wörter") + " · " + Math.min(fresh, NEW_ROUND) + " pro Runde"
     : "Heute noch " + Math.min(left, fresh) + " von " + newLimit();
   $("startNew").disabled = !left || !fresh;
 }

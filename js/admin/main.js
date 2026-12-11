@@ -241,7 +241,7 @@ function personRow(p, ctx){
   };
   // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag".
   const sets = document.createElement("td");
-  if (noneChosen) sets.insertAdjacentHTML("beforeend", '<div class="note">Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10).</div>');
+  if (noneChosen) sets.insertAdjacentHTML("beforeend", '<div class="note">Keine Auswahl: übt in der App alle Sets (Neue pro Tag: ohne Limit).</div>');
   for (const d of decks) {
     const acc = accOf(d.id);
     const wrap = document.createElement("div"); wrap.className = "kidSet";
@@ -254,7 +254,7 @@ function personRow(p, ctx){
         : await sb.from("deck_access").delete().eq("user_id", k.user_id).eq("deck_id", d.id);
       if (error) { cb.checked = !cb.checked; alertMsg("Konnte nicht speichern: " + error.message); return; }
       access = access.filter(a => !(a.user_id === k.user_id && a.deck_id === d.id));
-      if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: 10 });
+      if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: null });
       alertMsg(k.display_name + (cb.checked ? " sieht jetzt „" : " sieht nicht mehr „") + d.name + "“." +
         (isAdult && !access.some(a => a.user_id === k.user_id) ? " Ohne Häkchen gelten wieder alle Sets." : ""));
       loadKids();
@@ -268,17 +268,20 @@ function personRow(p, ctx){
       info.innerHTML = esc(st.secure + " / " + st.words + " sicher · ★ " + st.stars + " / " + st.starsMax) +
         (ctx.hasRewards ? "<br>" + esc(pd.all.toLocaleString("de-DE") + " Punkte · " + pd.week.toLocaleString("de-DE") + " in 7 Tagen") : "");
       wrap.append(info);
-      if (acc.new_per_day != null) {
+      if ("new_per_day" in acc) {
+        // Leer = kein Limit (null). Eine Zahl ab 0 begrenzt die neuen Wörter pro Tag in diesem Set.
         const nl = document.createElement("label"); nl.className = "note perDay";
-        const n = document.createElement("input"); n.type = "number"; n.min = 0; n.max = 50; n.inputMode = "numeric";
-        n.id = "newperday-" + k.user_id + "-" + d.id; n.value = acc.new_per_day;
-        n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name);
+        const n = document.createElement("input"); n.type = "number"; n.min = 0; n.step = 1; n.inputMode = "numeric"; n.placeholder = "∞";
+        n.title = "Leer lassen = ohne Limit";
+        const shown = () => { n.value = acc.new_per_day == null ? "" : acc.new_per_day; };
+        n.id = "newperday-" + k.user_id + "-" + d.id; shown();
+        n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name + " (leer = ohne Limit)");
         n.onchange = async () => {
-          const v = Math.round(Number(n.value));
-          if (!Number.isFinite(v) || v < 0 || v > 50) { n.value = acc.new_per_day; flash(n, "failed"); return; }
+          const raw = n.value.trim(), v = raw === "" ? null : Number(raw);
+          if (v !== null && (!Number.isInteger(v) || v < 0 || v > 32767)) { shown(); flash(n, "failed"); return; }
           const { error } = await sb.from("deck_access").update({ new_per_day: v }).eq("user_id", k.user_id).eq("deck_id", d.id);
-          if (error) { n.value = acc.new_per_day; flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
-          acc.new_per_day = v; n.value = v; flash(n, "saved");
+          if (error) { shown(); flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
+          acc.new_per_day = v; shown(); flash(n, "saved");
         };
         nl.append("Neue pro Tag ", n); wrap.append(nl);
       } else wrap.insertAdjacentHTML("beforeend", '<div class="note" title="Erst migration-ebenen.sql ausführen">Neue pro Tag: –</div>');

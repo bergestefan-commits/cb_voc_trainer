@@ -22,6 +22,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
 | `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
 | `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
+| `supabase/migration-neue-pro-tag.sql` | Einmalig: „Neue pro Tag“ standardmäßig ohne Limit, keine Obergrenze 50 |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
@@ -126,7 +127,7 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
 - In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
-  **Neue Wörter lernen** (höchstens 10 pro Tag und Set, in `admin.html` pro Kind und Set unter „Neue pro Tag“ einstellbar) und **Frei üben** (Schreiben). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
+  **Neue Wörter lernen** (10 pro Runde; pro Tag standardmäßig ohne Limit, in `admin.html` pro Kind und Set unter „Neue pro Tag“ begrenzbar) und **Frei üben** (Schreiben). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
   Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` in `js/shared/rules.js`.
@@ -192,6 +193,10 @@ Gelöscht werden nur Dinge, die die App nicht mehr benutzt: die Spalte `profiles
 und die View `progress_overview`. Lernstand, Punkte und Einstellungen bleiben unverändert. Die Reihenfolge zum Hochladen der App ist egal,
 alte und neue App-Version laufen mit und ohne diese Migration. Führst du danach eine ältere Migration noch einmal aus
 (`migration-karteikasten.sql`, `migration-richtungen.sql`), kommen Spalte bzw. View zurück; dann diese Datei einfach erneut ausführen.
+
+**Kein Standard-Limit für neue Wörter (Dezember 2026):** `supabase/migration-neue-pro-tag.sql` einmal im SQL Editor ausführen, **bevor** die neue App-Version hochgeladen wird.
+„Neue pro Tag“ ist danach standardmäßig leer (= ohne Limit), die Obergrenze 50 entfällt. Wer beim ersten Lauf noch den alten Standard 10 hatte,
+bekommt „ohne Limit“; andere Werte bleiben. Die alte App-Version nimmt bei leerem Feld weiter 10, läuft also auch mit dieser Migration.
 
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 

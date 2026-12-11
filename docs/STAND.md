@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -69,6 +69,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `supabase/migration-karteikasten.sql` | Einmalig: Stufen 0–6 erlauben, Spalte `profiles.new_per_day` (seit F14 wieder gelöscht). |
 | `supabase/migration-belohnungen.sql` | Einmalig: `practice_days`, `app_settings`. Die frühere `ranking()` daraus wurde in Phase 2 entfernt (sonst entstünde beim erneuten Ausführen eine zweite, mehrdeutige Version). |
 | `supabase/migration-ebenen.sql` | Einmalig (Phase 2): `deck_access.new_per_day`, Tabellen `deck_days` und `badges` mit RLS, Aufteilung der bisherigen Punkte, Nachtragen der Serien-Abzeichen, neue `ranking(p_today)`. Übernimmt den alten Wert aus `profiles.new_per_day` nur, solange es die Spalte gibt (seit F14). Derselbe Block steht auch in `schema.sql`. |
+| `supabase/migration-neue-pro-tag.sql` | Einmalig: `deck_access.new_per_day` darf leer sein (= ohne Limit), Default leer, keine Obergrenze 50 mehr. Beim ersten Lauf wird der alte Standard 10 zu „ohne Limit“. Kein RLS. Derselbe Block steht auch in `schema.sql`. |
 | `supabase/migration-aufraeumen.sql` | Einmalig (F14): löscht die View `progress_overview` und die Spalte `profiles.new_per_day`. Ändert keine Daten, die die App benutzt, und kein RLS. Derselbe Block steht am Ende von `schema.sql`. |
 | `supabase/migration-richtungen.sql` | Einmalig (Phase 1): Spalte `progress.direction`, neuer Primärschlüssel, Verdopplung des bisherigen Lernstands, `box` Default 0, `vocab.hint`, angepasste View (die View ist seit F14 gelöscht). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/functions/vokabeln-foto/index.ts` | Edge Function (Deno): Foto → Vokabelliste über Claude. |
@@ -115,7 +116,7 @@ Das Schema legt das Set `englisch` (en-GB) fest an.
 |---|---|---|
 | `user_id` | uuid → `auth.users(id)` on delete cascade | |
 | `deck_id` | text → `decks(id)` on delete cascade, on update cascade | |
-| `new_per_day` | smallint, not null, Default 10, check 0–50 | Neue Wörter pro Tag für dieses Kind **in diesem Set** (seit Phase 2; beim Umstieg aus `profiles.new_per_day` übernommen) |
+| `new_per_day` | smallint, nullable, Default null, check null oder ≥ 0 | Neue Wörter pro Tag für dieses Kind **in diesem Set**; leer (null) = ohne Limit (seit 11.12.2026, vorher Default 10, 0–50) |
 | | **PK (`user_id`, `deck_id`)** | |
 
 Beim Ausführen von `schema.sql` bekommt jedes Kind ohne Zuweisung einmalig `englisch`.
@@ -284,7 +285,7 @@ Die Richtung der Karte bestimmt die Antwortform. Es gibt keinen Modus-Schalter m
 | Art | Welche Karten | Wie viele | Reihenfolge | Wirkung |
 |---|---|---|---|---|
 | **Heute fällig** | fällige Karten des aktuellen Sets **aus den gewählten Units** (seit F21; vorher unabhängig von der Auswahl), je nach gewählter Variante: **Schreiben** = nur Abrufen-Karten, **Erkennen** = nur Erkennen-Karten, **Gemischt** = eine Karte pro Wort; ist ein Wort in beiden Richtungen fällig, kommt **Abrufen** dran. | max. 20 pro Runde (in jeder Variante) | die 20 am längsten überfälligen (bei Gleichstand niedrige Stufe zuerst), dann gemischt | ändert Stufe, gibt Punkte |
-| **Neue Wörter lernen** | **Erkennen**-Karten für Wörter mit Erkennen-Stufe 0 aus den gewählten Units, die heute noch nicht dran waren | bis zum Tageslimit des Sets (`deck_access.new_per_day` minus heute in diesem Set schon eingeführte) | Buchreihenfolge (`sort`) | ändert Stufe, gibt Punkte |
+| **Neue Wörter lernen** | **Erkennen**-Karten für Wörter mit Erkennen-Stufe 0 aus den gewählten Units, die heute noch nicht dran waren | höchstens `NEW_ROUND` = 10 pro Runde, und nur bis zum Tageslimit des Sets, falls eins eingestellt ist (`deck_access.new_per_day` minus heute in diesem Set schon eingeführte; leer = ohne Limit) | Buchreihenfolge (`sort`) | ändert Stufe, gibt Punkte |
 | **Frei üben** | **Abrufen**-Karten (Tippen) für die **schon eingeführten** Wörter der gewählten Units (Erkennen ab Stufe 1, seit F04). Gibt es keine, ist der Knopf ausgegraut mit dem Hinweis „Lerne erst neue Wörter.“ | 10 | gewichteter Zufall, Gewicht `2^(6 − Abrufen-Stufe)` (neu = 64, gelernt = 1) | **ändert nichts** an Stufe/Datum, keine Punkte, keine Wiederholung am Rundenende, zählt **nicht** für die Tagesaufgabe |
 
 ### Erkennen: Multiple Choice
@@ -388,7 +389,9 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 ### Limit für neue Wörter
 
-- `deck_access.new_per_day` (Default 10, 0–50), in der Verwaltung **pro Person und Set** einstellbar, seit F29 auch für Admins. Admins ohne Zuweisung üben mit dem Standard 10.
+- `deck_access.new_per_day`, in der Verwaltung **pro Person und Set** einstellbar, seit F29 auch für Admins. **Standard: leer = ohne Limit** (seit 11.12.2026; vorher Default 10, höchstens 50). Eine Zahl ab 0 begrenzt, nach oben gibt es keine Grenze. Admins ohne Zuweisung üben ohne Limit. Regeln: `newLimitOf`, `newLeftOf`, `newRoundSize` in `rules.js`.
+- Eine Runde „Neue Wörter“ hat höchstens `NEW_ROUND` = 10 Wörter; danach kann man einfach die nächste Runde starten. Ohne Limit zeigt die Karte „Noch N neue Wörter · 10 pro Runde“, mit Limit wie bisher „Heute noch x von y“.
+- Folge für die Tagesaufgabe Weg (b): Ohne Limit sind „neue Wörter verfügbar“, solange es in den gewählten Units noch neue gibt. Weg (b) greift dann erst, wenn alle neuen Wörter eingeführt sind; Weg (a) (10 Antworten) bleibt unverändert.
 - Gezählt wird lokal im Gerät (`u.<uid>.newday` = `{day, ids[]}`): jedes Wort, das in einer „Neue Wörter“-Runde beim ersten Versuch beantwortet wurde; für das Limit eines Sets zählen nur dessen Wörter. Am nächsten Kalendertag beginnt die Zählung neu.
 - Wörter, die heute schon eingeführt wurden, kommen heute nicht noch einmal in den Neu-Pool.
 - Neue Wörter kommen nur aus den **ausgewählten Units** (seit F21 gilt die Auswahl auch für „Heute fällig“). Gespeichert werden seit Phase 1 die **abgewählten** Units; neu importierte Units sind dadurch automatisch ausgewählt (Fix 8).
@@ -492,7 +495,7 @@ Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. I
 - Schalter „Rangliste für die Kinder anzeigen“ (`app_settings.ranking_enabled`).
 - Liste aller Profile (`profiles`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
 - Pro Person: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
-- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (0–50, schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten mit 10. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: 10)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
+- Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (leer mit „∞“ = ohne Limit, sonst eine Zahl ab 0 ohne Obergrenze; schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten ohne Limit. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: ohne Limit)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
 - „Aktualisieren“ lädt Sets und Kinder neu.
 - Kinder anlegen geht **nicht** hier, sondern im Supabase-Dashboard.
 
@@ -733,7 +736,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 53. ~~`profiles.new_per_day` ist eine tote Spalte.~~ **✓ F14:** gelöscht (`migration-aufraeumen.sql`).
 54. Der Constraint `practice_days.points in (0, 50)` koppelt die Datenbank an `DAY_BONUS = 50`. Wer den Bonus ändert, muss den Constraint mit ändern.
 55. ~~Level-, Serien- und Sterne-Formeln standen doppelt.~~ **✓ Aufteilung Dezember 2026:** Sie stehen nur noch in `js/shared/rules.js`, App und Verwaltung nutzen dieselben Funktionen (`levelOf`, `starsOf`, `streakFrom`). Auch Supabase-Client, `esc` und seitenweises Laden gibt es nur noch einmal (`js/shared/store.js`).
-56. ~~Das Admin-Konto übte immer mit „Neue pro Tag“ = 10.~~ **✓ F29:** Kommt auch für Admins aus `deck_access`; ohne Zuweisung gilt weiter 10.
+56. ~~Das Admin-Konto übte immer mit „Neue pro Tag“ = 10.~~ **✓ F29:** Kommt auch für Admins aus `deck_access`; ohne Zuweisung gilt seit 11.12.2026 kein Limit.
 57. Das nachgetragene Datum der Serien-Abzeichen ist eine Annäherung (12 Uhr des Tages, an dem die Marke erreicht wurde).
 58. Abzeichen und Level sind ebenso manipulierbar wie Punkte (Nr. 14): Ein Kind kann über die API eigene Abzeichen anlegen.
 59. In der Rangliste zählen alle Sets zusammen; ein Kind mit zwei Sets kann mehr Punkte pro Woche sammeln als eins mit einem.

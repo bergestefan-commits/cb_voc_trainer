@@ -13,11 +13,19 @@ const DIRS = ["recognize", "recall"];
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
 const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
-const NEW_PER_DAY_DEFAULT = 10;   // Admin kann es pro Kind und Set ändern (deck_access.new_per_day)
+const NEW_ROUND = 10;             // höchstens so viele neue Wörter pro Runde (danach einfach weitermachen)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
 const FREE_ROUND = 10;
 const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
 const MC_OPTIONS = 4;             // Antworten beim Erkennen
+
+// Neue Wörter pro Tag (deck_access.new_per_day, pro Person und Set): leer (null) = kein Limit.
+// Nur eine ganze Zahl ≥ 0 begrenzt; alles andere gilt als unbegrenzt (Infinity).
+function newLimitOf(n){ return Number.isInteger(n) && n >= 0 ? n : Infinity; }
+// Wie viele neue Wörter heute noch eingeführt werden dürfen (Infinity = unbegrenzt).
+function newLeftOf(limit, introducedToday){ return Math.max(0, newLimitOf(limit) - (introducedToday || 0)); }
+// Größe einer Runde "Neue Wörter": Rest des Tageslimits, verfügbare Wörter, höchstens NEW_ROUND.
+function newRoundSize(left, available){ return Math.max(0, Math.min(left, available, NEW_ROUND)); }
 
 /* ---------- Belohnungen (drei Ebenen) ---------- */
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
