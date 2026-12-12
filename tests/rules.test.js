@@ -14,6 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
+  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -301,4 +302,35 @@ test("Runde Neue Wörter: höchstens NEW_ROUND, Limit und Vorrat zählen", () =>
   assert.equal(R.newRoundSize(Infinity, 3), 3);
   assert.equal(R.newRoundSize(4, 131), 4);
   assert.equal(R.newRoundSize(0, 131), 0);
+});
+
+/* ---------- Meine schwierigen Wörter (F08) ---------- */
+const hw = (id, o = {}) => ({ w: { id }, unit: "1", rg: 3, rc: 2, wrong: 1, right: 0, ...o });
+const hardIds = list => list.map(e => e.w.id);
+
+test("F08: nur Wörter mit Fehlern, eingeführt und noch nicht gelernt", () => {
+  const list = [hw("a"), hw("ohneFehler", { wrong: 0 }), hw("neu", { rg: 0, rc: 0 }), hw("gelernt", { rc: 6, wrong: 9 })];
+  same(hardIds(R.hardWordsOf(list)), ["a"]);
+});
+test("F08: meiste Fehler zuerst, dann höhere Fehlerquote, dann niedrigere Schreib-Stufe", () => {
+  const list = [hw("zwei", { wrong: 2, right: 0 }), hw("fuenf", { wrong: 5, right: 20 }),
+    hw("quoteGut", { wrong: 3, right: 9 }), hw("quoteSchlecht", { wrong: 3, right: 1 }),
+    hw("stufe3", { wrong: 1, rc: 3 }), hw("stufe1", { wrong: 1, rc: 1 })];
+  same(hardIds(R.hardWordsOf(list)), ["fuenf", "quoteSchlecht", "quoteGut", "zwei", "stufe1", "stufe3"]);
+});
+test("F08: abgewählte Units zählen nicht", () => {
+  const list = [hw("a", { unit: "1" }), hw("b", { unit: "2", wrong: 9 })];
+  same(hardIds(R.hardWordsOf(list, new Set(["2"]))), ["a"]);
+});
+test("F08: höchstens HARD_ROUND Karten, Schreiben erst ab Erkennen-Stufe 2", () => {
+  const many = Array.from({ length: R.HARD_ROUND + 5 }, (_, i) => hw("w" + i, { wrong: i + 1 }));
+  assert.equal(R.hardCardsOf(many).length, R.HARD_ROUND);
+  same(R.hardCardsOf([hw("a", { rg: 1, rc: 0 }), hw("b", { rg: 2, rc: 1 })]).map(c => c.dir), ["recognize", "recall"]);
+});
+test("F08: schwierige Wörter sind eine Übungsrunde: keine Punkte, zählen für Weg (c)", () => {
+  assert.equal(R.isPractice("hard"), true);
+  assert.equal(R.isPractice("due"), false);
+  same(R.roundSummary("hard", [{ dir: "recall", res: "ok" }], false), { words: 0, bonus: 0, total: 0 });
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), NOTHING), "c");
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), sit()), null);
 });
