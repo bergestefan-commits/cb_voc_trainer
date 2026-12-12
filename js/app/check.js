@@ -1,6 +1,6 @@
 // Vokabelheft – Antwortprüfung (Abrufen) und Bedeutungsvergleich (Multiple-Choice-Ablenker).
 // Kein DOM und kein App-Zustand; die Sprache kommt als Parameter (english = Set mit Sprachcode en…).
-// Braucht vorher: nichts. isEnglish() (js/app/model.js) wird nur als Standardwert beim Aufruf gebraucht.
+// Braucht vorher: js/app/synonyms.js (SYNONYMS). isEnglish() (js/app/model.js) wird nur als Standardwert beim Aufruf gebraucht.
 
 /* ---------- answer checking ---------- */
 const CONTR = [["i'm","i am"],["you're","you are"],["we're","we are"],["they're","they are"],["it's","it is"],
@@ -37,3 +37,39 @@ function meanings(de){
     .filter(Boolean);
 }
 const foreignAlts = (en, english) => String(en || "").split(/\s*\/\s*/).map(x => norm(x, english)).filter(Boolean);
+
+// Synonyme (F22): Jede Bedeutung wird auf einen Vergleichsschlüssel gebracht, in dem Wörter
+// aus derselben Synonymgruppe (js/app/synonyms.js) gleich aussehen. „groß“ und „riesig“ ergeben
+// denselben Schlüssel, ebenso „Inlineskaten ist toll“ und „Inlineskaten ist super“.
+const SYN = (() => {
+  const map = new Map();
+  SYNONYMS.forEach((g, i) => g.forEach(x => meanings(x).forEach(m => map.set(m, "~" + i))));
+  return map;
+})();
+// Einfache Endungen (große, kleiner, Zahlen, Autos), nur wenn die Grundform in einer Gruppe steht.
+const SYN_ENDINGS = ["e", "er", "en", "es", "em", "n", "s"];
+function synOf(t){
+  if (SYN.has(t)) return SYN.get(t);
+  for (const e of SYN_ENDINGS)
+    if (t.length > e.length + 2 && t.endsWith(e) && SYN.has(t.slice(0, -e.length))) return SYN.get(t.slice(0, -e.length));
+  return null;
+}
+function senses(de){
+  return meanings(de).map(m => synOf(m) || m.split(" ").map(t => synOf(t) || t).join(" "));
+}
+
+// Ablenker für die Multiple-Choice-Karte von w: geht die Listen (schon gemischt, bevorzugte zuerst)
+// der Reihe nach durch und nimmt höchstens n Wörter. Nie das Wort selbst, nie eine Bedeutung,
+// die sich (auch über Synonyme) mit dem Wort oder einem schon gewählten Ablenker überschneidet,
+// nie dasselbe Fremdwort (sonst wären zwei Antworten richtig).
+function pickDistractors(w, lists, n, english){
+  const used = new Set(senses(w.de)), myEn = new Set(foreignAlts(w.en, english)), pick = [];
+  for (const list of lists) for (const v of list) {
+    if (pick.length >= n) return pick;
+    const ms = senses(v.de);
+    if (v.id === w.id || !ms.length || ms.some(m => used.has(m))) continue;
+    if (foreignAlts(v.en, english).some(x => myEn.has(x))) continue;
+    ms.forEach(m => used.add(m)); pick.push(v);
+  }
+  return pick;
+}
