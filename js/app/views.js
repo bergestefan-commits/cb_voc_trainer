@@ -55,7 +55,7 @@ function renderRewards(){
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
-  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei oder deine schwierigen Wörter, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
   if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
@@ -124,6 +124,10 @@ function helpHtml(inOverlay){
       "Weißt du es nicht, kommt es schon morgen wieder.</p>" +
       "<p>Erkennen und Schreiben zählen getrennt. Hast du ein Wort oft genug richtig geschrieben, ist es gelernt und kommt nicht mehr dran.</p>" +
       "<p>Übst du ein paar Tage nicht, sammeln sich fällige Wörter an. Das ist nicht schlimm, du holst sie einfach nach.</p>"),
+    sec("hard", "💪", "Meine schwierigen Wörter",
+      "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +
+      "<p>Kannst du ein Wort schon schreiben, schreibst du es. Sonst wählst du die richtige Antwort aus.</p>" +
+      "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Hast du ein Wort gelernt, ist es nicht mehr schwierig.</p>"),
     sec("streak", FLAME_SVG, "Flamme und Serie",
       "<p>Die Zahl neben der Flamme zeigt, wie viele Tage hintereinander du deine Tagesaufgabe geschafft hast.</p>" +
       "<p>Hast du sie heute geschafft, leuchtet die Flamme. Bis Mitternacht hast du Zeit.</p>" +
@@ -132,7 +136,7 @@ function helpHtml(inOverlay){
       "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
       "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
       "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
-      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Frei üben“.</li></ul>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Frei üben“ oder „Meine schwierigen Wörter“.</li></ul>" +
       "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
     sec("joker", JOKER_ICON, "Schilde (Joker)",
       "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
@@ -235,6 +239,13 @@ function renderHome(){
   const free = freePool().length;
   $("startFree").disabled = !free;
   $("freeHint").hidden = none || !chosenWords.length || !!free;   // Wörter da, aber noch keins eingeführt
+  // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
+  const hard = hardCount();
+  $("startHard").disabled = !hard;
+  $("hardNote").textContent = none ? "Wähle mindestens eine Unit."
+    : !hard ? "Noch keine schwierigen Wörter. Hier landen Wörter, bei denen du dich vertan hast."
+    : (hard === 1 ? "1 Wort mit Fehlern" : hard + " Wörter mit Fehlern") +
+      (hard > HARD_ROUND ? ", du übst die " + HARD_ROUND + " schwierigsten" : "") + ". Das verändert deine Stufen nicht.";
   const left = newLeft(), fresh = newPool().length;
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
