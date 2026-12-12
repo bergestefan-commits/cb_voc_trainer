@@ -16,6 +16,7 @@ const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkenne
 const NEW_ROUND = 10;             // höchstens so viele neue Wörter pro Runde (danach einfach weitermachen)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
 const FREE_ROUND = 10;
+const HARD_ROUND = 10;            // höchstens so viele Wörter in "Meine schwierigen Wörter" (F08)
 const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
 const MC_OPTIONS = 4;             // Antworten beim Erkennen
 
@@ -26,6 +27,30 @@ function newLimitOf(n){ return Number.isInteger(n) && n >= 0 ? n : Infinity; }
 function newLeftOf(limit, introducedToday){ return Math.max(0, newLimitOf(limit) - (introducedToday || 0)); }
 // Größe einer Runde "Neue Wörter": Rest des Tageslimits, verfügbare Wörter, höchstens NEW_ROUND.
 function newRoundSize(left, available){ return Math.max(0, Math.min(left, available, NEW_ROUND)); }
+
+/* ---------- Meine schwierigen Wörter (F08) ---------- */
+// Übungsrunden ohne Wirkung auf Stufen und Punkte: "free" (Frei üben) und "hard" (schwierige Wörter).
+const PRACTICE_KINDS = ["free", "hard"];
+const isPractice = kind => PRACTICE_KINDS.includes(kind);
+// entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
+// und die Fehler bzw. richtigen Antworten in beiden Richtungen zusammen (progress.wrong_count / right_count).
+// Jede falsche Antwort wirft ein Wort auf Stufe 1 zurück, Fehler = so oft zurückgefallen.
+// Schwierig ist ein Wort mit mindestens einem Fehler, das schon eingeführt (Erkennen ≥ 1) und noch nicht
+// gelernt ist (Schreiben < 6); gelernte Wörter fallen heraus, auch wenn sie früher viele Fehler hatten.
+// Nur aus gewählten Units (off = abgewählte). Reihenfolge: meiste Fehler, dann höchste Fehlerquote,
+// dann niedrigste Schreib-Stufe.
+function hardWordsOf(entries, off){
+  const rate = e => e.wrong / (e.wrong + (e.right || 0));
+  return entries
+    .filter(e => !(off && off.has(e.unit)) && (e.wrong || 0) >= 1 && e.rg >= 1 && e.rc < LEARNED)
+    .sort((a, b) => b.wrong - a.wrong || rate(b) - rate(a) || a.rc - b.rc);
+}
+// Karten einer Runde: die HARD_ROUND schwierigsten Wörter. Geschrieben wird, sobald Schreiben
+// freigeschaltet ist (Erkennen ≥ RECALL_FROM), sonst erkannt (Multiple Choice).
+function hardCardsOf(entries, off){
+  return hardWordsOf(entries, off).slice(0, HARD_ROUND)
+    .map(e => ({ w: e.w, dir: e.rg >= RECALL_FROM ? "recall" : "recognize" }));
+}
 
 /* ---------- Belohnungen (drei Ebenen) ---------- */
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
@@ -44,7 +69,7 @@ const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1
 // Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
 // in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
 function roundSummary(kind, results, dayDone){
-  const words = kind === "free" ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
+  const words = isPractice(kind) ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
   const bonus = dayDone ? DAY_BONUS : 0;
   return { words, bonus, total: words + bonus };
 }
@@ -118,11 +143,12 @@ function dayTaskByPractice(d, s){
 function nothingLeft(s){ return !s.anyDue && !s.newAvailable; }
 // Am Ende einer Runde: welcher Weg ist erfüllt? "a", "b", "c" oder null.
 // (b) Alles erledigt: gewertete Runde mit mindestens einer Antwort, danach nichts mehr zu tun.
-// (c) Nichts zu tun: Frei-üben-Runde, nichts mehr zu tun, heute ≥ 10 Antworten beim freien Üben.
+// (c) Nichts zu tun: Übungsrunde (Frei üben oder schwierige Wörter), nichts mehr zu tun,
+//     heute ≥ 10 Antworten in Übungsrunden.
 function dayTaskAfterRound(kind, answered, d, s){
   if (dayTaskByPractice(d, s)) return "a";
-  if (kind !== "free" && answered > 0 && nothingLeft(s)) return "b";
-  if (kind === "free" && nothingLeft(s) && d.freeWords >= FREE_MIN_WORDS) return "c";
+  if (!isPractice(kind) && answered > 0 && nothingLeft(s)) return "b";
+  if (isPractice(kind) && nothingLeft(s) && d.freeWords >= FREE_MIN_WORDS) return "c";
   return null;
 }
 // Welcher Weg liegt gerade am nächsten (für die Anzeige)? Ist nichts zu tun, (c).
