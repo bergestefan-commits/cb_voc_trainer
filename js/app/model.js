@@ -71,6 +71,15 @@ function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id))
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
+// Meine schwierigen Wörter (F08): Wörter der gewählten Units mit den meisten Fehlern (hardCardsOf in rules.js).
+function hardEntries(list){
+  return (list || words()).map(w => {
+    const g = row(w, "recognize") || {}, c = row(w, "recall") || {};
+    return { w, unit: unitKey(w), rg: g.box || 0, rc: c.box || 0,
+      wrong: (g.wrong_count || 0) + (c.wrong_count || 0), right: (g.right_count || 0) + (c.right_count || 0) };
+  });
+}
+function hardCount(){ return hardWordsOf(hardEntries(), unitsOff).length; }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
   const seenToday = new Set(newLog().ids);

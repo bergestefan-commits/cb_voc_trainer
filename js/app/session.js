@@ -17,6 +17,7 @@ function pickRound(kind, dir){
   }
   if (kind === "new") { const pool = newPool();   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde
     return pool.slice(0, newRoundSize(newLeft(), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
+  if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
   const pool = freePool();
   return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
@@ -33,11 +34,12 @@ for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
 };
 $("startNew").onclick = () => start("new");
 $("startFree").onclick = () => start("free");
+$("startHard").onclick = () => start("hard");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : "Frei";
   $("counter").textContent = (c.rep ? "Nochmal" : kind) + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
@@ -105,9 +107,11 @@ document.addEventListener("keydown", e => {
 });
 function record(c, res){
   const { w, dir, rep } = c;
-  const scored = S.kind !== "free";   // freies Üben verändert weder Stufe noch Datum und gibt keine Punkte
-  // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal.
-  if (scored && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
+  // Übungsrunden (Frei üben, schwierige Wörter) verändern weder Stufe noch Datum und geben keine Punkte
+  const scored = !isPractice(S.kind);
+  // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
+  // (auch bei den schwierigen Wörtern, nur nicht beim freien Üben).
+  if (S.kind !== "free" && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   S.results.push({ w, dir, res });
   if (scored) {
@@ -135,7 +139,7 @@ function record(c, res){
     }
   }
   if (scored) countAnswer(dir, res);   // freies Üben gibt keine Punkte …
-  else countFree();                     // … zählt aber für Weg (c), wenn sonst nichts zu tun ist
+  else countFree();                     // … zählt aber für Weg (c), wenn sonst nichts zu tun ist (auch schwierige Wörter)
   saveLocal(); updateSync(); scheduleFlush();
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
@@ -146,13 +150,14 @@ function finish(){
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
-     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
+     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." :
+     S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
   checkDayAfterRound(S.kind, S.results.length);
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
-  const newBadges = S.kind === "free" ? [] : checkBadges();
+  const newBadges = isPractice(S.kind) ? [] : checkBadges();
   const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
   // Joker für den Levelaufstieg: "+1 Joker", oder der Vorrat war schon voll.
   const jokerGain = Math.max(0, jokers() - S.jokersBefore);
