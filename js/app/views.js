@@ -6,7 +6,7 @@ const FLAME_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.
 function starsHtml(n){
   return '<span class="stars" aria-label="' + n + ' von 3 Sternen">' + [0, 1, 2].map(i => '<i class="' + (i < n ? "on" : "") + '">★</i>').join("") + "</span>";
 }
-const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆" };
+const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆", level: "🚀" };
 const JOKER_ICON = "🛡️";
 const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe und Titel (F31)
 function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
@@ -147,6 +147,7 @@ function helpHtml(inOverlay){
       "<li>Erkennen richtig: <b>" + P.recognize.ok + "</b></li>" +
       "<li>Schreiben richtig: <b>" + P.recall.ok + "</b>, fast richtig: <b>" + P.recall.near + "</b></li></ul>" +
       "<p>Dein Level zählt alle Sprachen zusammen plus deine Tagesboni. Bei jedem neuen Level gibt es einen Schild.</p>" +
+      "<p>Bei Level " + andList(LEVEL_BADGES) + " bekommst du ein Abzeichen.</p>" +
       "<p>Außerdem schaltest du mit jedem Level etwas frei: neue Avatare, Farben " + LOOK_ICON.theme + " für die App und Titel " + LOOK_ICON.title +
       ". Aussuchen kannst du sie im Reiter „Ich“ unter „Mein Look“.</p>" +
       '<table class="helpLv"><tr><th>Level</th>' + lv.map(n => "<td>" + n + "</td>").join("") + "</tr>" +
@@ -160,7 +161,7 @@ function helpHtml(inOverlay){
       "<li>" + starsHtml(3) + " Du schreibst alle Wörter sicher: gelernt!</li></ul>" +
       "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
     sec("badges", "🏅", "Abzeichen",
-      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie oder eine Unit mit 3 Sternen.</p>" +
+      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen.</p>" +
       "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst.</p>" +
       (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
   ].join("");
