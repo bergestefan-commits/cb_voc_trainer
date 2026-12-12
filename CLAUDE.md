@@ -18,7 +18,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [admin.html](admin.html) | Admin markup; loads `js/shared/*` then `js/admin/main.js` |
 | [js/shared/store.js](js/shared/store.js) | Both pages: `$`, `CFG`, Supabase client `sb`, `LS`, `esc`, `fetchAll` |
 | [js/shared/dates.js](js/shared/dates.js) | `dayNum`, `isoDay`, `todayKey`, `weekStart` (local calendar) |
-| [js/shared/rules.js](js/shared/rules.js) | Single source of rules for app and admin: intervals, round sizes, points, `levelOf`, `starsOf(list, box)`, `streakFrom(done)`, `BADGES`/`SET_BADGES`. No DOM, no app state |
+| [js/shared/rules.js](js/shared/rules.js) | Single source of rules for app and admin: intervals, round sizes, points, `levelOf`, `starsOf(list, box)`, `streakFrom(done)`, `BADGES`/`SET_BADGES` (incl. level badges from `LEVEL_BADGES`, F33). No DOM, no app state |
 | [js/app/check.js](js/app/check.js) | `norm`, `lev`, `judge(input, en, english)`, `meanings`, `foreignAlts`. No DOM |
 | [js/app/model.js](js/app/model.js) | App state, progress per direction, due logic, new-word limits, decks and units |
 | [js/app/rewards.js](js/app/rewards.js) | Reward state (days, deck days, badges), streak, points, stars, `checkBadges`, `countAnswer` |
