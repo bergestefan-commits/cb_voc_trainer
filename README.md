@@ -23,6 +23,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
 | `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
 | `supabase/migration-neue-pro-tag.sql` | Einmalig: „Neue pro Tag“ standardmäßig ohne Limit, keine Obergrenze 50 |
+| `supabase/migration-freischaltungen.sql` | Einmalig: Avatar, Farbe und Titel pro Profil (Freischaltungen pro Level) |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
@@ -198,6 +199,10 @@ alte und neue App-Version laufen mit und ohne diese Migration. Führst du danach
 „Neue pro Tag“ ist danach standardmäßig leer (= ohne Limit), die Obergrenze 50 entfällt. Wer beim ersten Lauf noch den alten Standard 10 hatte,
 bekommt „ohne Limit“; andere Werte bleiben. Die alte App-Version nimmt bei leerem Feld weiter 10, läuft also auch mit dieser Migration.
 
+**Freischaltungen pro Level (F31, Dezember 2026):** `supabase/migration-freischaltungen.sql` einmal im SQL Editor ausführen, **bevor** die neue App-Version hochgeladen wird.
+Sie legt in `profiles` drei leere Spalten an (Avatar, Farbe, Titel), die Funktion `set_look()`, mit der jedes Kind nur seine eigene Auswahl speichert,
+und erweitert die Rangliste um Avatar und Titel. Ohne die Migration läuft die App weiter, die Auswahl bleibt dann nur auf dem Gerät.
+
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
@@ -224,9 +229,10 @@ und alle vorhandenen Kinder bekommen Zugriff darauf. Lernstand bleibt erhalten.
 | Nicht angemeldet | nichts | nichts | nichts |
 
 Übungstage (Serie und Punkte) sind geregelt wie der Lernstand: jedes Kind nur die eigenen, der Admin liest alle.
-Ist die Rangliste eingeschaltet, sehen die Kinder zusätzlich Anzeigename und Wochenpunkte der anderen Kinder, sonst nichts.
+Ist die Rangliste eingeschaltet, sehen die Kinder zusätzlich Anzeigename, Wochenpunkte, Avatar und Titel der anderen Kinder, sonst nichts.
+Avatar, Farbe und Titel ändert jedes Kind nur bei sich selbst.
 
-Gespeichert werden pro Kind nur Benutzername, Anzeigename, Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt)
+Gespeichert werden pro Kind nur Benutzername, Anzeigename, gewählter Avatar/Farbe/Titel, Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt)
 und pro Übungstag die Zahl der Wörter, die Punkte und ob die Tagesaufgabe geschafft wurde.
 Keine echten E-Mail-Adressen, keine Fotos, keine Geräte-Daten.
 Fotos von Vokabelseiten, die du in der Verwaltung ausliest, gehen einmalig an Anthropic (Claude) und werden nicht gespeichert.

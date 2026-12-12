@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -70,6 +70,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `supabase/migration-belohnungen.sql` | Einmalig: `practice_days`, `app_settings`. Die frühere `ranking()` daraus wurde in Phase 2 entfernt (sonst entstünde beim erneuten Ausführen eine zweite, mehrdeutige Version). |
 | `supabase/migration-ebenen.sql` | Einmalig (Phase 2): `deck_access.new_per_day`, Tabellen `deck_days` und `badges` mit RLS, Aufteilung der bisherigen Punkte, Nachtragen der Serien-Abzeichen, neue `ranking(p_today)`. Übernimmt den alten Wert aus `profiles.new_per_day` nur, solange es die Spalte gibt (seit F14). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/migration-neue-pro-tag.sql` | Einmalig: `deck_access.new_per_day` darf leer sein (= ohne Limit), Default leer, keine Obergrenze 50 mehr. Beim ersten Lauf wird der alte Standard 10 zu „ohne Limit“. Kein RLS. Derselbe Block steht auch in `schema.sql`. |
+| `supabase/migration-freischaltungen.sql` | Einmalig (F31): Spalten `profiles.avatar/theme/title`, Funktion `set_look()`, `ranking()` zusätzlich mit `avatar` und `title`. Kein RLS. Derselbe Block steht auch in `schema.sql` (vor dem Aufräum-Block). |
 | `supabase/migration-aufraeumen.sql` | Einmalig (F14): löscht die View `progress_overview` und die Spalte `profiles.new_per_day`. Ändert keine Daten, die die App benutzt, und kein RLS. Derselbe Block steht am Ende von `schema.sql`. |
 | `supabase/migration-richtungen.sql` | Einmalig (Phase 1): Spalte `progress.direction`, neuer Primärschlüssel, Verdopplung des bisherigen Lernstands, `box` Default 0, `vocab.hint`, angepasste View (die View ist seit F14 gelöscht). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/functions/vokabeln-foto/index.ts` | Edge Function (Deno): Foto → Vokabelliste über Claude. |
@@ -145,6 +146,7 @@ Index `vocab_deck_idx` auf `deck`.
 | `display_name` | text, not null | Anfangs `initcap(username)`, änderbar durch Admin |
 | `role` | text, Default `'kid'`, check in (`kid`, `admin`) | Admin wird per SQL gesetzt |
 | `created_at` | timestamptz | |
+| `avatar`, `theme`, `title` | text, null, check `^[a-z0-9_]{1,24}$` | seit F31: selbst gewählter Avatar, Farbe und Titel (id aus `UNLOCKS` in `rules.js`), null = nichts gewählt. Das Kind schreibt sie nur über `set_look()` |
 
 **`progress`** – Lernstand pro Kind, Wort und Richtung
 
@@ -254,7 +256,8 @@ Wichtig: Die Datenbank prüft nur, **wem** eine Zeile gehört, nicht ob die Wert
 | `is_admin()` | SQL, security definer | true, wenn das eigene Profil die Rolle `admin` hat. Security definer, damit die Prüfung nicht an RLS hängt. Wird auch von der Edge Function per RPC aufgerufen. |
 | `can_see_deck(d)` | SQL, security definer | true, wenn Admin oder Eintrag in `deck_access` für dieses Set. |
 | `handle_new_user()` + Trigger `on_auth_user_created` | nach Insert in `auth.users` | legt das Profil an: `username = lower(Teil vor @)`, `display_name = initcap(username)`, Rolle `kid`. |
-| `ranking(p_today date default null)` | SQL, security definer, nur für `authenticated` | Liefert für **alle Kinder** `display_name, points (gesamt = deck_days + Tagesboni), week_points (p_today und 6 Tage davor), is_me`, sortiert nach Wochenpunkten, dann Gesamtpunkten, dann Name. `p_today` ist das lokale Datum des Geräts (Fix 15) und wird auf Server-Datum ±1 Tag begrenzt; ohne Angabe gilt das Server-Datum. **Nur wenn `ranking_enabled`**, sonst leere Liste. Gibt keine anderen Daten heraus. |
+| `ranking(p_today date default null)` | SQL, security definer, nur für `authenticated` | Liefert für **alle Kinder** `display_name, points (gesamt = deck_days + Tagesboni), week_points (p_today und 6 Tage davor), is_me`, sortiert nach Wochenpunkten, dann Gesamtpunkten, dann Name. `p_today` ist das lokale Datum des Geräts (Fix 15) und wird auf Server-Datum ±1 Tag begrenzt; ohne Angabe gilt das Server-Datum. **Nur wenn `ranking_enabled`**, sonst leere Liste. Seit F31 zusätzlich `avatar` und `title` (ids). Gibt keine anderen Daten heraus. |
+| `set_look(p_avatar, p_theme, p_title)` | SQL, security definer, nur für `authenticated` | seit F31: setzt die drei Look-Spalten der **eigenen** Profilzeile (sonst darf ein Kind sein Profil nicht ändern). Ob das Level reicht, prüft nur die App (Punkte stehen im Browser, vgl. F28). |
 
 Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<emailDomain>`, PIN als Passwort, Selbstregistrierung aus, keine E-Mail-Bestätigung). Admin-Rolle per SQL-Update.
 
@@ -470,9 +473,35 @@ Tagesbonus +50, egal über welchen Weg. Neue Wörter werden pro Set mit dessen T
 
 Text und Aufbau in `helpHtml()` (`js/app/views.js`), dieselbe Funktion für das Overlay (`openHelp(abschnitt)`, `closeHelp()`) und den Abschnitt im Reiter „Ich“ (`#helpInline`, neu gerendert in `renderProfile()`). **Alle Zahlen kommen aus den Konstanten in `rules.js`**: `MILESTONES`, `DAY_MIN_WORDS`, `DAY_MIN_RECALL`, `FREE_MIN_WORDS`, `DAY_BONUS`, `JOKER_MAX`, `POINTS`, `INTERVAL_DAYS` (Pausen im Fällig-Abschnitt), `levelStart()` für die Level-Tabelle (Level 2–6). Die Abschnitte haben `data-sec` = `due`, `streak`, `day`, `joker`, `level`, `stars`, `badges`; Flamme, Schild und Level-Balken sind Knöpfe mit `data-help` und springen zum jeweiligen Abschnitt. `maybeShowHelp()` am Ende von `afterLoad()` (`main.js`) zeigt das Overlay einmal pro Person und Gerät (`helpseen`), aber nur wenn die Startseite sichtbar ist. Der Level-Abschnitt sagt auch, dass Set-Karten nur Wortpunkte ohne Bonus zeigen (vgl. Nr. 74).
 
+### Freischaltungen pro Level (seit F31)
+
+Mit jedem Level wird etwas freigeschaltet, keine Bonuspunkte. Tabelle `UNLOCKS` in `rules.js` (je Eintrag `level`, `kind` = `avatar` | `theme` | `title`, `id`, `name`, bei Avataren `icon`):
+
+| Level | neu |
+|---|---|
+| 1 | Avatare 🦊 🐱 🐶 🐰, Farbe „Heft“ (Standard) |
+| 2 | Farbe „Ozean“, Avatar 🐬 |
+| 3 | Titel „Wörterfan“, Avatar 🐼 |
+| 4 | Farbe „Beere“, Avatar 🦄 |
+| 5 | Titel „Vokabel-Ass“, Avatar 🐯 |
+| 6 | Farbe „Sonne“, Avatar 🐙 |
+| 7 | Titel „Sprachtalent“, Avatar 🦉 |
+| 8 | Farbe „Nacht“, Avatar 🐲 |
+| 9 | Avatare 🦁 🚀 |
+| 10 | Titel „Vokabelprofi“, Farbe „Gold“ |
+| 12 / 15 / 20 | Avatar 👑 / Titel „Wortgenie“ + 🌟 / Titel „Vokabel-Legende“ + 🏆 |
+
+- Titel sind bewusst geschlechtsneutral (statt „Wortsammlerin“).
+- **Auswahl** im Reiter „Ich“ unter „Mein Look“ (`renderLook()` in `views.js`): Gesperrtes ist grau mit „🔒 Level N“, darüber steht, was beim nächsten Level kommt (`nextUnlock`). Ohne Auswahl: kein Avatar, Farbe „Heft“, kein Titel (`LOOK_DEFAULT`).
+- **Wirkung:** Avatar vor „Hallo …!“, Titel statt der Unterzeile im Kopf, Farbe als `data-theme` am `<html>` (CSS-Variablen in `style.css`, je mit Dunkel-Variante). Avatar und Titel erscheinen auch in der Rangliste.
+- **Gültigkeit:** `lookOf(gespeichert, level)` lässt nur Freigeschaltetes zu, sonst Standard; der gespeicherte Wert bleibt (z. B. auf einem neuen Gerät, bevor die Punkte geladen sind). Neu angewendet in `renderRewards()` (`applyLook()` in `rewards.js`).
+- **Speichern:** lokal sofort, hochgeladen über `set_look()` in `flush()` (`pushLook()` in `sync.js`); geladen in `refreshRewards()` aus `profiles`. Fehlt die Migration, bleibt die Auswahl nur im Gerät, sonst läuft alles normal.
+- **Levelaufstieg:** Plakette „Neu: …“ auf der Ergebnisseite und in der Level-Animation die Zeile „Neu für dich: … Aussuchen unter „Ich“.“ (`newUnlocks`, `unlockText`). Hat die Serien-Animation Vorrang, bleibt nur die Plakette.
+- Die Erklärung „So funktioniert's“ nennt die Freischaltungen im Level-Abschnitt; die Level-Tabelle hat eine Zeile „neu“.
+
 ### Animationen
 
-Reines CSS, respektieren „Bewegung reduzieren“, verschwinden nach 2,8 s oder per Tipp. Pro Runde höchstens eine: Serien-Meilenstein (7/30/100) > neues Level > neues Abzeichen > neue Sterne.
+Reines CSS, respektieren „Bewegung reduzieren“, verschwinden nach 2,8 s (mit Zusatzzeile, z. B. Freischaltungen: 4,5 s) oder per Tipp. Pro Runde höchstens eine: Serien-Meilenstein (7/30/100) > neues Level > neues Abzeichen > neue Sterne.
 
 ### Verwaltung
 
@@ -603,6 +632,7 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 | `vh.u.<uid>.newday` | heute eingeführte neue Wörter (nur lokal, nie auf dem Server) |
 | `vh.u.<uid>.freeday` | `{day, n}`: heute beim freien Üben beantwortete Karten, für Weg (c) der Tagesaufgabe (nur lokal, nie auf dem Server) |
 | `vh.u.<uid>.helpseen` | `true`, sobald „So funktioniert's“ einmal automatisch gezeigt wurde (seit F38, nur lokal, pro Person und Gerät) |
+| `vh.u.<uid>.look` / `lookdirty` | seit F31: gewählter Avatar, Farbe, Titel (`{avatar, theme, title}`, ids) und ob die Auswahl noch hochgeladen werden muss. Solange `lookdirty`, gewinnt die lokale Auswahl beim Laden. Zählt nicht als „wartet auf Internet“ |
 | `vh.u.<uid>.migrated` | Übernahme aus Altversion erledigt |
 | `vh.profiles`, `vh.p.<id>` | Lernstand der alten Offline-Version (nur gelesen) |
 | `vh.vocab` | alter geräteweiter Cache, wird beim Login gelöscht |
@@ -793,6 +823,12 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 87. Ältere Migrationen holen Gelöschtes zurück: Wird `migration-karteikasten.sql` oder `migration-richtungen.sql` nach `migration-aufraeumen.sql` noch einmal ausgeführt, entstehen Spalte bzw. View wieder (ungenutzt, harmlos). `schema.sql` räumt am Ende selbst auf; sonst `migration-aufraeumen.sql` erneut ausführen.
 88. Die Rangliste-Texte in der Verwaltung sprechen weiter von „Kindern“. Das stimmt, solange Admins nicht in der Rangliste stehen (kommt mit F30).
 
+### Neu seit F31
+
+89. Ob das Level für die Auswahl reicht, prüft nur die App; per Hand könnte man über `set_look()` jede gültige id speichern (harmlos, vgl. F28).
+90. Wird `migration-ebenen.sql` nach `migration-freischaltungen.sql` noch einmal ausgeführt, verliert die Rangliste Avatar und Titel, bis `migration-freischaltungen.sql` erneut läuft.
+91. Die Farbthemen gelten nur in der Kinder-App; die Verwaltung bleibt im Standard.
+
 ---
 
 ## 10. Kennzahlen
@@ -801,7 +837,7 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 |---|---|---|
 | Tabellen (public) | **9**: `decks`, `deck_access`, `vocab`, `profiles`, `progress`, `practice_days`, `app_settings`, `deck_days`, `badges` | `schema.sql` |
 | Views | 0 (`progress_overview` seit F14 gelöscht) | `schema.sql` |
-| Funktionen | 4 (`is_admin`, `can_see_deck`, `handle_new_user`, `ranking(date)`) | `schema.sql` |
+| Funktionen | 5 (`is_admin`, `can_see_deck`, `handle_new_user`, `ranking(date)`, `set_look`) | `schema.sql` |
 | Abzeichen | 11 Arten: 5 gesamt, 6 pro Set | `js/shared/rules.js` |
 | Trigger | 1 (`on_auth_user_created`) | `schema.sql` |
 | RLS-Policies | 26 (18 + je 4 für `deck_days` und `badges`) | `schema.sql` |

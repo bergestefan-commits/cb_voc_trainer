@@ -18,6 +18,7 @@
     <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="cIcon" id="celebrateIcon"></div>
     <div class="cText" id="celebrateText"></div>
+    <div class="cSub" id="celebrateSub" hidden></div>
   </div>
 </div>
 <div class="helpOverlay" id="help" hidden>
@@ -174,6 +175,13 @@
       <button class="btn danger" id="logoutBtn">Abmelden</button>
     </div>
     <p class="note">Wenn mehrere Kinder dieses Gerät benutzen: abmelden, dann meldet sich das nächste Kind an.</p>
+    <div id="lookBox">
+      <h3>Mein Look</h3>
+      <p class="note" id="lookNext"></p>
+      <div class="lookGroup"><div class="label">Avatar</div><div class="lookChoices" id="lookAvatar" role="group" aria-label="Avatar"></div></div>
+      <div class="lookGroup"><div class="label">Farbe</div><div class="lookChoices" id="lookTheme" role="group" aria-label="Farbe"></div></div>
+      <div class="lookGroup"><div class="label">Titel</div><div class="lookChoices" id="lookTitle" role="group" aria-label="Titel"></div></div>
+    </div>
     <div id="badgeBox">
       <h3>Abzeichen</h3>
       <div id="badgeList"></div>

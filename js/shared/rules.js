@@ -218,3 +218,72 @@ const SET_BADGES = [
   { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250 },
   { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3) }
 ];
+
+/* ---------- Freischaltungen pro Level (F31) ---------- */
+// Mit jedem Level wird etwas freigeschaltet: Avatare (Emoji fürs Profil, auch in der Rangliste),
+// Farben (Farbthema der App) und Titel. Keine Bonuspunkte. Ausgesucht wird im Reiter „Ich“.
+// Gespeichert wird nur die id (profiles.avatar / theme / title, Format ^[a-z0-9_]{1,24}$).
+// Level 1 bis 10 bringen jeweils etwas Neues, danach gibt es nur noch besondere Stufen.
+const UNLOCKS = [
+  { level: 1,  kind: "avatar", id: "fuchs",   icon: "🦊", name: "Fuchs" },
+  { level: 1,  kind: "avatar", id: "katze",   icon: "🐱", name: "Katze" },
+  { level: 1,  kind: "avatar", id: "hund",    icon: "🐶", name: "Hund" },
+  { level: 1,  kind: "avatar", id: "hase",    icon: "🐰", name: "Hase" },
+  { level: 1,  kind: "theme",  id: "heft",    name: "Heft" },
+  { level: 2,  kind: "theme",  id: "ozean",   name: "Ozean" },
+  { level: 2,  kind: "avatar", id: "delfin",  icon: "🐬", name: "Delfin" },
+  { level: 3,  kind: "title",  id: "woerterfan", name: "Wörterfan" },
+  { level: 3,  kind: "avatar", id: "panda",   icon: "🐼", name: "Panda" },
+  { level: 4,  kind: "theme",  id: "beere",   name: "Beere" },
+  { level: 4,  kind: "avatar", id: "einhorn", icon: "🦄", name: "Einhorn" },
+  { level: 5,  kind: "title",  id: "vokabel_ass", name: "Vokabel-Ass" },
+  { level: 5,  kind: "avatar", id: "tiger",   icon: "🐯", name: "Tiger" },
+  { level: 6,  kind: "theme",  id: "sonne",   name: "Sonne" },
+  { level: 6,  kind: "avatar", id: "krake",   icon: "🐙", name: "Krake" },
+  { level: 7,  kind: "title",  id: "sprachtalent", name: "Sprachtalent" },
+  { level: 7,  kind: "avatar", id: "eule",    icon: "🦉", name: "Eule" },
+  { level: 8,  kind: "theme",  id: "nacht",   name: "Nacht" },
+  { level: 8,  kind: "avatar", id: "drache",  icon: "🐲", name: "Drache" },
+  { level: 9,  kind: "avatar", id: "loewe",   icon: "🦁", name: "Löwe" },
+  { level: 9,  kind: "avatar", id: "rakete",  icon: "🚀", name: "Rakete" },
+  { level: 10, kind: "title",  id: "vokabelprofi", name: "Vokabelprofi" },
+  { level: 10, kind: "theme",  id: "gold",    name: "Gold" },
+  { level: 12, kind: "avatar", id: "krone",   icon: "👑", name: "Krone" },
+  { level: 15, kind: "title",  id: "wortgenie", name: "Wortgenie" },
+  { level: 15, kind: "avatar", id: "stern",   icon: "🌟", name: "Stern" },
+  { level: 20, kind: "title",  id: "legende", name: "Vokabel-Legende" },
+  { level: 20, kind: "avatar", id: "pokal",   icon: "🏆", name: "Pokal" }
+];
+const LOOK_KINDS = ["avatar", "theme", "title"];
+// Ohne Auswahl: kein Avatar, Farbe „Heft“, kein Titel.
+const LOOK_DEFAULT = { avatar: null, theme: "heft", title: null };
+const unlockById = (kind, id) => UNLOCKS.find(u => u.kind === kind && u.id === id) || null;
+// Alles, was bis zu diesem Level freigeschaltet ist (optional nur eine Art).
+function unlockedFor(level, kind){ return UNLOCKS.filter(u => u.level <= level && (!kind || u.kind === kind)); }
+// Was beim Aufstieg von Level before auf Level after neu dazukommt.
+function newUnlocks(before, after){ return UNLOCKS.filter(u => u.level > before && u.level <= after); }
+// Die nächste Stufe, die etwas freischaltet: { level, items } oder null.
+function nextUnlock(level){
+  const next = UNLOCKS.filter(u => u.level > level);
+  if (!next.length) return null;
+  const l = Math.min(...next.map(u => u.level));
+  return { level: l, items: next.filter(u => u.level === l) };
+}
+// Gültige Auswahl für dieses Level: Unbekanntes oder (noch) nicht Freigeschaltetes fällt auf den Standard zurück.
+// Der gespeicherte Wert bleibt dabei unangetastet (z. B. bevor die Punkte vom Server geladen sind).
+function lookOf(saved, level){
+  const out = {};
+  for (const k of LOOK_KINDS) {
+    const u = saved && saved[k] ? unlockById(k, saved[k]) : null;
+    out[k] = u && u.level <= level ? u.id : LOOK_DEFAULT[k];
+  }
+  return out;
+}
+// Kurzer Text, was neu ist: „Farbe „Ozean“ und Avatar 🐬“, mehrere Avatare zusammen („Avatare 🦁 🚀“).
+function unlockText(list){
+  const a = [];
+  for (const k of ["theme", "title"]) for (const u of list.filter(x => x.kind === k)) a.push((k === "theme" ? "Farbe" : "Titel") + " „" + u.name + "“");
+  const av = list.filter(x => x.kind === "avatar").map(u => u.icon);
+  if (av.length) a.push((av.length > 1 ? "Avatare " : "Avatar ") + av.join(" "));
+  return a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : a.join("");
+}

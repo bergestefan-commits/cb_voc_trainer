@@ -302,3 +302,51 @@ test("Runde Neue Wörter: höchstens NEW_ROUND, Limit und Vorrat zählen", () =>
   assert.equal(R.newRoundSize(4, 131), 4);
   assert.equal(R.newRoundSize(0, 131), 0);
 });
+
+/* ---------- Freischaltungen pro Level (F31) ---------- */
+const U = vm.runInContext(`({ UNLOCKS, LOOK_KINDS, LOOK_DEFAULT, unlockById, unlockedFor, newUnlocks, nextUnlock, lookOf, unlockText })`, ctx);
+test("F31: ids sind eindeutig pro Art und passen zum Datenbank-Format", () => {
+  const seen = new Set();
+  for (const u of U.UNLOCKS) {
+    assert.ok(U.LOOK_KINDS.includes(u.kind), u.id);
+    assert.match(u.id, /^[a-z0-9_]{1,24}$/);
+    assert.ok(!seen.has(u.kind + ":" + u.id), "doppelt: " + u.id);
+    seen.add(u.kind + ":" + u.id);
+    if (u.kind === "avatar") assert.ok(u.icon, u.id);
+  }
+});
+test("F31: jedes Level von 2 bis 10 schaltet etwas frei", () => {
+  for (let l = 2; l <= 10; l++) assert.ok(U.newUnlocks(l - 1, l).length > 0, "Level " + l);
+});
+test("F31: Standardfarbe gibt es ab Level 1, auf Level 1 gibt es Avatare", () => {
+  assert.equal(U.unlockById("theme", U.LOOK_DEFAULT.theme).level, 1);
+  assert.ok(U.unlockedFor(1, "avatar").length >= 2);
+  assert.equal(U.unlockedFor(1, "title").length, 0);
+});
+test("F31: newUnlocks zählt nur die neuen Level, auch bei Sprüngen", () => {
+  same(U.newUnlocks(1, 2).map(u => u.id), ["ozean", "delfin"]);
+  same(U.newUnlocks(2, 4).map(u => u.id), ["woerterfan", "panda", "beere", "einhorn"]);
+  same(U.newUnlocks(3, 3), []);
+});
+test("F31: nextUnlock nennt die nächste Stufe mit etwas Neuem", () => {
+  const n = U.nextUnlock(10);
+  assert.equal(n.level, 12);
+  same(n.items.map(u => u.id), ["krone"]);
+  assert.equal(U.nextUnlock(20), null);
+});
+test("F31: lookOf lässt nur Freigeschaltetes zu, sonst Standard", () => {
+  same(U.lookOf({ avatar: "panda", theme: "ozean", title: "woerterfan" }, 3), { avatar: "panda", theme: "ozean", title: "woerterfan" });
+  same(U.lookOf({ avatar: "panda", theme: "gold", title: "legende" }, 2), { avatar: null, theme: "heft", title: null });
+  same(U.lookOf({ avatar: "gibtsnicht", theme: null }, 50), { avatar: null, theme: "heft", title: null });
+  same(U.lookOf(null, 1), { avatar: null, theme: "heft", title: null });
+  // Ein Titel-id ist kein Avatar
+  same(U.lookOf({ avatar: "woerterfan" }, 20).avatar, null);
+});
+test("F31: unlockText", () => {
+  assert.equal(U.unlockText(U.newUnlocks(1, 2)), "Farbe „Ozean“ und Avatar 🐬");
+  assert.equal(U.unlockText(U.newUnlocks(2, 3)), "Titel „Wörterfan“ und Avatar 🐼");
+  assert.equal(U.unlockText(U.newUnlocks(8, 9)), "Avatare 🦁 🚀");
+  assert.equal(U.unlockText(U.newUnlocks(9, 10)), "Farbe „Gold“ und Titel „Vokabelprofi“");
+  assert.equal(U.unlockText(U.newUnlocks(1, 4)), "Farbe „Ozean“, Farbe „Beere“, Titel „Wörterfan“ und Avatare 🐬 🐼 🦄");
+  assert.equal(U.unlockText([]), "");
+});
