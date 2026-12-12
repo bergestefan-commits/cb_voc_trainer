@@ -192,24 +192,13 @@ $("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);
 $("home").onclick = () => show("practice");
 
 // Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.
-// Nie das Wort selbst, nie mit gleicher oder überlappender deutscher Bedeutung,
+// Nie das Wort selbst, nie mit gleicher oder überlappender deutscher Bedeutung
+// (auch nicht über Synonyme, F22). Die Auswahl selbst: pickDistractors() in check.js.
 // nie mit gleichem Fremdwort (sonst wären zwei Antworten richtig).
 function choicesFor(w){
-  const english = isEnglish();
-  const used = new Set(meanings(w.de)), myEn = new Set(foreignAlts(w.en, english));
-  const pick = [];
-  const take = list => {
-    for (const v of shuffle(list)) {
-      if (pick.length >= MC_OPTIONS - 1) return;
-      const ms = meanings(v.de);
-      if (v.id === w.id || !ms.length || ms.some(m => used.has(m))) continue;
-      if (foreignAlts(v.en, english).some(x => myEn.has(x))) continue;
-      ms.forEach(m => used.add(m)); pick.push(v);
-    }
-  };
   const all = words(), u = unitKey(w);
-  take(all.filter(v => unitKey(v) === u));
-  take(all.filter(v => unitKey(v) !== u));
+  const pick = pickDistractors(w, [shuffle(all.filter(v => unitKey(v) === u)), shuffle(all.filter(v => unitKey(v) !== u))],
+    MC_OPTIONS - 1, isEnglish());
   return shuffle([w, ...pick]);
 }
 

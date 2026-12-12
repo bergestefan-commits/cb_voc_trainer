@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -51,7 +51,8 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/shared/store.js` | Beide Seiten: Supabase-Client, localStorage-Helfer, HTML-Escaping, seitenweises Laden (`fetchAll`). |
 | `js/shared/dates.js` | Datumshilfen nach lokalem Kalender. |
 | `js/shared/rules.js` | **Eine Quelle für alle Regeln** (App und Verwaltung): Intervalle, Rundengrößen, Punkte, Level, Sterne, Serie, Abzeichen-Bedingungen. Ohne DOM und ohne App-Zustand. |
-| `js/app/check.js` | Antwortprüfung (`norm`, `judge`) und Bedeutungsvergleich für Multiple Choice. Ohne DOM. |
+| `js/app/synonyms.js` | Seit F22: Liste deutscher Synonymgruppen (`SYNONYMS`) für die Multiple-Choice-Ablenker. Nur Daten. |
+| `js/app/check.js` | Antwortprüfung (`norm`, `judge`), Bedeutungsvergleich (`meanings`, `senses`) und Auswahl der Ablenker (`pickDistractors`) für Multiple Choice. Ohne DOM. |
 | `js/app/model.js` | App-Zustand, Lernstand pro Richtung, Fälligkeit, Neu-Limits, Sets und Units. |
 | `js/app/rewards.js` | Belohnungszustand (Tage, Set-Tage, Abzeichen), Serie, Punkte, Sterne, Abzeichen vergeben, Tagesaufgabe. |
 | `js/app/sync.js` | Laden vom Server, lokales Speichern, Warteschlangen, Hochladen, Umrechnung alter Stände. |
@@ -60,8 +61,8 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/app/main.js` | Anmelden, Abmelden, Laden, Start. Wird zuletzt geladen. |
 | `js/admin/main.js` | Programm der Verwaltung. |
 
-**Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` lassen sich ohne Browser in Node laden und testen. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v20`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
+**Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` (mit `synonyms.js`) lassen sich ohne Browser in Node laden und testen. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v24`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, Belohnungstabellen. Idempotent. Endet mit dem Aufräum-Block aus `migration-aufraeumen.sql`. |
@@ -299,6 +300,7 @@ Die Richtung der Karte bestimmt die Antwortform. Es gibt keinen Modus-Schalter m
 - **Ablenker** (`choicesFor`): aus demselben Set, zuerst aus derselben Unit, dann aus anderen Units. Ausgeschlossen werden:
   - das Wort selbst,
   - Wörter, deren deutsche Bedeutungen sich mit denen des Worts oder eines schon gewählten Ablenkers überschneiden. Bedeutungen = deutscher Text getrennt an `,` `;` `/`, ohne Klammerzusätze, Satzzeichen und führenden Artikel (der/die/das/ein/eine …), kleingeschrieben. „die Küche“ und „Küche (Raum)“ gelten also als gleich.
+  - **Synonyme (seit F22):** Wörter aus derselben Synonymgruppe in `js/app/synonyms.js` gelten als gleiche Bedeutung, z. B. „groß“ / „riesig“, „Papa“ / „Vater“, „toll“ / „super“. Das gilt für die ganze Bedeutung („auf Wiedersehen“ = „tschüss“) und für einzelne Wörter darin („Inlineskaten ist toll“ = „Inlineskaten ist super“), mit einfachen Endungen (-e, -er, -en, -es, -em, -n, -s: „ein großer Hund“ = „ein riesiger Hund“). Die Liste ist fest im Code (rund 75 Gruppen mit Grundwortschatz), gilt für alle Sets (die Antworten sind immer Deutsch) und lässt sich durch eine neue Zeile erweitern; ein Wort darf nur in einer Gruppe stehen (Test). Im Grundwortschatz von Unit 1–6 trifft das heute „dad – Papa“ / „father – Vater“ und „mum – Mama“ / „mother – Mutter“.
   - Wörter mit gleichem Fremdwort (sonst wären zwei Antworten richtig).
 - Hat das Set zu wenige passende Wörter, gibt es entsprechend weniger Optionen.
 - Bewertung: richtig oder falsch, kein „fast richtig“. Nach der Antwort wird die richtige Option grün, eine falsch gewählte rot markiert, darunter steht die Lösung.
@@ -746,7 +748,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 38. **Wiederholung beim Erkennen ist leicht:** Die richtige Antwort wurde gerade grün markiert, die Wiederholung am Rundenende (mit neu gemischten Optionen) ist daher eher Bestätigung als Übung.
 39. **Abrufen pausiert, wenn Erkennen unter 2 fällt.** Eine hohe Abrufen-Stufe wartet dann, bis Erkennen wieder Stufe 2 hat. Das ist so gewollt, kann aber Abrufen-Wiederholungen verzögern.
-40. **Ablenker-Erkennung ist rein textuell:** Synonyme mit anderem Wortlaut („groß“ / „riesig“) werden nicht als Überschneidung erkannt und können beide als Optionen erscheinen. Abhilfe heute: im Deutschen beide Bedeutungen eintragen.
+40. ~~**Ablenker-Erkennung ist rein textuell:** Synonyme mit anderem Wortlaut („groß“ / „riesig“) werden nicht als Überschneidung erkannt.~~ **✓ F22:** Synonymgruppen in `js/app/synonyms.js` (siehe Abschnitt 3, Multiple Choice). Was nicht in der Liste steht, wird weiter nur textuell verglichen.
 41. Die Tagesaufgabe zählt bei (a) beantwortete Karten, nicht Wörter. (Seit der Ergänzung zählen die Anzeigen „heute fällig“ und „Gemischt“ Wörter; nur „Schreiben“/„Erkennen“ zählen Karten ihrer Richtung.)
 42. ~~Punkte in beiden Richtungen gleich.~~ **✓ Phase 2:** Erkennen 10, Schreiben 15 / 7.
 43. ~~Freies Üben fragte auch Wörter ab, die das Kind noch nie gesehen hat.~~ **✓ F04:** Freies Üben nimmt nur eingeführte Wörter (Erkennen ≥ 1); ohne solche ist der Knopf aus („Lerne erst neue Wörter.“).
@@ -830,11 +832,17 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 87. Ältere Migrationen holen Gelöschtes zurück: Wird `migration-karteikasten.sql` oder `migration-richtungen.sql` nach `migration-aufraeumen.sql` noch einmal ausgeführt, entstehen Spalte bzw. View wieder (ungenutzt, harmlos). `schema.sql` räumt am Ende selbst auf; sonst `migration-aufraeumen.sql` erneut ausführen.
 88. Die Rangliste-Texte in der Verwaltung sprechen weiter von „Kindern“. Das stimmt, solange Admins nicht in der Rangliste stehen (kommt mit F30).
 
+### Neu seit F22
+
+91. Die Synonymliste ist fest im Code und deutsch-allgemein: Fachwörter oder Synonyme, die nur in einem Schulbuch vorkommen, fehlen, bis jemand sie in `js/app/synonyms.js` ergänzt. Eine pflegbare Liste in der Verwaltung (z. B. eigenes Feld pro Wort) gibt es nicht.
+92. Synonymgruppen sind bewusst großzügig (z. B. „schauen“ / „sehen“, „leicht“ / „einfach“, „rennen“ / „laufen“). Ein zu viel ausgeschlossener Ablenker kostet nur eine Option, bei sehr kleinen Sets kann es dann weniger als vier Antworten geben.
+93. Die Endungs-Regel ist einfach: Umlaut-Plurale („Räume“) oder unregelmäßige Formen werden nicht erkannt, und gleich geschriebene Wörter mit anderer Bedeutung („Laden“ / „laden“) zählen als dieselbe Gruppe.
+
 ### Neu seit F31
 
-91. Ob das Level für die Auswahl reicht, prüft nur die App; per Hand könnte man über `set_look()` jede gültige id speichern (harmlos, vgl. F28).
-92. Wird `migration-ebenen.sql` nach `migration-freischaltungen.sql` noch einmal ausgeführt, verliert die Rangliste Avatar und Titel, bis `migration-freischaltungen.sql` erneut läuft.
-93. Die Farbthemen gelten nur in der Kinder-App; die Verwaltung bleibt im Standard.
+94. Ob das Level für die Auswahl reicht, prüft nur die App; per Hand könnte man über `set_look()` jede gültige id speichern (harmlos, vgl. F28).
+95. Wird `migration-ebenen.sql` nach `migration-freischaltungen.sql` noch einmal ausgeführt, verliert die Rangliste Avatar und Titel, bis `migration-freischaltungen.sql` erneut läuft.
+96. Die Farbthemen gelten nur in der Kinder-App; die Verwaltung bleibt im Standard.
 
 ---
 
@@ -857,6 +865,6 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
 | Code-Umfang | `index.html` ca. 205 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 270 | Repository |
 | Commits auf `main` | 33 (F01/F02/F03/F32 noch nicht committet) | git |
-| Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen (`node --test "tests/*.test.js"`) | Repository |
+| Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen sowie `tests/check.test.js`: 12 Tests für Antwortprüfung und Ablenker (`node --test "tests/*.test.js"`, zusammen 80) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.
