@@ -38,6 +38,7 @@ const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten beim
 const JOKER_MAX = 3;                         // Höchstbestand an Serien-Jokern
 const JOKER_START_DATE = "2026-12-06";       // Einführungstag der Joker (= Deploy). Davor wird nichts überbrückt.
 const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
+const LEVEL_BADGES = [5, 10, 20];             // Level mit eigenem Abzeichen (F33)
 const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
 // Punkte einer Runde für die Ergebnisseite: Wortpunkte (Summe über die ersten Versuche, also genau der
 // Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
@@ -207,6 +208,8 @@ const BADGES = [
   { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7 },
   { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30 },
   { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100 },
+  // Level-Abzeichen (F33): c.level = Level aus den Gesamtpunkten (alle Sets + Tagesboni)
+  ...LEVEL_BADGES.map(n => ({ key: "level_" + n, icon: "level", name: "Level " + n, desc: "Level " + n + " erreichen", test: c => c.level >= n })),
   { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2 },
   { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500 }
 ];

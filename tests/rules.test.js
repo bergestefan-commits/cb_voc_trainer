@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE })`, ctx);
+  DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -301,4 +301,21 @@ test("Runde Neue Wörter: höchstens NEW_ROUND, Limit und Vorrat zählen", () =>
   assert.equal(R.newRoundSize(Infinity, 3), 3);
   assert.equal(R.newRoundSize(4, 131), 4);
   assert.equal(R.newRoundSize(0, 131), 0);
+});
+
+/* ---------- Level-Abzeichen (F33) ---------- */
+test("Level-Abzeichen für Level 5, 10 und 20 in „Für alles zusammen“", () => {
+  const keys = R.BADGES.filter(b => b.key.startsWith("level_")).map(b => b.key);
+  same(keys, ["level_5", "level_10", "level_20"]);
+  same(R.LEVEL_BADGES, [5, 10, 20]);
+});
+test("Level-Abzeichen: verdient ab dem Level, nicht davor (Level aus Punkten)", () => {
+  const earned = pts => R.BADGES.filter(b => b.key.startsWith("level_") && b.test({ level: R.levelOf(pts) })).map(b => b.key);
+  same(earned(0), []);
+  same(earned(R.levelStart(5) - 1), []);
+  same(earned(R.levelStart(5)), ["level_5"]);
+  same(earned(R.levelStart(10) - 1), ["level_5"]);
+  same(earned(R.levelStart(10)), ["level_5", "level_10"]);
+  same(earned(R.levelStart(20)), ["level_5", "level_10", "level_20"]);
+  same(earned(R.levelStart(25)), ["level_5", "level_10", "level_20"]);
 });

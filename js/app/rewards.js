@@ -69,7 +69,7 @@ const secureCount = list => list.filter(w => boxOf(w, "recall") >= LEARNED).leng
 function badgeCtx(){
   const per = decks.map(d => { const list = wordsOf(d.id); return { d, stars: Object.values(unitStars(list)), secure: secureCount(list) }; });
   const langs = new Set(per.filter(x => x.stars.some(n => n === 3)).map(x => String(x.d.lang || "").slice(0, 2).toLowerCase()));
-  return { per, best: bestStreak(), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
+  return { per, best: bestStreak(), level: levelOf(totalPoints()), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
 }
 // Prüft alle Abzeichen und vergibt neue. Gibt die neuen zurück (für Anzeige und Animation).
 function checkBadges(){
