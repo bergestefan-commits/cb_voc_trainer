@@ -34,7 +34,8 @@ $("logoutBtn").onclick = async () => {
   if (user) for (const q of ["queue", "dayqueue", "deckdayqueue", "badgequeue"]) LS.del("u." + user.id + "." + q);
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; dueDir = "mixed"; access = {};
   days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; rewardsFresh = false;
-  $("hello").textContent = "Vokabelheft"; $("sync").hidden = true;
+  look = { ...LOOK_DEFAULT }; lookDirty = false; applyLook();
+  $("hello").textContent = "Vokabelheft"; $("subline").textContent = "Vokabeln üben, Wort für Wort"; $("sync").hidden = true;
   show("login");
 };
 let confirmLogoutPending = false;
@@ -59,6 +60,7 @@ async function startFor(uid){
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
   deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});
   badges = LS.get(k + "badges", {}); badgeQueue = LS.get(k + "badgequeue", {});
+  look = { ...LOOK_DEFAULT, ...(LS.get(k + "look", null) || {}) }; lookDirty = !!LS.get(k + "lookdirty", false);
   upgradeRewards(k);
   if (vocab.length) afterLoad();
   const online = await refreshFromServer();
@@ -75,7 +77,7 @@ async function startFor(uid){
   flush();
 }
 function afterLoad(){
-  $("hello").textContent = user.display_name ? "Hallo " + user.display_name + "!" : "Vokabelheft";
+  applyLook();   // Farbe, Avatar und Titel (F31); setzt auch die Begrüßung
   ensureDeck();
   updateSync();
   checkMigration();
@@ -91,7 +93,7 @@ $("refreshBtn").onclick = async () => {
   if (ok) ensureDeck();
   $("refreshBtn").disabled = false; $("refreshBtn").textContent = "Neue Vokabeln laden";
   $("profileSync").textContent = ok ? "Aktuell: " + vocab.length + " Vokabeln in " + decks.length + (decks.length === 1 ? " Set." : " Sets.") : "Gerade kein Internet. Probier es später nochmal.";
-  $("hello").textContent = user.display_name ? "Hallo " + user.display_name + "!" : "Vokabelheft";
+  applyLook();
 };
 
 /* ---------- boot ---------- */

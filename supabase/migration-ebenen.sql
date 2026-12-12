@@ -125,6 +125,7 @@ on conflict (profile_id, badge_key) do nothing;
 -- Punkte = Wortpunkte aus deck_days + Tagesboni aus practice_days. Ausgegeben werden weiterhin
 -- nur Anzeigename und Summen, und nur bei eingeschalteter Rangliste.
 drop function if exists public.ranking();
+drop function if exists public.ranking(date);   -- seit F31 andere Rückgabespalten; danach migration-freischaltungen.sql erneut ausführen
 create or replace function public.ranking(p_today date default null)
 returns table (display_name text, points bigint, week_points bigint, is_me boolean)
 language sql stable security definer set search_path = public as $$

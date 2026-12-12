@@ -170,12 +170,16 @@ function finish(){
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");
   if (lvlUp) parts.push('<span class="pill">Level ' + lvl + " erreicht!" + (jokerText ? " ·" + jokerText : "") + "</span>");
+  // F31: was mit dem neuen Level freigeschaltet wurde
+  const unlocked = lvlUp ? newUnlocks(S.levelBefore, lvl) : [];
+  const unlockMsg = unlocked.length ? "Neu für dich: " + unlockText(unlocked) + ". Aussuchen unter „Ich“." : "";
+  if (unlocked.length) parts.push('<span class="pill unlockPill">Neu: ' + esc(unlockText(unlocked)) + "</span>");
   for (const u of gained) parts.push('<span class="pill">' + esc(unitLabel(u)) + " " + starsHtml(after[u]) + "</span>");
   for (const b of newBadges) parts.push('<span class="pill">' + BADGE_ICON[b.def.icon] + " " + esc(badgeTitle(b)) + "</span>");
   $("resultRewards").innerHTML = parts.join("");
   // höchstens eine Animation: Serie > Level > Abzeichen > Sterne
   if (S.milestone) setTimeout(() => celebrate(FLAME_SVG, S.milestone + " Tage am Stück! Wahnsinn!"), 300);
-  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!" + jokerText), 300);
+  else if (lvlUp) setTimeout(() => celebrate('<span class="lvlBig">' + lvl + "</span>", "Level " + lvl + " erreicht!" + jokerText, unlockMsg), 300);
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);

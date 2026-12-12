@@ -62,10 +62,12 @@ function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue
 // Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
 async function refreshRewards(){
   const uid = user.id;
-  const [pd, dd, bg] = await Promise.all([
+  const [pd, dd, bg, lk] = await Promise.all([
     fetchAll(() => sb.from("practice_days").select("datum,words,recall_words,points,qualified,joker").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
     fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
-    fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e }))
+    fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e })),
+    // F31: eigene Auswahl (Avatar, Farbe, Titel). Fehlt die Migration, bleibt die Auswahl nur im Gerät.
+    sb.from("profiles").select("avatar,theme,title").eq("id", uid).maybeSingle().then(r => r, e => ({ error: e }))
   ]);
   if (!pd.error) {
     const fresh = {};
@@ -86,6 +88,7 @@ async function refreshRewards(){
     for (const [k, x] of Object.entries(badgeQueue)) { if (fresh[k]) delete badgeQueue[k]; else fresh[k] = x; }
     badges = fresh;
   }
+  if (!lk.error && lk.data && !lookDirty) { look = { avatar: lk.data.avatar, theme: lk.data.theme, title: lk.data.title }; saveLook(); }
   saveLocal();
 }
 // Eine Warteschlange hochladen. Nur Einträge, die sich währenddessen nicht geändert haben, werden entfernt.
@@ -97,8 +100,18 @@ async function push(table, q, toRow, opts){
     if (!error) { for (const k of keys) if (q[k] === sent[k]) delete q[k]; saveLocal(); }
   } catch (e) {}
 }
+// F31: Auswahl von Avatar, Farbe und Titel hochladen. Zählt nicht als wartendes Ergebnis.
+async function pushLook(){
+  if (!lookDirty) return;
+  const sent = look;
+  try {
+    const { error } = await sb.rpc("set_look", { p_avatar: sent.avatar, p_theme: sent.theme, p_title: sent.title });
+    if (!error && look === sent) { lookDirty = false; saveLook(); }
+  } catch (e) {}
+}
 async function flush(){
   if (!user || flushing) return;
+  pushLook();
   if (!pendingCount()) { updateSync(); return; }
   flushing = true;
   const uid = user.id;

@@ -8,6 +8,7 @@ function starsHtml(n){
 }
 const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆", level: "🚀" };
 const JOKER_ICON = "🛡️";
+const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe und Titel (F31)
 function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
 
 /* ---------- views ---------- */
@@ -25,11 +26,12 @@ function show(view){
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S = null; show(b.dataset.view); });
 
 let celebrateTimer = null;
-function celebrate(icon, text){
+function celebrate(icon, text, sub){
   const c = $("celebrate");
   $("celebrateIcon").innerHTML = icon; $("celebrateText").textContent = text;
+  $("celebrateSub").textContent = sub || ""; $("celebrateSub").hidden = !sub;
   c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
-  clearTimeout(celebrateTimer); celebrateTimer = setTimeout(() => { c.hidden = true; }, 2800);
+  clearTimeout(celebrateTimer); celebrateTimer = setTimeout(() => { c.hidden = true; }, sub ? 4500 : 2800);
 }
 $("celebrate").onclick = () => { $("celebrate").hidden = true; };
 function renderRewards(){
@@ -48,6 +50,7 @@ function renderRewards(){
   $("joker").classList.toggle("empty", !jk);
   $("joker").title = jk ? (jk === 1 ? "1 Joker" : jk + " Joker") + ": rettet deine Serie, wenn du einen Tag verpasst. Für jedes neue Level gibt es einen (höchstens " + JOKER_MAX + ")."
     : "Noch kein Joker. Für jedes neue Level bekommst du einen.";
+  applyLook();   // F31: Farbe usw. passend zum aktuellen Level
   $("dayGoal").textContent = today && today.qualified ? "Tagesaufgabe geschafft ✓" : dayGoalText(dayTaskHint(dayCounters(), daySituation()));
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
@@ -96,7 +99,10 @@ async function loadRanking(){
     // lokales Datum mitschicken, damit "letzte 7 Tage" auch um Mitternacht stimmt (Fix 15)
     const { data, error } = await sb.rpc("ranking", { p_today: isoDay() });
     if (error || !data || !data.length) { box.hidden = true; return; }
-    $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + esc(r.display_name) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
+    // F31: Avatar und Titel (ids aus UNLOCKS; Unbekanntes wird weggelassen)
+    const av = r => { const u = r.avatar && unlockById("avatar", r.avatar); return u ? '<i class="rAv" aria-hidden="true">' + u.icon + "</i>" : ""; };
+    const ti = r => { const u = r.title && unlockById("title", r.title); return u ? ' <small class="muted">' + esc(u.name) + "</small>" : ""; };
+    $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + av(r) + esc(r.display_name) + ti(r) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
     box.hidden = false;
   } catch (e) { box.hidden = true; }
 }
@@ -142,8 +148,11 @@ function helpHtml(inOverlay){
       "<li>Schreiben richtig: <b>" + P.recall.ok + "</b>, fast richtig: <b>" + P.recall.near + "</b></li></ul>" +
       "<p>Dein Level zählt alle Sprachen zusammen plus deine Tagesboni. Bei jedem neuen Level gibt es einen Schild.</p>" +
       "<p>Bei Level " + andList(LEVEL_BADGES) + " bekommst du ein Abzeichen.</p>" +
+      "<p>Außerdem schaltest du mit jedem Level etwas frei: neue Avatare, Farben " + LOOK_ICON.theme + " für die App und Titel " + LOOK_ICON.title +
+      ". Aussuchen kannst du sie im Reiter „Ich“ unter „Mein Look“.</p>" +
       '<table class="helpLv"><tr><th>Level</th>' + lv.map(n => "<td>" + n + "</td>").join("") + "</tr>" +
-      "<tr><th>ab Punkten</th>" + lv.map(n => '<td class="num">' + fmtNum(levelStart(n)) + "</td>").join("") + "</tr></table>" +
+      "<tr><th>ab Punkten</th>" + lv.map(n => '<td class="num">' + fmtNum(levelStart(n)) + "</td>").join("") + "</tr>" +
+      "<tr><th>neu</th>" + lv.map(n => "<td>" + newUnlocks(n - 1, n).map(u => u.kind === "avatar" ? u.icon : LOOK_ICON[u.kind]).join("") + "</td>").join("") + "</tr></table>" +
       '<p class="note">Auf den Set-Karten stehen nur die Wortpunkte, ohne Bonus.</p>'),
     sec("stars", '<span class="stars"><i class="on">★</i></span>', "Sterne pro Unit",
       "<p>Jede Unit kann bis zu 3 Sterne bekommen:</p><ul class=\"helpStars\">" +
@@ -326,7 +335,40 @@ function renderProfile(){
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
   $("adminLink").hidden = user.role !== "admin";
   confirmLogoutPending = false;
+  renderLook();
   renderBadges();
   loadRanking();
   $("helpInline").innerHTML = helpHtml(false);
+}
+
+/* ---------- Mein Look (F31) ---------- */
+// Avatar, Farbe und Titel aussuchen. Gesperrtes ist grau und sagt, ab welchem Level es kommt.
+function renderLook(){
+  const lvl = curLevel(), cur = myLook();
+  const next = nextUnlock(lvl);
+  $("lookNext").textContent = "Mit jedem Level schaltest du etwas frei." + (next ? " Bei Level " + next.level + ": " + unlockText(next.items) + "." : "");
+  const fill = (kind, boxId, label) => {
+    const box = $(boxId); box.innerHTML = "";
+    const items = UNLOCKS.filter(u => u.kind === kind);
+    if (kind !== "theme") items.unshift({ kind, id: null, level: 1, name: kind === "avatar" ? "Ohne Avatar" : "Ohne Titel" });
+    for (const u of items) {
+      const b = document.createElement("button"); b.type = "button";
+      const locked = u.level > lvl, on = cur[kind] === u.id;
+      b.className = "lookItem " + kind + (locked ? " locked" : "");
+      b.id = "look-" + kind + "-" + (u.id || "none");
+      b.setAttribute("aria-pressed", on);
+      b.disabled = locked;
+      if (kind === "theme") b.dataset.theme = u.id;
+      const main = kind === "avatar" ? (u.icon ? '<span class="lookIcon" aria-hidden="true">' + u.icon + "</span>" : '<span class="lookIcon none" aria-hidden="true">–</span>')
+        : kind === "theme" ? '<span class="swatch" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(u.name) : esc(u.name);
+      b.innerHTML = main + (locked ? '<small>🔒 Level ' + u.level + "</small>" : "");
+      b.setAttribute("aria-label", u.name + (locked ? ", ab Level " + u.level : ""));
+      b.title = u.name + (locked ? " (ab Level " + u.level + ")" : "");
+      b.onclick = () => { chooseLook(kind, u.id); renderLook(); };
+      box.append(b);
+    }
+  };
+  fill("avatar", "lookAvatar");
+  fill("theme", "lookTheme");
+  fill("title", "lookTitle");
 }
