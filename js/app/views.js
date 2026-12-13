@@ -102,7 +102,19 @@ async function loadRanking(){
     // F31: Avatar und Titel (ids aus UNLOCKS; Unbekanntes wird weggelassen)
     const av = r => { const u = r.avatar && unlockById("avatar", r.avatar); return u ? '<i class="rAv" aria-hidden="true">' + u.icon + "</i>" : ""; };
     const ti = r => { const u = r.title && unlockById("title", r.title); return u ? ' <small class="muted">' + esc(u.name) + "</small>" : ""; };
-    $("rankingList").innerHTML = data.map(r => '<li class="' + (r.is_me ? "me" : "") + '"><span>' + av(r) + esc(r.display_name) + ti(r) + "</span><b>" + Number(r.week_points).toLocaleString("de-DE") + "</b></li>").join("");
+    // F50: Platz-Spalte (Medaillen für 1–3, gleiche Punkte = gleicher Platz) und eigener Platz groß obendrüber
+    const { places, me } = rankingInfo(data);
+    const medal = p => p <= 3 ? ["🥇", "🥈", "🥉"][p - 1] : p + ".";
+    $("rankingList").innerHTML = data.map((r, i) => '<li class="' + (r.is_me ? "me" : "") + '"><i class="rPlace" aria-label="Platz ' + places[i] + '">' + medal(places[i]) +
+      '</i><span class="rName">' + av(r) + esc(r.display_name) + ti(r) + "</span><b>" + fmtNum(r.week_points) + "</b></li>").join("");
+    $("rankMe").hidden = !me;
+    if (me) {
+      $("rankPlace").textContent = "Platz " + me.place + (me.total > 1 ? " von " + me.total : "");
+      const tied = data.filter((r, i) => places[i] === me.place).length > 1;
+      $("rankText").textContent = me.total < 2 ? "Noch übt hier nur du." :
+        me.place === 1 ? (tied ? "Du teilst dir Platz 1. Ein paar Punkte mehr, und du bist allein vorne!" : "Du bist ganz vorne! Super!") :
+        "Noch " + fmtNum(me.gap) + " Punkte bis Platz " + me.target + "!";
+    }
     box.hidden = false;
   } catch (e) { box.hidden = true; }
 }

@@ -316,3 +316,20 @@ function unlockText(list){
   if (av.length) a.push((av.length > 1 ? "Avatare " : "Avatar ") + av.join(" "));
   return a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : a.join("");
 }
+
+/* ---------- Rangliste (F50) ---------- */
+// Plätze aus der Rangliste (Zeilen schon nach Wochenpunkten sortiert, wie ranking() sie liefert).
+// Gleiche Wochenpunkte = gleicher Platz (1, 2, 2, 4). Dazu der eigene Platz und der Abstand nach oben:
+// { places: [1, 2, 2, 4], me: { place, total, gap, target } | null }
+// gap = Punkte, die bis zum nächstbesseren Platz fehlen (0 auf Platz 1), target = dieser Platz (null auf Platz 1).
+function rankingInfo(rows){
+  const pts = (rows || []).map(r => Number(r.week_points) || 0);
+  const places = pts.map((p, i) => i && p === pts[i - 1] ? 0 : i + 1);
+  for (let i = 1; i < places.length; i++) if (!places[i]) places[i] = places[i - 1];
+  const i = (rows || []).findIndex(r => r.is_me);
+  if (i < 0) return { places, me: null };
+  const place = places[i];
+  let gap = 0, target = null;
+  if (place > 1) { const j = place - 2; gap = pts[j] - pts[i] + 1; target = places[j]; }
+  return { places, me: { place, total: pts.length, gap, target } };
+}
