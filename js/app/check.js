@@ -16,9 +16,17 @@ function norm(s, english){
 }
 function lev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 3;const d=Array.from({length:m+1},(_,i)=>[i]);
   for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n];}
+// Einzelne Lösungen eines Fremdworts (F65): getrennt an „ / “ und „;“, außerdem an Kommas,
+// außer der Teil ist ein Satz (endet mit . ! ?), z. B. „Dogs are my friends, but not cats.“.
+// So reicht bei „big, large“ auch „big“ allein. Leere Teile fallen weg, Text bleibt wie er ist.
+function answerParts(en){
+  return String(en || "").split(/\s*[\/;]\s*/).flatMap(x => /[.!?…]["“”']?\s*$/.test(x) ? [x] : x.split(/\s*,\s*/))
+    .map(x => x.trim()).filter(Boolean);
+}
 function judge(input, en, english = isEnglish()){
   const a = norm(input, english); if (!a) return "no";
-  const alts = [en, ...en.split(/\s*\/\s*/)].map(x => norm(x, english));
+  // Der ganze Text zählt auch (wer alles schreibt, hat recht), dazu jede einzelne Lösung.
+  const alts = [en, ...answerParts(en)].map(x => norm(x, english));
   if (alts.includes(a)) return "ok";
   // "Fast richtig" misst die Länge an der Alternative, die am nächsten liegt, nicht am ganzen Text.
   for (const x of alts) {
@@ -36,7 +44,7 @@ function meanings(de){
     .map(s => s.replace(/[.!?"„“…:]/g, " ").replace(/\s+/g, " ").trim().replace(ARTICLE, ""))
     .filter(Boolean);
 }
-const foreignAlts = (en, english) => String(en || "").split(/\s*\/\s*/).map(x => norm(x, english)).filter(Boolean);
+const foreignAlts = (en, english) => answerParts(en).map(x => norm(x, english)).filter(Boolean);
 
 // Synonyme (F22): Jede Bedeutung wird auf einen Vergleichsschlüssel gebracht, in dem Wörter
 // aus derselben Synonymgruppe (js/app/synonyms.js) gleich aussehen. „groß“ und „riesig“ ergeben

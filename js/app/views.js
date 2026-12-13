@@ -135,6 +135,7 @@ function helpHtml(inOverlay){
       "<p>Jedes Wort wandert durch einen Karteikasten. Weißt du es, kommt es erst nach einer längeren Pause wieder: nach " + andList(gaps) + " Tagen. " +
       "Weißt du es nicht, kommt es schon morgen wieder.</p>" +
       "<p>Erkennen und Schreiben zählen getrennt. Hast du ein Wort oft genug richtig geschrieben, ist es gelernt und kommt nicht mehr dran.</p>" +
+      "<p>Gibt es für ein Wort mehrere Übersetzungen, reicht beim Schreiben eine davon.</p>" +
       "<p>Übst du ein paar Tage nicht, sammeln sich fällige Wörter an. Das ist nicht schlimm, du holst sie einfach nach.</p>"),
     sec("hard", "💪", "Meine schwierigen Wörter",
       "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +

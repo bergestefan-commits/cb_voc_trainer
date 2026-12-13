@@ -9,7 +9,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/app/synonyms.js", "js/app/check.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors })`, ctx);
+const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors, judge, answerParts, foreignAlts })`, ctx);
 
 const overlap = (a, b) => { const s = new Set(C.senses(a)); return C.senses(b).some(m => s.has(m)); };
 const W = (id, en, de) => ({ id, en, de });
@@ -82,4 +82,46 @@ test("Ablenker: bevorzugte Liste zuerst, höchstens n, nie das Wort selbst oder 
   const unit = [w, W("b", "large", "weit"), W("c", "dog", "Hund")];
   const other = [W("d", "cat", "Katze"), W("e", "mouse", "Maus"), W("f", "rat", "Ratte")];
   assert.equal(ids(C.pickDistractors(w, [unit, other], 3, true)), "c,d,e");
+});
+
+/* ---------- F65: eine von mehreren Lösungen reicht (Abrufen) ---------- */
+const J = (input, en, english = true) => C.judge(input, en, english);
+test("Komma, Semikolon und Schrägstrich trennen Lösungen", () => {
+  assert.deepEqual(Array.from(C.answerParts("big, large")), ["big", "large"]);
+  assert.deepEqual(Array.from(C.answerParts("big; large / huge")), ["big", "large", "huge"]);
+  assert.deepEqual(Array.from(C.answerParts("a / an")), ["a", "an"]);
+});
+test("eine Bedeutung reicht, egal welche", () => {
+  for (const en of ["big, large", "big; large", "big / large", "big,large"]) {
+    assert.equal(J("big", en), "ok", en);
+    assert.equal(J("Large", en), "ok", en);
+  }
+  assert.equal(J("grand", "big, large"), "no");
+});
+test("der ganze Text bleibt richtig", () => {
+  assert.equal(J("big, large", "big, large"), "ok");
+  assert.equal(J("big; large", "big; large"), "ok");
+  assert.equal(J("mouse, mice", "mouse, mice"), "ok");
+  assert.equal(J("mice", "mouse, mice"), "ok");
+});
+test("Sätze mit Komma werden nicht zerlegt (echtes Wort aus Unit 1)", () => {
+  const en = "Dogs are my friends, but not cats.";
+  assert.deepEqual(Array.from(C.answerParts(en)), [en]);
+  assert.equal(J("Dogs are my friends, but not cats", en), "ok");
+  assert.equal(J("dogs are my friends", en), "no");
+  assert.equal(J("Yes, please!", "Yes, please! / Yes please!"), "ok");
+  assert.equal(J("yes", "Yes, please!"), "no");
+});
+test("fast richtig misst an der einzelnen Lösung", () => {
+  assert.equal(J("lage", "big, large"), "near");    // 1 Tippfehler, „large“ hat 5 Zeichen
+  assert.equal(J("bg", "big, large"), "no");        // „big“ ist zu kurz für Tippfehler
+});
+test("nicht-englische Sets: Komma trennt genauso", () => {
+  assert.equal(J("grand", "grand, gros", false), "ok");
+  assert.equal(J("gros", "grand; gros", false), "ok");
+});
+test("Ablenker: gleiches Fremdwort zählt auch über Komma", () => {
+  const w = W("a", "big, large", "groß");
+  const pick = C.pickDistractors(w, [[W("b", "large", "breit"), W("c", "small", "klein")]], 3, true);
+  assert.equal(ids(pick), "c");
 });
