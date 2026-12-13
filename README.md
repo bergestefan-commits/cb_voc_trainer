@@ -72,17 +72,15 @@ Statt eines zweiten Online-Projekts kann die Test-Datenbank auch lokal laufen:
 
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren und starten.
 2. Im Terminal: `brew install supabase/tap/supabase`
-3. Im Repo-Ordner einmalig `supabase init` (legt `supabase/config.toml` an).
-4. In `supabase/config.toml` im Abschnitt `[db.seed]` die Zeile ändern auf
-   `sql_paths = ["./schema.sql", "./seed.sql"]`. Dann legt Supabase beim Start erst das Schema an
-   und danach die Wörter. (Sonst bricht der Start ab mit „relation "public.vocab" does not exist“.)
-5. `supabase start`. Der erste Start lädt einige Gigabyte und dauert ein paar Minuten.
+3. Im Repo-Ordner `supabase start`. Die Einstellungen liegen schon in `supabase/config.jsonc`
+   (`supabase init` ist nicht nötig): Beim ersten Start legt Supabase erst `schema.sql` an und danach die Wörter aus `seed.sql`.
+   Der erste Start lädt einige Gigabyte und dauert ein paar Minuten.
    Ist ein Start schiefgegangen: `supabase stop --no-backup`, dann noch einmal `supabase start`.
-6. `supabase status` zeigt die **API URL** (`http://127.0.0.1:54321`) und den **Publishable key** (bzw. „anon key“).
+4. `supabase status` zeigt die **API URL** (`http://127.0.0.1:54321`) und den **Publishable key** (bzw. „anon key“).
    Beides in `config.js` unter `test` eintragen.
-7. Supabase Studio öffnen: http://127.0.0.1:54323. Unter **Authentication → Users** Admin und Testkind anlegen
+5. Supabase Studio öffnen: http://127.0.0.1:54323. Unter **Authentication → Users** Admin und Testkind anlegen
    (wie oben, Schritt 4 und 5, inklusive der Admin-Rolle per **SQL Editor**).
-8. Zum Aufhören `supabase stop`. Die Daten bleiben erhalten und sind beim nächsten `supabase start` wieder da.
+6. Zum Aufhören `supabase stop`. Die Daten bleiben erhalten und sind beim nächsten `supabase start` wieder da.
    Alles auf Anfang (Schema und Wörter neu, Konten weg): `supabase db reset`.
 
 Die Foto-Funktion läuft lokal mit `supabase functions serve` und einer Datei `supabase/functions/.env`
