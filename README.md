@@ -67,6 +67,22 @@ automatisch mit diesem Test-Projekt, auf GitHub Pages immer mit der echten Daten
 4. Optional für „Foto auslesen“: die Foto-Funktion wie unten beschrieben auch im Test-Projekt bereitstellen,
    mit eigenem Secret `ANTHROPIC_API_KEY`.
 
+**Kostenlose Variante: Supabase auf deinem Rechner.** Im Gratis-Tarif sind nur 2 aktive Projekte erlaubt.
+Statt eines zweiten Online-Projekts kann die Test-Datenbank auch lokal laufen:
+
+1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren und starten.
+2. Im Terminal: `brew install supabase/tap/supabase`
+3. Im Repo-Ordner einmalig `supabase init` (legt `supabase/config.toml` an), danach `supabase start`.
+   Der erste Start lädt einige Gigabyte und dauert ein paar Minuten.
+4. `supabase status` zeigt die **API URL** (`http://127.0.0.1:54321`) und den **Publishable key** (bzw. „anon key“).
+   Beides in `config.js` unter `test` eintragen.
+5. Supabase Studio öffnen: http://127.0.0.1:54323. Dort im **SQL Editor** `schema.sql` und `seed.sql` ausführen
+   und unter **Authentication → Users** Admin und Testkind anlegen (wie oben, Schritt 4 und 5).
+6. Zum Aufhören `supabase stop`. Die Daten bleiben erhalten und sind beim nächsten `supabase start` wieder da.
+
+Die Foto-Funktion läuft lokal mit `supabase functions serve` und einer Datei `supabase/functions/.env`
+mit `ANTHROPIC_API_KEY=...` (diese Datei nie committen).
+
 So erkennst du, womit du gerade arbeitest (Hinweis unten links):
 
 | Hinweis | Bedeutung |
