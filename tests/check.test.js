@@ -116,6 +116,15 @@ test("fast richtig misst an der einzelnen Lösung", () => {
   assert.equal(J("lage", "big, large"), "near");    // 1 Tippfehler, „large“ hat 5 Zeichen
   assert.equal(J("bg", "big, large"), "no");        // „big“ ist zu kurz für Tippfehler
 });
+test("Klammerzusätze sind freiwillig, Kommas in Klammern trennen nicht", () => {
+  assert.equal(J("live", "(to) live"), "ok");
+  assert.equal(J("to live", "(to) live"), "ok");
+  assert.equal(J("(to) live", "(to) live"), "ok");
+  assert.equal(J("big", "big (adj.), large"), "ok");
+  assert.equal(J("large", "big (adj.), large"), "ok");
+  assert.deepEqual(Array.from(C.answerParts("mouse (pl. mice, rats)")), ["mouse (pl. mice, rats)", "mouse pl. mice, rats", "mouse"]);
+  assert.equal(J("rats", "mouse (pl. mice, rats)"), "no");
+});
 test("nicht-englische Sets: Komma trennt genauso", () => {
   assert.equal(J("grand", "grand, gros", false), "ok");
   assert.equal(J("gros", "grand; gros", false), "ok");

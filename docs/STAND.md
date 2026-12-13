@@ -328,7 +328,7 @@ Normalisierung (`norm`) von Eingabe und Lösung:
 
 Bewertung (`judge`):
 - Leere Eingabe → falsch.
-- Mögliche Lösungen (`answerParts`, seit F65): der ganze `en`-Text **und** jede einzelne Lösung, getrennt an ` / `, `;` und `,`. Eine davon reicht: bei „big, large“ ist „big“ allein richtig, „big, large“ auch. **Ausnahme:** Ein Teil, der mit `.` `!` `?` oder `…` endet, gilt als Satz und wird **nicht** am Komma getrennt („Dogs are my friends, but not cats.“ verlangt den ganzen Satz). Vor F65 trennte nur ` / `.
+- Mögliche Lösungen (`answerParts`, seit F65): der ganze `en`-Text **und** jede einzelne Lösung, getrennt an ` / `, `;` und `,`. Eine davon reicht: bei „big, large“ ist „big“ allein richtig, „big, large“ auch. **Ausnahme:** Ein Teil, der mit `.` `!` `?` oder `…` endet, gilt als Satz und wird **nicht** am Komma getrennt („Dogs are my friends, but not cats.“ verlangt den ganzen Satz). Vor F65 trennte nur ` / `. **Klammerzusätze sind freiwillig:** Bei „(to) live“ zählen „to live“, „live“ und „(to) live“; Kommas, Semikolons und Schrägstriche in Klammern trennen nicht („mouse (pl. mice, rats)“ bleibt ein Teil).
 - Folge für Einträge wie „mouse, mice“ (Einzahl, Mehrzahl): Seit F65 reicht auch „mouse“ oder „mice“ allein. Soll beides verlangt werden, den Eintrag als Satz schreiben oder anders formulieren.
 - Dieselbe Trennung gilt beim Multiple Choice für „gleiches Fremdwort“ (`foreignAlts`): Ein Wort mit „large“ wird kein Ablenker für „big, large“.
 - Erklärung für Kinder (`helpHtml()`, Abschnitt „Was heißt fällig?“): „Gibt es für ein Wort mehrere Übersetzungen, reicht beim Schreiben eine davon.“
