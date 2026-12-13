@@ -52,6 +52,57 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 6. **Project Settings → API Keys**: Die **Project URL** und den **publishable** bzw. **anon public** Key kopieren
    und in `config.js` eintragen. Den **secret/service_role** Key **niemals** dort eintragen.
 
+### Testumgebung einrichten (einmalig, F40)
+
+Damit neue Funktionen und Datenbank-Änderungen nicht an Claras echten Daten ausprobiert werden,
+gibt es ein zweites Supabase-Projekt nur zum Testen. Auf deinem Rechner (`localhost`) spricht die App
+automatisch mit diesem Test-Projekt, auf GitHub Pages immer mit der echten Datenbank.
+
+1. Auf https://supabase.com **New project** anlegen, Name z. B. `vokabelheft-test`, Region **Central EU (Frankfurt)**.
+2. Im neuen Projekt die Schritte 2 bis 5 von oben wiederholen: `schema.sql` und `seed.sql` ausführen,
+   Registrierung und E-Mail-Bestätigung ausschalten, Admin-Konto `stefan@vokabelheft.local` und ein Testkind
+   (z. B. `testkind@vokabelheft.local`) anlegen. Andere Passwörter als im echten Projekt nehmen.
+3. Im Test-Projekt **Project Settings → API Keys**: **Project URL** und **publishable** Key in `config.js`
+   unter `test` eintragen (nicht unter `live`) und committen.
+4. Optional für „Foto auslesen“: die Foto-Funktion wie unten beschrieben auch im Test-Projekt bereitstellen,
+   mit eigenem Secret `ANTHROPIC_API_KEY`.
+
+**Kostenlose Variante: Supabase auf deinem Rechner.** Im Gratis-Tarif sind nur 2 aktive Projekte erlaubt.
+Statt eines zweiten Online-Projekts kann die Test-Datenbank auch lokal laufen:
+
+1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren und starten.
+2. Im Terminal: `brew install supabase/tap/supabase`
+3. Im Repo-Ordner `supabase start`. Die Einstellungen liegen schon in `supabase/config.jsonc`
+   (`supabase init` ist nicht nötig): Beim ersten Start legt Supabase erst `schema.sql` an und danach die Wörter aus `seed.sql`.
+   Der erste Start lädt einige Gigabyte und dauert ein paar Minuten.
+   Ist ein Start schiefgegangen: `supabase stop --no-backup`, dann noch einmal `supabase start`.
+4. `supabase status` zeigt die **API URL** (`http://127.0.0.1:54321`) und den **Publishable key** (bzw. „anon key“).
+   Beides in `config.js` unter `test` eintragen.
+5. Supabase Studio öffnen: http://127.0.0.1:54323. Unter **Authentication → Users** Admin und Testkind anlegen
+   (wie oben, Schritt 4 und 5, inklusive der Admin-Rolle per **SQL Editor**).
+6. Zum Aufhören `supabase stop`. Die Daten bleiben erhalten und sind beim nächsten `supabase start` wieder da.
+   Alles auf Anfang (Schema und Wörter neu, Konten weg): `supabase db reset`.
+
+Die Foto-Funktion läuft lokal mit `supabase functions serve` und einer Datei `supabase/functions/.env`
+mit `ANTHROPIC_API_KEY=...` (diese Datei nie committen).
+
+So erkennst du, womit du gerade arbeitest (Hinweis unten links):
+
+| Hinweis | Bedeutung |
+|---|---|
+| **Testumgebung** (orange) | Test-Projekt. Hier darf alles kaputtgehen. |
+| **Echte Daten** (rot) | Du bist auf deinem Rechner, aber mit der echten Datenbank verbunden. |
+| **Echte Daten (Testumgebung nicht eingerichtet)** | Wie oben, `test` in `config.js` ist noch leer. |
+| kein Hinweis | Im Internet mit der echten Datenbank, so wie die Kinder die App sehen. |
+
+Umschalten geht mit der Adresse: `http://localhost:8000/index.html?env=live` bzw. `?env=test`.
+Die Wahl merkt sich der Browser, bis du wieder umschaltest. Anmeldung und Zwischenspeicher sind für
+beide Umgebungen getrennt, du musst dich nach dem Umschalten also neu anmelden.
+
+**Neue Migrationen** (SQL-Dateien) immer zuerst im Test-Projekt ausführen, dort ausprobieren,
+dann im echten Projekt. Und damit das Test-Projekt nicht hinterherhinkt: jede Migration, die live läuft,
+auch dort ausführen.
+
 ## 2. Auf GitHub Pages veröffentlichen
 
 1. Neues Repository anlegen, z. B. `vokabelheft`, und alle Dateien dieses Ordners hochladen.

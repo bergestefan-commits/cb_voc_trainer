@@ -305,3 +305,8 @@ table.helpLv th{text-align:left}
 .ranking li small{font-weight:600;font-size:.8rem}
 .pill.unlockPill{white-space:normal}
 .cSub{font-size:.95rem;font-weight:700;color:var(--fg);max-width:260px}
+/* F40: Hinweis, mit welcher Datenbank die Seite spricht (nur Testumgebung oder lokal) */
+.env-badge{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:9999;pointer-events:none;
+  padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+  background:#f2b55a;color:#3a2600;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.env-badge.live{background:#cf3f33;color:#fff}
