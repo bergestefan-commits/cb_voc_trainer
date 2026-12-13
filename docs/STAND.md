@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben), sowie **F65** (13.12.2026: beim Schreiben reicht eine von mehreren Lösungen, auch bei Trennung mit Komma oder Semikolon).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -52,7 +52,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/shared/dates.js` | Datumshilfen nach lokalem Kalender. |
 | `js/shared/rules.js` | **Eine Quelle für alle Regeln** (App und Verwaltung): Intervalle, Rundengrößen, Punkte, Level, Sterne, Serie, Abzeichen-Bedingungen, Ranglisten-Plätze (`rankingInfo`, seit F50). Ohne DOM und ohne App-Zustand. |
 | `js/app/synonyms.js` | Seit F22: Liste deutscher Synonymgruppen (`SYNONYMS`) für die Multiple-Choice-Ablenker. Nur Daten. |
-| `js/app/check.js` | Antwortprüfung (`norm`, `judge`), Bedeutungsvergleich (`meanings`, `senses`) und Auswahl der Ablenker (`pickDistractors`) für Multiple Choice. Ohne DOM. |
+| `js/app/check.js` | Antwortprüfung (`norm`, `answerParts`, `judge`), Bedeutungsvergleich (`meanings`, `senses`) und Auswahl der Ablenker (`pickDistractors`) für Multiple Choice. Ohne DOM. |
 | `js/app/model.js` | App-Zustand, Lernstand pro Richtung, Fälligkeit, Neu-Limits, Sets und Units. |
 | `js/app/rewards.js` | Belohnungszustand (Tage, Set-Tage, Abzeichen), Serie, Punkte, Sterne, Abzeichen vergeben, Tagesaufgabe. |
 | `js/app/sync.js` | Laden vom Server, lokales Speichern, Warteschlangen, Hochladen, Umrechnung alter Stände. |
@@ -62,7 +62,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/admin/main.js` | Programm der Verwaltung. |
 
 **Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` (mit `synonyms.js`) lassen sich ohne Browser in Node laden und testen. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v24`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v28`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, Belohnungstabellen. Idempotent. Endet mit dem Aufräum-Block aus `migration-aufraeumen.sql`. |
@@ -130,7 +130,7 @@ Beim Ausführen von `schema.sql` bekommt jedes Kind ohne Zuweisung einmalig `eng
 | `id` | text, **PK** | Stabiler Slug: `"u" + slug(unit) + "-" + slug(en)`, bei Kollision `-2`, `-3` … (global über alle Sets eindeutig). Lernstand hängt an dieser id. |
 | `deck` | text, not null, Default `'englisch'` → `decks(id)` on update cascade (kein on delete → Set mit Wörtern lässt sich nicht löschen) | |
 | `unit` | text, not null | Freitext, meist eine Zahl |
-| `en` | text, not null | **Wort in der Fremdsprache des Sets** (heißt aus historischen Gründen `en`, auch bei Französisch). Alternativen mit ` / ` getrennt. |
+| `en` | text, not null | **Wort in der Fremdsprache des Sets** (heißt aus historischen Gründen `en`, auch bei Französisch). Alternativen mit ` / `, `;` oder `,` getrennt (Komma nicht in Sätzen, siehe Antwortprüfung). |
 | `de` | text, not null | Deutsche Bedeutung |
 | `hint` | text, null | Optionaler Hinweis bei mehrdeutigem Deutsch (z. B. „zum Sitzen“ bei „Bank“). Nur beim Abrufen unter dem deutschen Wort sichtbar. |
 | `sort` | integer, Default 0 | Buchreihenfolge; global über alle Sets fortlaufend |
@@ -328,7 +328,10 @@ Normalisierung (`norm`) von Eingabe und Lösung:
 
 Bewertung (`judge`):
 - Leere Eingabe → falsch.
-- Mögliche Lösungen: der ganze `en`-Text **und** jede durch ` / ` getrennte Alternative.
+- Mögliche Lösungen (`answerParts`, seit F65): der ganze `en`-Text **und** jede einzelne Lösung, getrennt an ` / `, `;` und `,`. Eine davon reicht: bei „big, large“ ist „big“ allein richtig, „big, large“ auch. **Ausnahme:** Ein Teil, der mit `.` `!` `?` oder `…` endet, gilt als Satz und wird **nicht** am Komma getrennt („Dogs are my friends, but not cats.“ verlangt den ganzen Satz). Vor F65 trennte nur ` / `. **Klammerzusätze sind freiwillig:** Bei „(to) live“ zählen „to live“, „live“ und „(to) live“; Kommas, Semikolons und Schrägstriche in Klammern trennen nicht („mouse (pl. mice, rats)“ bleibt ein Teil).
+- Folge für Einträge wie „mouse, mice“ (Einzahl, Mehrzahl): Seit F65 reicht auch „mouse“ oder „mice“ allein. Soll beides verlangt werden, den Eintrag als Satz schreiben oder anders formulieren.
+- Dieselbe Trennung gilt beim Multiple Choice für „gleiches Fremdwort“ (`foreignAlts`): Ein Wort mit „large“ wird kein Ablenker für „big, large“.
+- Erklärung für Kinder (`helpHtml()`, Abschnitt „Was heißt fällig?“): „Gibt es für ein Wort mehrere Übersetzungen, reicht beim Schreiben eine davon.“
 - Exakt gleich (nach Normalisierung) → **richtig**.
 - Sonst wird jede Lösung einzeln geprüft (Levenshtein-Distanz):
   - Distanz 1 und Länge **dieser** Lösung ≥ 4 Zeichen → **fast richtig**
@@ -342,7 +345,7 @@ Rückmeldung: „Richtig!“, „Fast! Achte auf die Schreibweise:“ bzw. „Ni
 
 - Browser-Sprachsynthese (`speechSynthesis`), keine externen Dienste.
 - Sprache = `lang` des Sets; Stimme mit exakt passendem Code, sonst irgendeine mit gleichem Sprachpräfix, sonst Standard. Tempo 0,9.
-- Gelesen wird nur die **erste** Alternative des Fremdwortes, nie das Deutsche.
+- Gelesen wird der Text bis zum ersten ` / ` (bei „big, large“ also beides), nie das Deutsche.
 - Knopf „▶ Anhören“: beim Erkennen sofort sichtbar, beim Abrufen erst nach der Bewertung (sonst würde er die Lösung verraten).
 
 ---
