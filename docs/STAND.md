@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -46,7 +46,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 |---|---|
 | `index.html` | Kinder-App (nur Markup): Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Lädt die Skripte aus `js/shared/` und `js/app/`. |
 | `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht (Stufenbalken pro Richtung, Serie/Level/Punkte/Abzeichen, pro Set: Zuweisung, Fortschritt, Sterne, Punkte, „Neue pro Tag“), Ranglisten-Schalter, Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
-| `config.js` | Setzt `window.VOKABELHEFT_CONFIG` mit Supabase-Adresse, öffentlichem (publishable/anon) Schlüssel und `emailDomain`. Der Schlüssel ist absichtlich öffentlich; Schutz kommt aus RLS. |
+| `config.js` | Seit F40 zwei Umgebungen in `window.VOKABELHEFT_ENVS`: `live` (echte Datenbank) und `test` (eigenes Supabase-Projekt für Entwicklung, leer = nicht eingerichtet). `vhPickEnv()` wählt: `?env=test` / `?env=live` in der Adresse (gemerkt in `vh.env`), sonst gemerkte Wahl, sonst `localhost`/`127.0.0.1` → test, alles andere → live; test nur, wenn eingetragen. Ergebnis in `window.VOKABELHEFT_CONFIG` (`env`, `testMissing`, `local`, Adresse, öffentlicher Schlüssel, `storagePrefix`, `emailDomain`). Die Schlüssel sind absichtlich öffentlich; Schutz kommt aus RLS. |
 | `style.css` | Gemeinsames Aussehen beider Seiten. |
 | `js/shared/store.js` | Beide Seiten: Supabase-Client, localStorage-Helfer, HTML-Escaping, seitenweises Laden (`fetchAll`). |
 | `js/shared/dates.js` | Datumshilfen nach lokalem Kalender. |
@@ -614,6 +614,9 @@ Mehr gibt es pro Set nicht einzustellen: Intervalle, Punkte, Tageslimit, Sterne-
 
 ### Lokal gespeichert (localStorage, Präfix `vh.`)
 
+In der Testumgebung (F40) ist das Präfix `vh.test.` statt `vh.` (`CFG.storagePrefix`, in `store.js` als `LSP` für `LS` und die Supabase-Sitzung). So mischen sich Anmeldung und Lernstand von Test und echter Datenbank im selben Browser nicht. Nur `vh.env` (gewählte Umgebung) gilt für beide.
+
+
 | Schlüssel | Inhalt |
 |---|---|
 | `vh.auth` | Supabase-Sitzung (von beiden Seiten gemeinsam genutzt) |
@@ -844,6 +847,12 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 95. Wird `migration-ebenen.sql` nach `migration-freischaltungen.sql` noch einmal ausgeführt, verliert die Rangliste Avatar und Titel, bis `migration-freischaltungen.sql` erneut läuft.
 96. Die Farbthemen gelten nur in der Kinder-App; die Verwaltung bleibt im Standard.
 
+### Neu seit F40
+
+97. `?env=test` funktioniert auch auf GitHub Pages und wird dort im Gerät gemerkt. Wer es versehentlich setzt, sieht unten links „Testumgebung“ und kommt mit `?env=live` zurück. Kinder sehen den Hinweis im Normalfall nie.
+98. Das Test-Projekt muss von Hand mit `schema.sql` und `seed.sql` eingerichtet und bei jeder Migration mitgezogen werden. Es gibt keinen automatischen Abgleich; driften die beiden Datenbanken auseinander, testet man gegen ein anderes Schema als live.
+99. Die Foto-Funktion braucht im Test-Projekt eine eigene Bereitstellung und ein eigenes `ANTHROPIC_API_KEY`-Secret; ohne beides meldet „Foto auslesen“ dort einen Fehler.
+
 ---
 
 ## 10. Kennzahlen
@@ -865,6 +874,6 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Lernstand-Zeilen nach Migration | doppelt so viele wie vorher (jede alte Zeile → `recall` + `recognize`) | `migration-richtungen.sql` |
 | Code-Umfang | `index.html` ca. 205 Zeilen (Markup), `admin.html` ca. 140, `js/` zusammen ca. 1.700 (größte Datei `js/admin/main.js` ca. 490, in `js/app/` 40–210 je Datei), `schema.sql` ca. 400, `migration-ebenen.sql` ca. 150, `migration-richtungen.sql` ca. 70, Edge Function 118, `style.css` ca. 270 | Repository |
 | Commits auf `main` | 33 (F01/F02/F03/F32 noch nicht committet) | git |
-| Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen sowie `tests/check.test.js`: 12 Tests für Antwortprüfung und Ablenker (`node --test "tests/*.test.js"`, zusammen 80) | Repository |
+| Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen sowie `tests/check.test.js`: 12 Tests für Antwortprüfung und Ablenker und `tests/config.test.js`: 7 Tests für die Wahl der Umgebung (`node --test "tests/*.test.js"`, zusammen 87) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.

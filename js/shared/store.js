@@ -5,16 +5,32 @@
 
 const $ = id => document.getElementById(id);
 const CFG = window.VOKABELHEFT_CONFIG || {};
+// Testumgebung (F40): eigener Speicher-Präfix "vh.test.", live wie bisher "vh.".
+const LSP = CFG.storagePrefix || "vh.";
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, storageKey: "vh.auth" }
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: LSP + "auth" }
 });
 
 /* ---------- local storage (cache + offline queue) ---------- */
 const LS = {
-  get(k, d){ try{ const v = localStorage.getItem("vh." + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem("vh." + k, JSON.stringify(v)); }catch(e){} },
-  del(k){ try{ localStorage.removeItem("vh." + k); }catch(e){} }
+  get(k, d){ try{ const v = localStorage.getItem(LSP + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(LSP + k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(LSP + k); }catch(e){} }
 };
+
+// Hinweis oben auf der Seite, mit welcher Datenbank die Seite spricht (F40).
+// Im Internet mit echten Daten: kein Hinweis, Kinder sehen also nichts.
+(function envBadge(){
+  let text = null, cls = "";
+  if (CFG.env === "test") text = "Testumgebung";
+  else if (CFG.testMissing) { text = "Echte Daten (Testumgebung nicht eingerichtet)"; cls = " live"; }
+  else if (CFG.local) { text = "Echte Daten"; cls = " live"; }
+  if (!text || !document.body) return;
+  const b = document.createElement("div");
+  b.className = "env-badge" + cls;
+  b.textContent = text;
+  document.body.appendChild(b);
+})();
 
 // Text sicher in HTML einsetzen (für alles, was per innerHTML eingefügt wird).
 function esc(s){ const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
