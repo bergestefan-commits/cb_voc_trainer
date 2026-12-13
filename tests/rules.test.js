@@ -399,3 +399,25 @@ test("F08: schwierige Wörter sind eine Übungsrunde: keine Punkte, zählen für
   assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), NOTHING), "c");
   assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), sit()), null);
 });
+
+/* ---------- Rangliste (F50) ---------- */
+{
+  const rankingInfo = vm.runInContext("rankingInfo", ctx);
+  const row = (week_points, is_me = false) => ({ week_points, is_me });
+  test("Rangliste: gleiche Punkte teilen sich einen Platz", () => {
+    same(rankingInfo([row(90), row(50), row(50), row(10)]).places, [1, 2, 2, 4]);
+  });
+  test("Rangliste: eigener Platz und Abstand zum nächstbesseren Platz", () => {
+    same(rankingInfo([row(90), row(50), row(40, true), row(10)]).me, { place: 3, total: 4, gap: 11, target: 2 });
+  });
+  test("Rangliste: hinter zwei Gleichplatzierten zählt deren Platz", () => {
+    same(rankingInfo([row(90), row(50), row(50), row(10, true)]).me, { place: 4, total: 4, gap: 41, target: 2 });
+  });
+  test("Rangliste: auf Platz 1 kein Abstand, auch bei Gleichstand", () => {
+    same(rankingInfo([row(30), row(30, true)]).me, { place: 1, total: 2, gap: 0, target: null });
+  });
+  test("Rangliste: ohne eigene Zeile (z. B. Admin) kein eigener Platz", () => {
+    same(rankingInfo([row(30), row(20)]).me, null);
+    same(rankingInfo([]), { places: [], me: null });
+  });
+}

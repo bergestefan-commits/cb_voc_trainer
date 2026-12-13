@@ -173,6 +173,11 @@
   <section id="view-profile" class="sheet" hidden>
     <h2 id="profileName"></h2>
     <p class="muted" id="profileUser"></p>
+    <div id="rankingBox" class="rankCard" hidden>
+      <div class="rankHead"><h3><span aria-hidden="true">🏆</span> Rangliste</h3><span class="note">Punkte der letzten 7 Tage</span></div>
+      <div class="rankMe" id="rankMe" hidden><span class="rankPlace" id="rankPlace"></span><span id="rankText"></span></div>
+      <ol class="ranking" id="rankingList"></ol>
+    </div>
     <p id="profileSync"></p>
     <div class="row">
       <button class="btn ghost" id="refreshBtn">Neue Vokabeln laden</button>
@@ -190,11 +195,6 @@
     <div id="badgeBox">
       <h3>Abzeichen</h3>
       <div id="badgeList"></div>
-    </div>
-    <div id="rankingBox" hidden>
-      <h3>Rangliste</h3>
-      <ol class="ranking" id="rankingList"></ol>
-      <p class="note">Punkte der letzten 7 Tage.</p>
     </div>
     <div id="helpBox">
       <h3>So funktioniert's</h3>

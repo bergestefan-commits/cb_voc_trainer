@@ -168,10 +168,17 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .rewardLine{display:flex;flex-wrap:wrap;gap:8px}
 .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 12px;font-weight:700;font-size:.9rem;background:color-mix(in srgb,var(--cover) 14%,var(--sheet));border:1px solid var(--line)}
 .pill svg{width:16px;height:16px;fill:#e8590c}
-.ranking{margin:6px 0 0;padding-left:1.6em;display:flex;flex-direction:column;gap:4px}
-.ranking li span{display:inline-block;min-width:8em}
+/* Rangliste (F50): eigener Block oben im Reiter „Ich“ */
+.rankCard{border:2px solid color-mix(in srgb,var(--ink) 35%,var(--line));background:color-mix(in srgb,var(--ink) 6%,var(--sheet));border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.rankHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.rankMe{display:flex;flex-direction:column;gap:2px;font-weight:700}
+.rankPlace{font-family:var(--display);font-size:1.7rem;font-weight:800;color:var(--ink);line-height:1}
+.ranking{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.ranking li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;background:var(--sheet)}
+.ranking .rPlace{font-style:normal;min-width:1.8em;text-align:center;font-weight:800;color:var(--muted)}
+.ranking .rName{flex:1;min-width:0}
 .ranking li b{font-variant-numeric:tabular-nums}
-.ranking li.me{font-weight:800;color:var(--ink)}
+.ranking li.me{font-weight:800;color:var(--ink);outline:2px solid var(--ink)}
 /* Feier-Animation */
 .celebrate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:color-mix(in srgb,var(--paper) 55%,transparent);cursor:pointer}
 .celebrate[hidden]{display:none}
