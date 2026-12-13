@@ -10,10 +10,12 @@ window.VOKABELHEFT_ENVS = {
     supabaseUrl: "https://czbcuwvdajcmunfoetyc.supabase.co",
     supabaseAnonKey: "sb_publishable_9__zhzKK_L_IrH69wn91Jw_HNxKTFFa"
   },
-  // Leer = Testumgebung noch nicht eingerichtet (dann wird immer live benutzt).
+  // Lokale Test-Datenbank auf Stefans Mac (supabase start, siehe README "Testumgebung").
+  // Der Schlüssel ist der Standard-Schlüssel jeder lokalen Supabase-Installation, nicht geheim.
+  // Leer = Testumgebung nicht eingerichtet (dann wird immer live benutzt).
   test: {
-    supabaseUrl: "",
-    supabaseAnonKey: ""
+    supabaseUrl: "http://127.0.0.1:54321",
+    supabaseAnonKey: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
   }
 };
 

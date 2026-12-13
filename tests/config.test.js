@@ -17,14 +17,20 @@ function load(host, search, saved, testEnv){
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }
   });
   vm.runInContext(SRC, ctx, { filename: "config.js" });
-  if (testEnv) {
+  if (testEnv !== undefined) {
     // Testprojekt "eintragen" und neu wählen lassen.
-    window.VOKABELHEFT_ENVS.test = testEnv;
+    window.VOKABELHEFT_ENVS.test = testEnv || { supabaseUrl: "", supabaseAnonKey: "" };
     vm.runInContext(SRC.replace(/window\.VOKABELHEFT_ENVS = \{[\s\S]*?\n\};\n/, ""), ctx, { filename: "config.js" });
   }
   return { cfg: JSON.parse(JSON.stringify(window.VOKABELHEFT_CONFIG)), store, envs: window.VOKABELHEFT_ENVS };
 }
 const TEST = { supabaseUrl: "https://test.supabase.co", supabaseAnonKey: "sb_publishable_test" };
+
+test("eingetragenes Testprojekt zeigt auf die lokale Supabase", () => {
+  const { envs } = load("localhost", "");
+  assert.match(envs.test.supabaseUrl, /^http:\/\/127\.0\.0\.1:54321$/);
+  assert.ok(!/secret|service_role/.test(envs.test.supabaseAnonKey + envs.live.supabaseAnonKey));
+});
 
 test("im Internet gilt live, ohne Hinweis", () => {
   const { cfg, envs } = load("bergestefan-commits.github.io", "");
@@ -37,7 +43,7 @@ test("im Internet gilt live, ohne Hinweis", () => {
 });
 
 test("lokal ohne eingetragenes Testprojekt: live, aber als fehlend markiert", () => {
-  const { cfg } = load("localhost", "");
+  const { cfg } = load("localhost", "", null, null);
   assert.equal(cfg.env, "live");
   assert.equal(cfg.testMissing, true);
   assert.equal(cfg.storagePrefix, "vh.");
