@@ -7,7 +7,7 @@
 // Jedes Wort hat zwei Richtungen mit eigener Stufe:
 //   recognize = Erkennen (Fremdsprache → Deutsch, Multiple Choice)
 //   recall    = Abrufen  (Deutsch → Fremdsprache, Tippen). Ziel des Ganzen.
-// Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt.
+// Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt (Schreiben kommt zum Langzeit-Check zurück, F05).
 // Abstand in Tagen je Stufe: Eine Karte ist fällig, wenn letzte Übung + Abstand erreicht ist.
 const DIRS = ["recognize", "recall"];
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
@@ -19,6 +19,43 @@ const FREE_ROUND = 10;
 const HARD_ROUND = 10;            // höchstens so viele Wörter in "Meine schwierigen Wörter" (F08)
 const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
 const MC_OPTIONS = 4;             // Antworten beim Erkennen
+
+/* ---------- Langzeit-Check (F05) ---------- */
+// Gelernt (Schreiben = Stufe 6) heißt nicht "nie wieder": Ein gelerntes Wort kommt nach CHECK_DAYS[0] Tagen
+// einmal beim Schreiben zurück. Richtig: bleibt gelernt, nächster Check nach CHECK_DAYS[1] Tagen (und so weiter
+// mit dem letzten Wert). Fast richtig: bleibt gelernt, nächster Check im selben Abstand wie zuletzt.
+// Falsch: zurück auf Stufe CHECK_FAIL_BOX, der Weg zu "gelernt" beginnt von dort neu (danach wieder 90 Tage).
+// progress.checks zählt die bestandenen Checks seit dem letzten Erreichen von Stufe 6 (0 = noch keiner).
+// Erkennen auf Stufe 6 kommt nicht zurück; das prüft das Schreiben mit ab.
+const CHECK_DAYS = [90, 180];
+const CHECK_FAIL_BOX = 4;
+// Abstand in Tagen bis zur nächsten Abfrage (Stufe 1–5 nach INTERVAL_DAYS, Stufe 6 nach Anzahl der Checks).
+function intervalOf(box, checks){
+  if (box >= LEARNED) return CHECK_DAYS[Math.min(Math.max(0, checks || 0), CHECK_DAYS.length - 1)];
+  return INTERVAL_DAYS[box];
+}
+// Ist diese Karte (Zeile p einer Richtung) ein Langzeit-Check?
+const isCheck = (dir, p) => dir === "recall" && !!p && p.box >= LEARNED;
+// Neue Stufe und Check-Zähler nach einer gewerteten Antwort (res = "ok" | "near" | "no").
+// Normal: richtig +1 (höchstens 6), fast richtig bleibt, falsch zurück auf 1. Check: siehe oben.
+function stepOf(dir, p, res){
+  const box = p ? p.box : 0, checks = (p && p.checks) || 0;
+  if (isCheck(dir, p)) {
+    if (res === "ok") return { box: LEARNED, checks: checks + 1 };
+    if (res === "near") return { box: LEARNED, checks };
+    return { box: CHECK_FAIL_BOX, checks: 0 };
+  }
+  return { box: res === "ok" ? Math.min(LEARNED, box + 1) : res === "near" ? box : 1, checks: 0 };
+}
+// Kalendertag (dayNum), ab dem die Zeile p wieder dran ist; ohne letzte Übung sofort.
+function dueDayOf(p){ return p && p.last_seen ? dayNum(p.last_seen) + intervalOf(p.box, p.checks) : -Infinity; }
+// Ist die Zeile p (Richtung dir) am Tag today (dayNum) fällig? Stufe 0 nie, Stufe 6 nur beim Schreiben.
+// Ob Schreiben überhaupt schon freigeschaltet ist (Erkennen ≥ RECALL_FROM), prüft model.js.
+function rowDue(dir, p, today){
+  if (!p || p.box < 1 || p.box > LEARNED) return false;
+  if (p.box === LEARNED && dir !== "recall") return false;
+  return today >= dueDayOf(p);
+}
 
 // Neue Wörter pro Tag (deck_access.new_per_day, pro Person und Set): leer (null) = kein Limit.
 // Nur eine ganze Zahl ≥ 0 begrenzt; alles andere gilt als unbegrenzt (Infinity).

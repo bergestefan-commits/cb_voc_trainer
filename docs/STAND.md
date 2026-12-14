@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben), sowie **F65** (13.12.2026: beim Schreiben reicht eine von mehreren Lösungen, auch bei Trennung mit Komma oder Semikolon).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben), sowie **F65** (13.12.2026: beim Schreiben reicht eine von mehreren Lösungen, auch bei Trennung mit Komma oder Semikolon), sowie **F05** (14.12.2026: Langzeit-Check gelernter Wörter nach 90 bzw. 180 Tagen, Spalte `progress.checks`).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -160,6 +160,7 @@ Index `vocab_deck_idx` auf `deck`.
 | `right_count` | integer, Default 0 | |
 | `wrong_count` | integer, Default 0 | zählt auch „fast richtig“ |
 | `last_seen` | timestamptz | Zeitpunkt der letzten gewerteten Übung in dieser Richtung |
+| `checks` | smallint, not null, Default 0, check ≥ 0 | seit F05 (`migration-langzeit-check.sql`): bestandene Langzeit-Checks seit dem letzten Erreichen von Stufe 6. 0 = nächster Check nach 90 Tagen, ab 1 nach 180 Tagen. Nur beim Abrufen von Bedeutung |
 | `updated_at` | timestamptz | vom Client beim Hochladen gesetzt |
 | | **PK (`user_id`, `word_id`, `direction`)** | Keine Zeile = Stufe 0 |
 
@@ -278,7 +279,7 @@ Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<
 | **Ergebnis** | „x / n“ (nur Erstversuche), Lob abhängig von der Quote (100 %, ≥ 70 %, ≥ 40 %, darunter), Belohnungen dieser Runde als Plaketten: „+N Punkte“ = **nur die Wortpunkte dieser Runde** (genau der Zuwachs in `deck_days`, ohne Bonus; entfällt bei 0, z. B. beim freien Üben), „Tagesaufgabe geschafft! +50 Bonus“ als eigene Plakette nur in der Runde, in der sie geschafft wurde, dazu Serie, neues Level (ggf. „+1 Joker“), neue Sterne, neue Abzeichen. Eine Summe aus beidem wird nicht angezeigt. Berechnung: `roundSummary()` in `js/shared/rules.js` (seit F35); Liste der beim ersten Versuch nicht richtigen Wörter, „Noch eine Runde“ / „Weiter wiederholen (N)“ / „Noch mehr neue Wörter“ (nur wenn noch etwas da ist), „Zurück“. |
 | **Wörter** (Reiter) | Alle Wörter des aktuellen Sets, gruppiert nach Unit, mit Sternen pro Unit, Hinweis in Klammern hinter dem Deutschen und **zwei Punktreihen** pro Wort: oben Erkennen, unten Schreiben (je 6 Punkte = Stufe; Tooltip „erkennen: Stufe n, heute fällig“ usw.). Filter nach Unit. |
 | **Ich** (Reiter) | Anzeigename, Benutzername. Direkt darunter, wenn eingeschaltet, die **Rangliste** als eigener hervorgehobener Block (seit F50): Überschrift „🏆 Rangliste“ mit „Punkte der letzten 7 Tage“, groß der eigene Platz („Platz 2 von 5“) und darunter der Abstand nach oben („Noch 36 Punkte bis Platz 1!“; auf Platz 1 „Du bist ganz vorne! Super!“ bzw. bei Gleichstand „Du teilst dir Platz 1 …“; allein „Noch übt hier nur du.“). Die Liste zeigt pro Zeile Platz (🥇🥈🥉 für 1–3, sonst „4.“), Avatar, Name, Titel und Wochenpunkte; gleiche Wochenpunkte = gleicher Platz; die eigene Zeile ist umrandet. Ohne eigene Zeile (z. B. Admin) fehlt die Platz-Zeile. Danach Speicherstatus, „Neue Vokabeln laden“, „Verwaltung“ (nur Admin), „Abmelden“, „Mein Look“. Bereich **Abzeichen**: „Für alles zusammen“ und je Set eine Gruppe; verdiente Abzeichen farbig mit Datum („seit 5.12.2026“), offene grau mit Beschreibung, was dafür nötig ist. Ganz unten der Abschnitt **„So funktioniert's“** mit allen Erklärungen (seit F38). |
-| **So funktioniert's** (Overlay, seit F38) | Fenster über der Startseite mit „Schließen“ oben und „Alles klar!“ unten; nur der Inhalt scrollt. Acht Abschnitte mit Symbol und 2–4 kurzen Sätzen in Du-Form: Was heißt „fällig“? (Karteikasten, Pausen 1/3/7/14/30 Tage, Erkennen und Schreiben getrennt), Meine schwierigen Wörter (seit F08), Flamme und Serie, Tagesaufgabe (drei Wege, +50 Bonus), Schilde (Joker), Level und Punkte (mit Tabelle der Schwellen für Level 2–6), Sterne pro Unit, Abzeichen (mit Knopf „Zu meinen Abzeichen“ → Reiter „Ich“). Öffnet sich beim Antippen von Flamme, Schild oder Level-Balken direkt beim passenden Abschnitt (kurz gelb hinterlegt) und **einmalig automatisch** beim ersten Start nach dem Update. Schließt auch per Escape oder Tipp neben das Fenster. |
+| **So funktioniert's** (Overlay, seit F38) | Fenster über der Startseite mit „Schließen“ oben und „Alles klar!“ unten; nur der Inhalt scrollt. Acht Abschnitte mit Symbol und 2–4 kurzen Sätzen in Du-Form: Was heißt „fällig“? (Karteikasten, Pausen 1/3/7/14/30 Tage, Erkennen und Schreiben getrennt, Langzeit-Check nach 90/180 Tagen), Meine schwierigen Wörter (seit F08), Flamme und Serie, Tagesaufgabe (drei Wege, +50 Bonus), Schilde (Joker), Level und Punkte (mit Tabelle der Schwellen für Level 2–6), Sterne pro Unit, Abzeichen (mit Knopf „Zu meinen Abzeichen“ → Reiter „Ich“). Öffnet sich beim Antippen von Flamme, Schild oder Level-Balken direkt beim passenden Abschnitt (kurz gelb hinterlegt) und **einmalig automatisch** beim ersten Start nach dem Update. Schließt auch per Escape oder Tipp neben das Fenster. |
 
 Oben rechts steht immer eine Statusanzeige: „gespeichert“ oder „N wartet auf Internet“.
 
@@ -372,9 +373,25 @@ Jedes Wort hat zwei unabhängige Stufen: **Erkennen** und **Abrufen**. Ziel ist 
 | 3 | im Kasten | 7 Tagen |
 | 4 | im Kasten | 14 Tagen |
 | 5 | im Kasten | 30 Tagen |
-| 6 | gelernt | nie wieder |
+| 6 | gelernt | Abrufen: **Langzeit-Check** nach 90 Tagen, nach bestandenem Check nach 180 Tagen (seit F05). Erkennen: nie wieder |
 
-Konstanten im Code: `INTERVAL_DAYS = {1:1, 2:3, 3:7, 4:14, 5:30}`, `LEARNED = 6`, `RECALL_FROM = 2`, `MAX_REPEAT = 2`.
+Konstanten im Code: `INTERVAL_DAYS = {1:1, 2:3, 3:7, 4:14, 5:30}`, `CHECK_DAYS = [90, 180]`, `CHECK_FAIL_BOX = 4`, `LEARNED = 6`, `RECALL_FROM = 2`, `MAX_REPEAT = 2`. Abstand je Stufe: `intervalOf(box, checks)`, Fälligkeit: `dueDayOf(p)` / `rowDue(dir, p, heute)`, Übergänge: `stepOf(dir, p, ergebnis)`, alle in `rules.js` mit Tests.
+
+### Langzeit-Check (seit F05)
+
+Schulvokabeln werden über Jahre gebraucht, deshalb kommt ein gelerntes Wort beim **Abrufen** (Schreiben) zurück:
+
+| Ergebnis beim Check | Abrufen | `checks` | nächster Check |
+|---|---|---|---|
+| richtig | bleibt 6 (gelernt) | +1 | nach 180 Tagen |
+| fast richtig | bleibt 6 (gelernt), Karte kommt am Rundenende noch einmal | bleibt | im selben Abstand wie zuletzt (90 oder 180 Tage) |
+| falsch | **→ 4**, Karte kommt am Rundenende noch einmal | → 0 | – (wieder Stufe 4 → 5 → 6, danach erneut 90 Tage) |
+
+- Der Check ist eine normale Abrufen-Karte in „Heute fällig“ (Varianten Schreiben und Gemischt), zählt für die Fällig-Zahlen, die Tagesaufgabe und gibt Punkte wie jede Abrufen-Karte. Oben auf der Karte steht „Langzeit-Check“ statt „Wiederholen“, richtig beantwortet „Richtig! Das sitzt immer noch.“
+- Zählen `right_count`/`wrong_count` wie sonst. Die Abdeckungsregel für Erkennen gilt auch hier (Erkennen auf Stufe 6 ist aber nie fällig).
+- Falsch beim Check: Das Wort ist nicht mehr gelernt. Sterne (★★★ braucht überall Stufe 6) und „x Wörter sicher“ können sinken, verdiente Abzeichen bleiben.
+- Die Wortliste zeigt bei einem fälligen Check im Tooltip „gelernt, Langzeit-Check heute“.
+- Ohne Migration (Spalte `checks` fehlt) lädt die App den Lernstand ohne die Spalte und lädt sie nicht hoch (`hasChecks` in `sync.js`, erkannt am Fehlercode 42703). Dann gilt jeder Check als erster (90 Tage).
 
 ### Übergänge (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch)
 
@@ -392,8 +409,8 @@ Neue Wörter: richtig → Erkennen 1, falsch → ebenfalls Erkennen 1. Da Erkenn
 
 - Rechnet die App selbst, also auch offline.
 - Tage werden als **lokale Kalendertage** gezählt (`dayNum` = Tage seit 1970 in lokaler Zeit), damit „morgen“ um Mitternacht beginnt.
-- Eine Karte (Wort + Richtung) ist fällig, wenn: Zeile vorhanden **und** Stufe 1–5 **und** `heute ≥ Tag(last_seen) + Intervall(Stufe)`, beim Abrufen zusätzlich **Erkennen ≥ 2**. Fehlt `last_seen`, ist die Karte sofort fällig.
-- Stufe 0 und 6 sind nie fällig.
+- Eine Karte (Wort + Richtung) ist fällig, wenn: Zeile vorhanden **und** Stufe 1–5 (Abrufen: 1–6) **und** `heute ≥ Tag(last_seen) + Intervall(Stufe)`, beim Abrufen zusätzlich **Erkennen ≥ 2**. Fehlt `last_seen`, ist die Karte sofort fällig.
+- Stufe 0 ist nie fällig, Stufe 6 nur beim Abrufen als Langzeit-Check (seit F05).
 - Die Zahl „heute fällig“ und „Gemischt“ zählen **Wörter** (mindestens eine Richtung fällig), „Schreiben“ und „Erkennen“ die Karten ihrer Richtung. Nach der Migration sind meist beide Richtungen gleichzeitig fällig; „Gemischt“ und „Schreiben“ erledigen dann durch die Abdeckungsregel beide auf einmal.
 
 ### Limit für neue Wörter
@@ -478,7 +495,7 @@ Tagesbonus +50, egal über welchen Weg. Neue Wörter werden pro Set mit dessen T
 
 ### Erklärung für Kinder: „So funktioniert's“ (seit F38)
 
-Text und Aufbau in `helpHtml()` (`js/app/views.js`), dieselbe Funktion für das Overlay (`openHelp(abschnitt)`, `closeHelp()`) und den Abschnitt im Reiter „Ich“ (`#helpInline`, neu gerendert in `renderProfile()`). **Alle Zahlen kommen aus den Konstanten in `rules.js`**: `MILESTONES`, `LEVEL_BADGES` (Satz im Level-Abschnitt), `DAY_MIN_WORDS`, `DAY_MIN_RECALL`, `FREE_MIN_WORDS`, `DAY_BONUS`, `JOKER_MAX`, `POINTS`, `INTERVAL_DAYS` (Pausen im Fällig-Abschnitt), `levelStart()` für die Level-Tabelle (Level 2–6). Die Abschnitte haben `data-sec` = `due`, `streak`, `day`, `joker`, `level`, `stars`, `badges`; Flamme, Schild und Level-Balken sind Knöpfe mit `data-help` und springen zum jeweiligen Abschnitt. `maybeShowHelp()` am Ende von `afterLoad()` (`main.js`) zeigt das Overlay einmal pro Person und Gerät (`helpseen`), aber nur wenn die Startseite sichtbar ist. Der Level-Abschnitt sagt auch, dass Set-Karten nur Wortpunkte ohne Bonus zeigen (vgl. Nr. 74).
+Text und Aufbau in `helpHtml()` (`js/app/views.js`), dieselbe Funktion für das Overlay (`openHelp(abschnitt)`, `closeHelp()`) und den Abschnitt im Reiter „Ich“ (`#helpInline`, neu gerendert in `renderProfile()`). **Alle Zahlen kommen aus den Konstanten in `rules.js`**: `MILESTONES`, `LEVEL_BADGES` (Satz im Level-Abschnitt), `DAY_MIN_WORDS`, `DAY_MIN_RECALL`, `FREE_MIN_WORDS`, `DAY_BONUS`, `JOKER_MAX`, `POINTS`, `INTERVAL_DAYS` (Pausen im Fällig-Abschnitt), `CHECK_DAYS` (Langzeit-Check im Fällig-Abschnitt, seit F05), `levelStart()` für die Level-Tabelle (Level 2–6). Die Abschnitte haben `data-sec` = `due`, `streak`, `day`, `joker`, `level`, `stars`, `badges`; Flamme, Schild und Level-Balken sind Knöpfe mit `data-help` und springen zum jeweiligen Abschnitt. `maybeShowHelp()` am Ende von `afterLoad()` (`main.js`) zeigt das Overlay einmal pro Person und Gerät (`helpseen`), aber nur wenn die Startseite sichtbar ist. Der Level-Abschnitt sagt auch, dass Set-Karten nur Wortpunkte ohne Bonus zeigen (vgl. Nr. 74).
 
 ### Freischaltungen pro Level (seit F31)
 
@@ -700,7 +717,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 1. ~~**Neues Wort falsch = neues Wort richtig.** „Fast richtig“ ließ neue Wörter auf Stufe 0.~~ **✓ Phase 1:** Neue Wörter starten mit Erkennen, das kein „fast richtig“ kennt. Richtig und falsch führen weiterhin beide auf Erkennen 1 (gewollt, siehe `KONZEPT.md`).
 2. **„Fast richtig“ zählt als `wrong_count`** (gilt weiter, nur noch beim Abrufen).
 3. ~~**Keine Wiederholung innerhalb der Runde.**~~ **✓ Phase 1:** Falsche und fast richtige Karten kommen am Rundenende noch einmal (max. 2-mal, ohne Wirkung auf Stufen und Punkte).
-4. **Stufe 6 ist endgültig.** Gelernte Wörter kommen nie wieder (kein Langzeit-Check).
+4. ~~**Stufe 6 ist endgültig.** Gelernte Wörter kamen nie wieder.~~ **✓ F05:** Langzeit-Check beim Schreiben nach 90 Tagen, danach alle 180 Tage; falsch → Stufe 4.
 5. ~~**Karteikarten-Modus** mit Selbsteinschätzung wirkte wie der Schreib-Modus, keine getrennten Stufen pro Richtung.~~ **✓ Phase 1:** Zwei Richtungen mit eigenen Stufen; Erkennen per Multiple Choice statt Selbsteinschätzung.
 6. ~~**„Fast richtig“-Schwelle** nutzte die Länge des ganzen `en`-Texts.~~ **✓ Phase 1:** Die Länge der verglichenen Alternative zählt. Weiterhin gilt: Wörter unter 4 Zeichen kennen kein „fast richtig“.
 7. Fremdsprachen außer Englisch: Akzente müssen exakt stimmen; Bindestrich vs. Leerzeichen ist nur „fast richtig“.

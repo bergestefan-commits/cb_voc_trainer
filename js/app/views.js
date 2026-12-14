@@ -134,7 +134,9 @@ function helpHtml(inOverlay){
       "<p>„Fällig“ heißt: Dieses Wort ist heute wieder dran.</p>" +
       "<p>Jedes Wort wandert durch einen Karteikasten. Weißt du es, kommt es erst nach einer längeren Pause wieder: nach " + andList(gaps) + " Tagen. " +
       "Weißt du es nicht, kommt es schon morgen wieder.</p>" +
-      "<p>Erkennen und Schreiben zählen getrennt. Hast du ein Wort oft genug richtig geschrieben, ist es gelernt und kommt nicht mehr dran.</p>" +
+      "<p>Erkennen und Schreiben zählen getrennt. Hast du ein Wort oft genug richtig geschrieben, ist es gelernt.</p>" +
+      "<p>Gelernte Wörter kommen nach " + CHECK_DAYS[0] + " Tagen einmal zum <b>Langzeit-Check</b> zurück. Weißt du es noch, bleibt es gelernt " +
+      "und kommt erst nach " + CHECK_DAYS[1] + " Tagen wieder. Weißt du es nicht mehr, übst du es wieder öfter, bis es richtig sitzt.</p>" +
       "<p>Gibt es für ein Wort mehrere Übersetzungen, reicht beim Schreiben eine davon.</p>" +
       "<p>Übst du ein paar Tage nicht, sammeln sich fällige Wörter an. Das ist nicht schlimm, du holst sie einfach nach.</p>"),
     sec("hard", "💪", "Meine schwierigen Wörter",
@@ -309,7 +311,7 @@ $("dueOther").onclick = () => { unitsOff = new Set(); saveUnits(); renderHome();
 let listUnit = "";
 function dotsHtml(w, dir){
   const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : "erkennen";
-  const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
+  const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" + (isDue(w, dir) ? ", Langzeit-Check heute" : "") : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
   return '<span class="dots" title="' + name + ": " + state + '" aria-label="' + name + " Stufe " + lvl + " von " + LEARNED + '">' +
     Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
 }

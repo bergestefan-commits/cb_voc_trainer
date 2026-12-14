@@ -15,6 +15,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
+  intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -421,3 +422,64 @@ test("F08: schwierige Wörter sind eine Übungsrunde: keine Punkte, zählen für
     same(rankingInfo([]), { places: [], me: null });
   });
 }
+
+/* ---------- Langzeit-Check gelernter Wörter (F05) ---------- */
+// Zeile mit letzter Übung n Tage vor "heute" (lokaler Kalendertag, mittags wegen Zeitumstellung).
+const T = R.dayNum(new Date(2026, 11, 14, 12));
+const ago = n => new Date(2026, 11, 14 - n, 12).toISOString();
+const rowOf = (box, n, checks = 0) => ({ box, right_count: 5, wrong_count: 0, last_seen: ago(n), checks });
+
+test("F05: Abstände: Stufen 1–5 wie bisher, gelernt 90 Tage, nach bestandenem Check 180", () => {
+  for (const b of [1, 2, 3, 4, 5]) assert.equal(R.intervalOf(b, 0), R.INTERVAL_DAYS[b]);
+  assert.equal(R.intervalOf(6, 0), 90);
+  assert.equal(R.intervalOf(6, undefined), 90);
+  assert.equal(R.intervalOf(6, 1), 180);
+  assert.equal(R.intervalOf(6, 5), 180);
+});
+test("F05: gelerntes Wort beim Schreiben erst nach 90 Tagen fällig", () => {
+  assert.equal(R.rowDue("recall", rowOf(6, 89), T), false);
+  assert.equal(R.rowDue("recall", rowOf(6, 90), T), true);
+  assert.equal(R.rowDue("recall", rowOf(6, 400), T), true);
+});
+test("F05: nach bestandenem Check erst nach 180 Tagen wieder fällig", () => {
+  assert.equal(R.rowDue("recall", rowOf(6, 179, 1), T), false);
+  assert.equal(R.rowDue("recall", rowOf(6, 180, 1), T), true);
+});
+test("F05: Erkennen auf Stufe 6 kommt nie zurück, Stufe 0 nie fällig", () => {
+  assert.equal(R.rowDue("recognize", rowOf(6, 1000), T), false);
+  assert.equal(R.rowDue("recall", rowOf(0, 1000), T), false);
+  assert.equal(R.rowDue("recall", null, T), false);
+});
+test("F05: Stufen 1–5 unverändert fällig", () => {
+  assert.equal(R.rowDue("recall", rowOf(5, 29), T), false);
+  assert.equal(R.rowDue("recall", rowOf(5, 30), T), true);
+  assert.equal(R.rowDue("recognize", rowOf(1, 1), T), true);
+  assert.equal(R.rowDue("recognize", rowOf(1, 0), T), false);
+});
+test("F05: Fälligkeitstag ohne letzte Übung = sofort", () => {
+  assert.equal(R.dueDayOf({ box: 6, last_seen: null }), -Infinity);
+  assert.equal(R.dueDayOf(rowOf(6, 10)), T - 10 + 90);
+});
+test("F05: Check richtig: bleibt gelernt, Check-Zähler +1", () => {
+  same(R.stepOf("recall", rowOf(6, 90), "ok"), { box: 6, checks: 1 });
+  same(R.stepOf("recall", rowOf(6, 180, 1), "ok"), { box: 6, checks: 2 });
+});
+test("F05: Check fast richtig: bleibt gelernt, Abstand wie zuletzt", () => {
+  same(R.stepOf("recall", rowOf(6, 90), "near"), { box: 6, checks: 0 });
+  same(R.stepOf("recall", rowOf(6, 180, 1), "near"), { box: 6, checks: 1 });
+});
+test("F05: Check falsch: zurück auf Stufe 4, Zähler auf 0", () => {
+  same(R.stepOf("recall", rowOf(6, 180, 2), "no"), { box: R.CHECK_FAIL_BOX, checks: 0 });
+  assert.equal(R.CHECK_FAIL_BOX, 4);
+});
+test("F05: normale Stufen wie bisher; Stufe 6 neu erreicht startet mit 0 Checks", () => {
+  same(R.stepOf("recall", rowOf(5, 30), "ok"), { box: 6, checks: 0 });
+  same(R.stepOf("recall", rowOf(3, 7), "near"), { box: 3, checks: 0 });
+  same(R.stepOf("recall", rowOf(4, 14), "no"), { box: 1, checks: 0 });
+  same(R.stepOf("recognize", null, "ok"), { box: 1, checks: 0 });
+  same(R.stepOf("recognize", null, "no"), { box: 1, checks: 0 });
+  // Erkennen auf Stufe 6 ist kein Check
+  assert.equal(R.isCheck("recognize", rowOf(6, 100)), false);
+  assert.equal(R.isCheck("recall", rowOf(6, 100)), true);
+  assert.equal(R.isCheck("recall", rowOf(5, 100)), false);
+});

@@ -21,6 +21,18 @@ function upgradeRewards(k){
   LS.set(k + "rewardsv", 2);
   LS.set(k + "days", days); LS.set(k + "dayqueue", dayQueue); LS.set(k + "deckdays", deckDays); LS.set(k + "deckdayqueue", deckDayQueue);
 }
+// F05: progress.checks (bestandene Langzeit-Checks) kommt mit migration-langzeit-check.sql. Fehlt die Spalte noch,
+// lädt die App ohne sie und lädt sie auch nicht hoch (dann zählt jeder Check wie der erste: 90 Tage).
+let hasChecks = true;
+async function fetchProgress(){
+  const q = cols => fetchAll(() => sb.from("progress").select(cols).eq("user_id", user.id).order("word_id").order("direction"));
+  const base = "word_id,direction,box,right_count,wrong_count,last_seen";
+  const r = await q(base + ",checks");
+  if (!r.error) { hasChecks = true; return r; }
+  if (r.error.code !== "42703") return r;   // anderer Fehler (z. B. offline): nichts umstellen
+  hasChecks = false;                        // 42703 = Spalte gibt es nicht
+  return q(base);
+}
 async function refreshFromServer(){
   if (!user) return false;
   try {
@@ -28,7 +40,7 @@ async function refreshFromServer(){
       sb.from("profiles").select("id,username,display_name,role").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
       fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,hint,sort").order("sort").order("id")),
-      fetchAll(() => sb.from("progress").select("word_id,direction,box,right_count,wrong_count,last_seen").eq("user_id", user.id).order("word_id").order("direction")),
+      fetchProgress(),
       sb.from("deck_access").select("deck_id,new_per_day").eq("user_id", user.id)
     ]);
     if (p.error || d.error || v.error || pr.error || a.error) throw (p.error || d.error || v.error || pr.error || a.error);
@@ -36,7 +48,7 @@ async function refreshFromServer(){
     access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
     keepVisibleDecks();
     const fresh = {};
-    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen };
+    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen, checks: r.checks || 0 };
     for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win
     progress = fresh;
     const k = "u." + user.id + ".";
@@ -115,7 +127,9 @@ async function flush(){
   if (!pendingCount()) { updateSync(); return; }
   flushing = true;
   const uid = user.id;
-  await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction, ...r, updated_at: now }; },
+  await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction,
+      box: r.box, right_count: r.right_count || 0, wrong_count: r.wrong_count || 0, last_seen: r.last_seen,
+      ...(hasChecks ? { checks: r.checks || 0 } : {}), updated_at: now }; },
     { onConflict: "user_id,word_id,direction" });
   await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
     { onConflict: "profile_id,datum" });

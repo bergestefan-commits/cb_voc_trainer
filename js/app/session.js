@@ -10,7 +10,7 @@ function pickRound(kind, dir){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDay(row(a.w, a.dir)) - dueDay(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
@@ -40,7 +40,9 @@ $("quit").onclick = () => { S = null; flush(); show("practice"); };
 function renderCard(){
   const c = S.round[S.i], w = c.w;
   const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : "Frei";
-  $("counter").textContent = (c.rep ? "Nochmal" : kind) + " · " + (S.i + 1) + " von " + S.round.length;
+  // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
+  const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
+  $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true;
@@ -90,7 +92,8 @@ function grade(res){
   $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
   const solution = c.dir === "recall" ? w.en : w.de;
-  const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
+  const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
+  const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
   fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   record(c, res);
@@ -116,14 +119,17 @@ function record(c, res){
   S.results.push({ w, dir, res });
   if (scored) {
     if (S.kind === "new") markIntroduced(w.id);
-    const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0 };
+    const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 };
     const now = new Date().toISOString();
+    // richtig: eine Stufe hoch, fast richtig: bleibt, falsch: zurück auf Stufe 1;
+    // Langzeit-Check eines gelernten Worts: bleibt gelernt oder zurück auf Stufe 4 (stepOf in rules.js, F05)
+    const step = stepOf(dir, p, res);
     const r = {
-      // richtig: eine Stufe hoch, fast richtig: bleibt, falsch: zurück auf Stufe 1
-      box: res === "ok" ? Math.min(LEARNED, p.box + 1) : res === "near" ? p.box : 1,
+      box: step.box,
       right_count: p.right_count + (res === "ok" ? 1 : 0),
       wrong_count: p.wrong_count + (res === "ok" ? 0 : 1),
-      last_seen: now
+      last_seen: now,
+      checks: step.checks
     };
     setRow(w, dir, r);
     // Schreiben deckt Erkennen mit ab: richtig geschrieben und Erkennen heute auch fällig → Erkennen +1,
