@@ -24,6 +24,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
 | `supabase/migration-neue-pro-tag.sql` | Einmalig: „Neue pro Tag“ standardmäßig ohne Limit, keine Obergrenze 50 |
 | `supabase/migration-freischaltungen.sql` | Einmalig: Avatar, Farbe und Titel pro Profil (Freischaltungen pro Level) |
+| `supabase/migration-langzeit-check.sql` | Einmalig (F05): Spalte `progress.checks` für den Langzeit-Check gelernter Wörter |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
@@ -253,6 +254,10 @@ bekommt „ohne Limit“; andere Werte bleiben. Die alte App-Version nimmt bei l
 **Freischaltungen pro Level (F31, Dezember 2026):** `supabase/migration-freischaltungen.sql` einmal im SQL Editor ausführen, **bevor** die neue App-Version hochgeladen wird.
 Sie legt in `profiles` drei leere Spalten an (Avatar, Farbe, Titel), die Funktion `set_look()`, mit der jedes Kind nur seine eigene Auswahl speichert,
 und erweitert die Rangliste um Avatar und Titel. Ohne die Migration läuft die App weiter, die Auswahl bleibt dann nur auf dem Gerät.
+
+**Langzeit-Check gelernter Wörter (F05, Dezember 2026):** `supabase/migration-langzeit-check.sql` einmal im SQL Editor ausführen, **bevor** die neue App-Version hochgeladen wird.
+Sie legt in `progress` die Spalte `checks` an (Default 0), die zählt, wie oft ein gelerntes Wort den Langzeit-Check bestanden hat. Lernstand bleibt, wie er ist.
+Ohne die Migration läuft die App weiter, dann kommt jedes gelernte Wort einfach alle 90 statt später alle 180 Tage zum Check.
 
 ## 5. Vokabelsets (mehrere Sprachen oder Lernende)
 

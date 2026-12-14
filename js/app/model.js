@@ -5,7 +5,7 @@ let user = null;         // {id, username, display_name, role}
 let vocab = [];          // [{id, deck, unit, en, de, hint, sort}] – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
-let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen}
+let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen, checks}
 let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen werden muss
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
@@ -32,13 +32,14 @@ function upgradeMap(m){
   return changed;
 }
 function recallOpen(w){ return boxOf(w, "recognize") >= RECALL_FROM; }
-function dueDay(p){ return p.last_seen ? dayNum(p.last_seen) + INTERVAL_DAYS[p.box] : -Infinity; }
+// Fällig nach Stufe und letzter Übung; gelernte Wörter beim Schreiben zum Langzeit-Check (rowDue in rules.js, F05).
 function isDue(w, dir, today){
   const p = row(w, dir);
-  if (!p || p.box < 1 || p.box >= LEARNED) return false;
   if (dir === "recall" && !recallOpen(w)) return false;
-  return (today == null ? dayNum(Date.now()) : today) >= dueDay(p);
+  return rowDue(dir, p, today == null ? dayNum(Date.now()) : today);
 }
+// Ist diese Karte gerade ein Langzeit-Check (Schreiben eines gelernten Worts, F05)?
+function checkCard(w, dir){ return isCheck(dir, row(w, dir)); }
 // Pro Wort: Unit und ob Schreiben (rc) bzw. Erkennen (rg) heute fällig ist (Eingabe für die Regeln in rules.js).
 function dueEntries(list){
   const t = dayNum(Date.now());

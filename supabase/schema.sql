@@ -469,6 +469,12 @@ grant execute on function public.ranking(date) to authenticated;
 -- Kontrolle:
 -- select username, avatar, theme, title from public.profiles order by username;
 
+-- ========== Langzeit-Check gelernter Wörter (identisch mit migration-langzeit-check.sql, F05) ==========
+-- progress.checks = bestandene Langzeit-Checks seit dem letzten Erreichen von Stufe 6 (0 = noch keiner).
+alter table public.progress add column if not exists checks smallint not null default 0;
+alter table public.progress drop constraint if exists progress_checks_check;
+alter table public.progress add constraint progress_checks_check check (checks >= 0);
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;
