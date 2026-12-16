@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  exampleVisible, importText, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -482,4 +482,27 @@ test("F05: normale Stufen wie bisher; Stufe 6 neu erreicht startet mit 0 Checks"
   assert.equal(R.isCheck("recognize", rowOf(6, 100)), false);
   assert.equal(R.isCheck("recall", rowOf(6, 100)), true);
   assert.equal(R.isCheck("recall", rowOf(5, 100)), false);
+});
+
+/* ---------- F57: Beispielsatz ---------- */
+test("exampleVisible: nach der Antwort immer", () => {
+  for (const kind of ["new", "due", "free", "hard"]) for (const dir of ["recognize", "recall"])
+    assert.equal(R.exampleVisible(kind, dir, true), true);
+});
+test("exampleVisible: vor der Antwort nur Erkennen in Neue Wörter", () => {
+  assert.equal(R.exampleVisible("new", "recognize", false), true);
+  assert.equal(R.exampleVisible("new", "recall", false), false);
+  for (const kind of ["due", "free", "hard"]) for (const dir of ["recognize", "recall"])
+    assert.equal(R.exampleVisible(kind, dir, false), false);
+});
+test("importText: fehlt das Feld, bleibt der alte Wert", () => {
+  assert.equal(R.importText(undefined, "alt", 200), "alt");
+  assert.equal(R.importText(null, "alt", 200), "alt");
+  assert.equal(R.importText(undefined, undefined, 200), null);
+});
+test("importText: leer löscht, Text wird getrimmt und gekürzt", () => {
+  assert.equal(R.importText("", "alt", 200), null);
+  assert.equal(R.importText("   ", "alt", 200), null);
+  assert.equal(R.importText("  Hi there.  ", null, 200), "Hi there.");
+  assert.equal(R.importText("x".repeat(250), null, R.EXAMPLE_MAX).length, 200);
 });

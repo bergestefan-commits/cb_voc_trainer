@@ -47,6 +47,10 @@ create table if not exists public.profiles (
 );
 -- Hinweis für die Abrufen-Richtung bei mehrdeutigem Deutsch (z. B. "zum Sitzen" bei "Bank").
 alter table public.vocab add column if not exists hint text;
+-- F57: Beispielsatz in der Fremdsprache (optional, höchstens 200 Zeichen).
+alter table public.vocab add column if not exists example text;
+alter table public.vocab drop constraint if exists vocab_example_len;
+alter table public.vocab add constraint vocab_example_len check (example is null or char_length(example) <= 200);
 
 -- Lernstand: eine Zeile pro Kind, Wort und Richtung.
 -- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).

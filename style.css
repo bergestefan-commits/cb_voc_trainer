@@ -68,6 +68,8 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .feedback.no{background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
 .feedback.info{background:color-mix(in srgb,var(--ink) 10%,var(--sheet));font-weight:600}
 .feedback .correct{font-family:var(--display);font-size:1.2rem;color:var(--ink);display:block}
+.card .example{font-size:.95rem;color:var(--muted);font-style:italic;overflow-wrap:anywhere;margin-top:.6rem}
+ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 .card .hint{font-size:1rem;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
 /* Erkennen: Multiple Choice */
 .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}

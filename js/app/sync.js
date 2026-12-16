@@ -33,13 +33,24 @@ async function fetchProgress(){
   hasChecks = false;                        // 42703 = Spalte gibt es nicht
   return q(base);
 }
+// F57: vocab.example kommt mit migration-beispielsatz.sql. Fehlt die Spalte noch (42703), lädt die App ohne Beispielsätze.
+let hasExample = true;
+async function fetchVocab(){
+  const q = cols => fetchAll(() => sb.from("vocab").select(cols).order("sort").order("id"));
+  const base = "id,deck,unit,en,de,hint,sort";
+  const r = await q(base + ",example");
+  if (!r.error) { hasExample = true; return r; }
+  if (r.error.code !== "42703") return r;   // anderer Fehler (z. B. offline): nichts umstellen
+  hasExample = false;
+  return q(base);
+}
 async function refreshFromServer(){
   if (!user) return false;
   try {
     const [p, d, v, pr, a] = await Promise.all([
       sb.from("profiles").select("id,username,display_name,role").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
-      fetchAll(() => sb.from("vocab").select("id,deck,unit,en,de,hint,sort").order("sort").order("id")),
+      fetchVocab(),
       fetchProgress(),
       sb.from("deck_access").select("deck_id,new_per_day").eq("user_id", user.id)
     ]);

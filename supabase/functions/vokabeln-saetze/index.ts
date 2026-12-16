@@ -1,0 +1,110 @@
+// Supabase Edge Function "vokabeln-saetze" (F57)
+// Schreibt zu vorhandenen Vokabeln je einen kurzen Beispielsatz in der Fremdsprache.
+// Nur für Admins. Die Wörter gehen an die Claude-API von Anthropic, der
+// API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
+// Gespeichert wird hier nichts: admin.html zeigt die Sätze in der Import-Vorschau.
+
+import Anthropic from "npm:@anthropic-ai/sdk";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const MAX_WORDS = 40;
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    words: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "id des Worts, unverändert aus der Eingabe" },
+          example: { type: "string", description: "Beispielsatz in der Fremdsprache, sonst leer" },
+        },
+        required: ["id", "example"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["words"],
+  additionalProperties: false,
+};
+
+const system = (lang: string) => `Du schreibst Beispielsätze für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch, meist Kinder).
+
+Regeln:
+- Pro Wort genau ein kurzer, einfacher Satz auf ${lang}: höchstens 12 Wörter, Wortschatz der Klassenstufe, kindgerecht, ohne echte Personen.
+- Das Wort kommt genau so im Satz vor, wie es in "en" steht (bei Alternativen mit " / " das erste).
+- "de" und "hint" legen fest, welche Bedeutung gemeint ist.
+- Ist "en" selbst schon ein Satz, lass "example" leer.
+- Gib zu jeder id aus der Eingabe genau einen Eintrag zurück, die id unverändert.`;
+
+const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
+
+  // Nur Admins dürfen die (kostenpflichtige) Auswertung auslösen.
+  const sb = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
+  );
+  const { data: isAdmin, error: authError } = await sb.rpc("is_admin");
+  if (authError || isAdmin !== true) return json({ error: "Nur für Admins." }, 403);
+
+  let body: { lang_name?: unknown; words?: unknown };
+  try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
+  const input = (Array.isArray(body.words) ? body.words : [])
+    .map((w: { id?: unknown; en?: unknown; de?: unknown; hint?: unknown }) => ({
+      id: String(w?.id ?? ""), en: String(w?.en ?? "").slice(0, 200), de: String(w?.de ?? "").slice(0, 200), hint: String(w?.hint ?? "").slice(0, 200),
+    }))
+    .filter((w: { id: string; en: string }) => w.id && w.en);
+  if (!input.length) return json({ error: "Keine Wörter erhalten." }, 400);
+  if (input.length > MAX_WORDS) return json({ error: "Höchstens " + MAX_WORDS + " Wörter pro Aufruf." }, 413);
+
+  try {
+    const msg = await anthropic.beta.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      system: system(lang),
+      messages: [{ role: "user", content: "Wörter (JSON):\n" + JSON.stringify(input) }],
+    } as any);
+
+    if (msg.stop_reason === "refusal") return json({ error: "Claude hat die Wörter nicht ausgewertet." }, 422);
+    if (msg.stop_reason === "max_tokens") return json({ error: "Zu viele Wörter auf einmal." }, 422);
+    const text = msg.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
+    if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
+    const out = JSON.parse(text.text);
+    const ids = new Set(input.map((w: { id: string }) => w.id));
+    const words = (Array.isArray(out.words) ? out.words : [])
+      .map((w: { id?: unknown; example?: unknown }) => ({ id: String(w.id ?? ""), example: String(w.example ?? "").trim().slice(0, 200) }))
+      .filter((w: { id: string; example: string }) => ids.has(w.id) && w.example);
+    return json({ words });
+  } catch (e) {
+    console.error(e);
+    if (e instanceof Anthropic.APIError) {
+      const err = e as { status?: number; message: string };
+      const status = err.status ?? 502;
+      const hint = status === 401 ? "Der Claude-API-Schlüssel fehlt, ist falsch oder abgelaufen. Leg in der Anthropic Console einen neuen an und trag ihn in Supabase unter Edge Functions → Secrets als ANTHROPIC_API_KEY ein."
+        : status === 402 || /credit|billing/i.test(err.message) ? "Das Guthaben bei Anthropic ist aufgebraucht. Lade in der Anthropic Console unter Billing nach."
+        : status === 429 ? "Gerade zu viele Anfragen. Versuch es gleich nochmal."
+        : status === 529 || status >= 500 ? "Claude ist gerade überlastet. Versuch es gleich nochmal."
+        : "Claude-Fehler: " + err.message;
+      return json({ error: hint }, 502);
+    }
+    return json({ error: "Auswertung fehlgeschlagen." }, 500);
+  }
+});

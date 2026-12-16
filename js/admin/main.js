@@ -294,11 +294,16 @@ function personRow(p, ctx){
 $("reloadKids").onclick = async () => { await loadDecks(); loadKids(); };
 
 /* ---------- vocab table ---------- */
+let hasExample = true;   // F57: false, solange migration-beispielsatz.sql fehlt
 async function loadVocab(){
   let data;
-  try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
-  catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="5">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
-  vocab = data; renderFilter(); renderVocab(); renderDecks(); loadKids();
+  try {
+    // F57: ohne migration-beispielsatz.sql gibt es die Spalte example noch nicht (42703): dann ohne sie laden
+    try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,sort", ["sort", "id"]); hasExample = true; }
+    catch (error) { if (error.code !== "42703") throw error; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
+  }
+  catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
+  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); loadKids();
 }
 function renderFilter(){
   const sel = $("unitFilter"), cur = sel.value;
@@ -320,13 +325,14 @@ function renderVocab(){
   const body = $("vocabBody"); body.innerHTML = "";
   for (const w of list) {
     const tr = document.createElement("tr");
-    for (const field of ["unit","en","de","hint"]) {
+    for (const field of hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]) {
       const td = document.createElement("td"); const inp = document.createElement("input");
       inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
-      if (field === "hint") inp.placeholder = "–";
+      if (field === "hint" || field === "example") inp.placeholder = "–";
+      if (field === "example") inp.maxLength = EXAMPLE_MAX;
       inp.onchange = async () => {
-        // Nur der Hinweis darf leer sein (wird dann entfernt).
-        const v = inp.value.trim() || (field === "hint" ? null : ""); if (v === "") { inp.value = w[field]; return; }
+        // Nur Hinweis und Beispielsatz dürfen leer sein (werden dann entfernt).
+        const v = inp.value.trim() || (field === "hint" || field === "example" ? null : ""); if (v === "") { inp.value = w[field]; return; }
         const { error } = await sb.from("vocab").update({ [field]: v }).eq("id", w.id);
         if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
         else { w[field] = v; inp.value = v || ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
@@ -355,15 +361,16 @@ function newId(unit, en, taken){
 }
 $("addForm").onsubmit = async e => {
   e.preventDefault();
-  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null;
+  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null;
   const deck = $("deckFilter").value;
   if (!deck) { alertMsg("Leg zuerst oben ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
   const taken = new Set(vocab.map(v => v.id));
   const row = { id: newId(unit, en, taken), deck, unit, en, de, hint, sort: nextSort() };
+  if (hasExample) row.example = example;
   const { error } = await sb.from("vocab").insert(row);
   if (error) { alertMsg("Konnte nicht hinzufügen: " + error.message); return; }
-  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addEn").focus();
+  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addEn").focus();
   alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab(); renderDecks();
 };
 function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
@@ -397,20 +404,26 @@ function parseImport(){
     // Hinweis optional. Fehlt das Feld, bleibt ein vorhandener Hinweis erhalten; "" löscht ihn.
     const hasHint = w.hint !== undefined && w.hint !== null;
     const newHint = hasHint ? (String(w.hint).trim() || null) : undefined;
+    // Beispielsatz (F57) genauso: fehlt das Feld, bleibt der vorhandene Satz; "" löscht ihn.
+    const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
     const key = u + "|" + en.toLowerCase();
     if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
     seen.add(key);
     const existing = (w.id && byId.get(w.id)) || byKey.get(key);
     if (existing) {
       const hint = hasHint ? newHint : (existing.hint || null);
-      const same = existing.en === en && existing.de === de && String(existing.unit) === u && (existing.hint || null) === hint;
-      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing,
-        row: { id: existing.id, deck, unit: u, en, de, hint, sort: existing.sort } });
+      const example = hasExample ? importText(w.example, existing.example || null, EXAMPLE_MAX) : null;
+      const same = existing.en === en && existing.de === de && String(existing.unit) === u && (existing.hint || null) === hint &&
+        (!hasExample || (existing.example || null) === example);
+      const row = { id: existing.id, deck, unit: u, en, de, hint, sort: existing.sort };
+      if (hasExample) row.example = example;
+      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row });
       continue;
     }
     const elsewhere = byEn.get(en.toLowerCase());
-    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null,
-      row: { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, hint: newHint || null, sort: sort++ } });
+    const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
+    if (hasExample) row.example = newExample;
+    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
   }
   return out;
 }
@@ -420,10 +433,11 @@ function renderPreview(){
   for (const p of pendingImport) {
     const tr = document.createElement("tr");
     const was = p.old && p.status === "ändern"
-      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + (p.old.hint ? " (" + esc(p.old.hint) + ")" : "") + "</div>"
+      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + (p.old.hint ? " (" + esc(p.old.hint) + ")" : "") +
+        (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
     tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) +
-      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td>";
+      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
       cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
@@ -452,7 +466,7 @@ $("previewBtn").onclick = () => {
   } catch (e) {
     pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
     msg.className = "feedback no"; msg.hidden = false;
-    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit und hint.";
+    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint und example (Beispielsatz).";
   }
 };
 $("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
@@ -503,7 +517,11 @@ $("photoIn").onchange = async () => {
     msg.textContent = "Lese Foto " + (i + 1) + " von " + files.length + " …";
     try {
       const r = await readPhoto(files[i], deck.lang_name);
-      for (const w of r.words || []) words.push(r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de });
+      for (const w of r.words || []) {
+        const o = r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de };
+        if (w.example) o.example = w.example;   // leere Sätze weglassen, damit sie vorhandene nicht löschen (F57)
+        words.push(o);
+      }
     } catch (e) { problems.push("Foto " + (i + 1) + ": " + (e.message || e)); }
   }
   $("photoBtn").classList.remove("busy"); $("previewBtn").disabled = false;
@@ -515,6 +533,46 @@ $("photoIn").onchange = async () => {
     msg.className = "feedback no";
     msg.textContent = "Ich konnte auf dem Foto keine Unit erkennen. Trag oben die Unit ein und tipp auf „Vorschau“.";
   }
+};
+
+/* ---------- Beispielsätze ergänzen (F57) ---------- */
+const EXAMPLE_BATCH = 40;   // so viele Wörter pro Aufruf der Funktion vokabeln-saetze
+async function askExamples(langName, words){
+  const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: langName, words } });
+  if (error) {
+    let m = "";
+    try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Auswertung ist nicht erreichbar. Ist die Funktion vokabeln-saetze in Supabase eingerichtet?");
+  }
+  return data.words || [];
+}
+$("exampleBtn").onclick = async () => {
+  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
+  if (!hasExample) { msg.className = "feedback no"; msg.textContent = "Führe zuerst migration-beispielsatz.sql in Supabase aus."; return; }
+  const deckId = $("deckFilter").value, f = $("unitFilter").value;
+  const deck = decks.find(d => d.id === deckId);
+  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f) && !(v.example || "").trim());
+  if (!deck || !todo.length) { msg.textContent = "Alle Wörter in dieser Auswahl haben schon einen Beispielsatz."; return; }
+  $("exampleBtn").disabled = true; $("previewBtn").disabled = true; $("importBtn").disabled = true;
+  const done = [], batches = Math.ceil(todo.length / EXAMPLE_BATCH); let problem = "";
+  for (let i = 0; i < batches; i++) {
+    msg.className = "feedback info"; msg.textContent = "Beispielsätze: Paket " + (i + 1) + " von " + batches + " …";
+    const part = todo.slice(i * EXAMPLE_BATCH, (i + 1) * EXAMPLE_BATCH);
+    try {
+      const res = await askExamples(deck.lang_name, part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })));
+      const byId = new Map(part.map(v => [v.id, v]));
+      for (const r of res) { const v = byId.get(r.id); if (v && r.example) done.push({ id: v.id, unit: String(v.unit), en: v.en, de: v.de, example: r.example }); }
+    } catch (e) { problem = e.message || String(e); break; }   // fertige Pakete bleiben erhalten
+  }
+  $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
+  if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Sätze geliefert."; return; }
+  $("importDeck").value = deckId;
+  $("importText").value = JSON.stringify(done, null, 1);
+  $("previewBtn").click();
+  const missing = todo.length - done.length;
+  if (problem) msg.textContent += " Achtung: " + problem + " Es fehlen noch " + missing + " Wörter, starte „Beispielsätze ergänzen“ später nochmal.";
+  else if (missing) msg.textContent += " Für " + missing + " Wörter gab es keinen Satz.";
+  msg.scrollIntoView({ block: "nearest" });
 };
 
 /* ---------- boot ---------- */
