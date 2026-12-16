@@ -141,6 +141,12 @@ Mehrere richtige Antworten trennst du mit ` / `, z. B. `grandad / grandfather`.
 Ist das Deutsche mehrdeutig, trag einen **Hinweis** ein (z. B. „zum Sitzen“ bei „Bank“). Er erscheint nur beim Schreiben unter dem deutschen Wort.
 Im Import-JSON heißt das Feld `hint`: `{"en": "bench", "de": "Bank", "hint": "zum Sitzen"}`.
 
+**Beispielsätze (F57):** Jedes Wort kann einen kurzen Beispielsatz in der Fremdsprache haben (höchstens 200 Zeichen). Er erscheint bei neuen Wörtern gleich auf der Karte und bei allen Wörtern nach der Antwort, nie vor dem Schreiben (sonst wäre die Lösung verraten). Im Import-JSON heißt das Feld `example`: `{"en": "bench", "de": "Bank", "example": "We sat on a bench in the park."}`.
+Fehlt `example` im Import, bleibt ein vorhandener Satz stehen; `""` löscht ihn. Die Foto-Funktion liefert einen Satz mit (den gedruckten, sonst einen einfachen neuen).
+Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Beispielsätze ergänzen** (Claude schreibt sie, du prüfst sie in der Import-Vorschau).
+
+**Einmalig einrichten für F57:** (1) `supabase/migration-beispielsatz.sql` im SQL Editor ausführen (zuerst im Test-Projekt, dann im echten). Die App läuft auch ohne, zeigt dann aber keine Sätze. (2) Die Funktion `vokabeln-foto` neu deployen und die neue Funktion `vokabeln-saetze` (`supabase/functions/vokabeln-saetze/index.ts`) wie `vokabeln-foto` anlegen (gleiches Secret, gleiche Einstellung für „Verify JWT“): `supabase functions deploy vokabeln-foto vokabeln-saetze`.
+
 ### Foto-Funktion einrichten (einmalig)
 
 Die Fotos werden über eine kleine Funktion in Supabase an die Claude-API von Anthropic geschickt.

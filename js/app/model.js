@@ -2,7 +2,7 @@
 // Braucht vorher: js/shared/*.
 
 let user = null;         // {id, username, display_name, role}
-let vocab = [];          // [{id, deck, unit, en, de, hint, sort}] – alle Sets, die der Nutzer sehen darf
+let vocab = [];          // [{id, deck, unit, en, de, hint, example, sort}] – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
 let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen, checks}

@@ -370,3 +370,20 @@ function rankingInfo(rows){
   if (place > 1) { const j = place - 2; gap = pts[j] - pts[i] + 1; target = places[j]; }
   return { places, me: { place, total: pts.length, gap, target } };
 }
+
+// F57: Beispielsatz pro Wort (vocab.example). Höchstlänge wie der Check in der Datenbank.
+const EXAMPLE_MAX = 200;
+// Wird der Satz jetzt gezeigt? Nach der Antwort immer; davor nur auf der Erkennen-Karte in Runden "Neue Wörter".
+// Auf der Schreiben-Karte nie vor der Antwort (der Satz würde das gesuchte Wort verraten).
+function exampleVisible(kind, dir, answered){
+  if (answered) return true;
+  return kind === "new" && dir === "recognize";
+}
+// Neuer Wert für Hinweis oder Beispielsatz beim Import. undefined/null = Feld fehlt: alter Wert bleibt;
+// "" oder nur Leerzeichen = löschen (null); sonst getrimmter Text, auf max Zeichen gekürzt.
+function importText(raw, old, max){
+  if (raw === undefined || raw === null) return old === undefined ? null : old;
+  const t = String(raw).trim();
+  if (!t) return null;
+  return max && t.length > max ? t.slice(0, max) : t;
+}

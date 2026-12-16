@@ -332,7 +332,8 @@ function renderList(){
     for (const w of unitWords){
       const li = document.createElement("li");
       li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
-        (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") + "</span>" +
+        (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
+        (w.example ? '<div class="note example">' + esc(w.example) + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
       ul.append(li);
     }

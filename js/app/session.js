@@ -45,6 +45,7 @@ function renderCard(){
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
+  $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true;
   S.answered = false;
   if (c.dir === "recall") {
@@ -73,6 +74,14 @@ function renderCard(){
     $("mcSkip").disabled = false;
     $("mcBox").hidden = false;
   }
+  showExample(c, false);
+}
+// F57: Beispielsatz zeigen, wenn exampleVisible (rules.js) es erlaubt; ohne Satz bleibt alles wie vorher
+function showExample(c, answered){
+  const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
+  $("example").hidden = !on;
+  if (on) $("example").textContent = c.w.example;
+  $("exampleSpeak").hidden = !on || !canSpeak;
 }
 function markChoices(chosen){
   for (const b of $("choices").children) {
@@ -83,6 +92,7 @@ function markChoices(chosen){
   $("mcSkip").disabled = true;
 }
 $("speak").onclick = () => speak(S.round[S.i].w.en);
+$("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
 $("skip").onclick = () => { if (!S.answered) grade("no"); };
 $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
@@ -96,6 +106,7 @@ function grade(res){
   const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
   fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
+  showExample(c, true);
   record(c, res);
 }
 $("next").onclick = nextCard;
@@ -209,9 +220,9 @@ function choicesFor(w){
 }
 
 const canSpeak = (() => { try{ return "speechSynthesis" in window; }catch(e){ return false; } })();
-function speak(text){
+function speak(text, whole){
   const lang = curDeck().lang || "en-GB", short = lang.slice(0,2).toLowerCase();
-  try{ const u = new SpeechSynthesisUtterance(text.split(" / ")[0]); u.lang = lang; u.rate = .9;
+  try{ const u = new SpeechSynthesisUtterance(whole ? text : text.split(" / ")[0]); u.lang = lang; u.rate = .9;
     const voices = speechSynthesis.getVoices(), same = l => l.replace("_","-").toLowerCase();
     const v = voices.find(v => same(v.lang) === lang.toLowerCase()) || voices.find(v => same(v.lang).startsWith(short)); if (v) u.voice = v;
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}

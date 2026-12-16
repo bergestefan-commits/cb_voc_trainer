@@ -31,8 +31,9 @@ const SCHEMA = {
         properties: {
           en: { type: "string", description: "Wort oder Ausdruck in der Fremdsprache" },
           de: { type: "string", description: "Deutsche Bedeutung" },
+          example: { type: "string", description: "Beispielsatz in der Fremdsprache, sonst leer" },
         },
-        required: ["en", "de"],
+        required: ["en", "de", "example"],
         additionalProperties: false,
       },
     },
@@ -48,7 +49,8 @@ Regeln:
 - "en" ist immer das Wort auf ${lang}, so geschrieben wie gedruckt (inklusive Artikel, z. B. "le chat" oder "to go"). Kurze Formen wie "sb./sth." darfst du so lassen.
 - "de" ist die deutsche Bedeutung. Stehen mehrere Bedeutungen da, trenne sie mit ", ".
 - Gibt es auf ${lang} mehrere gleichwertige Wörter (z. B. "grandad, grandfather"), trenne sie mit " / ".
-- Lass Lautschrift, Beispielsätze, Seitenzahlen, Abkürzungen für Wortarten und Überschriften weg.
+- "example": Steht auf der Seite ein Beispielsatz zum Wort, übernimm ihn. Sonst schreibe einen kurzen, einfachen Satz (höchstens 12 Wörter, Wortschatz der Klassenstufe), in dem das Wort genau so vorkommt, wie du es in "en" einträgst (bei Alternativen das erste). Kein Satz (leerer String) bei Wendungen, die selbst schon ein Satz sind.
+- Lass Lautschrift, Seitenzahlen, Abkürzungen für Wortarten und Überschriften weg.
 - Ergänze keine Wörter, die nicht auf dem Foto stehen. Ist etwas unleserlich, lass das Paar weg.
 - "unit": Nummer oder Name der Unit/Lektion, falls auf der Seite erkennbar (nur die Nummer, z. B. "7"), sonst "".`;
 
@@ -98,7 +100,9 @@ Deno.serve(async (req) => {
     if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
     const out = JSON.parse(text.text);
     const words = (Array.isArray(out.words) ? out.words : [])
-      .map((w: { en?: unknown; de?: unknown }) => ({ en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim() }))
+      .map((w: { en?: unknown; de?: unknown; example?: unknown }) => ({
+        en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim(), example: String(w.example ?? "").trim().slice(0, 200),
+      }))
       .filter((w: { en: string; de: string }) => w.en && w.de);
     return json({ unit: String(out.unit ?? "").trim(), words });
   } catch (e) {
