@@ -303,7 +303,7 @@ async function loadVocab(){
     catch (error) { if (error.code !== "42703") throw error; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
   }
   catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
-  vocab = data; renderFilter(); renderVocab(); renderDecks(); loadKids();
+  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); loadKids();
 }
 function renderFilter(){
   const sel = $("unitFilter"), cur = sel.value;
