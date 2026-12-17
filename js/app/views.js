@@ -349,7 +349,7 @@ function renderProfile(){
   $("profileUser").textContent = "Benutzername: " + (user.username || "");
   const n = pendingCount();
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
-  $("adminLink").hidden = user.role !== "admin";
+  $("adminLink").hidden = !isParentRole(user.role);
   confirmLogoutPending = false;
   renderLook();
   renderBadges();

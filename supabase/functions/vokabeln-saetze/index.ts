@@ -1,6 +1,6 @@
 // Supabase Edge Function "vokabeln-saetze" (F57)
 // Schreibt zu vorhandenen Vokabeln je einen kurzen Beispielsatz in der Fremdsprache.
-// Nur für Admins. Die Wörter gehen an die Claude-API von Anthropic, der
+// Nur für den Betreiber (is_admin() liefert is_operator). Die Wörter gehen an die Claude-API von Anthropic, der
 // API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
 // Gespeichert wird hier nichts: admin.html zeigt die Sätze in der Import-Vorschau.
 
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
   const { data: isAdmin, error: authError } = await sb.rpc("is_admin");
-  if (authError || isAdmin !== true) return json({ error: "Nur für Admins." }, 403);
+  if (authError || isAdmin !== true) return json({ error: "Nur für den Betreiber." }, 403);
 
   let body: { lang_name?: unknown; words?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }

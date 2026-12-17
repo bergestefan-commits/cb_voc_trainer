@@ -48,7 +48,7 @@ async function refreshFromServer(){
   if (!user) return false;
   try {
     const [p, d, v, pr, a] = await Promise.all([
-      sb.from("profiles").select("id,username,display_name,role").eq("id", user.id).single(),
+      sb.from("profiles").select("id,username,display_name,role,account_id").eq("id", user.id).single(),
       sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
       fetchVocab(),
       fetchProgress(),

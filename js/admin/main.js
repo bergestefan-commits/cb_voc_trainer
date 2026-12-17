@@ -1,5 +1,5 @@
 // Vokabelheft – Verwaltung (admin.html): Sets, Lernende, Import (JSON und Foto), Wörtertabelle.
-// Nur für Admins; die eigentliche Absicherung macht RLS in der Datenbank.
+// Nur für Eltern (Rolle parent); die eigentliche Absicherung macht RLS in der Datenbank.
 // Braucht vorher: lib/supabase.js, config.js, js/shared/store.js, dates.js, rules.js.
 
 let me = null, decks = [], access = [], vocab = [], pendingImport = [];
@@ -26,12 +26,20 @@ $("loginForm").onsubmit = async e => {
 $("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); me = null; $("who").textContent = "Vokabelheft"; show("login"); };
 
 async function boot(uid){
-  const { data, error } = await sb.from("profiles").select("id,username,display_name,role").eq("id", uid).single();
+  const { data, error } = await sb.from("profiles").select("id,username,display_name,role,account_id,is_operator").eq("id", uid).single();
   if (error || !data) { show("denied"); return; }
   me = data; $("who").textContent = "Angemeldet als " + me.display_name;
-  if (me.role !== "admin") { show("denied"); return; }
+  if (!isParentRole(me.role)) { show("denied"); return; }
   show("admin");
-  await loadDecks(); loadVocab(); loadSettings();
+  applyOperator();
+  await loadDecks(); loadVocab();
+  if (me.is_operator) loadSettings();
+}
+
+// F41: Sets, Import, Wörtertabelle und Ranglisten-Schalter sind nur für den Betreiber (is_operator).
+// Die Wörter selbst werden trotzdem geladen, weil die Übersicht der Lernenden daraus Wortzahlen und Sterne rechnet.
+function applyOperator(){
+  for (const el of document.querySelectorAll(".operator-only")) el.hidden = !me.is_operator;
 }
 
 /* ---------- vocabulary sets ---------- */
@@ -147,12 +155,12 @@ function stageCell(byDir){
   td.innerHTML = stageBar("Erkennen", byDir.recognize) + stageBar("Schreiben", byDir.recall);
   return td;
 }
-// Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Admins).
+// Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Eltern).
 // Alle Zeilen werden mit derselben Funktion gebaut (personRow), also mit denselben Regeln.
-// Quelle ist profiles (der Admin darf alle lesen).
+// Quelle ist profiles (Eltern lesen die Personen des eigenen Kontos).
 async function loadKids(){
   const body = $("kidsBody");
-  const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").order("display_name");
+  const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").eq("account_id", me.account_id).order("display_name");
   if (error) { body.innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
@@ -189,7 +197,7 @@ async function loadKids(){
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
   const ctx = { boxes, lastSeen, by, hasRewards: !!deckRows };
-  const kids = people.filter(p => p.role !== "admin"), adults = people.filter(p => p.role === "admin");
+  const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
     const tr = document.createElement("tr"); tr.className = "groupRow";
@@ -204,14 +212,14 @@ async function loadKids(){
     for (const k of adults) body.append(personRow(k, ctx));
   }
 }
-// Eine Zeile für eine Person (Kind oder Admin).
+// Eine Zeile für eine Person (Kind oder Elternteil).
 function personRow(p, ctx){
   const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
-  const isAdult = k.role === "admin";
+  const isAdult = isParentRole(k.role);
   const tr = document.createElement("tr");
   if (isAdult) tr.className = "adultRow";
   const accOf = id => access.find(a => a.user_id === k.user_id && a.deck_id === id);
-  // Admins ohne eigene Zuweisung üben alle Sets; dann zählt der Stufenbalken auch über alle Sets.
+  // Eltern ohne eigene Zuweisung üben alle Sets; dann zählt der Stufenbalken auch über alle Sets.
   const noneChosen = isAdult && !access.some(a => a.user_id === k.user_id);
   const counted = id => noneChosen || !!accOf(id);
   const mine = ctx.boxes.get(k.user_id) || new Map();

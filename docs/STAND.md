@@ -240,15 +240,16 @@ Alle Tabellen haben RLS an. Nicht angemeldete Besucher (`anon`) bekommen auf kei
 
 | Tabelle | Lesen | Schreiben |
 |---|---|---|
-| `decks` | Angemeldete sehen nur Sets, die ihnen zugewiesen sind; Admin sieht alle (`can_see_deck`) | nur Admin (anlegen, ändern, löschen) |
-| `deck_access` | eigene Zuweisungen; Admin alle | nur Admin |
-| `vocab` | nur Wörter aus sichtbaren Sets; Admin alle | nur Admin |
-| `profiles` | eigenes Profil; Admin alle | Kinder **gar nicht** (auch nicht Rolle oder Namen). Admin darf alle ändern (update). Kein insert/delete per API, Anlage nur über Trigger. |
-| `progress` | eigene Zeilen; Admin alle | jedes Kind nur eigene Zeilen (insert/update/delete). Admin schreibt hier nicht. (Phase 1 hat daran nichts geändert; die Regeln prüfen nur `user_id`.) |
-| `practice_days` | eigene Zeilen; Admin alle | jedes Kind nur eigene Zeilen (insert/update/delete) |
-| `deck_days` | eigene Zeilen; Admin alle | jedes Kind nur eigene Zeilen (insert/update/delete) |
-| `badges` | eigene Zeilen; Admin alle | jedes Kind nur eigene Zeilen (insert/update/delete) |
-| `app_settings` | alle Angemeldeten | nur Admin (update) |
+| `accounts` (F41) | eigenes Konto; Betreiber alle | nur Betreiber (insert, update), kein delete |
+| `decks` | Kinder nur zugewiesene Sets; Eltern alle (bis F42, `can_see_deck`) | nur Betreiber (anlegen, ändern, löschen) |
+| `deck_access` | eigene Zuweisungen; Eltern die des eigenen Kontos | Eltern für Personen des eigenen Kontos und nur für Sets, die sie sehen |
+| `vocab` | nur Wörter aus sichtbaren Sets; Eltern alle | nur Betreiber |
+| `profiles` | eigenes Profil; Eltern die Personen des eigenen Kontos; Betreiber alle | Spaltenrecht nur `display_name`, und nur Eltern für Personen des eigenen Kontos. Rolle, Konto, Betreiber-Merkmal nur per SQL. Kinder gar nicht. Kein insert/delete per API, Anlage nur über Trigger. |
+| `progress` | eigene Zeilen; Eltern die des eigenen Kontos (auch der Betreiber nur dort) | jedes Kind nur eigene Zeilen (insert/update/delete). Admin schreibt hier nicht. (Phase 1 hat daran nichts geändert; die Regeln prüfen nur `user_id`.) |
+| `practice_days` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
+| `deck_days` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
+| `badges` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
+| `app_settings` | alle Angemeldeten | nur Betreiber (update) |
 
 Wichtig: Die Datenbank prüft nur, **wem** eine Zeile gehört, nicht ob die Werte plausibel sind. Ein Kind könnte über die API seine eigenen Stufen und Punkte beliebig setzen (siehe Abschnitt 9).
 
@@ -256,13 +257,15 @@ Wichtig: Die Datenbank prüft nur, **wem** eine Zeile gehört, nicht ob die Wert
 
 | Name | Art | Was sie tut |
 |---|---|---|
-| `is_admin()` | SQL, security definer | true, wenn das eigene Profil die Rolle `admin` hat. Security definer, damit die Prüfung nicht an RLS hängt. Wird auch von der Edge Function per RPC aufgerufen. |
-| `can_see_deck(d)` | SQL, security definer | true, wenn Admin oder Eintrag in `deck_access` für dieses Set. |
+| `my_account()`, `is_parent()`, `is_operator()` | SQL, security definer | seit F41: Konto, Rolle `parent` und Betreiber-Merkmal der angemeldeten Person. |
+| `can_manage(p)` | SQL, security definer | seit F41: `is_parent()` und Person `p` gehört zum eigenen Konto (auch für sich selbst). |
+| `is_admin()` | SQL, security definer | liefert seit F41 `is_operator()`. Nur noch für die Edge Functions (per RPC); keine Zugriffsregel benutzt sie. |
+| `can_see_deck(d)` | SQL, security definer | true, wenn Elternteil (bis F42 alle Sets) oder Eintrag in `deck_access` für dieses Set. |
 | `handle_new_user()` + Trigger `on_auth_user_created` | nach Insert in `auth.users` | legt das Profil an: `username = lower(Teil vor @)`, `display_name = initcap(username)`, Rolle `kid`. |
-| `ranking(p_today date default null)` | SQL, security definer, nur für `authenticated` | Liefert für **alle Kinder** `display_name, points (gesamt = deck_days + Tagesboni), week_points (p_today und 6 Tage davor), is_me`, sortiert nach Wochenpunkten, dann Gesamtpunkten, dann Name. `p_today` ist das lokale Datum des Geräts (Fix 15) und wird auf Server-Datum ±1 Tag begrenzt; ohne Angabe gilt das Server-Datum. **Nur wenn `ranking_enabled`**, sonst leere Liste. Seit F31 zusätzlich `avatar` und `title` (ids). Gibt keine anderen Daten heraus. |
+| `ranking(p_today date default null)` | SQL, security definer, nur für `authenticated` | Liefert für **alle Kinder des eigenen Kontos** (seit F41) `display_name, points (gesamt = deck_days + Tagesboni), week_points (p_today und 6 Tage davor), is_me`, sortiert nach Wochenpunkten, dann Gesamtpunkten, dann Name. `p_today` ist das lokale Datum des Geräts (Fix 15) und wird auf Server-Datum ±1 Tag begrenzt; ohne Angabe gilt das Server-Datum. **Nur wenn `ranking_enabled`**, sonst leere Liste. Seit F31 zusätzlich `avatar` und `title` (ids). Gibt keine anderen Daten heraus. |
 | `set_look(p_avatar, p_theme, p_title)` | SQL, security definer, nur für `authenticated` | seit F31: setzt die drei Look-Spalten der **eigenen** Profilzeile (sonst darf ein Kind sein Profil nicht ändern). Ob das Level reicht, prüft nur die App (Punkte stehen im Browser, vgl. F28). |
 
-Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<emailDomain>`, PIN als Passwort, Selbstregistrierung aus, keine E-Mail-Bestätigung). Admin-Rolle per SQL-Update.
+Benutzerkonten werden von Hand im Supabase-Dashboard angelegt (`<benutzername>@<emailDomain>`, PIN als Passwort, Selbstregistrierung aus, keine E-Mail-Bestätigung). Rolle, Konto und Betreiber-Merkmal per SQL-Update (seit F41, siehe README „Konten und Rollen“).
 
 ---
 
@@ -536,7 +539,7 @@ Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fo
 
 ## 6. Admin-Seite (`admin.html`)
 
-Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. Ist das Profil nicht `admin`, erscheint „Kein Zugriff“. Die eigentliche Absicherung macht RLS.
+Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. Ist das Profil kein Elternteil (`parent`), erscheint „Kein Zugriff“. Seit F41 sieht die Verwaltung nur Personen des eigenen Kontos; Sets, Import, Wörtertabelle und Ranglisten-Schalter erscheinen nur beim Betreiber (`is_operator`). Die eigentliche Absicherung macht RLS.
 
 ### Funktionen
 

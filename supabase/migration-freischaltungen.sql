@@ -1,3 +1,5 @@
+-- ACHTUNG (F41): Diese Datei legt alte Zugriffsregeln und eine alte ranking() an. Wer sie nach F41 noch einmal ausführt,
+-- muss danach supabase/migration-konten.sql erneut ausführen.
 -- Migration: Freischaltungen pro Level (F31) – Dezember 2026
 -- Einmal im Supabase SQL Editor ausführen, BEVOR die neue App-Version online geht.
 -- Kann gefahrlos mehrfach ausgeführt werden. Falls migration-ebenen.sql später noch einmal läuft,
