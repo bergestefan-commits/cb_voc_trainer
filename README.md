@@ -1,7 +1,7 @@
 # Vokabelheft
 
 Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Frankfurt).
-Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der Admin.
+Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der Betreiber (Stefan).
 
 ## Was wo liegt
 
@@ -25,6 +25,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-neue-pro-tag.sql` | Einmalig: „Neue pro Tag“ standardmäßig ohne Limit, keine Obergrenze 50 |
 | `supabase/migration-freischaltungen.sql` | Einmalig: Avatar, Farbe und Titel pro Profil (Freischaltungen pro Level) |
 | `supabase/migration-langzeit-check.sql` | Einmalig (F05): Spalte `progress.checks` für den Langzeit-Check gelernter Wörter |
+| `supabase/migration-konten.sql` | Einmalig (F41): Konten, Rollen `kid`/`parent`, Betreiber-Merkmal und neue Zugriffsregeln. Test: `supabase/tests/konten.sql` |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
@@ -41,11 +42,11 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 3. **Authentication → Sign In / Providers → Email**:
    - **Allow new users to sign up**: aus. Dann kann sich niemand selbst registrieren, nur du legst Konten an.
    - **Confirm email**: aus. Die Adressen sind ja nicht echt.
-4. **Dein Admin-Konto:** Unter **Authentication → Users → Add user → Create new user**
+4. **Dein Betreiber-Konto:** Unter **Authentication → Users → Add user → Create new user**
    - E-Mail: `stefan@vokabelheft.local`, Passwort: ein starkes Passwort, **Auto Confirm User** anhaken.
    - Danach im SQL Editor ausführen:
      ```sql
-     update public.profiles set role = 'admin' where username = 'stefan';
+     update public.profiles set role = 'parent', is_operator = true where username = 'stefan';
      ```
 5. **Kinder anlegen** (für jedes Kind):
    - **Add user → Create new user**, E-Mail: `clara@vokabelheft.local`, Passwort: eine **6-stellige PIN**, **Auto Confirm User** anhaken.
@@ -61,7 +62,7 @@ automatisch mit diesem Test-Projekt, auf GitHub Pages immer mit der echten Daten
 
 1. Auf https://supabase.com **New project** anlegen, Name z. B. `vokabelheft-test`, Region **Central EU (Frankfurt)**.
 2. Im neuen Projekt die Schritte 2 bis 5 von oben wiederholen: `schema.sql` und `seed.sql` ausführen,
-   Registrierung und E-Mail-Bestätigung ausschalten, Admin-Konto `stefan@vokabelheft.local` und ein Testkind
+   Registrierung und E-Mail-Bestätigung ausschalten, Betreiber-Konto `stefan@vokabelheft.local` und ein Testkind
    (z. B. `testkind@vokabelheft.local`) anlegen. Andere Passwörter als im echten Projekt nehmen.
 3. Im Test-Projekt **Project Settings → API Keys**: **Project URL** und **publishable** Key in `config.js`
    unter `test` eintragen (nicht unter `live`) und committen.
@@ -79,8 +80,8 @@ Statt eines zweiten Online-Projekts kann die Test-Datenbank auch lokal laufen:
    Ist ein Start schiefgegangen: `supabase stop --no-backup`, dann noch einmal `supabase start`.
 4. `supabase status` zeigt die **API URL** (`http://127.0.0.1:54321`) und den **Publishable key** (bzw. „anon key“).
    Beides in `config.js` unter `test` eintragen.
-5. Supabase Studio öffnen: http://127.0.0.1:54323. Unter **Authentication → Users** Admin und Testkind anlegen
-   (wie oben, Schritt 4 und 5, inklusive der Admin-Rolle per **SQL Editor**).
+5. Supabase Studio öffnen: http://127.0.0.1:54323. Unter **Authentication → Users** Betreiber und Testkind anlegen
+   (wie oben, Schritt 4 und 5, inklusive Rolle und Betreiber-Merkmal per **SQL Editor**).
 6. Zum Aufhören `supabase stop`. Die Daten bleiben erhalten und sind beim nächsten `supabase start` wieder da.
    Alles auf Anfang (Schema und Wörter neu, Konten weg): `supabase db reset`.
 
@@ -287,10 +288,12 @@ und alle vorhandenen Kinder bekommen Zugriff darauf. Lernstand bleibt erhalten.
 | | Vokabeln und Sets | Profile | Lernstand |
 |---|---|---|---|
 | Kind | nur zugewiesene Sets lesen | nur eigenes lesen | nur eigenen lesen und schreiben |
-| Admin | alle lesen und schreiben, Sets zuweisen | alle lesen, Namen ändern | alle lesen |
+| Elternteil | alle Sets lesen, Sets zuweisen (nur im eigenen Konto) | Personen des eigenen Kontos lesen, Namen ändern | Personen des eigenen Kontos lesen |
+| Betreiber (Merkmal `is_operator`) | zusätzlich Sets und Wörter schreiben | zusätzlich alle Konten und Profile lesen | nur im eigenen Konto |
 | Nicht angemeldet | nichts | nichts | nichts |
 
-Übungstage (Serie und Punkte) sind geregelt wie der Lernstand: jedes Kind nur die eigenen, der Admin liest alle.
+Übungstage (Serie und Punkte) sind geregelt wie der Lernstand: jedes Kind nur die eigenen, Eltern lesen die ihres Kontos.
+Rangliste: zeigt nur Kinder des eigenen Kontos.
 Ist die Rangliste eingeschaltet, sehen die Kinder zusätzlich Anzeigename, Wochenpunkte, Avatar und Titel der anderen Kinder, sonst nichts.
 Avatar, Farbe und Titel ändert jedes Kind nur bei sich selbst.
 
@@ -308,3 +311,22 @@ Die Vokabeln sind auf dem Gerät zwischengespeichert, und neue Ergebnisse warten
 ## Sicherung
 
 Ab und zu unter **Table Editor → vocab / progress → Export → CSV** eine Kopie ziehen.
+
+## Konten und Rollen (F41)
+
+Jede Person gehört zu genau einem Konto (Familie oder Einzelperson). Rollen: `kid` und `parent`. Wer die App betreibt,
+hat zusätzlich `profiles.is_operator = true`; nur der Betreiber legt Sets und Wörter an, schaltet die Rangliste und ruft die Foto-Funktionen auf.
+
+**Einrichten (einmalig):** `supabase/migration-konten.sql` im SQL Editor ausführen, **zuerst im Test, dann live, bevor** die neue App online geht.
+Alle bisherigen Personen kommen in das Konto „Familie Berge“, bisherige Admins werden `parent` mit Betreiber-Merkmal. Danach das Merkmal bei allen außer dir entfernen:
+
+```sql
+select username, role, is_operator, account_id from public.profiles order by username;
+update public.profiles set is_operator = false where username <> 'stefan';
+```
+
+Neue Personen legst du bis F43 weiter im Dashboard an. Sie landen im ältesten Konto, oder in dem aus den User-Metadaten (`account_id`).
+Wer `migration-ebenen.sql` oder `migration-freischaltungen.sql` noch einmal ausführt, muss danach `migration-konten.sql` erneut ausführen.
+
+**Test der Zugriffsregeln** (lokale Datenbank, ändert nichts):
+`psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/konten.sql`

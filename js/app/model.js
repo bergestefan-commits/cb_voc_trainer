@@ -1,7 +1,7 @@
 // Vokabelheft – App-Zustand, Lernstand pro Richtung, Fälligkeit, Sets und Units.
 // Braucht vorher: js/shared/*.
 
-let user = null;         // {id, username, display_name, role}
+let user = null;         // {id, username, display_name, role, account_id} (account_id wird nur gespeichert, noch nicht benutzt)
 let vocab = [];          // [{id, deck, unit, en, de, hint, example, sort}] – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
@@ -58,7 +58,7 @@ function markIntroduced(id){
   LS.set("u." + user.id + ".newday", l);
 }
 // Sichtbare Sets: Wer Zuweisungen hat, übt nur diese Sets. Kinder bekommen über RLS ohnehin nur zugewiesene
-// Sets; Admins bekommen alle (die Verwaltung braucht das) und sehen ohne eigene Zuweisung weiter alle.
+// Sets; Eltern bekommen alle (die Verwaltung braucht das) und sehen ohne eigene Zuweisung weiter alle.
 // Lernstand, Punkte und Abzeichen ausgeblendeter Sets bleiben erhalten (Gesamtpunkte und Level zählen sie mit).
 function keepVisibleDecks(){
   if (!Object.keys(access).length) return;

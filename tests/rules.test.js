@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  exampleVisible, importText, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  exampleVisible, importText, isParentRole, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -505,4 +505,10 @@ test("importText: leer löscht, Text wird getrimmt und gekürzt", () => {
   assert.equal(R.importText("   ", "alt", 200), null);
   assert.equal(R.importText("  Hi there.  ", null, 200), "Hi there.");
   assert.equal(R.importText("x".repeat(250), null, R.EXAMPLE_MAX).length, 200);
+});
+
+test("isParentRole: parent und altes admin sind Eltern", () => {
+  assert.equal(R.isParentRole("parent"), true);
+  assert.equal(R.isParentRole("admin"), true);
+  for (const r of ["kid", "", null, undefined]) assert.equal(R.isParentRole(r), false);
 });

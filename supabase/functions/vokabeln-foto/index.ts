@@ -1,6 +1,6 @@
 // Supabase Edge Function "vokabeln-foto"
 // Liest Vokabeln aus einem Foto einer Schulbuch- oder Heftseite.
-// Nur für Admins. Das Bild geht an die Claude-API von Anthropic, der
+// Nur für den Betreiber (is_admin() liefert is_operator). Das Bild geht an die Claude-API von Anthropic, der
 // API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
 // Gespeichert wird hier nichts: Die Funktion gibt nur die erkannten Wörter
 // zurück, den Abgleich und Import macht admin.html.
@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
   const { data: isAdmin, error: authError } = await sb.rpc("is_admin");
-  if (authError || isAdmin !== true) return json({ error: "Nur für Admins." }, 403);
+  if (authError || isAdmin !== true) return json({ error: "Nur für den Betreiber." }, 403);
 
   let body: { image?: unknown; media_type?: unknown; lang_name?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }

@@ -387,3 +387,7 @@ function importText(raw, old, max){
   if (!t) return null;
   return max && t.length > max ? t.slice(0, max) : t;
 }
+
+// F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
+// gespeichertes Profil nicht neu vom Server geladen wurde.
+function isParentRole(role){ return role === "parent" || role === "admin"; }
