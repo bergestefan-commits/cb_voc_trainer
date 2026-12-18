@@ -43,30 +43,67 @@ function applyOperator(){
 }
 
 /* ---------- vocabulary sets ---------- */
+// F42: Jedes Set gehört einem Konto. decks = alle für mein Konto sichtbaren Sets (eigene, geteilte, freigeschaltete Premium-Sets),
+// requests = Sets mit offenem Antrag (nur der Betreiber sieht die von anderen), shares = Zeilen aus deck_shares.
+let hasSharing = true;   // false, solange migration-sets-eigentuemer.sql fehlt (42703): dann verhält sich alles wie vor F42
+let requests = [], shares = [], grants = [], accounts = [], myAccount = null;
+const isMine = d => d.owner_account === me.account_id;
+const isEditable = d => !!d && isMine(d) && (d.visibility !== "premium" || !!me.is_operator);
+const namedCount = d => shares.filter(x => x.deck_id === d.id && x.account_id !== me.account_id).length;
 const curDeck = () => decks.find(d => d.id === $("deckFilter").value) || null;
+const DECK_COLS = "id,name,lang,lang_name,sort,owner_account,visibility,share_status,source,publisher";
 async function loadDecks(){
-  const [d, a] = await Promise.all([
-    sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
-    sb.from("deck_access").select("user_id,deck_id,new_per_day")
-  ]);
-  if (d.error || a.error) { $("decksBody").innerHTML = '<tr><td colspan="5">Konnte nicht geladen werden: ' + esc((d.error || a.error).message) + "</td></tr>"; return; }
-  decks = d.data; access = a.data;
-  renderDecks(); renderDeckSelects();
+  let d = await sb.from("decks").select(DECK_COLS).order("sort").order("name");
+  if (d.error && d.error.code === "42703") {
+    hasSharing = false;
+    d = await sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name");
+    if (!d.error) d.data = d.data.map(x => ({ ...x, owner_account: me.account_id, visibility: "private", share_status: "none" }));
+  } else hasSharing = true;
+  const a = await sb.from("deck_access").select("user_id,deck_id,new_per_day");
+  if (d.error || a.error) { $("decksBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc((d.error || a.error).message) + "</td></tr>"; return; }
+  shares = []; grants = []; accounts = []; myAccount = null;
+  if (hasSharing) {
+    const [sh, gr, ac] = await Promise.all([
+      sb.from("deck_shares").select("deck_id,account_id"),
+      sb.from("account_decks").select("account_id,deck_id,source,valid_until"),
+      sb.from("accounts").select("id,name,share_code").order("name")
+    ]);
+    shares = sh.data || []; grants = gr.data || []; accounts = ac.data || [];
+    myAccount = accounts.find(x => x.id === me.account_id) || null;
+  }
+  const ctx = { account: me.account_id, named: new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id)),
+    grants: grants.filter(x => x.account_id === me.account_id), now: new Date() };
+  requests = d.data.filter(x => x.share_status === "requested" && !!me.is_operator);
+  decks = d.data.filter(x => deckVisibleTo(x, ctx));
+  access = a.data.filter(x => decks.some(k => k.id === x.deck_id));
+  $("accountCodeLine").hidden = !myAccount; if (myAccount) $("accountCode").textContent = myAccount.share_code;
+  renderDecks(); renderDeckSelects(); renderRequests(); renderPremium();
 }
 function renderDeckSelects(){
-  for (const id of ["deckFilter", "importDeck"]) {
+  const fill = (id, list) => {
     const sel = $(id), cur = sel.value;
-    sel.innerHTML = decks.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
-    sel.value = decks.some(d => d.id === cur) ? cur : (decks[0] ? decks[0].id : "");
-  }
+    sel.innerHTML = list.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
+    sel.value = list.some(d => d.id === cur) ? cur : (list[0] ? list[0].id : "");
+  };
+  fill("deckFilter", decks);
+  fill("importDeck", decks.filter(isEditable));
 }
 let pendingDeckDelete = null;
+function tagHtml(text){
+  const cls = text === "Premium" ? "premium" : text === "Antrag läuft" ? "antrag" : text.startsWith("privat") ? "privat" : text === "für alle" ? "neu" : "geteilt";
+  return '<span class="tag ' + cls + '">' + esc(text) + "</span>";
+}
 function renderDecks(){
   const body = $("decksBody"); body.innerHTML = "";
-  for (const d of decks) {
+  const mine = decks.filter(isMine), others = decks.filter(d => !isMine(d));
+  if (!mine.length) body.innerHTML = '<tr><td colspan="6" class="muted">Noch kein eigenes Set. Leg unten eins an.</td></tr>';
+  for (const d of mine) {
     const tr = document.createElement("tr");
+    const edit = isEditable(d);
     for (const field of ["name", "lang_name", "lang"]) {
-      const td = document.createElement("td"); const inp = document.createElement("input");
+      const td = document.createElement("td");
+      if (!edit) { td.textContent = d[field]; tr.append(td); continue; }
+      const inp = document.createElement("input");
       inp.value = d[field]; inp.id = "deck-" + field + "-" + d.id; inp.setAttribute("aria-label", field);
       inp.onchange = async () => {
         const v = inp.value.trim(); if (!v) { inp.value = d[field]; return; }
@@ -78,19 +115,48 @@ function renderDecks(){
     }
     const n = vocab.filter(v => v.deck === d.id).length;
     const count = document.createElement("td"); count.className = "num"; count.textContent = n; tr.append(count);
-    const td = document.createElement("td"); const del = document.createElement("button");
-    del.className = "btn danger small"; del.id = "deck-del-" + d.id;
-    del.textContent = pendingDeckDelete === d.id ? "Wirklich?" : "Löschen";
-    del.onclick = async () => {
-      if (n) { deckMsg("Im Set „" + d.name + "“ sind noch " + n + " Wörter. Lösch zuerst die Wörter."); return; }
-      if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }
-      pendingDeckDelete = null;
-      const { error } = await sb.from("decks").delete().eq("id", d.id);
-      if (error) { deckMsg("Konnte nicht löschen: " + error.message); return; }
-      decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
-      deckMsg("Set „" + d.name + "“ gelöscht."); renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
-    };
-    td.append(del); tr.append(td); body.append(tr);
+    const st = document.createElement("td"); st.innerHTML = hasSharing ? tagHtml(deckBadge(d, true, namedCount(d))) : ""; tr.append(st);
+    const td = document.createElement("td"); td.className = "actions";
+    const btn = (id, text, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; td.append(b, " "); return b; };
+    if (hasSharing && edit && d.visibility !== "premium") {
+      btn("deck-share", "Teilen", "ghost", () => openShare(d));
+      if (d.visibility === "shared" || d.share_status === "requested")
+        btn("deck-pull", d.visibility === "shared" ? "Nicht mehr für alle" : "Antrag zurückziehen", "ghost", () => setShareStatus(d, "none"));
+      else btn("deck-request", "Für alle freigeben", "ghost", () => openRequest(d));
+    }
+    if (edit) {
+      const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
+        if (n) { deckMsg("Im Set „" + d.name + "“ sind noch " + n + " Wörter. Lösch zuerst die Wörter."); return; }
+        if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }
+        pendingDeckDelete = null;
+        const { error } = await sb.from("decks").delete().eq("id", d.id);
+        if (error) { deckMsg(error.code === "23503" ? "Das Set wird noch von einer anderen Familie benutzt. Nimm zuerst die Freigabe zurück." : "Konnte nicht löschen: " + error.message); renderDecks(); return; }
+        decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
+        deckMsg("Set „" + d.name + "“ gelöscht."); renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
+      });
+      del.id = "deck-del-" + d.id;
+    }
+    tr.append(td); body.append(tr);
+  }
+  // Von anderen geteilt (nur lesen, ohne Namen der anderen Familie)
+  $("othersWrap").hidden = !others.length;
+  const ob = $("othersBody"); ob.innerHTML = "";
+  const named = new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id));
+  for (const d of others) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + vocab.filter(v => v.deck === d.id).length +
+      "</td><td>" + tagHtml(deckBadge(d, false, 0)) + "</td>";
+    const td = document.createElement("td");
+    if (named.has(d.id)) {
+      const b = document.createElement("button"); b.className = "btn ghost small"; b.id = "deck-hide-" + d.id; b.textContent = "Nicht mehr anzeigen";
+      b.onclick = async () => {
+        const { error } = await sb.from("deck_shares").delete().eq("deck_id", d.id).eq("account_id", me.account_id);
+        if (error) { deckMsg("Konnte nicht ausblenden: " + error.message); return; }
+        deckMsg("Set „" + d.name + "“ ausgeblendet. Die Lernstände bleiben erhalten."); await loadDecks(); loadVocab();
+      };
+      td.append(b);
+    }
+    tr.append(td); ob.append(tr);
   }
 }
 function deckMsg(t){ $("deckMsg").textContent = t; }
@@ -99,13 +165,138 @@ $("addDeckForm").onsubmit = async e => {
   const name = $("deckName").value.trim(), lang_name = $("deckLangName").value.trim(), lang = $("deckLang").value.trim();
   if (!name || !lang_name || !lang) return;
   const taken = new Set(decks.map(d => d.id));
-  let id = slug(name), i = 2;
-  while (taken.has(id)) id = slug(name) + "-" + i++;
+  const id = hasSharing ? newDeckId(me.account_id, name, taken) : (() => { let x = slug(name), i = 2; while (taken.has(x)) x = slug(name) + "-" + i++; return x; })();
   const row = { id, name, lang, lang_name, sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1 };
+  if (hasSharing) row.owner_account = me.account_id;
   const { error } = await sb.from("decks").insert(row);
-  if (error) { deckMsg("Konnte nicht anlegen: " + error.message); return; }
-  decks.push(row); $("deckName").value = ""; $("deckLangName").value = ""; $("deckLang").value = "";
-  deckMsg("Set „" + name + "“ angelegt."); renderDecks(); renderDeckSelects(); loadKids();
+  if (error) { deckMsg(error.code === "23505" ? "Diesen Namen gibt es schon. Nimm einen anderen." : "Konnte nicht anlegen: " + error.message); return; }
+  $("deckName").value = ""; $("deckLangName").value = ""; $("deckLang").value = "";
+  deckMsg("Set „" + name + "“ angelegt (privat)."); await loadDecks(); loadKids();
+};
+
+/* ---------- Teilen (F42) ---------- */
+let shareDeck = null;
+async function openShare(d){
+  shareDeck = d; $("shareTitle").textContent = "„" + d.name + "“ mit Familien teilen"; $("shareMsg").textContent = ""; $("shareCode").value = "";
+  renderShareList(); $("shareDialog").showModal();
+}
+async function renderShareList(){
+  const ul = $("shareList"); ul.innerHTML = "";
+  const { data, error } = await sb.rpc("deck_shares_of", { p_deck: shareDeck.id });
+  if (error) { $("shareMsg").textContent = "Konnte die Liste nicht laden: " + error.message; return; }
+  if (!data.length) ul.innerHTML = '<li class="muted">Noch mit keiner Familie geteilt.</li>';
+  for (const r of data) {
+    const li = document.createElement("li");
+    li.append("Familie mit Code " + r.share_code + " ");
+    const b = document.createElement("button"); b.className = "btn danger small"; b.textContent = "Entfernen"; b.id = "share-del-" + r.share_code;
+    b.onclick = async () => {
+      const { error: e2 } = await sb.from("deck_shares").delete().eq("deck_id", shareDeck.id).eq("account_id", r.account_id);
+      if (e2) { $("shareMsg").textContent = "Konnte nicht entfernen: " + e2.message; return; }
+      $("shareMsg").textContent = "Freigabe entfernt."; await refreshShares(); renderShareList();
+    };
+    li.append(b); ul.append(li);
+  }
+}
+async function refreshShares(){
+  const sh = await sb.from("deck_shares").select("deck_id,account_id"); shares = sh.data || []; renderDecks();
+}
+$("shareForm").onsubmit = async e => {
+  e.preventDefault();
+  const code = $("shareCode").value.trim().toUpperCase(), msg = $("shareMsg");
+  if (!code) return;
+  if (!shareNamedAllowed(namedCount(shareDeck))) { msg.textContent = "Mit mehr Familien kannst du dieses Set in deinem Tarif nicht teilen."; return; }
+  const { data, error } = await sb.rpc("share_deck_with_code", { p_deck: shareDeck.id, p_code: code });
+  if (error) { msg.textContent = "Konnte nicht teilen: " + error.message; return; }
+  msg.textContent = { ok: "Geteilt. Die andere Familie sieht das Set jetzt unter „Von anderen geteilt“.",
+    unbekannt: "Diesen Code gibt es nicht. Bitte prüfe ihn noch einmal.", selbst: "Das ist dein eigener Code.",
+    gesperrt: "Zu viele falsche Codes. Versuch es in einer Stunde nochmal." }[data] || "Unbekannte Antwort: " + data;
+  if (data === "ok") { $("shareCode").value = ""; await refreshShares(); renderShareList(); }
+};
+$("shareClose").onclick = () => $("shareDialog").close();
+
+/* ---------- Für alle freigeben (F42) ---------- */
+let requestDeck = null;
+function openRequest(d){ requestDeck = d; $("requestOk").checked = false; $("requestGo").disabled = true; $("requestTitle").textContent = "„" + d.name + "“ für alle freigeben"; $("requestDialog").showModal(); }
+$("requestOk").onchange = () => { $("requestGo").disabled = !$("requestOk").checked; };
+$("requestClose").onclick = () => $("requestDialog").close();
+$("requestGo").onclick = async () => { $("requestDialog").close(); await setShareStatus(requestDeck, "requested"); };
+async function setShareStatus(d, status){
+  const { error } = await sb.from("decks").update({ share_status: status }).eq("id", d.id);
+  if (error) { deckMsg("Konnte nicht speichern: " + error.message); return; }
+  deckMsg(status === "requested" ? "Antrag gesendet. Der Betreiber prüft das Set." : "Das Set ist wieder privat.");
+  await loadDecks(); loadKids();
+}
+
+/* ---------- Betreiber: Anträge, Premium, Freischaltungen (F42) ---------- */
+const accName = id => (accounts.find(a => a.id === id) || {}).name || "?";
+function renderRequests(){
+  const body = $("requestsBody"); if (!body) return; body.innerHTML = "";
+  if (!requests.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Keine offenen Anträge.</td></tr>'; return; }
+  for (const d of requests) {
+    const words = vocab.filter(v => v.deck === d.id);
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(d.name) + "<br><span class=\"note\">" + esc(d.lang_name) + "</span></td><td>" + esc(accName(d.owner_account)) + '</td><td class="num">' + words.length +
+      "</td><td>" + esc(words.slice(0, 5).map(v => v.en + " – " + v.de).join("; ")) + "</td>";
+    const td = document.createElement("td");
+    for (const [status, text, cls] of [["approved", "Annehmen", "green"], ["rejected", "Ablehnen", "danger"]]) {
+      const b = document.createElement("button"); b.className = "btn small " + cls; b.id = "req-" + status + "-" + d.id; b.textContent = text;
+      b.onclick = async () => {
+        const { error } = await sb.from("decks").update({ share_status: status }).eq("id", d.id);
+        if (error) { $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+        $("requestsMsg").textContent = "„" + d.name + "“ " + (status === "approved" ? "ist jetzt für alle sichtbar." : "wurde abgelehnt.");
+        await loadDecks(); loadVocab();
+      };
+      td.append(b, " ");
+    }
+    tr.append(td); body.append(tr);
+  }
+}
+function renderPremium(){
+  if (!me.is_operator || !hasSharing) return;
+  const mine = decks.filter(isMine), prem = mine.filter(d => d.visibility === "premium");
+  const sel = $("premiumDeck"), cur = sel.value;
+  sel.innerHTML = mine.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
+  sel.value = mine.some(d => d.id === cur) ? cur : (mine[0] ? mine[0].id : "");
+  const syncForm = () => { const d = mine.find(x => x.id === sel.value); $("premiumKind").value = d && d.visibility === "premium" ? d.source : ""; $("premiumPublisher").value = d && d.publisher || ""; };
+  sel.onchange = syncForm; syncForm();
+  $("grantAccount").innerHTML = accounts.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + "</option>").join("");
+  $("grantDeck").innerHTML = prem.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
+  const body = $("grantsBody"); body.innerHTML = "";
+  if (!grants.length) body.innerHTML = '<tr><td colspan="5" class="muted">Noch keine Freischaltungen.</td></tr>';
+  for (const g of grants) {
+    const d = decks.find(x => x.id === g.deck_id);
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(accName(g.account_id)) + "</td><td>" + esc(d ? d.name : g.deck_id) + "</td><td>" + esc(g.source) + "</td><td>" +
+      esc(g.valid_until ? new Date(g.valid_until).toLocaleDateString("de-DE") : "unbefristet") + "</td>";
+    const td = document.createElement("td"), b = document.createElement("button");
+    b.className = "btn danger small"; b.textContent = "Entfernen";
+    b.onclick = async () => {
+      const { error } = await sb.from("account_decks").delete().eq("account_id", g.account_id).eq("deck_id", g.deck_id);
+      if (error) { $("grantMsg").textContent = "Konnte nicht entfernen: " + error.message; return; }
+      $("grantMsg").textContent = "Freischaltung entfernt."; await loadDecks();
+    };
+    td.append(b); tr.append(td); body.append(tr);
+  }
+}
+$("premiumForm").onsubmit = async e => {
+  e.preventDefault();
+  const id = $("premiumDeck").value, kind = $("premiumKind").value;
+  if (!id) return;
+  const patch = kind ? { visibility: "premium", source: kind, publisher: kind === "licensed" ? ($("premiumPublisher").value.trim() || null) : null }
+                     : { visibility: "private" };
+  const { error } = await sb.from("decks").update(patch).eq("id", id);
+  $("grantMsg").textContent = error ? "Konnte nicht speichern: " + error.message : "Gespeichert.";
+  if (!error) await loadDecks();
+};
+$("grantForm").onsubmit = async e => {
+  e.preventDefault();
+  const row = { account_id: $("grantAccount").value, deck_id: $("grantDeck").value, source: $("grantSource").value };
+  if (!row.account_id || !row.deck_id) { $("grantMsg").textContent = "Wähle erst ein Premium-Set aus (oben als Premium speichern)."; return; }
+  const until = $("grantUntil").value;
+  row.valid_until = until ? new Date(until + "T23:59:59").toISOString() : null;
+  const { error } = await sb.from("account_decks").upsert(row, { onConflict: "account_id,deck_id" });
+  $("grantMsg").textContent = error ? "Konnte nicht freischalten: " + error.message : "Freigeschaltet.";
+  if (!error) await loadDecks();
 };
 
 /* ---------- kids ---------- */
@@ -311,7 +502,7 @@ async function loadVocab(){
     catch (error) { if (error.code !== "42703") throw error; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
   }
   catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
-  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); loadKids();
+  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); renderRequests(); loadKids();
 }
 function renderFilter(){
   const sel = $("unitFilter"), cur = sel.value;
@@ -328,6 +519,8 @@ function renderVocab(){
   const inDeck = vocab.filter(v => v.deck === deck);
   const list = inDeck.filter(v => !f || String(v.unit) === f);
   const L = (curDeck() || {}).lang_name || "Fremdsprache";
+  const canEdit = isEditable(curDeck());
+  $("addForm").hidden = !canEdit;
   $("enHead").textContent = L; $("addEn").placeholder = L; $("addEn").setAttribute("aria-label", L);
   $("vocabCount").textContent = "(" + inDeck.length + ")";
   const body = $("vocabBody"); body.innerHTML = "";
@@ -336,6 +529,7 @@ function renderVocab(){
     for (const field of hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]) {
       const td = document.createElement("td"); const inp = document.createElement("input");
       inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      if (!canEdit) { inp.disabled = true; td.append(inp); tr.append(td); continue; }   // geteilte Sets: nur lesen
       if (field === "hint" || field === "example") inp.placeholder = "–";
       if (field === "example") inp.maxLength = EXAMPLE_MAX;
       inp.onchange = async () => {
@@ -348,6 +542,7 @@ function renderVocab(){
       td.append(inp); tr.append(td);
     }
     const td = document.createElement("td"); const del = document.createElement("button");
+    if (!canEdit) { tr.append(td); body.append(tr); continue; }
     del.className = "btn danger small"; del.id = "del-" + w.id;
     del.textContent = pendingDelete === w.id ? "Wirklich?" : "Löschen";
     del.onclick = async () => {
@@ -362,8 +557,9 @@ function renderVocab(){
 }
 function alertMsg(t){ $("vocabMsg").textContent = t; }
 function flash(inp, cls){ inp.classList.add(cls); setTimeout(() => inp.classList.remove(cls), 1500); }
-function newId(unit, en, taken){
-  let base = "u" + slug(unit) + "-" + slug(en), id = base, i = 2;
+// Vokabel-Id: "u<unit>-<wort>", bei Sets mit Kontopräfix (F42) mit dem Präfix davor, z. B. "a7f3-u3-chat"
+function newId(unit, en, taken, deck){
+  let base = vocabIdPrefix(deck) + "u" + slug(unit) + "-" + slug(en), id = base, i = 2;
   while (taken.has(id)) id = base + "-" + i++;
   taken.add(id); return id;
 }
@@ -374,7 +570,7 @@ $("addForm").onsubmit = async e => {
   if (!deck) { alertMsg("Leg zuerst oben ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
   const taken = new Set(vocab.map(v => v.id));
-  const row = { id: newId(unit, en, taken), deck, unit, en, de, hint, sort: nextSort() };
+  const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
   if (hasExample) row.example = example;
   const { error } = await sb.from("vocab").insert(row);
   if (error) { alertMsg("Konnte nicht hinzufügen: " + error.message); return; }
@@ -429,7 +625,7 @@ function parseImport(){
       continue;
     }
     const elsewhere = byEn.get(en.toLowerCase());
-    const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
+    const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken, deck), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
     if (hasExample) row.example = newExample;
     out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
   }

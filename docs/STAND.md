@@ -911,3 +911,12 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen sowie `tests/check.test.js`: 12 Tests für Antwortprüfung und Ablenker und `tests/config.test.js`: 8 Tests für die Wahl der Umgebung (`node --test "tests/*.test.js"`, zusammen 88) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.
+
+
+### Neu seit F42 (Sets mit Eigentümer und Freigabe)
+
+- Migration `supabase/migration-sets-eigentuemer.sql` (auch in `schema.sql`): `decks.owner_account/visibility/share_status/share_decided_at/source/publisher`, `accounts.share_code`, Tabellen `deck_shares`, `account_decks`, `share_attempts`, Funktionen `deck_visible`, `can_see_deck`, `can_review_deck`, `can_edit_deck`, `share_deck_with_code`, `deck_shares_of`, Trigger `decks_guard`. Test: `supabase/tests/sets.sql`.
+- Eltern legen eigene (private) Sets an und pflegen Wörter und Import; Betreiber-Funktionen bleiben Foto-Import, Beispielsätze, Rangliste, Anträge, Premium und Freischaltungen.
+- Teilen: mit benannten Familien per Konto-Code (sofort, nur lesen, Empfänger kann ausblenden, 10 Fehlversuche pro Stunde) oder für alle nach Freigabe durch den Betreiber. Eigentümer bleibt anonym. Premium nie teilbar.
+- Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
+- Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).

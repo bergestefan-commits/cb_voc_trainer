@@ -26,6 +26,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-freischaltungen.sql` | Einmalig: Avatar, Farbe und Titel pro Profil (Freischaltungen pro Level) |
 | `supabase/migration-langzeit-check.sql` | Einmalig (F05): Spalte `progress.checks` für den Langzeit-Check gelernter Wörter |
 | `supabase/migration-konten.sql` | Einmalig (F41): Konten, Rollen `kid`/`parent`, Betreiber-Merkmal und neue Zugriffsregeln. Test: `supabase/tests/konten.sql` |
+| `supabase/migration-sets-eigentuemer.sql` | Einmalig (F42): Sets gehören einem Konto, Teilen mit benannten Familien (Konto-Code) oder für alle (nach Freigabe), Premium-Sets. Test: `supabase/tests/sets.sql` |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
