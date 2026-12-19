@@ -72,6 +72,18 @@
       <div id="requestsMsg" class="note" aria-live="polite"></div>
     </section>
 
+    <section class="sheet" id="moveSheet">
+      <h2>Kind in andere Familie verschieben</h2>
+      <p class="note">Lernstand, Punkte und Abzeichen bleiben beim Kind. Rangliste und Verwaltung wechseln mit. Zuweisungen zu Sets, die die neue Familie nicht sehen darf, entfallen; alle anderen bleiben. Ziel kann nur ein Familienkonto sein.</p>
+      <form class="row" id="moveForm" autocomplete="off">
+        <select class="chip" id="moveKid" aria-label="Kind"></select>
+        <span class="muted">nach</span>
+        <select class="chip" id="moveTarget" aria-label="Zielkonto"></select>
+        <button class="btn" type="submit" id="moveBtn">Verschieben</button>
+      </form>
+      <div id="moveMsg" class="note" aria-live="polite"></div>
+    </section>
+
     <section class="sheet" id="premiumSheet">
       <h2>Premium-Sets</h2>
       <p class="note">Premium-Sets legt und verwaltet nur der Betreiber. Sie sind nie teilbar und nur für Konten mit Freischaltung sichtbar. Das Set gehört deinem Konto.</p>

@@ -932,3 +932,10 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Datenschutz: echte E-Mail nur bei Eltern; Einwilligungs-Zeitstempel. **Vor F44 niemanden außerhalb der Familie einladen.**
 - Mindestlänge in Supabase bleibt 6: Supabase prüft sie auch bei `auth.admin.createUser` (supabase/auth `adminUserCreate`), 8 würde die 6-stelligen Kinder-PINs ablehnen. Die 8 Zeichen für Eltern erzwingen nur `registrieren.html` und „Neues Passwort“ (`passwordOk`); wer `signUp` direkt aufruft, kann mit gültigem Code ein 6-stelliges Passwort setzen.
 - Offen: Rechtstexte, Konto löschen, Datenexport (F44); Tarife (F46); Kinder mit eigener Registrierung (F64). Lokal und live Mailversand und „Confirm email“ noch gegen echtes Supabase zu prüfen (hier nur mit Ersatz-Client getestet).
+
+### Neu seit F72 (Kind in andere Familie verschieben)
+
+- Migration `supabase/migration-person-verschieben.sql` (auch in `schema.sql`): Funktion `move_person(p_person, p_target)` (security definer, nur Betreiber). Gibt `{removed: [Setnamen], kept: n}` zurück. Test: `supabase/tests/verschieben.sql`.
+- Regeln: nur Personen mit Rolle `kid` können verschoben werden, Ziel nur Konten vom Typ `family` (Einzelkonten dürfen keine Kinder haben), nicht das eigene Konto. Es ändert sich nur `profiles.account_id`; Fortschritt, Tage, Abzeichen und Aussehen hängen an der Person und bleiben. Rangliste und Verwaltung folgen automatisch dem Konto.
+- `deck_access`-Zeilen zu Sets, die das Zielkonto nicht sehen darf (gleiche Sichtbarkeitsregeln wie `deck_visible()`, aber für das Zielkonto), werden gelöscht; übrige bleiben.
+- Oberfläche: Abschnitt „Kind in andere Familie verschieben“ auf `betreiber.html`, Bestätigung durch zweimaliges Drücken. Das Kind sieht die Änderung nach dem nächsten Laden vom Server.

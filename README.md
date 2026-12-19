@@ -26,6 +26,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-freischaltungen.sql` | Einmalig: Avatar, Farbe und Titel pro Profil (Freischaltungen pro Level) |
 | `supabase/migration-langzeit-check.sql` | Einmalig (F05): Spalte `progress.checks` für den Langzeit-Check gelernter Wörter |
 | `supabase/migration-konten.sql` | Einmalig (F41): Konten, Rollen `kid`/`parent`, Betreiber-Merkmal und neue Zugriffsregeln. Test: `supabase/tests/konten.sql` |
+| `supabase/migration-person-verschieben.sql` | Einmalig (F72): Funktion `move_person()`, mit der der Betreiber ein Kind in ein anderes Familienkonto verschiebt. Test: `supabase/tests/verschieben.sql` |
 | `supabase/migration-sets-eigentuemer.sql` | Einmalig (F42): Sets gehören einem Konto, Teilen mit benannten Familien (Konto-Code) oder für alle (nach Freigabe), Premium-Sets. Test: `supabase/tests/sets.sql` |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
@@ -360,6 +361,9 @@ Jedes Elternteil kann eigene Sets anlegen und pflegen. **Teilen** mit einer ande
 Anträge, Premium-Sets und Freischaltungen pro Konto pflegt der Betreiber auf `betreiber.html` (Link „Betreiber“ oben in der Verwaltung). Wer die Migration noch nicht eingespielt hat, sieht die Verwaltung wie vorher.
 Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-sets-eigentuemer.sql` erneut ausführen.
 Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/sets.sql`
+
+**Kind in andere Familie verschieben (F72):** `supabase/migration-person-verschieben.sql` einmal im SQL Editor ausführen (zuerst Test, dann live; setzt F41/F42 voraus, idempotent). Danach auf `betreiber.html` Kind und Zielfamilie wählen und zweimal „Verschieben“ drücken. Lernstand, Punkte und Abzeichen bleiben beim Kind; Rangliste und Verwaltung wechseln mit. Zuweisungen zu Sets, die die neue Familie nicht sehen darf (z. B. private Sets der alten Familie), entfallen, die übrigen bleiben. Ziel nur Familienkonten, verschoben werden nur Kinder.
+Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/verschieben.sql`
 
 **Test der Zugriffsregeln** (lokale Datenbank, ändert nichts):
 `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/konten.sql`
