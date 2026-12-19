@@ -14,6 +14,7 @@ declare
   src uuid;
   removed text[];
   kept int;
+  left_groups int;
 begin
   if not public.is_operator() then raise exception 'Nur der Betreiber darf Personen verschieben.' using errcode = '42501'; end if;
   select account_id into src from public.profiles where id = p_person and role = 'kid';
@@ -23,7 +24,6 @@ begin
   end if;
   if src = p_target then raise exception 'Das Kind ist schon in diesem Konto.' using errcode = '22023'; end if;
 
-  -- Zuweisungen entfernen, die das Zielkonto nicht sehen darf (gleiche Regeln wie deck_visible(), aber für das Zielkonto)
   with gone as (
     delete from public.deck_access da
     where da.user_id = p_person
@@ -44,11 +44,15 @@ begin
     into removed from gone g left join public.decks k on k.id = g.deck_id;
 
   select count(*) into kept from public.deck_access where user_id = p_person;
+  -- F30: Ranglisten-Gruppen verlassen (nur, wenn migration-ranglisten-gruppen.sql schon gelaufen ist)
+  left_groups := 0;
+  if to_regclass('public.rank_group_members') is not null then
+    execute 'with l as (delete from public.rank_group_members where profile_id = $1 returning 1) select count(*) from l' into left_groups using p_person;
+  end if;
   update public.profiles set account_id = p_target where id = p_person;
-  return jsonb_build_object('removed', to_jsonb(removed), 'kept', kept);
+  return jsonb_build_object('removed', to_jsonb(removed), 'kept', kept, 'groups', left_groups);
 end;
 $$;
-
 revoke all on function public.move_person(uuid, uuid) from public, anon;
 grant execute on function public.move_person(uuid, uuid) to authenticated;
 

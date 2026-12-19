@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  exampleVisible, importText, isParentRole, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  exampleVisible, importText, isParentRole, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -595,4 +595,27 @@ test("F43: Zustand eines Einladungscodes", () => {
   assert.equal(R.inviteStatus(inv({ uses: 1 }), now), "aufgebraucht");
   assert.equal(R.inviteStatus(inv({ expires_at: "2026-12-19T09:00:00Z" }), now), "abgelaufen");
   assert.equal(R.inviteStatus(inv({ revoked: true, uses: 1 }), now), "widerrufen");
+});
+
+/* ---------- Ranglisten-Gruppen (F30) ---------- */
+test("F30: Grenzen der Beta", () => {
+  assert.equal(R.GROUP_MAX_MEMBERS, 30);
+  assert.equal(R.GROUP_MAX_PER_ACCOUNT, 5);
+  assert.equal(R.GROUP_NAME_MAX, 30);
+  assert.equal(R.groupHasRoom(28, 2), true);
+  assert.equal(R.groupHasRoom(29, 2), false);
+});
+test("F30: Gruppen-Code (8 Zeichen, ohne I L O 0 1)", () => {
+  assert.equal(R.normGroupCode(" k7m2-q9xa "), "K7M2Q9XA");
+  assert.equal(R.normGroupCode(null), "");
+  assert.equal(R.groupCodeOk("k7m2q9xa"), true);
+  assert.equal(R.groupCodeOk("K7M2 Q9XA"), true);
+  for (const bad of ["", "K7M2Q9X", "K7M2Q9XAB", "K7M2Q9X0", "K7M2Q9XI", "K7M2Q9XL", "K7M2Q9XO", "K7M2Q9X1", "K7M2Q9X!"]) assert.equal(R.groupCodeOk(bad), false, bad);
+});
+test("F30: Überschrift und Familien-Name", () => {
+  assert.equal(R.groupTitle("Freundinnen", null), "Freundinnen");
+  assert.equal(R.groupTitle("Klasse", "Französisch"), "Klasse · nur Französisch");
+  assert.equal(R.familyGroupName("Familie Berge"), "Familie Berge");
+  assert.equal(R.familyGroupName("Berge"), "Familie Berge");
+  assert.equal(R.familyGroupName("x".repeat(60)).length, 30);
 });

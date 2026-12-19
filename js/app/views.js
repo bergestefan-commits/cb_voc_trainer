@@ -93,30 +93,65 @@ function renderBadges(){
   for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name)).join(""));
   box.innerHTML = html;
 }
+// F30: Die Rangliste gibt es nur in Gruppen. Die Person kann in mehreren sein; bei mehr als einer wählt sie oben per Reiter
+// (zuletzt gewählte Gruppe wird gemerkt). Ohne Gruppe bleibt der Block versteckt.
+let rankGroups = [], rankGroupId = null;
 async function loadRanking(){
   const box = $("rankingBox");
   try {
-    // lokales Datum mitschicken, damit "letzte 7 Tage" auch um Mitternacht stimmt (Fix 15)
-    const { data, error } = await sb.rpc("ranking", { p_today: isoDay() });
-    if (error || !data || !data.length) { box.hidden = true; return; }
-    // F31: Avatar und Titel (ids aus UNLOCKS; Unbekanntes wird weggelassen)
-    const av = r => { const u = r.avatar && unlockById("avatar", r.avatar); return u ? '<i class="rAv" aria-hidden="true">' + u.icon + "</i>" : ""; };
-    const ti = r => { const u = r.title && unlockById("title", r.title); return u ? ' <small class="muted">' + esc(u.name) + "</small>" : ""; };
-    // F50: Platz-Spalte (Medaillen für 1–3, gleiche Punkte = gleicher Platz) und eigener Platz groß obendrüber
-    const { places, me } = rankingInfo(data);
-    const medal = p => p <= 3 ? ["🥇", "🥈", "🥉"][p - 1] : p + ".";
-    $("rankingList").innerHTML = data.map((r, i) => '<li class="' + (r.is_me ? "me" : "") + '"><i class="rPlace" aria-label="Platz ' + places[i] + '">' + medal(places[i]) +
-      '</i><span class="rName">' + av(r) + esc(r.display_name) + ti(r) + "</span><b>" + fmtNum(r.week_points) + "</b></li>").join("");
-    $("rankMe").hidden = !me;
-    if (me) {
-      $("rankPlace").textContent = "Platz " + me.place + (me.total > 1 ? " von " + me.total : "");
-      const tied = data.filter((r, i) => places[i] === me.place).length > 1;
-      $("rankText").textContent = me.total < 2 ? "Noch übt hier nur du." :
-        me.place === 1 ? (tied ? "Du teilst dir Platz 1. Ein paar Punkte mehr, und du bist allein vorne!" : "Du bist ganz vorne! Super!") :
-        "Noch " + fmtNum(me.gap) + " Punkte bis Platz " + me.target + "!";
+    const g = await sb.rpc("my_rank_groups");
+    if (g.error) {
+      // Migration noch nicht ausgeführt (Funktion fehlt): alte Rangliste ohne Gruppen
+      if (g.error.code === "42883" || g.error.code === "PGRST202") { rankGroups = []; return await drawRanking(await sb.rpc("ranking", { p_today: isoDay() }), null); }
+      box.hidden = true; return;
     }
-    box.hidden = false;
+    rankGroups = g.data || [];
+    if (!rankGroups.length) { box.hidden = true; return; }
+    const saved = LS.get("u." + user.id + ".rankgroup", null);
+    if (!rankGroups.some(x => x.id === rankGroupId)) rankGroupId = rankGroups.some(x => x.id === saved) ? saved : rankGroups[0].id;
+    await showRankGroup(rankGroupId);
   } catch (e) { box.hidden = true; }
+}
+async function showRankGroup(id){
+  rankGroupId = id;
+  const grp = rankGroups.find(x => x.id === id);
+  // lokales Datum mitschicken, damit "letzte 7 Tage" auch um Mitternacht stimmt (Fix 15)
+  await drawRanking(await sb.rpc("ranking", { p_group: id, p_today: isoDay() }), grp);
+}
+function renderRankTabs(){
+  const tabs = $("rankTabs");
+  tabs.hidden = rankGroups.length < 2;
+  tabs.innerHTML = "";
+  for (const g of rankGroups) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "rankTab" + (g.id === rankGroupId ? " on" : "");
+    b.setAttribute("role", "tab"); b.setAttribute("aria-selected", g.id === rankGroupId ? "true" : "false"); b.textContent = g.name;
+    b.onclick = async () => { if (g.id === rankGroupId) return; LS.set("u." + user.id + ".rankgroup", g.id); renderRankTabs(); try { await showRankGroup(g.id); } catch (e) { $("rankingBox").hidden = true; } };
+    tabs.append(b);
+  }
+}
+async function drawRanking({ data, error }, grp){
+  const box = $("rankingBox");
+  if (error || !data || !data.length) { box.hidden = true; return; }
+  // F31: Avatar und Titel (ids aus UNLOCKS; Unbekanntes wird weggelassen)
+  const av = r => { const u = r.avatar && unlockById("avatar", r.avatar); return u ? '<i class="rAv" aria-hidden="true">' + u.icon + "</i>" : ""; };
+  const ti = r => { const u = r.title && unlockById("title", r.title); return u ? ' <small class="muted">' + esc(u.name) + "</small>" : ""; };
+  // F50: Platz-Spalte (Medaillen für 1–3, gleiche Punkte = gleicher Platz) und eigener Platz groß obendrüber
+  const { places, me } = rankingInfo(data);
+  const medal = p => p <= 3 ? ["🥇", "🥈", "🥉"][p - 1] : p + ".";
+  $("rankingList").innerHTML = data.map((r, i) => '<li class="' + (r.is_me ? "me" : "") + '"><i class="rPlace" aria-label="Platz ' + places[i] + '">' + medal(places[i]) +
+    '</i><span class="rName">' + av(r) + esc(r.display_name) + ti(r) + "</span><b>" + fmtNum(r.week_points) + "</b></li>").join("");
+  $("rankGroupName").textContent = grp ? groupTitle(grp.name, grp.deck_name) : "";
+  $("rankGroupName").hidden = !grp;
+  renderRankTabs();
+  $("rankMe").hidden = !me;
+  if (me) {
+    $("rankPlace").textContent = "Platz " + me.place + (me.total > 1 ? " von " + me.total : "");
+    const tied = data.filter((r, i) => places[i] === me.place).length > 1;
+    $("rankText").textContent = me.total < 2 ? "Noch übt hier nur du." :
+      me.place === 1 ? (tied ? "Du teilst dir Platz 1. Ein paar Punkte mehr, und du bist allein vorne!" : "Du bist ganz vorne! Super!") :
+      "Noch " + fmtNum(me.gap) + " Punkte bis Platz " + me.target + "!";
+  }
+  box.hidden = false;
 }
 
 /* ---------- So funktioniert's (F38) ---------- */

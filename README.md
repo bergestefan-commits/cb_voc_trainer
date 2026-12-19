@@ -18,7 +18,8 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln |
 | `supabase/seed.sql` | Die 131 Vokabeln aus Unit 1–6 |
 | `supabase/migration-karteikasten.sql` | Einmalige Umstellung auf den Karteikasten mit 6 Stufen |
-| `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die (abschaltbare) Rangliste |
+| `supabase/migration-belohnungen.sql` | Einmalig: Tabellen für Serie, Punkte und die frühere (jetzt durch Gruppen ersetzte) Rangliste |
+| `supabase/migration-ranglisten-gruppen.sql` | Einmalig (F30): Ranglisten-Gruppen mit Gruppen-Code, neue `ranking()`, Gruppen für bisher eingeschaltete Ranglisten |
 | `supabase/migration-richtungen.sql` | Einmalig: Lernstand getrennt nach Erkennen und Schreiben, Hinweisfeld |
 | `supabase/migration-ebenen.sql` | Einmalig: Punkte pro Set, Abzeichen, Level, „Neue pro Tag“ pro Set |
 | `supabase/migration-tagesaufgabe.sql` | Einmalig: Schreib-Antworten pro Tag und Joker-Tage (neue Tagesaufgabe, Serien-Joker) |
@@ -230,8 +231,12 @@ Belohnungen gibt es auf drei Ebenen:
   und für alles zusammen (7 / 30 / 100 Tage Serie, in zwei Sprachen je eine Unit mit 3 Sternen, 500 Wörter sicher).
   Einmal verdient, bleibt ein Abzeichen. Die Kinder sehen sie unter **Ich**.
 - Bei neuen Sternen, Abzeichen, einem neuen Level und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
-- **Rangliste:** standardmäßig aus. Einschalten in `admin.html` unter **Lernende**.
-  Dann sehen die Kinder unter **Ich** die Anzeigenamen der anderen Kinder und deren Punkte der letzten 7 Tage (nach ihrem eigenen Kalender).
+- **Ranglisten (F30):** Eine Rangliste gibt es nur in **Gruppen**. In `admin.html` unter **Ranglisten** legst du eine Gruppe an
+  (Name, optional ein Set: dann zählen nur dessen Wortpunkte) und hakst die Personen an, die mitmachen (Kinder und Eltern).
+  Mit dem **Gruppen-Code** der Gruppe können Eltern anderer Familien beitreten: Sie geben den Code ein, wählen ihre Personen und bestätigen.
+  Fremde Familien sehen dann nur Anzeigename, Avatar, Titel und Punkte der letzten 7 Tage. Eine Person kann in mehreren Gruppen sein;
+  unter **Ich** wählt sie die Gruppe per Reiter. Solange es keine Gruppe gibt, fehlt der Block. Pro Gruppe höchstens 30 Mitglieder, pro Konto höchstens 5 eigene Gruppen.
+  Wird ein Kind in eine andere Familie verschoben (F72), verlässt es alle Gruppen.
 - Die Werte stehen als Konstanten in `js/shared/rules.js` (`POINTS`, `DAY_BONUS`, `DAY_MIN_WORDS`, `MILESTONES`, `LEVEL_STEP`, `BADGES`, `SET_BADGES`).
 
 **Einrichten:** `supabase/migration-belohnungen.sql` einmal im SQL Editor ausführen (nach `migration-karteikasten.sql`).
@@ -294,8 +299,8 @@ und alle vorhandenen Kinder bekommen Zugriff darauf. Lernstand bleibt erhalten.
 | Nicht angemeldet | nichts | nichts | nichts |
 
 Übungstage (Serie und Punkte) sind geregelt wie der Lernstand: jedes Kind nur die eigenen, Eltern lesen die ihres Kontos.
-Rangliste: zeigt nur Kinder des eigenen Kontos.
-Ist die Rangliste eingeschaltet, sehen die Kinder zusätzlich Anzeigename, Wochenpunkte, Avatar und Titel der anderen Kinder, sonst nichts.
+Rangliste: nur für Mitglieder einer (eingeschalteten) Gruppe, und nur in dieser Gruppe. Die Eltern der Person haben sie selbst hineingesetzt (eigene Gruppe oder Beitritt per Gruppen-Code).
+Mitglieder sehen von anderen nur Anzeigename, Wochenpunkte, Avatar und Titel, sonst nichts. Kinder lesen die Gruppen-Tabellen nicht.
 Avatar, Farbe und Titel ändert jedes Kind nur bei sich selbst.
 
 Gespeichert werden pro Kind nur Benutzername, Anzeigename, gewählter Avatar/Farbe/Titel, Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt)
@@ -361,6 +366,9 @@ Jedes Elternteil kann eigene Sets anlegen und pflegen. **Teilen** mit einer ande
 Anträge, Premium-Sets und Freischaltungen pro Konto pflegt der Betreiber auf `betreiber.html` (Link „Betreiber“ oben in der Verwaltung). Wer die Migration noch nicht eingespielt hat, sieht die Verwaltung wie vorher.
 Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-sets-eigentuemer.sql` erneut ausführen.
 Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/sets.sql`
+
+**Ranglisten-Gruppen (F30):** `supabase/migration-ranglisten-gruppen.sql` einmal im SQL Editor ausführen (zuerst Test, dann live; setzt F41, F42 und F72 voraus, idempotent), BEVOR die neue App-Version online geht. War die Rangliste bisher eingeschaltet (`app_settings.ranking_enabled`), entsteht beim ersten Lauf pro Konto mit Kindern eine Gruppe „Familie …“ mit den Kindern (Eltern nicht). Der globale Schalter entfällt. Ersetzt außerdem `move_person()` (Kind verlässt beim Verschieben alle Gruppen). Solange die Migration fehlt, zeigt die App die alte Rangliste. Wer `migration-person-verschieben.sql` danach noch einmal ausführt, verliert nichts (die Datei enthält den Gruppen-Teil mit Prüfung).
+Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/ranglisten.sql`
 
 **Kind in andere Familie verschieben (F72):** `supabase/migration-person-verschieben.sql` einmal im SQL Editor ausführen (zuerst Test, dann live; setzt F41/F42 voraus, idempotent). Danach auf `betreiber.html` Kind und Zielfamilie wählen und zweimal „Verschieben“ drücken. Lernstand, Punkte und Abzeichen bleiben beim Kind; Rangliste und Verwaltung wechseln mit. Zuweisungen zu Sets, die die neue Familie nicht sehen darf (z. B. private Sets der alten Familie), entfallen, die übrigen bleiben. Ziel nur Familienkonten, verschoben werden nur Kinder.
 Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/verschieben.sql`
