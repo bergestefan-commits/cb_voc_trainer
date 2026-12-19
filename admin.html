@@ -38,9 +38,17 @@
   </section>
 
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet codeCard" id="accountCodeLine" hidden>
+      <div class="note">Dein Konto-Code</div>
+      <div class="row" style="align-items:center">
+        <b id="accountCode" class="bigCode"></b>
+        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
+      </div>
+      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können. Wenn du ein Set teilen willst, brauchst du den Code der anderen Familie.</p>
+    </section>
+
     <section class="sheet">
       <h2>Vokabelsets</h2>
-      <p class="note" id="accountCodeLine" hidden>Dein Konto-Code: <b id="accountCode"></b> (zum Weitergeben an andere Familien, damit sie dir Sets teilen können)</p>
       <div class="tablewrap">
         <table>
           <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>

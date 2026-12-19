@@ -231,6 +231,11 @@ async function setShareStatus(d, status){
   await loadDecks(); loadKids();
 }
 
+$("copyCode").onclick = async () => {
+  try { await navigator.clipboard.writeText($("accountCode").textContent); $("copyCode").textContent = "Kopiert"; }
+  catch (e) { $("copyCode").textContent = "Markiere den Code und kopiere ihn"; }
+  setTimeout(() => { $("copyCode").textContent = "Kopieren"; }, 2000);
+};
 $("shareAllToggle").onchange = async () => {
   const tg = $("shareAllToggle"), v = tg.checked; tg.disabled = true;
   const { error } = await sb.from("app_settings").update({ share_all_parents: v }).eq("id", true);

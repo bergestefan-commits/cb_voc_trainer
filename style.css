@@ -328,3 +328,5 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .tag.privat,.tag.geteilt{color:var(--muted)}
 .tag.premium{border-color:var(--warn);color:var(--warn)}
 .tag.antrag{border-color:var(--cover);color:var(--cover)}
+.codeCard{border-color:var(--cover)}
+.bigCode{font-size:1.9rem;letter-spacing:.18em;font-family:ui-monospace,Menlo,monospace;user-select:all}
