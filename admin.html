@@ -15,6 +15,7 @@
       <div class="sub muted" id="who">Vokabelheft</div>
     </div>
     <div class="row">
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none">Betreiber</a>
       <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
       <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
     </div>
@@ -38,11 +39,20 @@
   </section>
 
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
-    <section class="sheet operator-only">
+    <section class="sheet codeCard" id="accountCodeLine" hidden>
+      <div class="note">Dein Konto-Code</div>
+      <div class="row" style="align-items:center">
+        <b id="accountCode" class="bigCode"></b>
+        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
+      </div>
+      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können. Wenn du ein Set teilen willst, brauchst du den Code der anderen Familie.</p>
+    </section>
+
+    <section class="sheet">
       <h2>Vokabelsets</h2>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th style="width:90px"></th></tr></thead>
+          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>
           <tbody id="decksBody"></tbody>
         </table>
       </div>
@@ -52,9 +62,42 @@
         <input class="textIn" id="deckLang" style="max-width:110px" placeholder="fr-FR" required aria-label="Sprachcode">
         <button class="btn" type="submit">Set anlegen</button>
       </form>
-      <p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Wer welches Set sieht, legst du unten bei den Lernenden fest. Als Elternteil siehst du immer alle Sets.</p>
+      <p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Neue Sets sind <b>privat</b>: Nur dein Konto sieht sie. Wer welches Set übt, legst du unten bei den Lernenden fest.
+        Mit <b>Teilen</b> gibst du ein Set anderen Familien frei (sie brauchen nur ihren Konto-Code), mit <b>Für alle freigeben</b> bittest du den Betreiber, es für alle sichtbar zu machen. Geteilte Sets können die anderen nur lesen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
       <div id="deckMsg" class="note" aria-live="polite"></div>
+      <div id="othersWrap" hidden>
+        <h3>Von anderen geteilt</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Name</th><th>Sprache</th><th class="num">Wörter</th><th>Status</th><th style="width:170px"></th></tr></thead>
+            <tbody id="othersBody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Mit Familien teilen</h2>
+      <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
+      <p class="note">Den Code der anderen Familie findet sie in ihrer Verwaltung ganz oben bei „Vokabelsets“ („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
+      <ul id="shareList" class="plainList"></ul>
+      <form class="row" id="shareForm" autocomplete="off">
+        <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
+        <button class="btn" type="submit">Teilen</button>
+      </form>
+      <div id="shareMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="requestDialog" aria-labelledby="requestTitle">
+      <h2 id="requestTitle">Für alle freigeben beantragen</h2>
+      <p class="note">Der Betreiber prüft das Set. Erst nach der Freigabe sehen es alle Familien (nur lesen). Du kannst den Antrag oder die Freigabe jederzeit zurückziehen.</p>
+      <label class="check"><input type="checkbox" id="requestOk"> <span>Ich habe diese Vokabeln selbst zusammengestellt, nicht aus einem Schulbuch abgeschrieben.</span></label>
+      <div class="row">
+        <button class="btn" type="button" id="requestGo" disabled>Antrag senden</button>
+        <button class="btn ghost" type="button" id="requestClose">Abbrechen</button>
+      </div>
+    </dialog>
 
     <section class="sheet">
       <div class="row" style="justify-content:space-between">
@@ -74,12 +117,12 @@
       </div>
       <p class="note">Neue Kinder legst du im Supabase-Dashboard an (Authentication → Users → Add user) mit der E-Mail <code>benutzername@vokabelheft.local</code> und der PIN als Passwort. Anzeigenamen kannst du hier direkt ändern. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist.
         Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.
-        Unter <b>Erwachsene</b> stehen die Elternkonten (auch deins). Ohne Häkchen übst du als Elternteil in der Lern-App alle Sets, mit Häkchen nur die angehakten. Sets, Import und Wörtertabelle zeigen hier in der Verwaltung immer alle Sets.
+        Unter <b>Erwachsene</b> stehen die Elternkonten (auch deins). Ohne Häkchen übst du als Elternteil in der Lern-App alle für dich sichtbaren Sets, mit Häkchen nur die angehakten. Zur Auswahl stehen deine eigenen, von anderen geteilte und freigeschaltete Sets.
         Unter <b>Sets</b> siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).
         <b>Gesamt</b> zeigt Serie, Level, alle Punkte inklusive Tagesbonus und die Zahl der Abzeichen.</p>
     </section>
 
-    <section class="sheet operator-only">
+    <section class="sheet">
       <h2>Vokabeln importieren</h2>
       <p class="muted">Fotografiere eine Vokabelseite oder füge eine Liste als JSON ein. In der Vorschau siehst du, was neu ist, was sich ändert und was es schon gibt. Importiert wird nur, was angehakt ist.</p>
       <div class="row">
@@ -88,7 +131,7 @@
         <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
           <input class="textIn" id="importUnit" inputmode="numeric" placeholder="z. B. 7"></div>
       </div>
-      <div class="row">
+      <div class="row operator-only">
         <label class="btn" for="photoIn" id="photoBtn">Foto auslesen</label>
         <input type="file" id="photoIn" accept="image/*" multiple hidden>
         <span class="note">Du kannst mehrere Fotos auf einmal wählen. Claude liest die Vokabeln aus, das dauert pro Foto etwa eine halbe Minute.</span>
@@ -104,7 +147,7 @@
       </div>
     </section>
 
-    <section class="sheet operator-only">
+    <section class="sheet">
       <div class="row" style="justify-content:space-between">
         <h2>Alle Vokabeln <span class="muted" id="vocabCount"></span></h2>
         <div class="row">
@@ -112,7 +155,7 @@
           <select id="deckFilter" class="chip"></select>
           <label class="label" for="unitFilter">Unit</label>
           <select id="unitFilter" class="chip"></select>
-          <button class="btn ghost" type="button" id="exampleBtn">Beispielsätze ergänzen</button>
+          <button class="btn ghost operator-only" type="button" id="exampleBtn">Beispielsätze ergänzen</button>
         </div>
       </div>
       <div class="tablewrap">
@@ -133,7 +176,7 @@
         Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.
         Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort.</p>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
-      <p class="note"><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert.</p>
+      <p class="note operator-only"><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert.</p>
     </section>
   </div>
 </div>

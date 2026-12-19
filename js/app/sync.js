@@ -44,18 +44,27 @@ async function fetchVocab(){
   hasExample = false;
   return q(base);
 }
+// F42: Sets laden. Der Betreiber darf Sets anderer Konten mit offenem Antrag prüfen; die gehören nicht in seine Lern-App.
+// Ohne migration-sets-eigentuemer.sql (Fehler 42703) gibt es die Spalten noch nicht, dann wie vorher laden.
+async function fetchDecks(){
+  const r = await sb.from("decks").select("id,name,lang,lang_name,sort,owner_account,share_status").order("sort").order("name");
+  if (r.error && r.error.code === "42703") return sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name");
+  if (r.error) return r;
+  const mine = user && user.account_id;
+  return { data: r.data.filter(d => !mine || d.share_status !== "requested" || d.owner_account === mine).map(({ id, name, lang, lang_name, sort }) => ({ id, name, lang, lang_name, sort })), error: null };
+}
 async function refreshFromServer(){
   if (!user) return false;
   try {
     const [p, d, v, pr, a] = await Promise.all([
       sb.from("profiles").select("id,username,display_name,role,account_id").eq("id", user.id).single(),
-      sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name"),
+      fetchDecks(),
       fetchVocab(),
       fetchProgress(),
       sb.from("deck_access").select("deck_id,new_per_day").eq("user_id", user.id)
     ]);
     if (p.error || d.error || v.error || pr.error || a.error) throw (p.error || d.error || v.error || pr.error || a.error);
-    user = p.data; decks = d.data; vocab = v.data;
+    user = p.data; decks = d.data; vocab = v.data.filter(w => decks.some(k => k.id === w.deck));
     access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
     keepVisibleDecks();
     const fresh = {};

@@ -16,6 +16,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
 update public.profiles set role = 'parent' where username in ('eltern_a', 'eltern_b', 'betreiber');
 update public.profiles set is_operator = true where username = 'betreiber';
 insert into public.decks (id, name, lang, lang_name) values ('t-set', 'Testset', 'en-GB', 'Englisch');
+-- Seit F42 sieht nur der Eigentümer ein Set; hier ist es für alle freigegeben (wie die Tests unten es erwarten).
+update public.decks set share_status = 'approved' where id = 't-set';
 insert into public.vocab (id, deck, unit, en, de) values ('t-w1', 't-set', '1', 'cat', 'Katze');
 insert into public.progress (user_id, word_id, direction, box) values
   ('a0000000-0000-0000-0000-000000000002', 't-w1', 'recognize', 1),
@@ -67,8 +69,10 @@ begin
 
   begin insert into public.vocab (id, deck, unit, en, de) values ('t-w2', 't-set', '1', 'dog', 'Hund'); raise exception 'FEHLT: vocab geschrieben';
   exception when insufficient_privilege or check_violation then null; end;
-  begin insert into public.decks (id, name, lang, lang_name) values ('t-x', 'X', 'en-GB', 'E'); raise exception 'FEHLT: decks geschrieben';
-  exception when insufficient_privilege or check_violation then null; end;
+  -- Seit F42 dürfen Eltern eigene Sets anlegen (supabase/tests/sets.sql); ein fremdes Set ändern dürfen sie nicht.
+  update public.decks set name = 'X' where id = 't-set';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FEHLT: fremdes Set geändert'; end if;
   begin update public.app_settings set ranking_enabled = false;
         get diagnostics n = row_count;
         if n <> 0 then raise exception 'FEHLT: app_settings geändert'; end if;

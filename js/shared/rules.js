@@ -391,3 +391,41 @@ function importText(raw, old, max){
 // F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
 // gespeichertes Profil nicht neu vom Server geladen wurde.
 function isParentRole(role){ return role === "parent" || role === "admin"; }
+
+// F42: Sets mit Eigentümer und Freigabe. Spiegel der Datenbankregeln für die Oberfläche (die Datenbank entscheidet, das hier
+// erklärt nur und sortiert). Kein DOM, kein Zustand.
+// Grenze für Familien, mit denen ein Set benannt geteilt wird. null = unbegrenzt (Beta). Die Tarife kommen mit F46.
+const SHARE_NAMED_MAX = null;
+function shareNamedAllowed(count, max = SHARE_NAMED_MAX){ return max === null || count < max; }
+// Kurze Kennung eines Kontos für Set-Ids: die ersten 4 Zeichen der Konto-Id (ohne Bindestriche, kleingeschrieben)
+function idPrefix(accountId){ return String(accountId || "").toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 4); }
+function idSlug(s){ return String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "set"; }
+// Neue Set-Id mit Kontopräfix, z. B. "a7f3-franzoesisch"; bei Kollision "-2", "-3" …
+function newDeckId(accountId, name, taken){
+  const base = idPrefix(accountId) + "-" + idSlug(name);
+  let id = base, i = 2;
+  while (taken.has(id)) id = base + "-" + i++;
+  return id;
+}
+// Vokabel-Ids erben das Präfix des Sets ("a7f3-"); Sets ohne Präfix (die alten) behalten das alte Muster.
+function vocabIdPrefix(deckId){ const m = /^([0-9a-f]{4})-/.exec(String(deckId || "")); return m ? m[1] + "-" : ""; }
+// Ist das Set für dieses Konto sichtbar? ctx: { account, named: Set der Set-Ids, die per Konto-Code geteilt wurden,
+// grants: [{deck_id, valid_until}] (Freischaltungen), now: Date }
+function deckVisibleTo(deck, ctx){
+  if (!deck) return false;
+  if (deck.owner_account === ctx.account) return true;
+  if (deck.visibility === "shared") return true;
+  if (ctx.named && ctx.named.has(deck.id)) return true;
+  if (deck.visibility === "premium")
+    return (ctx.grants || []).some(g => g.deck_id === deck.id && (!g.valid_until || new Date(g.valid_until) > (ctx.now || new Date())));
+  return false;
+}
+// Kurzer Text für das Abzeichen am Set. mine = eigenes Set; named = Anzahl benannter Familien (nur beim Eigentümer bekannt).
+function deckBadge(deck, mine, named){
+  if (deck.visibility === "premium") return "Premium";
+  if (!mine) return deck.visibility === "shared" ? "für alle" : "geteilt";
+  if (deck.visibility === "shared") return "für alle";
+  if (deck.share_status === "requested") return "Antrag läuft";
+  const fam = named ? "mit " + named + (named === 1 ? " Familie" : " Familien") + " geteilt" : "privat";
+  return deck.share_status === "rejected" ? fam + " (Antrag abgelehnt)" : fam;
+}

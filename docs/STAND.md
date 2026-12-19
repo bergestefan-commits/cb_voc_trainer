@@ -241,15 +241,17 @@ Alle Tabellen haben RLS an. Nicht angemeldete Besucher (`anon`) bekommen auf kei
 | Tabelle | Lesen | Schreiben |
 |---|---|---|
 | `accounts` (F41) | eigenes Konto; Betreiber alle | nur Betreiber (insert, update), kein delete |
-| `decks` | Kinder nur zugewiesene Sets; Eltern alle (bis F42, `can_see_deck`) | nur Betreiber (anlegen, ändern, löschen) |
+| `decks` (F42) | eigene, benannt geteilte, für alle freigegebene und freigeschaltete Premium-Sets (`can_see_deck`); Kinder zusätzlich nur mit `deck_access`; Betreiber auch Sets mit offenem Antrag | Eltern: eigene Sets (nie `shared`/`premium`/`source`, Trigger `decks_guard`; Antrag nur mit `share_all_parents`); Betreiber entscheidet über Anträge und Premium |
 | `deck_access` | eigene Zuweisungen; Eltern die des eigenen Kontos | Eltern für Personen des eigenen Kontos und nur für Sets, die sie sehen |
-| `vocab` | nur Wörter aus sichtbaren Sets; Eltern alle | nur Betreiber |
+| `vocab` | nur Wörter aus sichtbaren Sets | Eltern nur im eigenen Set (Premium nur Betreiber) |
 | `profiles` | eigenes Profil; Eltern die Personen des eigenen Kontos; Betreiber alle | Spaltenrecht nur `display_name`, und nur Eltern für Personen des eigenen Kontos. Rolle, Konto, Betreiber-Merkmal nur per SQL. Kinder gar nicht. Kein insert/delete per API, Anlage nur über Trigger. |
 | `progress` | eigene Zeilen; Eltern die des eigenen Kontos (auch der Betreiber nur dort) | jedes Kind nur eigene Zeilen (insert/update/delete). Admin schreibt hier nicht. (Phase 1 hat daran nichts geändert; die Regeln prüfen nur `user_id`.) |
 | `practice_days` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
 | `deck_days` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
 | `badges` | eigene Zeilen; Eltern die des eigenen Kontos | jedes Kind nur eigene Zeilen (insert/update/delete) |
 | `app_settings` | alle Angemeldeten | nur Betreiber (update) |
+| `deck_shares` (F42) | Eigentümer- und Empfängerkonto (nur Eltern) | anlegen nur über `share_deck_with_code()`, löschen Eigentümer oder Empfänger |
+| `account_decks` (F42) | eigenes Konto; Betreiber alle | nur Betreiber |
 
 Wichtig: Die Datenbank prüft nur, **wem** eine Zeile gehört, nicht ob die Werte plausibel sind. Ein Kind könnte über die API seine eigenen Stufen und Punkte beliebig setzen (siehe Abschnitt 9).
 
@@ -260,7 +262,7 @@ Wichtig: Die Datenbank prüft nur, **wem** eine Zeile gehört, nicht ob die Wert
 | `my_account()`, `is_parent()`, `is_operator()` | SQL, security definer | seit F41: Konto, Rolle `parent` und Betreiber-Merkmal der angemeldeten Person. |
 | `can_manage(p)` | SQL, security definer | seit F41: `is_parent()` und Person `p` gehört zum eigenen Konto (auch für sich selbst). |
 | `is_admin()` | SQL, security definer | liefert seit F41 `is_operator()`. Nur noch für die Edge Functions (per RPC); keine Zugriffsregel benutzt sie. |
-| `can_see_deck(d)` | SQL, security definer | true, wenn Elternteil (bis F42 alle Sets) oder Eintrag in `deck_access` für dieses Set. |
+| `can_see_deck(d)` | SQL, security definer | true, wenn das Set für das eigene Konto sichtbar ist (`deck_visible`: eigenes, benannt geteiltes, für alle freigegebenes, freigeschaltetes Premium) und Elternteil oder Eintrag in `deck_access` (F42). |
 | `handle_new_user()` + Trigger `on_auth_user_created` | nach Insert in `auth.users` | legt das Profil an: `username = lower(Teil vor @)`, `display_name = initcap(username)`, Rolle `kid`. |
 | `ranking(p_today date default null)` | SQL, security definer, nur für `authenticated` | Liefert für **alle Kinder des eigenen Kontos** (seit F41) `display_name, points (gesamt = deck_days + Tagesboni), week_points (p_today und 6 Tage davor), is_me`, sortiert nach Wochenpunkten, dann Gesamtpunkten, dann Name. `p_today` ist das lokale Datum des Geräts (Fix 15) und wird auf Server-Datum ±1 Tag begrenzt; ohne Angabe gilt das Server-Datum. **Nur wenn `ranking_enabled`**, sonst leere Liste. Seit F31 zusätzlich `avatar` und `title` (ids). Gibt keine anderen Daten heraus. |
 | `set_look(p_avatar, p_theme, p_title)` | SQL, security definer, nur für `authenticated` | seit F31: setzt die drei Look-Spalten der **eigenen** Profilzeile (sonst darf ein Kind sein Profil nicht ändern). Ob das Level reicht, prüft nur die App (Punkte stehen im Browser, vgl. F28). |
@@ -911,3 +913,12 @@ Doppelt oder falsch gezählt wird sonst nirgends (Level-Balken, Set-Karten, Verw
 | Tests | `tests/rules.test.js`: 68 Node-Tests für Tagesaufgabe, Serie, Joker, Rundenpunkte, Unit-Auswahl, schwierige Wörter, Level-Abzeichen und Freischaltungen sowie `tests/check.test.js`: 12 Tests für Antwortprüfung und Ablenker und `tests/config.test.js`: 8 Tests für die Wahl der Umgebung (`node --test "tests/*.test.js"`, zusammen 88) | Repository |
 
 Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung importierte Wörter, Anzahl Kinder), lässt sich aus dem Repository nicht ablesen.
+
+
+### Neu seit F42 (Sets mit Eigentümer und Freigabe)
+
+- Migration `supabase/migration-sets-eigentuemer.sql` (auch in `schema.sql`): `decks.owner_account/visibility/share_status/share_decided_at/source/publisher`, `accounts.share_code`, Tabellen `deck_shares`, `account_decks`, `share_attempts`, Funktionen `deck_visible`, `can_see_deck`, `can_review_deck`, `can_edit_deck`, `share_deck_with_code`, `deck_shares_of`, Trigger `decks_guard`. Test: `supabase/tests/sets.sql`.
+- Eltern legen eigene (private) Sets an und pflegen Wörter und Import; Betreiber-Funktionen bleiben Foto-Import, Beispielsätze, Rangliste, Anträge, Premium und Freischaltungen.
+- Teilen: mit benannten Familien per Konto-Code (sofort, nur lesen, Empfänger kann ausblenden, 10 Fehlversuche pro Stunde) oder für alle nach Freigabe durch den Betreiber. Eigentümer bleibt anonym. Premium nie teilbar.
+- Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
+- Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).

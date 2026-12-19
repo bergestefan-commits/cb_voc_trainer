@@ -51,6 +51,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [supabase/migration-beispielsatz.sql](supabase/migration-beispielsatz.sql) | One-off, re-runnable (F57): `vocab.example text null` + check `vocab_example_len` (≤ 200 chars). No RLS changes. Same block in `schema.sql` after `hint` |
 | [supabase/functions/vokabeln-saetze/index.ts](supabase/functions/vokabeln-saetze/index.ts) | Deno Edge Function (F57): admin-only, `{lang_name, words:[{id,en,de,hint}]}` (max 40) → `{words:[{id,example}]}` via Claude (`claude-opus-5-5`). Stores nothing. Same secret `ANTHROPIC_API_KEY` |
 | [supabase/migration-konten.sql](supabase/migration-konten.sql) | One-off, re-runnable (F41): `accounts`, `profiles.account_id/is_operator`, role `parent` instead of `admin` (old admins become parent + operator), helper functions `my_account/is_parent/is_operator/can_manage` (`is_admin()` = `is_operator()` for the Edge Functions), all RLS rewritten, column privileges on profiles (only `display_name`), `handle_new_user()` and `ranking()` replaced. Same block in `schema.sql` before the F14 block. Test: `supabase/tests/konten.sql` (psql, rollback). Re-run it after migration-ebenen/freischaltungen |
+| [supabase/migration-sets-eigentuemer.sql](supabase/migration-sets-eigentuemer.sql) | One-off, re-runnable (F42): `accounts.share_code`, `decks.owner_account/visibility('private'|'shared'|'premium')/share_status('none'|'requested'|'approved'|'rejected')/share_decided_at/source/publisher`, tables `deck_shares`, `account_decks`, `share_attempts`; functions `deck_visible`, `can_see_deck` (kids also need `deck_access`), `can_review_deck`, `can_edit_deck`, `share_deck_with_code` (rate-limited, returns text), `deck_shares_of`; trigger `decks_guard` (parents never set shared/premium/source; operator approves requests). RLS for decks/vocab replaced. Same block in `schema.sql` before the F14 block. Tests: `supabase/tests/sets.sql` (psql, rollback). Re-run it after migration-konten |
 | [supabase/migration-aufraeumen.sql](supabase/migration-aufraeumen.sql) | One-off, re-runnable (F14): drops view `progress_overview` and column `profiles.new_per_day`. No RLS changes. Same block at the end of `schema.sql` |
 
 ## Data model (Supabase)
@@ -72,6 +73,13 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 Auth: users are created by hand in the Supabase dashboard as `<username>@vokabelheft.local` (signups disabled, no email confirmation). The app appends `CFG.emailDomain` to the typed username. Admin login also accepts a full email.
 
 If you change the schema, update `schema.sql` so it stays idempotent (`if not exists`, `drop policy if exists` before `create policy`), and mention the manual migration step in README.md, since there's no migration tooling.
+
+## Sets, Eigentümer und Freigabe (F42)
+
+- Every deck belongs to an account (`decks.owner_account`). Parents create/edit/delete their own decks and vocab (admin.html is no longer operator-only for sets, import and word table; photo import, example sentences, ranking toggle, requests and premium stay operator-only). Existing decks belong to the oldest account and are private.
+- Sharing: (1) named families via the other account's `share_code` (`share_deck_with_code`, instant, read-only for the recipient, who can hide it by deleting their `deck_shares` row); (2) for all: parent sets `share_status='requested'`, operator sets `approved`/`rejected`, the trigger derives `visibility` (never write `visibility` from the client except operator premium). Premium decks (`visibility='premium'`, `source` licensed/own) are visible only to the owner account and accounts with a valid `account_decks` row; never shareable.
+- New deck ids get a account prefix (`newDeckId`, first 4 hex of the account id); vocab ids in such decks inherit it (`vocabIdPrefix`). Old ids stay. `deckVisibleTo`, `deckBadge`, `SHARE_NAMED_MAX` (null = unlimited until F46) are in rules.js.
+- The operator can read decks with an open request to review them; the kids' app (`fetchDecks()` in sync.js) filters those out. Admin and app fall back to pre-F42 behaviour on error 42703 (migration not yet run).
 
 ## Kids' app internals (js/app/)
 

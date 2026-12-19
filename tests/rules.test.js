@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  exampleVisible, importText, isParentRole, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  exampleVisible, importText, isParentRole, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -511,4 +511,42 @@ test("isParentRole: parent und altes admin sind Eltern", () => {
   assert.equal(R.isParentRole("parent"), true);
   assert.equal(R.isParentRole("admin"), true);
   for (const r of ["kid", "", null, undefined]) assert.equal(R.isParentRole(r), false);
+});
+
+/* ---------- F42: Sets mit Eigentümer und Freigabe ---------- */
+test("F42: Id-Präfix aus der Konto-Id, Set-Id mit Kollisionsschutz", () => {
+  assert.equal(R.idPrefix("A7F3c2d1-0000-0000-0000-000000000000"), "a7f3");
+  assert.equal(R.newDeckId("a7f3c2d1-0000", "Französisch Papa", new Set()), "a7f3-franzosisch-papa");
+  assert.equal(R.newDeckId("a7f3c2d1-0000", "Spanisch", new Set(["a7f3-spanisch"])), "a7f3-spanisch-2");
+  assert.equal(R.vocabIdPrefix("a7f3-spanisch"), "a7f3-");
+  assert.equal(R.vocabIdPrefix("englisch"), "");
+});
+test("F42: Grenze für benannte Konten ist in der Beta unbegrenzt", () => {
+  assert.equal(R.SHARE_NAMED_MAX, null);
+  assert.equal(R.shareNamedAllowed(999), true);
+  assert.equal(R.shareNamedAllowed(2, 3), true);
+  assert.equal(R.shareNamedAllowed(3, 3), false);
+});
+test("F42: deckVisibleTo spiegelt die Datenbankregeln", () => {
+  const ctx = { account: "A", named: new Set(["d-named"]), grants: [{ deck_id: "p-ok", valid_until: null }, { deck_id: "p-old", valid_until: "2020-01-01T00:00:00Z" }], now: new Date("2026-12-18") };
+  const v = (d) => R.deckVisibleTo(d, ctx);
+  assert.equal(v({ id: "x", owner_account: "A", visibility: "private" }), true);
+  assert.equal(v({ id: "x", owner_account: "B", visibility: "private" }), false);
+  assert.equal(v({ id: "x", owner_account: "B", visibility: "shared" }), true);
+  assert.equal(v({ id: "d-named", owner_account: "B", visibility: "private" }), true);
+  assert.equal(v({ id: "p-ok", owner_account: "O", visibility: "premium" }), true);
+  assert.equal(v({ id: "p-old", owner_account: "O", visibility: "premium" }), false);
+  assert.equal(v({ id: "p-none", owner_account: "O", visibility: "premium" }), false);
+  assert.equal(v({ id: "x", owner_account: "B", visibility: "private", share_status: "requested" }), false);
+  assert.equal(v(null), false);
+});
+test("F42: Abzeichen am Set", () => {
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "none" }, true, 0), "privat");
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "none" }, true, 1), "mit 1 Familie geteilt");
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "none" }, true, 2), "mit 2 Familien geteilt");
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "requested" }, true, 0), "Antrag läuft");
+  assert.equal(R.deckBadge({ visibility: "shared", share_status: "approved" }, true, 0), "für alle");
+  assert.equal(R.deckBadge({ visibility: "premium" }, true, 0), "Premium");
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "none" }, false, 0), "geteilt");
+  assert.equal(R.deckBadge({ visibility: "private", share_status: "rejected" }, true, 0), "privat (Antrag abgelehnt)");
 });

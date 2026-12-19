@@ -319,3 +319,14 @@ table.helpLv th{text-align:left}
   padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
   background:#f2b55a;color:#3a2600;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .env-badge.live{background:#cf3f33;color:#fff}
+
+/* F42: Teilen-Dialoge und Set-Status in der Verwaltung */
+dialog{border:2px solid var(--line);border-radius:16px;padding:18px;max-width:min(520px,92vw);background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.plainList{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
+.plainList li{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.tag.privat,.tag.geteilt{color:var(--muted)}
+.tag.premium{border-color:var(--warn);color:var(--warn)}
+.tag.antrag{border-color:var(--cover);color:var(--cover)}
+.codeCard{border-color:var(--cover)}
+.bigCode{font-size:1.9rem;letter-spacing:.18em;font-family:ui-monospace,Menlo,monospace;user-select:all}
