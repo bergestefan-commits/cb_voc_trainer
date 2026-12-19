@@ -816,6 +816,9 @@ revoke all on function public.deck_visible(text), public.can_see_deck(text),
 grant execute on function public.deck_visible(text), public.can_see_deck(text),
   public.can_review_deck(text), public.can_edit_deck(text) to authenticated;
 
+-- Wer darf "für alle freigeben" beantragen? Zuerst nur der Betreiber; der Schalter öffnet es später für alle Eltern.
+alter table public.app_settings add column if not exists share_all_parents boolean not null default false;
+
 -- 5. Wächter für decks: Eltern dürfen nie shared/premium/source setzen, der Betreiber entscheidet über Anträge.
 create or replace function public.decks_guard()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -852,6 +855,9 @@ begin
       if new.share_status is distinct from old.share_status then
         if new.share_status not in ('none', 'requested') or (new.share_status = 'requested' and old.share_status = 'approved') then
           raise exception 'Diesen Stand setzt der Betreiber.' using errcode = '42501';
+        end if;
+        if new.share_status = 'requested' and not exists (select 1 from public.app_settings where share_all_parents) then
+          raise exception 'Für alle freigeben kann zurzeit nur der Betreiber.' using errcode = '42501';
         end if;
       end if;
     end if;

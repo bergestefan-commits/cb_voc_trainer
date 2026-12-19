@@ -159,6 +159,11 @@ begin
 
   ---------- Für alle (Weg 2): Antrag, Betreiber entscheidet ----------
   perform set_config('request.jwt.claims', json_build_object('sub', ea, 'role', 'authenticated')::text, true); set local role authenticated;
+  begin update public.decks set share_status = 'requested' where id = 'a1-fr'; raise exception 'FEHLT: Eltern beantragen, obwohl nur der Betreiber darf';
+  exception when insufficient_privilege then null; end;
+  reset role;
+  update public.app_settings set share_all_parents = true;   -- Betreiber öffnet den Antrag für alle Eltern
+  perform set_config('request.jwt.claims', json_build_object('sub', ea, 'role', 'authenticated')::text, true); set local role authenticated;
   update public.decks set share_status = 'requested' where id = 'a1-fr';
   if (select visibility from public.decks where id = 'a1-fr') <> 'private' then raise exception 'Antrag darf das Set nicht sichtbar machen'; end if;
   reset role;

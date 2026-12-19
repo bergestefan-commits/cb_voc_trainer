@@ -46,7 +46,7 @@ function applyOperator(){
 // F42: Jedes Set gehört einem Konto. decks = alle für mein Konto sichtbaren Sets (eigene, geteilte, freigeschaltete Premium-Sets),
 // requests = Sets mit offenem Antrag (nur der Betreiber sieht die von anderen), shares = Zeilen aus deck_shares.
 let hasSharing = true;   // false, solange migration-sets-eigentuemer.sql fehlt (42703): dann verhält sich alles wie vor F42
-let requests = [], shares = [], grants = [], accounts = [], myAccount = null;
+let requests = [], shares = [], grants = [], accounts = [], myAccount = null, shareAllParents = false;
 const isMine = d => d.owner_account === me.account_id;
 const isEditable = d => !!d && isMine(d) && (d.visibility !== "premium" || !!me.is_operator);
 const namedCount = d => shares.filter(x => x.deck_id === d.id && x.account_id !== me.account_id).length;
@@ -70,6 +70,9 @@ async function loadDecks(){
     ]);
     shares = sh.data || []; grants = gr.data || []; accounts = ac.data || [];
     myAccount = accounts.find(x => x.id === me.account_id) || null;
+    const st = await sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle();
+    shareAllParents = !!(st.data && st.data.share_all_parents);
+    $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = !me.is_operator;
   }
   const ctx = { account: me.account_id, named: new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id)),
     grants: grants.filter(x => x.account_id === me.account_id), now: new Date() };
@@ -122,7 +125,8 @@ function renderDecks(){
       btn("deck-share", "Teilen", "ghost", () => openShare(d));
       if (d.visibility === "shared" || d.share_status === "requested")
         btn("deck-pull", d.visibility === "shared" ? "Nicht mehr für alle" : "Antrag zurückziehen", "ghost", () => setShareStatus(d, "none"));
-      else btn("deck-request", "Für alle freigeben", "ghost", () => openRequest(d));
+      else if (me.is_operator) btn("deck-request", "Für alle freigeben", "ghost", () => setShareStatus(d, "approved"));   // Betreiber gibt direkt frei
+      else if (shareAllParents) btn("deck-request", "Für alle freigeben", "ghost", () => openRequest(d));
     }
     if (edit) {
       const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
@@ -177,7 +181,7 @@ $("addDeckForm").onsubmit = async e => {
 /* ---------- Teilen (F42) ---------- */
 let shareDeck = null;
 async function openShare(d){
-  shareDeck = d; $("shareTitle").textContent = "„" + d.name + "“ mit Familien teilen"; $("shareMsg").textContent = ""; $("shareCode").value = "";
+  shareDeck = d; $("shareOwnCode").textContent = myAccount ? myAccount.share_code : ""; $("shareTitle").textContent = "„" + d.name + "“ mit Familien teilen"; $("shareMsg").textContent = ""; $("shareCode").value = "";
   renderShareList(); $("shareDialog").showModal();
 }
 async function renderShareList(){
@@ -223,9 +227,17 @@ $("requestGo").onclick = async () => { $("requestDialog").close(); await setShar
 async function setShareStatus(d, status){
   const { error } = await sb.from("decks").update({ share_status: status }).eq("id", d.id);
   if (error) { deckMsg("Konnte nicht speichern: " + error.message); return; }
-  deckMsg(status === "requested" ? "Antrag gesendet. Der Betreiber prüft das Set." : "Das Set ist wieder privat.");
+  deckMsg(status === "requested" ? "Antrag gesendet. Der Betreiber prüft das Set." : status === "approved" ? "Das Set ist jetzt für alle sichtbar." : "Das Set ist wieder privat.");
   await loadDecks(); loadKids();
 }
+
+$("shareAllToggle").onchange = async () => {
+  const tg = $("shareAllToggle"), v = tg.checked; tg.disabled = true;
+  const { error } = await sb.from("app_settings").update({ share_all_parents: v }).eq("id", true);
+  tg.disabled = false;
+  if (error) { tg.checked = !v; $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+  shareAllParents = v; $("requestsMsg").textContent = v ? "Eltern dürfen jetzt „Für alle freigeben“ beantragen." : "Nur du kannst Sets für alle freigeben."; renderDecks();
+};
 
 /* ---------- Betreiber: Anträge, Premium, Freischaltungen (F42) ---------- */
 const accName = id => (accounts.find(a => a.id === id) || {}).name || "?";
