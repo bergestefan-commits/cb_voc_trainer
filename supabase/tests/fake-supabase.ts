@@ -1,7 +1,7 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string };
-export const db = { profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0 };
+export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0 };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false;
@@ -41,6 +41,6 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
         },
       },
     },
-    from: (t: string) => query(t === "profiles" ? (db.profiles as unknown as Record<string, unknown>[]) : []),
+    from: (t: string) => query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : []) as unknown as Record<string, unknown>[]),
   };
 }

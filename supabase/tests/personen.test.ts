@@ -7,14 +7,16 @@ let handler: (r: Request) => Promise<Response> | Response = () => new Response("
 Deno.env.set("SUPABASE_URL", "http://fake"); Deno.env.set("SUPABASE_ANON_KEY", "anon"); Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
 await import("../functions/personen/index.ts");
 
-const A = "acc-a", B = "acc-b";
+const A = "acc-a", B = "acc-b", S = "acc-s";
 const reset = () => {
   db.users = []; db.seq = 0;
+  db.accounts = [{ id: A, type: "family" }, { id: B, type: "family" }, { id: S, type: "single" }];
   db.profiles = [
     { id: "eltern-a", username: "eltern_a", display_name: "A", role: "parent", account_id: A },
     { id: "kind-a", username: "kind_a", display_name: "Ka", role: "kid", account_id: A },
     { id: "eltern-b", username: "eltern_b", display_name: "B", role: "parent", account_id: B },
     { id: "kind-b", username: "kind_b", display_name: "Kb", role: "kid", account_id: B },
+    { id: "solo", username: "solo", display_name: "Solo", role: "parent", account_id: S },
   ];
 };
 const call = async (who: string | null, body: unknown) => {
@@ -43,7 +45,7 @@ Deno.test("Eltern wirken nur auf das eigene Konto", async () => {
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "kind-b" })).status, 403, "fremdes Kind entfernen");
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "eltern-a" })).status, 403, "Elternteil entfernen");
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "keine-uuid" })).status, 403, "ungültige Id");
-  eq(db.profiles.length, 4, "nichts gelöscht");
+  eq(db.profiles.length, 5, "nichts gelöscht");
 });
 Deno.test("Kind anlegen: Prüfungen und app_metadata", async () => {
   reset();
@@ -76,4 +78,10 @@ Deno.test("PIN setzen und Kind entfernen im eigenen Konto", async () => {
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: id })).status, 200, "entfernen");
   eq(db.users.length, 0, "Benutzer weg");
   eq((await call("eltern-a", { action: "gibtsnicht" })).status, 400, "unbekannte Aktion");
+});
+Deno.test("Einzelkonto darf keine Kinder anlegen", async () => {
+  reset();
+  const r = await call("solo", { ...neu, username: "solokind" });
+  eq(r.status, 403, "Einzelkonto legt Kind an");
+  eq(db.users.length, 0, "nichts angelegt");
 });

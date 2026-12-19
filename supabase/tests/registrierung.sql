@@ -111,6 +111,12 @@ begin
     insert into auth.users (id, email, raw_app_meta_data) values (gen_random_uuid(), 'clara@vokabelheft.local', json_build_object('account_id', aa, 'role', 'kid')::jsonb);
     raise exception 'FEHLT: doppelter Kindername akzeptiert';
   exception when raise_exception or unique_violation then if sqlerrm like 'FEHLT%' then raise; end if; end;
+  -- Einzelkonto: Kinder per app_metadata abgelehnt, weitere Eltern erlaubt
+  begin
+    insert into auth.users (id, email, raw_app_meta_data) values (gen_random_uuid(), 'solokind@vokabelheft.local',
+      json_build_object('account_id', (select account_id from public.profiles where username = 'solo'), 'role', 'kid')::jsonb);
+    raise exception 'FEHLT: Kind in Einzelkonto angelegt';
+  exception when raise_exception then if sqlerrm like 'FEHLT%' then raise; end if; end;
   begin
     insert into auth.users (id, email, raw_app_meta_data) values (gen_random_uuid(), 'x2@vokabelheft.local', '{"account_id":"aaaaaaaa-0000-0000-0000-0000000000ff","role":"kid"}');
     raise exception 'FEHLT: unbekanntes Konto akzeptiert';

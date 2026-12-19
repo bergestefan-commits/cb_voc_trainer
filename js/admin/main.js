@@ -65,7 +65,7 @@ async function boot(uid){
   if (!isParentRole(me.role)) { show("denied"); return; }
   show("admin");
   applyOperator();
-  await loadDecks(); loadVocab(); loadInvites();
+  await loadDecks(); loadVocab(); loadInvites(); applyAccountType();
   if (me.is_operator) loadSettings();
 }
 
@@ -442,6 +442,16 @@ function kidTools(k){
   };
   box.append(pinBtn, pinIn, pinGo, delBtn, note);
   return box;
+}
+
+/* ---------- Einzelkonto (F43): keine Kinder ---------- */
+// Ein Einzelkonto hat nur eine erwachsene Person, die selbst lernt. Das Formular "Kind anlegen" gibt es dort nicht
+// (die Edge Function und die Datenbank lehnen es ebenfalls ab).
+async function applyAccountType(){
+  const r = await sb.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
+  const single = !!(r.data && r.data.type === "single");
+  $("addKidForm").hidden = single;
+  if (single) kidMsg("Dies ist ein Einzelkonto: Du lernst selbst und legst keine Kinder an.");
 }
 
 /* ---------- Eltern einladen (F43) ---------- */

@@ -60,6 +60,8 @@ Deno.serve(async (req) => {
     if (!name) return json({ error: "Bitte gib einen Namen an." }, 400);
     if (!usernameOk(username)) return json({ error: "Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _." }, 400);
     if (!pinOk(pin)) return json({ error: "Die PIN muss aus genau 6 Ziffern bestehen." }, 400);
+    const { data: acc } = await admin.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
+    if (!acc || acc.type !== "family") return json({ error: "Ein Einzelkonto hat keine Kinder. Dafür brauchst du ein Familienkonto." }, 403);
     const { count } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
     if ((count ?? 0) >= MAX_KINDER) return json({ error: `Du kannst höchstens ${MAX_KINDER} Kinder anlegen.` }, 409);
     const { data: taken } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();

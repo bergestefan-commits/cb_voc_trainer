@@ -148,6 +148,7 @@ begin
     if r is null or r not in ('kid','parent') then raise exception 'Rolle fehlt oder ist ungültig.'; end if;
     begin acc := (am->>'account_id')::uuid; exception when others then acc := null; end;
     if acc is null or not exists (select 1 from public.accounts where id = acc) then raise exception 'Konto nicht gefunden.'; end if;
+    if r = 'kid' and exists (select 1 from public.accounts where id = acc and type = 'single') then raise exception 'Ein Einzelkonto hat keine Kinder.'; end if;
     uname := local_part;
   else
     v_code := upper(btrim(coalesce(um->>'invite_code', '')));
