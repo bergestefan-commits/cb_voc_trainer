@@ -44,9 +44,9 @@ function applyOperator(){
 
 /* ---------- vocabulary sets ---------- */
 // F42: Jedes Set gehört einem Konto. decks = alle für mein Konto sichtbaren Sets (eigene, geteilte, freigeschaltete Premium-Sets),
-// requests = Sets mit offenem Antrag (nur der Betreiber sieht die von anderen), shares = Zeilen aus deck_shares.
+// shares = Zeilen aus deck_shares. Anträge, Premium und Freischaltungen verwaltet der Betreiber auf betreiber.html.
 let hasSharing = true;   // false, solange migration-sets-eigentuemer.sql fehlt (42703): dann verhält sich alles wie vor F42
-let requests = [], shares = [], grants = [], accounts = [], myAccount = null, shareAllParents = false;
+let shares = [], grants = [], accounts = [], myAccount = null, shareAllParents = false;
 const isMine = d => d.owner_account === me.account_id;
 const isEditable = d => !!d && isMine(d) && (d.visibility !== "premium" || !!me.is_operator);
 const namedCount = d => shares.filter(x => x.deck_id === d.id && x.account_id !== me.account_id).length;
@@ -72,15 +72,13 @@ async function loadDecks(){
     myAccount = accounts.find(x => x.id === me.account_id) || null;
     const st = await sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle();
     shareAllParents = !!(st.data && st.data.share_all_parents);
-    $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = !me.is_operator;
   }
   const ctx = { account: me.account_id, named: new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id)),
     grants: grants.filter(x => x.account_id === me.account_id), now: new Date() };
-  requests = d.data.filter(x => x.share_status === "requested" && !!me.is_operator);
   decks = d.data.filter(x => deckVisibleTo(x, ctx));
   access = a.data.filter(x => decks.some(k => k.id === x.deck_id));
   $("accountCodeLine").hidden = !myAccount; if (myAccount) $("accountCode").textContent = myAccount.share_code;
-  renderDecks(); renderDeckSelects(); renderRequests(); renderPremium();
+  renderDecks(); renderDeckSelects();
 }
 function renderDeckSelects(){
   const fill = (id, list) => {
@@ -236,86 +234,6 @@ $("copyCode").onclick = async () => {
   catch (e) { $("copyCode").textContent = "Markiere den Code und kopiere ihn"; }
   setTimeout(() => { $("copyCode").textContent = "Kopieren"; }, 2000);
 };
-$("shareAllToggle").onchange = async () => {
-  const tg = $("shareAllToggle"), v = tg.checked; tg.disabled = true;
-  const { error } = await sb.from("app_settings").update({ share_all_parents: v }).eq("id", true);
-  tg.disabled = false;
-  if (error) { tg.checked = !v; $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
-  shareAllParents = v; $("requestsMsg").textContent = v ? "Eltern dürfen jetzt „Für alle freigeben“ beantragen." : "Nur du kannst Sets für alle freigeben."; renderDecks();
-};
-
-/* ---------- Betreiber: Anträge, Premium, Freischaltungen (F42) ---------- */
-const accName = id => (accounts.find(a => a.id === id) || {}).name || "?";
-function renderRequests(){
-  const body = $("requestsBody"); if (!body) return; body.innerHTML = "";
-  if (!requests.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Keine offenen Anträge.</td></tr>'; return; }
-  for (const d of requests) {
-    const words = vocab.filter(v => v.deck === d.id);
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(d.name) + "<br><span class=\"note\">" + esc(d.lang_name) + "</span></td><td>" + esc(accName(d.owner_account)) + '</td><td class="num">' + words.length +
-      "</td><td>" + esc(words.slice(0, 5).map(v => v.en + " – " + v.de).join("; ")) + "</td>";
-    const td = document.createElement("td");
-    for (const [status, text, cls] of [["approved", "Annehmen", "green"], ["rejected", "Ablehnen", "danger"]]) {
-      const b = document.createElement("button"); b.className = "btn small " + cls; b.id = "req-" + status + "-" + d.id; b.textContent = text;
-      b.onclick = async () => {
-        const { error } = await sb.from("decks").update({ share_status: status }).eq("id", d.id);
-        if (error) { $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
-        $("requestsMsg").textContent = "„" + d.name + "“ " + (status === "approved" ? "ist jetzt für alle sichtbar." : "wurde abgelehnt.");
-        await loadDecks(); loadVocab();
-      };
-      td.append(b, " ");
-    }
-    tr.append(td); body.append(tr);
-  }
-}
-function renderPremium(){
-  if (!me.is_operator || !hasSharing) return;
-  const mine = decks.filter(isMine), prem = mine.filter(d => d.visibility === "premium");
-  const sel = $("premiumDeck"), cur = sel.value;
-  sel.innerHTML = mine.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
-  sel.value = mine.some(d => d.id === cur) ? cur : (mine[0] ? mine[0].id : "");
-  const syncForm = () => { const d = mine.find(x => x.id === sel.value); $("premiumKind").value = d && d.visibility === "premium" ? d.source : ""; $("premiumPublisher").value = d && d.publisher || ""; };
-  sel.onchange = syncForm; syncForm();
-  $("grantAccount").innerHTML = accounts.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + "</option>").join("");
-  $("grantDeck").innerHTML = prem.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
-  const body = $("grantsBody"); body.innerHTML = "";
-  if (!grants.length) body.innerHTML = '<tr><td colspan="5" class="muted">Noch keine Freischaltungen.</td></tr>';
-  for (const g of grants) {
-    const d = decks.find(x => x.id === g.deck_id);
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(accName(g.account_id)) + "</td><td>" + esc(d ? d.name : g.deck_id) + "</td><td>" + esc(g.source) + "</td><td>" +
-      esc(g.valid_until ? new Date(g.valid_until).toLocaleDateString("de-DE") : "unbefristet") + "</td>";
-    const td = document.createElement("td"), b = document.createElement("button");
-    b.className = "btn danger small"; b.textContent = "Entfernen";
-    b.onclick = async () => {
-      const { error } = await sb.from("account_decks").delete().eq("account_id", g.account_id).eq("deck_id", g.deck_id);
-      if (error) { $("grantMsg").textContent = "Konnte nicht entfernen: " + error.message; return; }
-      $("grantMsg").textContent = "Freischaltung entfernt."; await loadDecks();
-    };
-    td.append(b); tr.append(td); body.append(tr);
-  }
-}
-$("premiumForm").onsubmit = async e => {
-  e.preventDefault();
-  const id = $("premiumDeck").value, kind = $("premiumKind").value;
-  if (!id) return;
-  const patch = kind ? { visibility: "premium", source: kind, publisher: kind === "licensed" ? ($("premiumPublisher").value.trim() || null) : null }
-                     : { visibility: "private" };
-  const { error } = await sb.from("decks").update(patch).eq("id", id);
-  $("grantMsg").textContent = error ? "Konnte nicht speichern: " + error.message : "Gespeichert.";
-  if (!error) await loadDecks();
-};
-$("grantForm").onsubmit = async e => {
-  e.preventDefault();
-  const row = { account_id: $("grantAccount").value, deck_id: $("grantDeck").value, source: $("grantSource").value };
-  if (!row.account_id || !row.deck_id) { $("grantMsg").textContent = "Wähle erst ein Premium-Set aus (oben als Premium speichern)."; return; }
-  const until = $("grantUntil").value;
-  row.valid_until = until ? new Date(until + "T23:59:59").toISOString() : null;
-  const { error } = await sb.from("account_decks").upsert(row, { onConflict: "account_id,deck_id" });
-  $("grantMsg").textContent = error ? "Konnte nicht freischalten: " + error.message : "Freigeschaltet.";
-  if (!error) await loadDecks();
-};
-
 /* ---------- kids ---------- */
 // Alle Zeilen einer Tabelle holen (seitenweise über fetchAll aus js/shared/store.js). Wirft bei Fehlern.
 async function loadAll(table, cols, order){
@@ -519,7 +437,7 @@ async function loadVocab(){
     catch (error) { if (error.code !== "42703") throw error; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
   }
   catch (error) { $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(error.message) + "</td></tr>"; return; }
-  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); renderRequests(); loadKids();
+  vocab = data; $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); renderDecks(); loadKids();
 }
 function renderFilter(){
   const sel = $("unitFilter"), cur = sel.value;

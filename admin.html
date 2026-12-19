@@ -15,6 +15,7 @@
       <div class="sub muted" id="who">Vokabelheft</div>
     </div>
     <div class="row">
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none">Betreiber</a>
       <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
       <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
     </div>
@@ -73,53 +74,6 @@
           </table>
         </div>
       </div>
-    </section>
-
-    <section class="sheet operator-only" id="requestsSheet">
-      <h2>Anträge auf Freigabe für alle</h2>
-      <label class="check" for="shareAllToggle">
-        <input type="checkbox" id="shareAllToggle" disabled>
-        <span>Auch Eltern dürfen „Für alle freigeben“ beantragen (sonst nur du)</span>
-      </label>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Set</th><th>Konto</th><th class="num">Wörter</th><th>Beispiele</th><th style="width:190px"></th></tr></thead>
-          <tbody id="requestsBody"></tbody>
-        </table>
-      </div>
-      <div id="requestsMsg" class="note" aria-live="polite"></div>
-    </section>
-
-    <section class="sheet operator-only" id="premiumSheet">
-      <h2>Premium-Sets</h2>
-      <p class="note">Premium-Sets legt und verwaltet nur der Betreiber. Sie sind nie teilbar und nur für Konten mit Freischaltung sichtbar. Das Set gehört deinem Konto.</p>
-      <form class="row" id="premiumForm" autocomplete="off">
-        <select class="chip" id="premiumDeck" aria-label="Set"></select>
-        <select class="chip" id="premiumKind" aria-label="Art">
-          <option value="">kein Premium (privat)</option><option value="licensed">Premium: Schulbuch (Lizenz)</option><option value="own">Premium: selbst erstellt</option>
-        </select>
-        <input class="textIn" id="premiumPublisher" style="flex:1;min-width:140px" maxlength="80" placeholder="Verlag (nur Schulbuch)" aria-label="Verlag">
-        <button class="btn" type="submit">Speichern</button>
-      </form>
-    </section>
-
-    <section class="sheet operator-only" id="grantsSheet">
-      <h2>Freischaltungen</h2>
-      <p class="note">Welches Konto welches Premium-Set sehen darf. Die Familie weist freigeschaltete Sets danach unter „Lernende“ ihren Kindern zu.</p>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Konto</th><th>Set</th><th>Quelle</th><th>Gültig bis</th><th style="width:90px"></th></tr></thead>
-          <tbody id="grantsBody"></tbody>
-        </table>
-      </div>
-      <form class="row" id="grantForm" autocomplete="off">
-        <select class="chip" id="grantAccount" aria-label="Konto"></select>
-        <select class="chip" id="grantDeck" aria-label="Premium-Set"></select>
-        <select class="chip" id="grantSource" aria-label="Quelle"><option value="manuell">manuell</option><option value="beta">Beta</option><option value="kauf">Kauf</option></select>
-        <input class="textIn" type="date" id="grantUntil" style="max-width:160px" aria-label="Gültig bis (leer = unbefristet)">
-        <button class="btn" type="submit">Freischalten</button>
-      </form>
-      <div id="grantMsg" class="note" aria-live="polite"></div>
     </section>
 
     <dialog id="shareDialog" aria-labelledby="shareTitle">
