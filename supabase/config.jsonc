@@ -210,7 +210,7 @@
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": false,
     // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 8,   // F43: Elternpasswort (Kinder-PINs mit 6 Ziffern legt die Edge Function an)
+    "minimum_password_length": 6,   // F43: bleibt 6, sonst lehnt Supabase die 6-stelligen Kinder-PINs ab (auch per Admin-API); 8 Zeichen für Eltern erzwingen die Seiten selbst
     // Passwords that do not meet the following requirements will be rejected as weak. Supported values
     // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
     "password_requirements": "",
