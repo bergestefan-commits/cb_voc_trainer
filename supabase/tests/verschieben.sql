@@ -8,11 +8,11 @@ insert into public.accounts (id, name, type) values
   ('bbbbbbbb-0000-0000-0000-00000000000b', 'Test B', 'family'),
   ('cccccccc-0000-0000-0000-00000000000c', 'Test C', 'single'),
   ('eeeeeeee-0000-0000-0000-00000000000e', 'Betreiber', 'family');
-insert into auth.users (id, email, raw_user_meta_data) values
-  ('a0000000-0000-0000-0000-000000000001', 'eltern_a@test.local', '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a"}'),
-  ('a0000000-0000-0000-0000-000000000002', 'kind_a@test.local',   '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a"}'),
-  ('b0000000-0000-0000-0000-000000000001', 'eltern_b@test.local', '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b"}'),
-  ('e0000000-0000-0000-0000-000000000001', 'betreiber@test.local','{"account_id":"eeeeeeee-0000-0000-0000-00000000000e"}');
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('a0000000-0000-0000-0000-000000000001', 'eltern_a@test.local', '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a","role":"kid"}'),
+  ('a0000000-0000-0000-0000-000000000002', 'kind_a@test.local',   '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a","role":"kid"}'),
+  ('b0000000-0000-0000-0000-000000000001', 'eltern_b@test.local', '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b","role":"kid"}'),
+  ('e0000000-0000-0000-0000-000000000001', 'betreiber@test.local','{"account_id":"eeeeeeee-0000-0000-0000-00000000000e","role":"kid"}');
 update public.profiles set role = 'parent' where username in ('eltern_a', 'eltern_b', 'betreiber');
 update public.profiles set is_operator = true where username = 'betreiber';
 

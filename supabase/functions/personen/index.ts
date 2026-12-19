@@ -1,0 +1,97 @@
+// Supabase Edge Function "personen" (F43)
+// Legt Kinder an, setzt ihre PIN und entfernt sie. Das geht nur mit dem Service-Schlüssel, den der Browser nie sieht.
+// Aufrufen darf nur ein Elternteil (profiles.role = 'parent'); es wirkt immer nur auf das eigene Konto.
+// Die E-Mail eines Kindes ist <benutzername>@vokabelheft.local (kein echtes Postfach, keine Bestätigung).
+// Kinder werden mit app_metadata {account_id, role:'kid'} angelegt; nur daran erkennt der Datenbank-Trigger handle_new_user()
+// einen Benutzer, der ohne Einladungscode angelegt werden darf. Gespeichert wird keine PIN im Klartext (Supabase hasht das Passwort).
+//
+// Aktionen (POST, JSON): { action: "kind_anlegen", display_name, username, pin } | { action: "pin_setzen", user_id, pin }
+//                        | { action: "kind_entfernen", user_id }
+// Antwort: { ok: true, ... } oder { error: "Text" } mit passendem Status.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+// Gleiche Werte wie in js/shared/rules.js (MAX_KINDER, usernameOk, pinOk). Bei Änderungen beide anpassen.
+const MAX_KINDER = 6;
+const EMAIL_DOMAIN = Deno.env.get("KIDS_EMAIL_DOMAIN") ?? "vokabelheft.local";
+const usernameOk = (s: string) => /^[a-z0-9_]{3,20}$/.test(s);
+const pinOk = (s: string) => /^[0-9]{6}$/.test(s);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!auth.toLowerCase().startsWith("bearer ")) return json({ error: "Bitte melde dich an." }, 401);
+
+  // 1. Wer ruft auf? Mit dem Login der aufrufenden Person (RLS gilt), nicht mit dem Service-Schlüssel.
+  const caller = createClient(url, req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
+  const { data: u, error: uerr } = await caller.auth.getUser();
+  if (uerr || !u?.user) return json({ error: "Bitte melde dich an." }, 401);
+  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: me } = await admin.from("profiles").select("id,role,account_id").eq("id", u.user.id).maybeSingle();
+  if (!me || me.role !== "parent") return json({ error: "Nur für Eltern." }, 403);
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  const action = String(body.action ?? "");
+
+  // Ziel muss ein Kind im eigenen Konto sein
+  const ownKid = async (id: unknown) => {
+    if (typeof id !== "string" || !UUID.test(id)) return null;
+    const { data } = await admin.from("profiles").select("id,username,display_name,role,account_id").eq("id", id).maybeSingle();
+    return data && data.account_id === me.account_id && data.role === "kid" ? data : null;
+  };
+
+  if (action === "kind_anlegen") {
+    const username = String(body.username ?? "").trim().toLowerCase();
+    const pin = String(body.pin ?? "");
+    const name = String(body.display_name ?? "").trim().slice(0, 40);
+    if (!name) return json({ error: "Bitte gib einen Namen an." }, 400);
+    if (!usernameOk(username)) return json({ error: "Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _." }, 400);
+    if (!pinOk(pin)) return json({ error: "Die PIN muss aus genau 6 Ziffern bestehen." }, 400);
+    const { data: acc } = await admin.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
+    if (!acc || acc.type !== "family") return json({ error: "Ein Einzelkonto hat keine Kinder. Dafür brauchst du ein Familienkonto." }, 403);
+    const { count } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
+    if ((count ?? 0) >= MAX_KINDER) return json({ error: `Du kannst höchstens ${MAX_KINDER} Kinder anlegen.` }, 409);
+    const { data: taken } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
+    if (taken) return json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409);
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${username}@${EMAIL_DOMAIN}`, password: pin, email_confirm: true,
+      app_metadata: { account_id: me.account_id, role: "kid" }, user_metadata: { display_name: name },
+    });
+    if (error || !data?.user) {
+      const dup = /already|registered|exists|duplicate|unique/i.test(error?.message ?? "");
+      return dup ? json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409) : json({ error: "Das Kind konnte nicht angelegt werden." }, 500);
+    }
+    return json({ ok: true, user_id: data.user.id, username });
+  }
+
+  if (action === "pin_setzen") {
+    const pin = String(body.pin ?? "");
+    if (!pinOk(pin)) return json({ error: "Die PIN muss aus genau 6 Ziffern bestehen." }, 400);
+    const kid = await ownKid(body.user_id);
+    if (!kid) return json({ error: "Dieses Kind gehört nicht zu deinem Konto." }, 403);
+    const { error } = await admin.auth.admin.updateUserById(kid.id, { password: pin });
+    return error ? json({ error: "Die PIN konnte nicht geändert werden." }, 500) : json({ ok: true });
+  }
+
+  if (action === "kind_entfernen") {
+    const kid = await ownKid(body.user_id);
+    if (!kid) return json({ error: "Dieses Kind gehört nicht zu deinem Konto." }, 403);
+    const { error } = await admin.auth.admin.deleteUser(kid.id);   // Profil, Lernstand, Punkte, Abzeichen gehen per on delete cascade mit
+    return error ? json({ error: "Das Kind konnte nicht entfernt werden." }, 500) : json({ ok: true });
+  }
+
+  return json({ error: "Unbekannte Aktion." }, 400);
+});
