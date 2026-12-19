@@ -1,6 +1,6 @@
 # Vokabelheft – aktueller Stand
 
-Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben), sowie **F65** (13.12.2026: beim Schreiben reicht eine von mehreren Lösungen, auch bei Trennung mit Komma oder Semikolon), sowie **F05** (14.12.2026: Langzeit-Check gelernter Wörter nach 90 bzw. 180 Tagen, Spalte `progress.checks`), sowie **F57** (16.12.2026: Beispielsatz pro Wort, Spalte `vocab.example`, Funktion `vokabeln-saetze`).
+Stand: 5. Dezember 2026, nach **Phase 1** aus `KONZEPT.md` (Lernstand pro Richtung, Multiple Choice, Wiederholung am Rundenende, Hinweisfeld, Fixes 8 und 21) und der **Ergänzung „Richtung bei Heute fällig wählbar“**, sowie nach **Phase 2** (Belohnungen auf drei Ebenen: Punkte pro Set, Level, Abzeichen, neue Sterne und Tagesaufgabe, „Neue pro Tag“ pro Set, Set-Karten, Fixes 15 und 16) und der **Aufteilung der Skripte** in `js/` (ohne Änderung am Verhalten), sowie **F29** (Lern-Sets auch für Admins einstellbar) und dem Paket **F01/F02/F03/F32** (neue Tagesaufgabe mit drei Wegen, Serien-Joker), sowie **F35** (Rundenpunkte und Tagesbonus auf der Ergebnisseite getrennt) und **F21** (Unit-Auswahl für alle Übungen), **F37** (Feinschliff Unit-Auswahl), **F04** (Frei üben nur mit eingeführten Wörtern) und **F38** (kindgerechte Erklärung der Belohnungen „So funktioniert's“), sowie **F14** (Aufräumen: Altlasten-Dateien, veraltete Texte, tote Spalte `profiles.new_per_day`, View `progress_overview`, Abschnitt „Lernende“ in der Verwaltung), sowie **„Kein Standard-Limit für neue Wörter“** (11.12.2026: `deck_access.new_per_day` leer = ohne Limit, keine Obergrenze 50, höchstens 10 neue Wörter pro Runde), sowie **F08** (12.12.2026: eigene Übungsrunde „Meine schwierigen Wörter“), **F22** (Multiple-Choice-Ablenker erkennen Synonyme wie „groß“ / „riesig“) und **F33** (Level-Abzeichen für Level 5, 10 und 20), sowie **F31** (Level schaltet Avatare, Farben und Titel frei, Auswahl im Reiter „Ich“ unter „Mein Look“), sowie **F40** (13.12.2026, erster Teil von F39: Testumgebung, `config.js` schaltet zwischen echter Datenbank und eigenem Test-Supabase-Projekt um), sowie **F50** (13.12.2026: Rangliste als auffälliger Block ganz oben im Reiter „Ich“, mit eigenem Platz und Abstand nach oben), sowie **F65** (13.12.2026: beim Schreiben reicht eine von mehreren Lösungen, auch bei Trennung mit Komma oder Semikolon), sowie **F30** (19.12.2026: Ranglisten-Gruppen), sowie **F05** (14.12.2026: Langzeit-Check gelernter Wörter nach 90 bzw. 180 Tagen, Spalte `progress.checks`), sowie **F57** (16.12.2026: Beispielsatz pro Wort, Spalte `vocab.example`, Funktion `vokabeln-saetze`).
 Vorher: Branch `main`, letzter Merge „bypass of 1.000 rows“ (PR #8).
 Grundlage ist der tatsächliche Code (`index.html`, `admin.html`, die Skripte unter `js/`, `sw.js`, Edge Function) und alle SQL-Dateien, nicht nur README und Kommentare.
 Das Dokument ist für jemanden gedacht, der den Code nicht vor sich hat und konzeptionell weiterarbeiten soll.
@@ -45,7 +45,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | Datei | Aufgabe |
 |---|---|
 | `index.html` | Kinder-App (nur Markup): Login, Üben (Erkennen per Multiple Choice, Abrufen per Tippen), Startseite mit Level und Set-Karten, Wortliste, Profil mit Abzeichen und Rangliste. Lädt die Skripte aus `js/shared/` und `js/app/`. |
-| `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht (Stufenbalken pro Richtung, Serie/Level/Punkte/Abzeichen, pro Set: Zuweisung, Fortschritt, Sterne, Punkte, „Neue pro Tag“), Ranglisten-Schalter, Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
+| `admin.html` | Verwaltung: Sets anlegen/umbenennen/löschen, Kinder-Übersicht (Stufenbalken pro Richtung, Serie/Level/Punkte/Abzeichen, pro Set: Zuweisung, Fortschritt, Sterne, Punkte, „Neue pro Tag“), Ranglisten (Gruppen mit Gruppen-Code, F30), Import (JSON und Foto), Wörtertabelle mit Hinweisfeld. |
 | `config.js` | Seit F40 zwei Umgebungen in `window.VOKABELHEFT_ENVS`: `live` (echte Datenbank) und `test` (eigenes Supabase-Projekt für Entwicklung, leer = nicht eingerichtet). `vhPickEnv()` wählt: `?env=test` / `?env=live` in der Adresse (gemerkt in `vh.env`), sonst gemerkte Wahl, sonst `localhost`/`127.0.0.1` → test, alles andere → live; test nur, wenn eingetragen. Ergebnis in `window.VOKABELHEFT_CONFIG` (`env`, `testMissing`, `local`, Adresse, öffentlicher Schlüssel, `storagePrefix`, `emailDomain`). Die Schlüssel sind absichtlich öffentlich; Schutz kommt aus RLS. |
 | `style.css` | Gemeinsames Aussehen beider Seiten. |
 | `js/shared/store.js` | Beide Seiten: Supabase-Client, localStorage-Helfer, HTML-Escaping, seitenweises Laden (`fetchAll`). |
@@ -62,7 +62,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/admin/main.js` | Programm der Verwaltung. |
 
 **Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` (mit `synonyms.js`) lassen sich ohne Browser in Node laden und testen. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v28`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v37`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, Belohnungstabellen. Idempotent. Endet mit dem Aufräum-Block aus `migration-aufraeumen.sql`. |
@@ -72,6 +72,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `supabase/migration-ebenen.sql` | Einmalig (Phase 2): `deck_access.new_per_day`, Tabellen `deck_days` und `badges` mit RLS, Aufteilung der bisherigen Punkte, Nachtragen der Serien-Abzeichen, neue `ranking(p_today)`. Übernimmt den alten Wert aus `profiles.new_per_day` nur, solange es die Spalte gibt (seit F14). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/migration-neue-pro-tag.sql` | Einmalig: `deck_access.new_per_day` darf leer sein (= ohne Limit), Default leer, keine Obergrenze 50 mehr. Beim ersten Lauf wird der alte Standard 10 zu „ohne Limit“. Kein RLS. Derselbe Block steht auch in `schema.sql`. |
 | `supabase/migration-freischaltungen.sql` | Einmalig (F31): Spalten `profiles.avatar/theme/title`, Funktion `set_look()`, `ranking()` zusätzlich mit `avatar` und `title`. Kein RLS. Derselbe Block steht auch in `schema.sql` (vor dem Aufräum-Block). |
+| `supabase/migration-ranglisten-gruppen.sql` | Einmalig (F30): Tabellen `rank_groups`, `rank_group_members`, Gruppenfunktionen, `ranking(p_group, p_today)` ersetzt `ranking(date)`, einmalige Datenübernahme aus `ranking_enabled` (nur beim ersten Lauf), `move_person()` ersetzt. Derselbe Block (ohne Datenübernahme) steht in `schema.sql` vor dem Aufräum-Block. Test: `supabase/tests/ranglisten.sql`. |
 | `supabase/migration-aufraeumen.sql` | Einmalig (F14): löscht die View `progress_overview` und die Spalte `profiles.new_per_day`. Ändert keine Daten, die die App benutzt, und kein RLS. Derselbe Block steht am Ende von `schema.sql`. |
 | `supabase/migration-richtungen.sql` | Einmalig (Phase 1): Spalte `progress.direction`, neuer Primärschlüssel, Verdopplung des bisherigen Lernstands, `box` Default 0, `vocab.hint`, angepasste View (die View ist seit F14 gelöscht). Derselbe Block steht auch in `schema.sql`. |
 | `supabase/functions/vokabeln-foto/index.ts` | Edge Function (Deno): Foto → Vokabelliste über Claude. |
@@ -89,7 +90,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | Tageswerte (gewertete Antworten, Tagesbonus, Tagesaufgabe) | Browser → Warteschlange → Supabase `practice_days` | wie oben |
 | Punkte pro Set und Tag | Browser → Warteschlange → Supabase `deck_days` | wie oben |
 | Abzeichen | Browser → Warteschlange → Supabase `badges` (nur neue, vorhandene bleiben unverändert) | wenn verdient |
-| Rangliste | Browser schickt sein lokales Datum → Supabase `ranking(p_today)` → Browser | beim Öffnen von „Ich“ |
+| Rangliste | Browser holt mit `my_rank_groups()` die eigenen Gruppen, dann mit lokalem Datum `ranking(p_group, p_today)` → Browser | beim Öffnen von „Ich“ und beim Wechsel der Gruppe |
 | Foto einer Vokabelseite | Browser (verkleinert auf max. 2000 px JPEG) → Edge Function → Claude-API → zurück als JSON | nur Admin, auf Knopfdruck. Nichts wird gespeichert. |
 | Vokabel-Änderungen, Set-Zuweisungen, Einstellungen | admin.html → Supabase | sofort beim Ändern eines Felds |
 
@@ -214,7 +215,21 @@ Migration: Serien von 7 / 30 / 100 Tagen wurden aus `practice_days` nachgetragen
 | Spalte | Typ | Bemerkung |
 |---|---|---|
 | `id` | boolean, **PK**, Default true, check (`id`) | erzwingt eine einzige Zeile |
-| `ranking_enabled` | boolean, Default false | Rangliste an/aus |
+| `ranking_enabled` | boolean, Default false | seit F30 nicht mehr ausgewertet (Spalte bleibt; Ranglisten hängen an Gruppen) |
+
+**`rank_groups`** (F30) – Ranglisten-Gruppen
+
+| Spalte | Typ | Bemerkung |
+|---|---|---|
+| `id` | uuid, **PK**, Default `gen_random_uuid()` | |
+| `name` | text, 1–30 Zeichen (check) | für Mitglieder anderer Familien sichtbar, Freitext |
+| `owner_account` | uuid → `accounts(id)` on delete cascade | Eigentümerkonto; nur dessen Eltern (und der Betreiber) ändern die Gruppe |
+| `deck_id` | text, null → `decks(id)` on delete set null | mit Set zählen nur dessen Wortpunkte (kein Tagesbonus) |
+| `enabled` | boolean, Default true | aus = keine Rangliste |
+| `join_code` | text, unique, `^[A-Z0-9]{8}$` | Beitrittscode, nur das Eigentümerkonto sieht ihn; neu erzeugbar |
+| `created_at` | timestamptz | |
+
+**`rank_group_members`** (F30): PK (`group_id` → `rank_groups` on delete cascade, `profile_id` → `profiles` on delete cascade), `added_at`. Kinder und Eltern. Beide Tabellen: RLS an, direkt nur für den Betreiber lesbar, nie schreibbar; alle Änderungen laufen über Funktionen (siehe „Neu seit F30“).
 
 **View `progress_overview`** (security_invoker, gilt also mit den Rechten des Aufrufers): pro Kind `user_id, display_name, username, words_mastered (Wörter mit Abrufen auf Stufe 6), words_seen (Wörter mit irgendeinem Lernstand), last_practice (max last_seen)`. **Seit F29 nicht mehr benutzt, mit F14 gelöscht** (`migration-aufraeumen.sql`). Die Verwaltung baut ihre Übersicht aus `profiles` und berechnet „Zuletzt geübt“ selbst aus `progress.last_seen`.
 
@@ -236,7 +251,7 @@ auth.users 1─n deck_access n─1 decks
 
 ### Zugriffsregeln (RLS) im Klartext
 
-Alle Tabellen haben RLS an. Nicht angemeldete Besucher (`anon`) bekommen auf keine Tabelle, die View oder `ranking(date)` Rechte. Ein Kind kann seine eigene „Neue pro Tag“-Einstellung lesen (eigene `deck_access`-Zeilen), aber nicht ändern.
+Alle Tabellen haben RLS an. Nicht angemeldete Besucher (`anon`) bekommen auf keine Tabelle, die View oder `ranking(uuid, date)` Rechte. Ein Kind kann seine eigene „Neue pro Tag“-Einstellung lesen (eigene `deck_access`-Zeilen), aber nicht ändern.
 
 | Tabelle | Lesen | Schreiben |
 |---|---|---|
@@ -459,7 +474,7 @@ Seit Phase 2 auf **drei Ebenen**. Alle Werte sind Konstanten in `js/shared/rules
 | **Sterne pro Unit** | nach der **niedrigsten** Stufe aller Wörter der Unit, es zählt die höchste erfüllte Bedingung: ★★★ Schreiben überall = 6; sonst ★★ Schreiben überall ≥ 3; sonst ★ Erkennen überall ≥ 2; sonst 0. Sterne können sinken (neue Wörter in der Unit, Rückfall auf Stufe 1). | – | live aus `progress` berechnet | **Unit**; Summe „★ x / y“ pro Set auf der Set-Karte |
 | **Fortschritt Set** | „x von y Wörtern sicher“ = Wörter mit Schreiben auf Stufe 6 | – | berechnet | **Set** |
 | **Abzeichen** | siehe unten. Einmal verdient, bleibt es. | `BADGES`, `SET_BADGES` | `badges` | Set bzw. gesamt |
-| **Rangliste** | Anzeigename und Punkte der letzten 7 Tage (nach dem lokalen Datum des Kindes, Fix 15), eigenes Kind hervorgehoben. Standardmäßig **aus**. | – | `ranking(p_today)` aus `deck_days` + `practice_days`, Schalter in `app_settings` | gesamt, über alle Kinder |
+| **Rangliste** | Anzeigename und Punkte der letzten 7 Tage (nach dem lokalen Datum des Kindes, Fix 15), eigene Person hervorgehoben. Nur in **Gruppen** (seit F30), sonst fehlt der Block. | – | `ranking(p_group, p_today)` aus `deck_days` (+ `practice_days`, nur ohne Set) | pro Gruppe, über deren Mitglieder |
 
 ### Abzeichen
 
@@ -541,7 +556,7 @@ Zeigt pro Kind Serie, Level, Gesamtpunkte und Zahl der Abzeichen, und pro Set Fo
 
 ## 6. Admin-Seite (`admin.html`)
 
-Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. Ist das Profil kein Elternteil (`parent`), erscheint „Kein Zugriff“. Seit F41 sieht die Verwaltung nur Personen des eigenen Kontos; Sets, Import, Wörtertabelle und Ranglisten-Schalter erscheinen nur beim Betreiber (`is_operator`). Die eigentliche Absicherung macht RLS.
+Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. Ist das Profil kein Elternteil (`parent`), erscheint „Kein Zugriff“. Seit F41 sieht die Verwaltung nur Personen des eigenen Kontos; Sets, Import und Wörtertabelle erscheinen für Eltern des eigenen Kontos (Betreiber-Funktionen siehe F42), der Abschnitt „Ranglisten“ (F30) für alle Eltern (`is_operator`). Die eigentliche Absicherung macht RLS.
 
 ### Funktionen
 
@@ -551,7 +566,6 @@ Zugang: eigene Anmeldung mit Benutzername **oder** voller E-Mail und Passwort. I
 - Löschen: nur wenn das Set keine Wörter hat, mit Doppelklick-Bestätigung („Wirklich?“). Zuweisungen werden mitgelöscht.
 
 **Lernende** (Kinder und Erwachsene; bis F14 hieß der Abschnitt „Kinder“)
-- Schalter „Rangliste für die Kinder anzeigen“ (`app_settings.ranking_enabled`).
 - Liste aller Profile (`profiles`): oben die Kinder, darunter ein abgesetzter Abschnitt **„Erwachsene“** mit allen Admin-Konten (auch dem eigenen, leicht getönt). Beide Abschnitte nutzen dieselbe Zeilenfunktion (`personRow`) und dieselben Regeln (`js/shared/rules.js`). „Zuletzt geübt“ wird aus dem neuesten `progress.last_seen` berechnet.
 - Pro Person: Anzeigename (editierbar), Benutzername, **zwei Stufenbalken** „Erkennen“ und „Schreiben“ (Verteilung der Wörter **der zugewiesenen Sets** auf Stufe 0–6 mit Legende), **Gesamt** (Serie, Level, Punkte inkl. Boni, Zahl der Abzeichen), „Zuletzt geübt“.
 - Spalte **Sets**, pro Set: Checkbox (schreibt `deck_access`); bei zugewiesenen Sets darunter „x / y sicher · ★ a / b“, „P Punkte · W in 7 Tagen“ und das Feld **„Neue pro Tag“** (leer mit „∞“ = ohne Limit, sonst eine Zahl ab 0 ohne Obergrenze; schreibt `deck_access.new_per_day`). Neu zugewiesene Sets starten ohne Limit. Bei Admins ohne Häkchen steht dort „Keine Auswahl: übt in der App alle Sets (Neue pro Tag: ohne Limit)“, und die Stufenbalken zählen über alle Sets. Ein Admin-Häkchen wirkt nur in der Lern-App; Set-Verwaltung, Import und Wörtertabelle zeigen in der Verwaltung immer alle Sets.
@@ -939,3 +953,16 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Regeln: nur Personen mit Rolle `kid` können verschoben werden, Ziel nur Konten vom Typ `family` (Einzelkonten dürfen keine Kinder haben), nicht das eigene Konto. Es ändert sich nur `profiles.account_id`; Fortschritt, Tage, Abzeichen und Aussehen hängen an der Person und bleiben. Rangliste und Verwaltung folgen automatisch dem Konto.
 - `deck_access`-Zeilen zu Sets, die das Zielkonto nicht sehen darf (gleiche Sichtbarkeitsregeln wie `deck_visible()`, aber für das Zielkonto), werden gelöscht; übrige bleiben.
 - Oberfläche: Abschnitt „Kind in andere Familie verschieben“ auf `betreiber.html`, Bestätigung durch zweimaliges Drücken. Das Kind sieht die Änderung nach dem nächsten Laden vom Server.
+
+### Neu seit F30 (Ranglisten-Gruppen)
+
+- **Rangliste nur in Gruppen.** Der globale Schalter `app_settings.ranking_enabled` und der Abschnitt dazu in `admin.html` entfallen (Spalte bleibt, wird nicht ausgewertet). Eine Person kann in mehreren Gruppen sein; ohne Gruppe fehlt der Block „Rangliste“.
+- **Migration** `supabase/migration-ranglisten-gruppen.sql` (auch in `schema.sql`): Tabellen `rank_groups` und `rank_group_members`, Funktionen `create_rank_group`, `update_rank_group`, `delete_rank_group`, `regenerate_group_code`, `set_group_member`, `rank_group_preview`, `join_group_by_code`, `rank_groups_of_account`, `rank_group_members_of`, `my_rank_groups`, `ranking(p_group, p_today)` (ersetzt `ranking(date)`), Hilfsfunktionen `group_owner`, `group_involved`, `gen_group_code`. Alle security definer; keine direkten Schreibrechte. Beim ersten Lauf: war `ranking_enabled` an, bekommt jedes Konto mit Kindern eine Gruppe „Familie …“ mit den Kindern (Eltern nicht). Ersetzt außerdem `move_person()`: das Kind verlässt alle Gruppen, im Ergebnis steht `groups`.
+- **Beitritt per Gruppen-Code (8 Zeichen).** Eltern geben den Code ein, sehen Gruppenname (und Set, Mitgliederzahl), wählen ihre Personen und bestätigen mit einem Haken, dass die Mitglieder Anzeigename, Avatar, Titel und Wochenpunkte sehen. Das ist die Zustimmung der Eltern; es gibt keinen Freigabe-Zustand. Falsche Codes zählen in `share_attempts` (10 pro Stunde und Konto, wie bei F42). Neuer Code macht den alten ungültig, bestehende Mitglieder bleiben.
+- **Wer sieht was.** `ranking()` liefert nur Mitgliedern einer eingeschalteten Gruppe etwas: `display_name, points, week_points, is_me, avatar, title`. Das Eigentümerkonto sieht in der Verwaltung alle Mitglieder (und kann fremde entfernen), andere Konten nur ihre eigenen Personen. Eltern können eigene Personen jederzeit aus jeder Gruppe nehmen; Hinzufügen geht nur in Gruppen, die das Konto kennt (eigene oder per Code beigetreten).
+- **Set pro Gruppe.** Mit `deck_id` zählen nur `deck_days` dieses Sets (kein Tagesbonus, sonst hätten Lernende mit mehreren Sprachen einen Vorteil), ohne Set wie bisher `deck_days` + Tagesbonus. Das schließt Schwäche 59 für Set-Gruppen.
+- **Grenzen der Beta** (rules.js und SQL): 30 Mitglieder pro Gruppe, 5 eigene Gruppen pro Konto, Name 1–30 Zeichen. Später pro Tarif (F46).
+- **Kinder-App:** `loadRanking()` holt `my_rank_groups()`; bei mehr als einer Gruppe erscheinen Reiter über der Rangliste, die zuletzt gewählte Gruppe steht in `u.<uid>.rankgroup`. Unter der Überschrift der Gruppenname, bei Set-Gruppen „· nur <Set>“. Fehlt die Migration (Fehler 42883), zeigt die App die alte `ranking(p_today)`.
+- **Verwaltung (alle Eltern):** Abschnitt „Ranglisten“ unter „Lernende“: eigene und fremde Gruppen, Name, Set, Ein/Aus, Gruppen-Code mit Kopieren und „Neuer Code“, Haken für eigene Personen (auch Eltern), „Entfernen“ bei fremden Mitgliedern (nur Eigentümer), zweistufiges Löschen, „Familien-Rangliste anlegen“ als Schnellstart, „Einer Rangliste beitreten“. In der Lernenden-Tabelle steht pro Person „In Ranglisten: …“. Betreiber-Moderation in der Oberfläche kommt mit F47 (heute nur per RLS-Lesezugriff).
+- **Tests:** `supabase/tests/ranglisten.sql` (Mitglied/Nichtmitglied, Beitritt per Code, Fehlversuch-Limit, neuer Code, Eigentümer entfernt, Ausschalten, Set-Filter ohne Tagesbonus, Grenzen, F72, Löschen von Personen), `konten.sql` angepasst, Node-Tests für die Grenzen und Code-Hilfen in `tests/rules.test.js`.
+- **Offen:** Spitzname pro Gruppe, Betreiber-Moderation in der Oberfläche (F47), Zeiträume außer 7 Tagen, Gruppen auf Tarife (F46). Ein Elternteil, das die Gruppe verlässt, nimmt nur die eigenen Personen mit; ist der Eigentümer weg, bleibt die Gruppe bestehen, bis das Konto sie löscht.

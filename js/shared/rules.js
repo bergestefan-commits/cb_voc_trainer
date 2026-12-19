@@ -371,6 +371,22 @@ function rankingInfo(rows){
   return { places, me: { place, total: pts.length, gap, target } };
 }
 
+// F30: Ranglisten-Gruppen. Grenzen der Beta (später pro Tarif, F46); die Datenbank prüft dieselben Zahlen.
+const GROUP_MAX_MEMBERS = 30, GROUP_MAX_PER_ACCOUNT = 5, GROUP_NAME_MAX = 30;
+// Gruppen-Code: 8 Zeichen, Großbuchstaben und Ziffern ohne I, L, O, 0, 1 (wie der Konto-Code).
+const GROUP_CODE_RE = /^[A-HJKMNP-Z2-9]{8}$/;
+function normGroupCode(raw){ return String(raw == null ? "" : raw).replace(/[\s-]+/g, "").toUpperCase(); }
+function groupCodeOk(raw){ return GROUP_CODE_RE.test(normGroupCode(raw)); }
+// Name für die Überschrift: bei Set-Gruppen "Name · nur Set".
+function groupTitle(name, deckName){ return deckName ? name + " · nur " + deckName : name; }
+// Dürfen noch Personen aufgenommen werden? have = aktuelle Mitglieder, adding = neue (schon Mitglieder zählen nicht doppelt, das prüft der Aufrufer).
+function groupHasRoom(have, adding){ return have + adding <= GROUP_MAX_MEMBERS; }
+// Name der Gruppe aus dem Kontonamen für den Schnellstart "Familien-Rangliste anlegen" (höchstens 30 Zeichen).
+function familyGroupName(accountName){
+  const n = String(accountName || "").trim();
+  return (/^familie/i.test(n) ? n : "Familie " + n).trim().slice(0, GROUP_NAME_MAX);
+}
+
 // F57: Beispielsatz pro Wort (vocab.example). Höchstlänge wie der Check in der Datenbank.
 const EXAMPLE_MAX = 200;
 // Wird der Satz jetzt gezeigt? Nach der Antwort immer; davor nur auf der Erkennen-Karte in Runden "Neue Wörter".
