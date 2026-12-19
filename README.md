@@ -344,7 +344,7 @@ Einzelpersonen können sich in der App mit E-Mail und Passwort anmelden.
    Wer ohne gültigen Code und ohne Server-Metadaten einen Benutzer anlegt, scheitert. **Personen im Dashboard anlegen geht danach nicht mehr** (für den Notfall: `app_metadata` mit `account_id` und `role` setzen).
    Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-registrierung.sql` erneut ausführen.
 2. Edge Function veröffentlichen: `supabase functions deploy personen` (kein zusätzliches Secret nötig; der Service-Schlüssel ist in Supabase vorhanden). Optional `KIDS_EMAIL_DOMAIN`, falls sich die Kinder-Domain ändert.
-3. Im Dashboard unter **Authentication → Sign In / Providers → Email**: **Allow new users to sign up** an, **Confirm email** an, **Minimum password length** 8.
+3. Lokal ist das schon in `supabase/config.jsonc` gesetzt (nach `supabase stop` und `supabase start` aktiv). Live im Dashboard unter **Authentication → Sign In / Providers → Email**: **Allow new users to sign up** an, **Confirm email** an, **Minimum password length** 8.
    Unter **Authentication → URL Configuration** die Adresse von `admin.html` (live und, zum Testen, `http://localhost:8001/admin.html`) bei **Redirect URLs** eintragen.
    Eigener E-Mail-Versand (Custom SMTP, `noreply@stefanberge.com`) ist eingerichtet. Lokal landen Mails im Inbucket (http://127.0.0.1:54324).
 4. Erst danach die neue App-Version mergen.
