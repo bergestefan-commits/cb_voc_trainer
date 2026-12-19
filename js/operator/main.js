@@ -2,7 +2,7 @@
 // Nur für den Betreiber (profiles.is_operator); die eigentliche Absicherung macht RLS in der Datenbank.
 // Braucht vorher: lib/supabase.js, config.js, js/shared/store.js.
 
-let me = null, decks = [], vocab = [], requests = [], grants = [], accounts = [], shareAllParents = false;
+let me = null, decks = [], vocab = [], requests = [], grants = [], accounts = [], kids = [], shareAllParents = false;
 const isMine = d => d.owner_account === me.account_id;
 
 function show(which){
@@ -36,11 +36,12 @@ async function boot(uid){
 /* ---------- laden ---------- */
 const DECK_COLS = "id,name,lang,lang_name,sort,owner_account,visibility,share_status,source,publisher";
 async function load(){
-  const [d, gr, ac, st] = await Promise.all([
+  const [d, gr, ac, st, kd] = await Promise.all([
     sb.from("decks").select(DECK_COLS).order("sort").order("name"),
     sb.from("account_decks").select("account_id,deck_id,source,valid_until"),
-    sb.from("accounts").select("id,name,share_code").order("name"),
-    sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle()
+    sb.from("accounts").select("id,name,share_code,type").order("name"),
+    sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle(),
+    sb.from("profiles").select("id,display_name,account_id").eq("role", "kid").order("display_name")
   ]);
   if (d.error || gr.error || ac.error) {
     const e = d.error || gr.error || ac.error;
@@ -58,7 +59,8 @@ async function load(){
     const r = await fetchAll(() => sb.from("vocab").select("id,deck,en,de").in("deck", ids).order("sort").order("id"));
     vocab = r.data || [];
   }
-  renderRequests(); renderPremium();
+  kids = kd.data || [];
+  renderRequests(); renderPremium(); renderMove();
 }
 
 $("shareAllToggle").onchange = async () => {
@@ -141,6 +143,38 @@ $("grantForm").onsubmit = async e => {
   if (!error) await load();
 };
 
+
+/* ---------- Kind in andere Familie verschieben (F72) ---------- */
+function renderMove(){
+  const kidSel = $("moveKid"), curKid = kidSel.value;
+  kidSel.innerHTML = kids.map(k => '<option value="' + esc(k.id) + '">' + esc(k.display_name) + " (" + esc(accName(k.account_id)) + ")</option>").join("");
+  if (kids.some(k => k.id === curKid)) kidSel.value = curKid;
+  fillTargets();
+  kidSel.onchange = () => { fillTargets(); resetMoveBtn(); };
+  $("moveTarget").onchange = resetMoveBtn;
+}
+function fillTargets(){
+  const kid = kids.find(k => k.id === $("moveKid").value), sel = $("moveTarget"), cur = sel.value;
+  const fams = accounts.filter(a => a.type === "family" && (!kid || a.id !== kid.account_id));
+  sel.innerHTML = fams.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + "</option>").join("");
+  if (fams.some(a => a.id === cur)) sel.value = cur;
+  $("moveBtn").disabled = !kid || !fams.length;
+}
+let moveArmed = false;
+function resetMoveBtn(){ moveArmed = false; $("moveBtn").textContent = "Verschieben"; }
+$("moveForm").onsubmit = async e => {
+  e.preventDefault();
+  const kid = kids.find(k => k.id === $("moveKid").value), target = accounts.find(a => a.id === $("moveTarget").value);
+  if (!kid || !target) return;
+  if (!moveArmed) { moveArmed = true; $("moveBtn").textContent = "Wirklich?"; $("moveMsg").textContent = kid.display_name + " wechselt von „" + accName(kid.account_id) + "“ zu „" + target.name + "“. Zum Bestätigen noch einmal drücken."; return; }
+  resetMoveBtn(); $("moveBtn").disabled = true;
+  const { data, error } = await sb.rpc("move_person", { p_person: kid.id, p_target: target.id });
+  $("moveBtn").disabled = false;
+  if (error) { $("moveMsg").textContent = "Konnte nicht verschieben: " + error.message + (error.code === "PGRST202" || error.code === "42883" ? " Führe zuerst migration-person-verschieben.sql aus." : ""); return; }
+  const gone = (data && data.removed) || [];
+  $("moveMsg").textContent = kid.display_name + " ist jetzt in „" + target.name + "“." + (gone.length ? " Zuweisung entfernt: " + gone.join(", ") + "." : " Alle Zuweisungen bleiben.");
+  await load();
+};
 
 /* ---------- boot ---------- */
 (async () => {

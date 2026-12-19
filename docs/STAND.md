@@ -922,3 +922,10 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Teilen: mit benannten Familien per Konto-Code (sofort, nur lesen, Empfänger kann ausblenden, 10 Fehlversuche pro Stunde) oder für alle nach Freigabe durch den Betreiber. Eigentümer bleibt anonym. Premium nie teilbar.
 - Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
 - Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).
+
+### Neu seit F72 (Kind in andere Familie verschieben)
+
+- Migration `supabase/migration-person-verschieben.sql` (auch in `schema.sql`): Funktion `move_person(p_person, p_target)` (security definer, nur Betreiber). Gibt `{removed: [Setnamen], kept: n}` zurück. Test: `supabase/tests/verschieben.sql`.
+- Regeln: nur Personen mit Rolle `kid` können verschoben werden, Ziel nur Konten vom Typ `family` (Einzelkonten dürfen keine Kinder haben), nicht das eigene Konto. Es ändert sich nur `profiles.account_id`; Fortschritt, Tage, Abzeichen und Aussehen hängen an der Person und bleiben. Rangliste und Verwaltung folgen automatisch dem Konto.
+- `deck_access`-Zeilen zu Sets, die das Zielkonto nicht sehen darf (gleiche Sichtbarkeitsregeln wie `deck_visible()`, aber für das Zielkonto), werden gelöscht; übrige bleiben.
+- Oberfläche: Abschnitt „Kind in andere Familie verschieben“ auf `betreiber.html`, Bestätigung durch zweimaliges Drücken. Das Kind sieht die Änderung nach dem nächsten Laden vom Server.
