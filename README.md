@@ -41,8 +41,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 2. **SQL Editor → New query**: Inhalt von `supabase/schema.sql` einfügen und auf **Run** klicken.
    Danach das Gleiche mit `supabase/seed.sql`.
 3. **Authentication → Sign In / Providers → Email**:
-   - **Allow new users to sign up**: aus. Dann kann sich niemand selbst registrieren, nur du legst Konten an.
-   - **Confirm email**: aus. Die Adressen sind ja nicht echt.
+   - Die Einstellungen für Registrierung und E-Mail-Bestätigung stehen unter „Registrierung mit Einladungscode (F43)“ weiter unten. Bis dahin: **Allow new users to sign up** aus, **Confirm email** aus.
 4. **Dein Betreiber-Konto:** Unter **Authentication → Users → Add user → Create new user**
    - E-Mail: `stefan@vokabelheft.local`, Passwort: ein starkes Passwort, **Auto Confirm User** anhaken.
    - Danach im SQL Editor ausführen:
@@ -300,7 +299,7 @@ Avatar, Farbe und Titel ändert jedes Kind nur bei sich selbst.
 
 Gespeichert werden pro Kind nur Benutzername, Anzeigename, gewählter Avatar/Farbe/Titel, Lernstand pro Wort (Stufe, richtig/falsch, zuletzt geübt)
 und pro Übungstag die Zahl der Wörter, die Punkte und ob die Tagesaufgabe geschafft wurde.
-Keine echten E-Mail-Adressen, keine Fotos, keine Geräte-Daten.
+Von Eltern (nicht von Kindern) zusätzlich die echte E-Mail-Adresse (Anmeldung, Passwort zurücksetzen; nie in der Rangliste) und den Zeitpunkt der Einwilligung. Keine Fotos, keine Geräte-Daten.
 Fotos von Vokabelseiten, die du in der Verwaltung ausliest, gehen einmalig an Anthropic (Claude) und werden nicht gespeichert.
 
 ## Wenn Supabase pausiert
@@ -326,8 +325,32 @@ select username, role, is_operator, account_id from public.profiles order by use
 update public.profiles set is_operator = false where username <> 'stefan';
 ```
 
-Neue Personen legst du bis F43 weiter im Dashboard an. Sie landen im ältesten Konto, oder in dem aus den User-Metadaten (`account_id`).
+Neue Personen entstehen seit F43 nicht mehr im Dashboard, sondern über die Registrierung (Eltern) und die Verwaltung (Kinder), siehe nächster Abschnitt.
 Wer `migration-ebenen.sql` oder `migration-freischaltungen.sql` noch einmal ausführt, muss danach `migration-konten.sql` erneut ausführen.
+
+## Registrierung mit Einladungscode (F43)
+
+Eltern und Einzelpersonen registrieren sich selbst mit einem **Einladungscode** (`registrieren.html`), Kinder legen die Eltern in der Verwaltung an.
+
+**Ablauf:** Du erzeugst auf `betreiber.html` unter „Einladungscodes“ einen Code (Familie oder Einzelperson, Nutzungen, Gültigkeit, Notiz) und schickst den Link
+(`…/registrieren.html?code=VOKA-XXXX-XXXX`). Wer ihn einlöst, gibt Name, E-Mail, Passwort und den Haken zu den Datenschutzhinweisen an, bestätigt die E-Mail und meldet sich in `admin.html` an
+(E-Mail oder Benutzername und Passwort, „Passwort vergessen?“ schickt einen Link). Dort legt das Elternteil Kinder an (Name, Benutzername, 6-stellige PIN, höchstens 6, Konstante `MAX_KINDER`),
+ändert PINs, entfernt Kinder und lädt über „Elternteil einladen“ ein zweites Elternteil ein (Code für eine Person, 14 Tage). Kinder melden sich wie bisher in der App an.
+Einzelpersonen können sich in der App mit E-Mail und Passwort anmelden.
+**Vor F44 (Rechtstexte) nur Familie und Freunde einladen.** Der Haken hat bis dahin einen Platzhaltertext.
+
+**Einrichten (einmalig), Reihenfolge einhalten, zuerst im Test, dann live:**
+1. `supabase/migration-registrierung.sql` im SQL Editor ausführen (setzt `migration-konten.sql` voraus, ist idempotent). Sie ersetzt den Trigger `handle_new_user()`:
+   Wer ohne gültigen Code und ohne Server-Metadaten einen Benutzer anlegt, scheitert. **Personen im Dashboard anlegen geht danach nicht mehr** (für den Notfall: `app_metadata` mit `account_id` und `role` setzen).
+   Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-registrierung.sql` erneut ausführen.
+2. Edge Function veröffentlichen: `supabase functions deploy personen` (kein zusätzliches Secret nötig; der Service-Schlüssel ist in Supabase vorhanden). Optional `KIDS_EMAIL_DOMAIN`, falls sich die Kinder-Domain ändert.
+3. Lokal ist das schon in `supabase/config.jsonc` gesetzt (nach `supabase stop` und `supabase start` aktiv). Live im Dashboard unter **Authentication → Sign In / Providers → Email**: **Allow new users to sign up** an, **Confirm email** an, **Minimum password length** bei **6** lassen (nicht auf 8 erhöhen: Supabase lehnt sonst auch über die Admin-API die 6-stelligen Kinder-PINs ab; die 8 Zeichen für Eltern prüfen `registrieren.html` und das Formular „Neues Passwort“ selbst).
+   Unter **Authentication → URL Configuration** die Adresse von `admin.html` (live und, zum Testen, `http://localhost:8001/admin.html`) bei **Redirect URLs** eintragen.
+   Eigener E-Mail-Versand (Custom SMTP, `noreply@stefanberge.com`) ist eingerichtet. Lokal landen Mails im Inbucket (http://127.0.0.1:54324).
+4. Erst danach die neue App-Version mergen.
+
+Tests: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/registrierung.sql` (ändert nichts) und
+`deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts` (Edge Function mit Ersatz-Client).
 
 ## Sets mit Eigentümer und Freigabe (F42)
 

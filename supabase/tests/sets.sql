@@ -9,13 +9,13 @@ insert into public.accounts (id, name) values
   ('bbbbbbbb-0000-0000-0000-00000000000b', 'Test B'),
   ('cccccccc-0000-0000-0000-00000000000c', 'Test C'),
   ('eeeeeeee-0000-0000-0000-00000000000e', 'Betreiber');
-insert into auth.users (id, email, raw_user_meta_data) values
-  ('a0000000-0000-0000-0000-000000000001', 'eltern_a@test.local', '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a"}'),
-  ('b0000000-0000-0000-0000-000000000001', 'eltern_b@test.local', '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b"}'),
-  ('b0000000-0000-0000-0000-000000000002', 'kind_b@test.local',   '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b"}'),
-  ('c0000000-0000-0000-0000-000000000001', 'eltern_c@test.local', '{"account_id":"cccccccc-0000-0000-0000-00000000000c"}'),
-  ('c0000000-0000-0000-0000-000000000002', 'kind_c@test.local',   '{"account_id":"cccccccc-0000-0000-0000-00000000000c"}'),
-  ('e0000000-0000-0000-0000-000000000001', 'betreiber@test.local','{"account_id":"eeeeeeee-0000-0000-0000-00000000000e"}');
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('a0000000-0000-0000-0000-000000000001', 'eltern_a@test.local', '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a","role":"kid"}'),
+  ('b0000000-0000-0000-0000-000000000001', 'eltern_b@test.local', '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b","role":"kid"}'),
+  ('b0000000-0000-0000-0000-000000000002', 'kind_b@test.local',   '{"account_id":"bbbbbbbb-0000-0000-0000-00000000000b","role":"kid"}'),
+  ('c0000000-0000-0000-0000-000000000001', 'eltern_c@test.local', '{"account_id":"cccccccc-0000-0000-0000-00000000000c","role":"kid"}'),
+  ('c0000000-0000-0000-0000-000000000002', 'kind_c@test.local',   '{"account_id":"cccccccc-0000-0000-0000-00000000000c","role":"kid"}'),
+  ('e0000000-0000-0000-0000-000000000001', 'betreiber@test.local','{"account_id":"eeeeeeee-0000-0000-0000-00000000000e","role":"kid"}');
 update public.profiles set role = 'parent' where username in ('eltern_a', 'eltern_b', 'eltern_c', 'betreiber');
 update public.profiles set is_operator = true where username = 'betreiber';
 

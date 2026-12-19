@@ -24,13 +24,36 @@
   <section id="view-login" class="sheet" hidden>
     <h2>Als Elternteil anmelden</h2>
     <form id="loginForm" class="row">
-      <div class="field"><label class="label" for="userIn">Benutzername</label>
+      <div class="field"><label class="label" for="userIn">Benutzername oder E-Mail</label>
         <input class="textIn" id="userIn" autocomplete="username" autocapitalize="off" required></div>
       <div class="field"><label class="label" for="pwIn">Passwort</label>
         <input class="textIn" id="pwIn" type="password" autocomplete="current-password" required></div>
       <button class="btn" type="submit" id="loginBtn">Anmelden</button>
     </form>
     <div class="feedback no" id="loginError" hidden></div>
+    <p class="note"><button class="linkBtn" type="button" id="forgotBtn">Passwort vergessen?</button> · Noch kein Konto? <a href="registrieren.html">Mit Einladungscode registrieren</a></p>
+  </section>
+
+  <section id="view-forgot" class="sheet" hidden>
+    <h2>Passwort zurücksetzen</h2>
+    <p class="note">Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Link, mit dem du ein neues Passwort wählst.</p>
+    <form id="forgotForm" class="row">
+      <div class="field"><label class="label" for="forgotMail">E-Mail-Adresse</label>
+        <input class="textIn" id="forgotMail" type="email" autocomplete="email" autocapitalize="off" required></div>
+      <button class="btn" type="submit" id="forgotGo">Link senden</button>
+      <button class="btn ghost" type="button" id="forgotBack">Zurück</button>
+    </form>
+    <div class="feedback" id="forgotMsg" hidden aria-live="polite"></div>
+  </section>
+
+  <section id="view-newpw" class="sheet" hidden>
+    <h2>Neues Passwort</h2>
+    <form id="newpwForm" class="row">
+      <div class="field"><label class="label" for="newPw">Neues Passwort (mindestens 8 Zeichen)</label>
+        <input class="textIn" id="newPw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <button class="btn" type="submit" id="newpwGo">Speichern</button>
+    </form>
+    <div class="feedback" id="newpwMsg" hidden aria-live="polite"></div>
   </section>
 
   <section id="view-denied" class="sheet" hidden>
@@ -115,7 +138,22 @@
           <tbody id="kidsBody"></tbody>
         </table>
       </div>
-      <p class="note">Neue Kinder legst du im Supabase-Dashboard an (Authentication → Users → Add user) mit der E-Mail <code>benutzername@vokabelheft.local</code> und der PIN als Passwort. Anzeigenamen kannst du hier direkt ändern. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist.
+      <form class="row" id="addKidForm" autocomplete="off">
+        <input class="textIn" id="kidName" style="flex:1;min-width:120px" maxlength="40" placeholder="Name, z. B. Clara" required aria-label="Name des Kindes">
+        <input class="textIn" id="kidUser" style="flex:1;min-width:120px" maxlength="20" placeholder="Benutzername" autocapitalize="off" spellcheck="false" required aria-label="Benutzername des Kindes">
+        <input class="textIn" id="kidPin" style="max-width:130px" maxlength="6" inputmode="numeric" placeholder="PIN (6 Ziffern)" autocomplete="off" required aria-label="PIN des Kindes">
+        <button class="btn" type="submit" id="kidAdd">Kind anlegen</button>
+      </form>
+      <div id="kidMsg" class="note" aria-live="polite"></div>
+      <div class="row">
+        <button class="btn ghost" type="button" id="inviteParent">Elternteil einladen</button>
+      </div>
+      <div id="inviteBox" hidden>
+        <div class="note">Dieser Link gilt für eine Person und 14 Tage. Wer ihn öffnet, registriert sich und tritt als Elternteil in dein Konto ein:</div>
+        <div class="row" style="align-items:center"><b id="inviteLink" class="bigCode" style="font-size:1rem;word-break:break-all"></b><button class="btn ghost small" type="button" id="inviteCopy">Kopieren</button></div>
+      </div>
+      <ul id="inviteList" class="plainList"></ul>
+      <p class="note">Das Kind meldet sich in der Lern-App mit Benutzername und PIN an. Der Benutzername ist für alle Familien gemeinsam, ist er schon vergeben, schlagen wir dir Alternativen vor (z. B. clara2). Die PIN musst du dir nicht merken: Mit „PIN ändern“ vergibst du jederzeit eine neue. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist. Anzeigenamen kannst du hier direkt ändern.
         Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.
         Unter <b>Erwachsene</b> stehen die Elternkonten (auch deins). Ohne Häkchen übst du als Elternteil in der Lern-App alle für dich sichtbaren Sets, mit Häkchen nur die angehakten. Zur Auswahl stehen deine eigenen, von anderen geteilte und freigeschaltete Sets.
         Unter <b>Sets</b> siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).

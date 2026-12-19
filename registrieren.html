@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft registrieren</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Registrieren</h1>
+      <div class="sub muted">Vokabelheft für Eltern und Einzelpersonen</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small" href="admin.html" style="text-decoration:none">Zur Anmeldung</a>
+    </div>
+  </header>
+
+  <section id="view-form" class="sheet">
+    <h2>Konto anlegen</h2>
+    <p class="note">Du brauchst einen Einladungscode. Den bekommst du vom Vokabelheft oder von deiner Familie. Die Kinder legst du danach in der Verwaltung selbst an, sie brauchen keine E-Mail-Adresse.</p>
+    <form id="regForm" autocomplete="on" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field"><label class="label" for="codeIn">Einladungscode</label>
+        <input class="textIn" id="codeIn" placeholder="VOKA-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div>
+      <div class="note" id="codeMsg" aria-live="polite"></div>
+      <div class="field"><label class="label" for="nameIn">Dein Name</label>
+        <input class="textIn" id="nameIn" maxlength="40" autocomplete="name" required></div>
+      <div class="field"><label class="label" for="mailIn">E-Mail-Adresse</label>
+        <input class="textIn" id="mailIn" type="email" autocomplete="email" autocapitalize="off" required></div>
+      <div class="field"><label class="label" for="pwIn">Passwort (mindestens 8 Zeichen)</label>
+        <input class="textIn" id="pwIn" type="password" minlength="8" autocomplete="new-password" required></div>
+      <label class="check" for="consentIn" style="display:flex;align-items:flex-start;white-space:normal;gap:8px">
+        <input type="checkbox" id="consentIn" required>
+        <span>Ich habe die Datenschutzhinweise gelesen und bin damit einverstanden, dass meine E-Mail-Adresse und mein Name für das Konto gespeichert werden.</span>
+      </label>
+      <p class="note">Die E-Mail-Adresse brauchst du zum Anmelden und zum Zurücksetzen des Passworts. Sie wird nie anderen gezeigt und nicht an Kinder weitergegeben. Die ausführlichen Datenschutzhinweise folgen.</p>
+      <div class="row"><button class="btn green" type="submit" id="regBtn">Registrieren</button></div>
+    </form>
+    <div class="feedback no" id="regError" hidden></div>
+  </section>
+
+  <section id="view-mail" class="sheet" hidden>
+    <h2>Bitte bestätige deine E-Mail</h2>
+    <p>Wir haben dir eine E-Mail an <b id="mailTo"></b> geschickt. Klicke auf den Link darin, dann kannst du dich anmelden. Schau auch im Spam-Ordner nach.</p>
+    <p><a class="btn" href="admin.html" style="text-decoration:none">Zur Anmeldung</a></p>
+  </section>
+
+  <section id="view-done" class="sheet" hidden>
+    <h2>Fertig!</h2>
+    <p>Dein Konto ist angelegt. In der Verwaltung legst du jetzt die Kinder an und weist ihnen Vokabelsets zu.</p>
+    <p><a class="btn green" href="admin.html" style="text-decoration:none">Zur Verwaltung</a></p>
+  </section>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/register/main.js"></script>
+</body>
+</html>
