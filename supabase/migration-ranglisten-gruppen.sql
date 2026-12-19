@@ -6,12 +6,12 @@
 -- Die Rangliste hängt nicht mehr am globalen Schalter app_settings.ranking_enabled, sondern an Gruppen:
 -- rank_groups (Name, Eigentümerkonto, optional ein Set, Ein/Aus, Gruppen-Code) und rank_group_members (Kinder und Eltern).
 -- Eine Person kann in mehreren Gruppen sein. Aus dem Browser wird nichts direkt geschrieben, alles läuft über Funktionen.
--- Einmalig beim ersten Lauf: Ist ranking_enabled an, bekommt jedes Konto mit Kindern eine Gruppe "Familie …" mit seinen Kindern.
+-- Einmalig beim ersten Lauf (erkannt über eine Transaktions-Einstellung, es entsteht keine Hilfstabelle): Ist ranking_enabled an, bekommt jedes Konto mit Kindern eine Gruppe "Familie …" mit seinen Kindern.
 -- move_person() (F72) wird ersetzt: Eine verschobene Person verlässt alle Gruppen.
 begin;
 
 -- Erster Lauf? (nur dann werden Gruppen aus dem alten Schalter angelegt)
-create temp table f30_first on commit drop as select to_regclass('public.rank_groups') is null as first;
+select set_config('f30.first', (to_regclass('public.rank_groups') is null)::text, true);   -- nur für diese Transaktion, keine Tabelle
 
 create table if not exists public.rank_groups (
   id            uuid primary key default gen_random_uuid(),
@@ -287,7 +287,7 @@ grant execute on function public.create_rank_group(text, text, uuid[]), public.u
 do $$
 declare a record; gid uuid;
 begin
-  if (select first from f30_first)
+  if current_setting('f30.first', true) = 'true'
      and coalesce((select ranking_enabled from public.app_settings where id), false) then
     for a in select ac.id, ac.name from public.accounts ac
              where exists (select 1 from public.profiles p where p.account_id = ac.id and p.role = 'kid') loop
