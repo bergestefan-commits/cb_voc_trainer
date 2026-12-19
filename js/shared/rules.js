@@ -429,3 +429,40 @@ function deckBadge(deck, mine, named){
   const fam = named ? "mit " + named + (named === 1 ? " Familie" : " Familien") + " geteilt" : "privat";
   return deck.share_status === "rejected" ? fam + " (Antrag abgelehnt)" : fam;
 }
+
+/* ---------- Registrierung und Personen (F43) ---------- */
+const MAX_KINDER = 6;              // Beta: höchstens so viele Kinder pro Konto (später pro Tarif, F46); die Edge Function prüft dasselbe
+const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: genau 6 Ziffern)
+function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
+function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
+function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
+function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim()); }
+function kidAllowed(count, max = MAX_KINDER){ return max === null || count < max; }
+// Eingabe eines Einladungscodes vereinheitlichen: Großbuchstaben, ohne Leerzeichen; "VOKAXXXXXXXX" oder nur die 8 Zeichen
+// werden zu "VOKA-XXXX-XXXX". Alphabet wie in der Datenbank (ohne 0/O, 1/I, L).
+function normalizeInviteCode(raw){
+  let c = String(raw || "").toUpperCase().replace(/[\s\-_]+/g, "");
+  if (/^[A-Z0-9]{8}$/.test(c)) c = "VOKA" + c;
+  return /^VOKA[A-Z0-9]{8}$/.test(c) ? "VOKA-" + c.slice(4, 8) + "-" + c.slice(8) : String(raw || "").trim().toUpperCase();
+}
+function inviteCodeFormat(raw){ return /^VOKA-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}$/.test(normalizeInviteCode(raw)); }
+// Benutzername aus einem Kindernamen: Kleinbuchstaben, ä→ae usw., nur a-z, 0-9, _ ; höchstens 18 Zeichen (Platz für Zahl), mindestens 3
+function usernameBase(name){
+  const t = String(name || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9_]+/g, "");
+  return t.length >= 3 ? t.slice(0, 18) : (t + "000").slice(0, 3);
+}
+// Kandidaten zum Prüfen: der Name selbst, dann Name2 … Name12
+function usernameCandidates(base){ const b = usernameBase(base), out = [b]; for (let i = 2; i <= 12; i++) out.push(b + i); return out; }
+// Die ersten freien Vorschläge (ohne den Namen selbst), taken = Liste vergebener Namen
+function suggestUsernames(base, taken, count = 3){
+  const t = new Set(taken || []), b = usernameBase(base);
+  return usernameCandidates(b).filter(x => x !== b && !t.has(x)).slice(0, count);
+}
+// Zustand eines Einladungscodes für die Listen: offen, aufgebraucht, abgelaufen, widerrufen
+function inviteStatus(inv, now = new Date()){
+  if (inv.revoked) return "widerrufen";
+  if (inv.uses >= inv.max_uses) return "aufgebraucht";
+  if (inv.expires_at && new Date(inv.expires_at) <= now) return "abgelaufen";
+  return "offen";
+}

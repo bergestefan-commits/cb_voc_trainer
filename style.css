@@ -330,3 +330,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .tag.antrag{border-color:var(--cover);color:var(--cover)}
 .codeCard{border-color:var(--cover)}
 .bigCode{font-size:1.9rem;letter-spacing:.18em;font-family:ui-monospace,Menlo,monospace;user-select:all}
+
+/* F43: Knöpfe in der Zeile eines Kindes */
+.kidTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.kidTools input{padding:6px 8px}

@@ -8,9 +8,11 @@ const unitSort = (a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || String(a)
 
 function show(which){
   $("view-login").hidden = which !== "login";
+  $("view-forgot").hidden = which !== "forgot";
+  $("view-newpw").hidden = which !== "newpw";
   $("view-denied").hidden = which !== "denied";
   $("adminArea").hidden = which !== "admin";
-  $("logoutBtn").hidden = which === "login";
+  $("logoutBtn").hidden = which === "login" || which === "forgot";
 }
 
 /* ---------- auth ---------- */
@@ -25,6 +27,37 @@ $("loginForm").onsubmit = async e => {
 };
 $("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); me = null; $("who").textContent = "Vokabelheft"; show("login"); };
 
+// Passwort vergessen (F43): Link per E-Mail, der Link öffnet diese Seite im "Neues Passwort"-Zustand.
+const resetUrl = () => new URL("admin.html", location.href).href;
+$("forgotBtn").onclick = () => { $("forgotMsg").hidden = true; show("forgot"); };
+$("forgotBack").onclick = () => show("login");
+$("forgotForm").onsubmit = async e => {
+  e.preventDefault();
+  const mail = $("forgotMail").value.trim().toLowerCase(), msg = $("forgotMsg");
+  if (!emailOk(mail)) { msg.className = "feedback no"; msg.textContent = "Bitte gib eine gültige E-Mail-Adresse an."; msg.hidden = false; return; }
+  $("forgotGo").disabled = true;
+  const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: resetUrl() });
+  $("forgotGo").disabled = false;
+  msg.hidden = false;
+  if (error) { msg.className = "feedback no"; msg.textContent = /rate|seconds|too many/i.test(error.message || "") ? "Bitte warte kurz, bevor du es noch einmal versuchst." : "Das hat nicht geklappt. Versuch es später noch einmal."; return; }
+  // Immer dieselbe Antwort, egal ob es das Konto gibt.
+  msg.className = "feedback ok"; msg.textContent = "Wenn es zu dieser Adresse ein Konto gibt, ist eine E-Mail unterwegs.";
+};
+let recovering = /type=recovery/.test(location.hash);
+sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") { recovering = true; show("newpw"); } });
+$("newpwForm").onsubmit = async e => {
+  e.preventDefault();
+  const pw = $("newPw").value, msg = $("newpwMsg"); msg.hidden = false;
+  if (!passwordOk(pw)) { msg.className = "feedback no"; msg.textContent = "Das Passwort braucht mindestens " + PASSWORD_MIN + " Zeichen."; return; }
+  $("newpwGo").disabled = true;
+  const { data, error } = await sb.auth.updateUser({ password: pw });
+  $("newpwGo").disabled = false;
+  if (error) { msg.className = "feedback no"; msg.textContent = "Das Passwort konnte nicht gespeichert werden. Der Link ist vielleicht abgelaufen: Fordere einen neuen an."; return; }
+  recovering = false; $("newPw").value = ""; msg.hidden = true;
+  history.replaceState(null, "", location.pathname);
+  boot(data.user.id);
+};
+
 async function boot(uid){
   const { data, error } = await sb.from("profiles").select("id,username,display_name,role,account_id,is_operator").eq("id", uid).single();
   if (error || !data) { show("denied"); return; }
@@ -32,7 +65,7 @@ async function boot(uid){
   if (!isParentRole(me.role)) { show("denied"); return; }
   show("admin");
   applyOperator();
-  await loadDecks(); loadVocab();
+  await loadDecks(); loadVocab(); loadInvites();
   if (me.is_operator) loadSettings();
 }
 
@@ -338,6 +371,111 @@ async function loadKids(){
     for (const k of adults) body.append(personRow(k, ctx));
   }
 }
+/* ---------- Kinder anlegen, PIN ändern, entfernen (F43, über die Edge Function "personen") ---------- */
+// Antwort der Function als { ok, error, code }: bei Statusfehlern steckt der Text im Body der Antwort.
+async function callPersonen(body){
+  const { data, error } = await sb.functions.invoke("personen", { body });
+  if (!error) return { ok: true, data };
+  let info = {};
+  try { info = await error.context.json(); } catch (e) {}
+  return { ok: false, error: info.error || (navigator.onLine ? "Das hat nicht geklappt. Versuch es später noch einmal." : "Dafür brauchst du Internet."), code: info.code || "" };
+}
+function kidMsg(t){ $("kidMsg").textContent = t; }
+// Freie Alternativen zu einem vergebenen Namen: Namen 2 bis 12 bei der Datenbank prüfen
+async function showNameSuggestions(base){
+  const { data } = await sb.rpc("usernames_taken", { p_names: usernameCandidates(base) });
+  const free = suggestUsernames(base, data || []);
+  const box = $("kidMsg");
+  box.textContent = "Der Benutzername „" + usernameBase(base) + "“ ist schon vergeben." + (free.length ? " Wie wäre es mit: " : "");
+  for (const n of free) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "linkBtn"; b.textContent = n; b.style.marginRight = "10px";
+    b.onclick = () => { $("kidUser").value = n; kidMsg(""); $("kidPin").focus(); };
+    box.append(b);
+  }
+}
+$("kidName").onchange = () => { if (!$("kidUser").value.trim()) $("kidUser").value = usernameBase($("kidName").value); };
+$("addKidForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("kidName").value.trim(), user = $("kidUser").value.trim().toLowerCase(), pin = $("kidPin").value.trim();
+  if (!name) return kidMsg("Bitte gib den Namen des Kindes an.");
+  if (!usernameOk(user)) return kidMsg("Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _ (keine Umlaute, keine Leerzeichen).");
+  if (!pinOk(pin)) return kidMsg("Die PIN muss aus genau 6 Ziffern bestehen.");
+  const kids = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
+  if (kids.count != null && !kidAllowed(kids.count)) return kidMsg("Du kannst höchstens " + MAX_KINDER + " Kinder anlegen.");
+  $("kidAdd").disabled = true;
+  const r = await callPersonen({ action: "kind_anlegen", display_name: name, username: user, pin });
+  $("kidAdd").disabled = false;
+  if (!r.ok) { if (r.code === "vergeben") return showNameSuggestions(user); return kidMsg(r.error); }
+  $("addKidForm").reset();
+  kidMsg(name + " ist angelegt. Benutzername: " + user + ". Weise jetzt unten ein Set zu, damit " + name + " üben kann.");
+  loadKids();
+};
+// Knöpfe in der Zeile eines Kindes: PIN ändern (Eingabefeld erscheint) und Entfernen (zweistufig)
+function kidTools(k){
+  const box = document.createElement("div"); box.className = "kidTools";
+  const note = document.createElement("div"); note.className = "note"; note.setAttribute("aria-live", "polite");
+  const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "btn ghost small"; pinBtn.textContent = "PIN ändern";
+  const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn ghost small"; delBtn.textContent = "Entfernen";
+  const pinIn = document.createElement("input"); pinIn.hidden = true; pinIn.maxLength = 6; pinIn.inputMode = "numeric"; pinIn.placeholder = "neue PIN"; pinIn.style.maxWidth = "110px";
+  pinIn.setAttribute("aria-label", "Neue PIN für " + k.display_name);
+  const pinGo = document.createElement("button"); pinGo.type = "button"; pinGo.className = "btn small"; pinGo.textContent = "Speichern"; pinGo.hidden = true;
+  let sure = false;
+  pinBtn.onclick = () => { pinIn.hidden = pinGo.hidden = false; pinIn.focus(); sure = false; delBtn.textContent = "Entfernen"; };
+  pinGo.onclick = async () => {
+    const pin = pinIn.value.trim();
+    if (!pinOk(pin)) { note.textContent = "Die PIN muss aus genau 6 Ziffern bestehen."; return; }
+    pinGo.disabled = true;
+    const r = await callPersonen({ action: "pin_setzen", user_id: k.user_id, pin });
+    pinGo.disabled = false;
+    if (!r.ok) { note.textContent = r.error; return; }
+    pinIn.value = ""; pinIn.hidden = pinGo.hidden = true; note.textContent = "Neue PIN gespeichert.";
+  };
+  delBtn.onclick = async () => {
+    if (!sure) { sure = true; delBtn.textContent = "Wirklich?"; note.textContent = "Der Lernstand von " + k.display_name + " wird gelöscht. Das geht nicht rückgängig."; return; }
+    delBtn.disabled = true;
+    const r = await callPersonen({ action: "kind_entfernen", user_id: k.user_id });
+    delBtn.disabled = false;
+    if (!r.ok) { note.textContent = r.error; return; }
+    kidMsg(k.display_name + " wurde entfernt.");
+    access = access.filter(a => a.user_id !== k.user_id);
+    loadKids();
+  };
+  box.append(pinBtn, pinIn, pinGo, delBtn, note);
+  return box;
+}
+
+/* ---------- Eltern einladen (F43) ---------- */
+let invites = [];
+async function loadInvites(){
+  const r = await sb.from("invites").select("code,uses,max_uses,expires_at,revoked,account_id,note").eq("account_id", me.account_id).order("created_at", { ascending: false });
+  invites = r.error ? [] : r.data;   // ohne migration-registrierung.sql (42P01) bleibt die Liste leer
+  $("inviteParent").hidden = !!r.error;
+  const open = invites.filter(i => inviteStatus(i) === "offen");
+  const ul = $("inviteList"); ul.innerHTML = "";
+  for (const i of open) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = i.code + " (gilt bis " + (i.expires_at ? new Date(i.expires_at).toLocaleDateString("de-DE") : "unbefristet") + ")";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Widerrufen";
+    b.onclick = async () => { b.disabled = true; await sb.rpc("revoke_invite", { p_code: i.code }); $("inviteBox").hidden = true; loadInvites(); };
+    li.append(span, b); ul.append(li);
+  }
+}
+const inviteUrl = code => new URL("registrieren.html?code=" + encodeURIComponent(code), location.href).href;
+$("inviteParent").onclick = async () => {
+  $("inviteParent").disabled = true;
+  const { data, error } = await sb.rpc("create_invite", { p_kind: "parent", p_max_uses: 1, p_days: 14, p_note: null });
+  $("inviteParent").disabled = false;
+  if (error) { kidMsg(/10 offene/.test(error.message || "") ? "Du hast schon 10 offene Codes. Widerrufe zuerst einen." : "Der Code konnte nicht erzeugt werden."); return; }
+  $("inviteLink").textContent = inviteUrl(data); $("inviteBox").hidden = false;
+  loadInvites();
+};
+$("inviteCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("inviteLink").textContent); $("inviteCopy").textContent = "Kopiert"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("inviteLink")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+  setTimeout(() => { $("inviteCopy").textContent = "Kopieren"; }, 1500);
+};
+
 // Eine Zeile für eine Person (Kind oder Elternteil).
 function personRow(p, ctx){
   const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
@@ -355,6 +493,7 @@ function personRow(p, ctx){
     counts[dir][Math.max(0, Math.min(6, box(v, dir)))]++;
   const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
   tr.innerHTML = '<td><input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"></td><td>' + esc(k.username) + "</td>";
+  if (!isAdult) tr.children[1].append(kidTools(k));
   tr.append(stageCell(counts));
   const x = ctx.by.get(k.user_id) || { done: new Set(), jokerDays: new Set(), bonus: 0, perDay: {}, deck: new Map(), badges: 0 };
   const rw = document.createElement("td"); rw.className = "num";
@@ -718,5 +857,6 @@ $("exampleBtn").onclick = async () => {
 (async () => {
   if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("DEIN-PROJEKT")) { show("denied"); $("view-denied").innerHTML = "<h2>Noch nicht eingerichtet</h2><p class='muted'>In config.js fehlen die Supabase-Daten.</p>"; return; }
   const { data } = await sb.auth.getSession();
-  if (data && data.session) boot(data.session.user.id); else show("login");
+  if (recovering) show("newpw");
+  else if (data && data.session) boot(data.session.user.id); else show("login");
 })();

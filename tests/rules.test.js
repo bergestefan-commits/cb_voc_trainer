@@ -16,6 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
+  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   exampleVisible, importText, isParentRole, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -549,4 +550,49 @@ test("F42: Abzeichen am Set", () => {
   assert.equal(R.deckBadge({ visibility: "premium" }, true, 0), "Premium");
   assert.equal(R.deckBadge({ visibility: "private", share_status: "none" }, false, 0), "geteilt");
   assert.equal(R.deckBadge({ visibility: "private", share_status: "rejected" }, true, 0), "privat (Antrag abgelehnt)");
+});
+
+/* ---------- F43: Registrierung und Personen ---------- */
+test("F43: Benutzername, PIN, Passwort, E-Mail", () => {
+  for (const ok of ["abc", "clara_2", "a".repeat(20), "x1y2z3"]) assert.equal(R.usernameOk(ok), true, ok);
+  for (const bad of ["ab", "a".repeat(21), "Clara", "cla ra", "clärä", "a-b", ""]) assert.equal(R.usernameOk(bad), false, bad);
+  assert.equal(R.pinOk("123456"), true);
+  for (const bad of ["12345", "1234567", "12345a", "", "12 456"]) assert.equal(R.pinOk(bad), false, bad);
+  assert.equal(R.passwordOk("12345678"), true);
+  assert.equal(R.passwordOk("1234567"), false);
+  assert.equal(R.emailOk("mama@example.org"), true);
+  for (const bad of ["mama", "mama@", "@x.de", "ma ma@x.de", "mama@x"]) assert.equal(R.emailOk(bad), false, bad);
+});
+test("F43: höchstens MAX_KINDER Kinder", () => {
+  assert.equal(R.MAX_KINDER, 6);
+  assert.equal(R.kidAllowed(5), true);
+  assert.equal(R.kidAllowed(6), false);
+  assert.equal(R.kidAllowed(100, null), true);
+});
+test("F43: Einladungscode vereinheitlichen und prüfen", () => {
+  assert.equal(R.normalizeInviteCode(" voka-ab23-cd45 "), "VOKA-AB23-CD45");
+  assert.equal(R.normalizeInviteCode("vokaab23cd45"), "VOKA-AB23-CD45");
+  assert.equal(R.normalizeInviteCode("ab23 cd45"), "VOKA-AB23-CD45");
+  assert.equal(R.inviteCodeFormat("voka-ab23-cd45"), true);
+  for (const bad of ["", "VOKA-AB23", "VOKA-AB23-CD4O", "VOKA-AB23-CD41", "VOKA-AB2L-CD45", "XYZ-AB23-CD45"]) assert.equal(R.inviteCodeFormat(bad), false, bad);
+});
+test("F43: Benutzernamen-Vorschläge", () => {
+  assert.equal(R.usernameBase("Clara"), "clara");
+  assert.equal(R.usernameBase("Jörg Müller"), "joergmueller");
+  assert.equal(R.usernameBase("Al"), "al0");
+  assert.equal(R.usernameBase("A".repeat(30)).length, 18);
+  assert.equal(R.usernameOk(R.usernameBase("Zoë!")), true);
+  assert.equal(R.usernameCandidates("clara")[1], "clara2");
+  same(R.suggestUsernames("clara", ["clara", "clara2"]), ["clara3", "clara4", "clara5"]);
+  same(R.suggestUsernames("Clara", [], 2), ["clara2", "clara3"]);
+  assert.ok(R.suggestUsernames("x".repeat(30), []).every(R.usernameOk));
+});
+test("F43: Zustand eines Einladungscodes", () => {
+  const now = new Date("2026-12-19T10:00:00Z");
+  const inv = (o = {}) => ({ uses: 0, max_uses: 1, revoked: false, expires_at: "2027-01-01T00:00:00Z", ...o });
+  assert.equal(R.inviteStatus(inv(), now), "offen");
+  assert.equal(R.inviteStatus(inv({ expires_at: null }), now), "offen");
+  assert.equal(R.inviteStatus(inv({ uses: 1 }), now), "aufgebraucht");
+  assert.equal(R.inviteStatus(inv({ expires_at: "2026-12-19T09:00:00Z" }), now), "abgelaufen");
+  assert.equal(R.inviteStatus(inv({ revoked: true, uses: 1 }), now), "widerrufen");
 });

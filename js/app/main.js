@@ -5,17 +5,20 @@
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
 /* ---------- login ---------- */
+// Bei einer E-Mail-Adresse ein normales Tastaturfeld statt der Zahlentastatur für das Passwort.
+$("userIn").oninput = () => { $("pinIn").inputMode = $("userIn").value.includes("@") ? "text" : "numeric"; };
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
   const uname = $("userIn").value.trim().toLowerCase().replace(/\s+/g,"");
   const pin = $("pinIn").value.trim();
   if (!uname || !pin) return;
   $("loginBtn").disabled = true; $("loginError").hidden = true;
-  const { data, error } = await sb.auth.signInWithPassword({ email: uname + "@" + CFG.emailDomain, password: pin });
+  // F43: Einzelpersonen melden sich mit E-Mail-Adresse und Passwort an (steht ein @ im Feld, wird sie unverändert benutzt).
+  const { data, error } = await sb.auth.signInWithPassword({ email: uname.includes("@") ? uname : uname + "@" + CFG.emailDomain, password: pin });
   $("loginBtn").disabled = false;
   if (error) {
     $("loginError").textContent = navigator.onLine
-      ? "Benutzername oder PIN stimmt nicht. Probier es nochmal."
+      ? "Benutzername oder PIN (bzw. E-Mail oder Passwort) stimmt nicht. Probier es nochmal."
       : "Zum Anmelden brauchst du Internet.";
     $("loginError").hidden = false; return;
   }
