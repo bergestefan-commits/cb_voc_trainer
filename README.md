@@ -329,5 +329,14 @@ update public.profiles set is_operator = false where username <> 'stefan';
 Neue Personen legst du bis F43 weiter im Dashboard an. Sie landen im ältesten Konto, oder in dem aus den User-Metadaten (`account_id`).
 Wer `migration-ebenen.sql` oder `migration-freischaltungen.sql` noch einmal ausführt, muss danach `migration-konten.sql` erneut ausführen.
 
+## Sets mit Eigentümer und Freigabe (F42)
+
+**Einrichten (einmalig):** `supabase/migration-sets-eigentuemer.sql` im SQL Editor ausführen, **zuerst im Test, dann live, bevor** die neue App online geht (setzt F41 voraus, ist idempotent).
+Bestehende Sets gehören danach dem ältesten Konto (Familie Berge) und bleiben privat. Jedes Konto bekommt einen 8-stelligen **Konto-Code** (ganz oben in der Verwaltung).
+Jedes Elternteil kann eigene Sets anlegen und pflegen. **Teilen** mit einer anderen Familie geht über deren Konto-Code und wirkt sofort (nur lesen, die andere Familie kann es ausblenden, 10 Fehlversuche pro Stunde). **Für alle freigeben** kann zunächst nur der Betreiber; den Antrag für alle Eltern schaltest du auf `betreiber.html` ein (`app_settings.share_all_parents`), dann prüfst du die Anträge dort.
+Anträge, Premium-Sets und Freischaltungen pro Konto pflegt der Betreiber auf `betreiber.html` (Link „Betreiber“ oben in der Verwaltung). Wer die Migration noch nicht eingespielt hat, sieht die Verwaltung wie vorher.
+Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-sets-eigentuemer.sql` erneut ausführen.
+Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/sets.sql`
+
 **Test der Zugriffsregeln** (lokale Datenbank, ändert nichts):
 `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/konten.sql`
