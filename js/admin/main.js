@@ -80,7 +80,7 @@ async function loadDecks(){
     grants: grants.filter(x => x.account_id === me.account_id), now: new Date() };
   decks = d.data.filter(x => deckVisibleTo(x, ctx));
   access = a.data.filter(x => decks.some(k => k.id === x.deck_id));
-  $("accountCodeLine").hidden = !myAccount; if (myAccount) $("accountCode").textContent = myAccount.share_code;
+  $("accountCodeLine").hidden = !myAccount; if (myAccount) { $("accountCode").textContent = myAccount.share_code; $("familyName").value = myAccount.name || ""; }
   renderDecks(); renderDeckSelects();
 }
 function renderDeckSelects(){
@@ -215,7 +215,7 @@ async function renderShareList(){
   if (!data.length) ul.innerHTML = '<li class="muted">Noch mit keiner Familie geteilt.</li>';
   for (const r of data) {
     const li = document.createElement("li");
-    li.append("Familie mit Code " + r.share_code + (r.created_at ? " (seit " + new Date(r.created_at).toLocaleDateString("de-DE") + ")" : "") + " ");
+    li.append((r.name ? r.name + " · Code " : "Familie mit Code ") + r.share_code + (r.created_at ? " (seit " + new Date(r.created_at).toLocaleDateString("de-DE") + ")" : "") + " ");
     const b = document.createElement("button"); b.className = "btn danger small"; b.id = "share-del-" + r.share_code;
     b.textContent = pendingShareDel === r.share_code ? "Wirklich?" : "Entfernen";
     b.onclick = async () => {
@@ -223,11 +223,18 @@ async function renderShareList(){
       pendingShareDel = null;
       const { error: e2 } = await sb.from("deck_shares").delete().eq("deck_id", shareDeck.id).eq("account_id", r.account_id);
       if (e2) { $("shareListMsg").textContent = "Konnte nicht entfernen: " + e2.message; return; }
-      $("shareListMsg").textContent = "Freigabe für die Familie mit Code " + r.share_code + " entfernt."; await refreshShares(); renderShareList();
+      $("shareListMsg").textContent = "Freigabe für " + (r.name ? r.name : "die Familie mit Code " + r.share_code) + " entfernt."; await refreshShares(); renderShareList();
     };
     li.append(b); ul.append(li);
   }
 }
+$("saveFamilyName").onclick = async () => {
+  const name = $("familyName").value.trim(), msg = $("familyNameMsg");
+  if (!name) { msg.textContent = "Bitte einen Namen eingeben."; return; }
+  const { data, error } = await sb.rpc("rename_account", { p_name: name });
+  if (error) { msg.textContent = (error.code === "42883" || error.code === "PGRST202") ? "Das geht erst nach dem Datenbank-Update (migration-familienname.sql)." : "Konnte nicht speichern: " + error.message; return; }
+  if (myAccount) myAccount.name = data; $("familyName").value = data; msg.textContent = "Gespeichert: " + data;
+};
 async function refreshShares(){
   const sh = await sb.from("deck_shares").select("deck_id,account_id"); shares = sh.data || []; renderDecks();
 }
