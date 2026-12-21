@@ -127,11 +127,6 @@
         <h2>Lernende</h2>
         <button class="btn ghost small" id="reloadKids">Aktualisieren</button>
       </div>
-      <label class="check operator-only" for="rankingToggle">
-        <input type="checkbox" id="rankingToggle" disabled>
-        <span>Rangliste für die Kinder anzeigen (Punkte der letzten 7 Tage, unter „Ich“)</span>
-      </label>
-      <div class="note operator-only" id="rankingNote">Standardmäßig aus. Eingeschaltet sehen alle Kinder die Anzeigenamen und Wochenpunkte der anderen Kinder.</div>
       <div class="tablewrap">
         <table>
           <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten (erkennen / schreiben)</th><th>Gesamt</th><th>Zuletzt geübt</th><th style="min-width:260px">Sets</th></tr></thead>
@@ -158,6 +153,40 @@
         Unter <b>Erwachsene</b> stehen die Elternkonten (auch deins). Ohne Häkchen übst du als Elternteil in der Lern-App alle für dich sichtbaren Sets, mit Häkchen nur die angehakten. Zur Auswahl stehen deine eigenen, von anderen geteilte und freigeschaltete Sets.
         Unter <b>Sets</b> siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).
         <b>Gesamt</b> zeigt Serie, Level, alle Punkte inklusive Tagesbonus und die Zahl der Abzeichen.</p>
+    </section>
+
+    <section class="sheet" id="rankSection">
+      <div class="row" style="justify-content:space-between">
+        <h2>Ranglisten</h2>
+        <button class="btn ghost small" id="reloadGroups" type="button">Aktualisieren</button>
+      </div>
+      <p class="note">Eine Rangliste gibt es nur in Gruppen. Wer in einer Gruppe ist, sieht dort die Wochenpunkte aller Mitglieder (Punkte der letzten 7 Tage). Kinder und Eltern können mitmachen, eine Person kann in mehreren Gruppen sein. Mit einem Gruppen-Code treten auch andere Familien bei. Sie sehen dann nur Anzeigename, Avatar, Titel und Wochenpunkte, keinen Benutzernamen und keinen Lernstand.</p>
+      <div id="groupList"></div>
+      <div class="row">
+        <button class="btn" type="button" id="familyGroupBtn" hidden>Familien-Rangliste anlegen</button>
+      </div>
+      <form class="row" id="addGroupForm" autocomplete="off">
+        <input class="textIn" id="groupName" style="flex:1;min-width:140px" maxlength="30" placeholder="Name, z. B. Freundinnen" required aria-label="Name der Rangliste">
+        <select class="textIn" id="groupDeck" aria-label="Zählt nur dieses Set"></select>
+        <button class="btn" type="submit">Rangliste anlegen</button>
+      </form>
+      <p class="note">Ohne Set zählen alle Punkte (auch der Tagesbonus). Mit Set zählen nur die Wortpunkte dieses Sets, so haben Lernende mit mehreren Sprachen keinen Vorteil. Neue Gruppen enthalten niemanden: hake danach die Personen an, die mitmachen sollen.</p>
+      <h3>Einer Rangliste beitreten</h3>
+      <form class="row" id="joinGroupForm" autocomplete="off">
+        <input class="textIn" id="joinCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="12" placeholder="Gruppen-Code, z. B. K7M2Q9XA" required aria-label="Gruppen-Code">
+        <button class="btn ghost" type="submit">Code prüfen</button>
+      </form>
+      <div id="joinStep2" hidden>
+        <p><b id="joinName"></b> <span class="note" id="joinInfo"></span></p>
+        <div class="note">Wer soll mitmachen?</div>
+        <div id="joinPeople" class="plainList"></div>
+        <label class="check"><input type="checkbox" id="joinOk"> <span>Ich bin damit einverstanden, dass die Mitglieder dieser Rangliste den Anzeigenamen, den Avatar, den Titel und die Wochenpunkte der angehakten Personen sehen.</span></label>
+        <div class="row">
+          <button class="btn" type="button" id="joinGo" disabled>Beitreten</button>
+          <button class="btn ghost" type="button" id="joinCancel">Abbrechen</button>
+        </div>
+      </div>
+      <div id="groupMsg" class="note" aria-live="polite"></div>
     </section>
 
     <section class="sheet">

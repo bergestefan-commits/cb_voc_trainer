@@ -26,7 +26,13 @@ insert into public.practice_days (profile_id, datum) values
   ('a0000000-0000-0000-0000-000000000002', current_date),
   ('b0000000-0000-0000-0000-000000000002', current_date);
 insert into public.deck_access (user_id, deck_id) values ('b0000000-0000-0000-0000-000000000002', 't-set');
-update public.app_settings set ranking_enabled = true;
+-- F30: Rangliste hängt an Gruppen. Konto A hat eine Gruppe mit Kind A, Konto B eine mit Kind B.
+insert into public.rank_groups (id, name, owner_account, join_code) values
+  ('a1111111-0000-0000-0000-000000000001', 'Gruppe A', 'aaaaaaaa-0000-0000-0000-00000000000a', 'AAAAAAAA'),
+  ('b1111111-0000-0000-0000-000000000001', 'Gruppe B', 'bbbbbbbb-0000-0000-0000-00000000000b', 'BBBBBBBB');
+insert into public.rank_group_members (group_id, profile_id) values
+  ('a1111111-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002'),
+  ('b1111111-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000002');
 
 do $$
 declare
@@ -89,8 +95,10 @@ begin
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'Kind A durfte den eigenen Namen ändern'; end if;
   perform public.set_look(null, null, null);   -- Aussehen bleibt erlaubt
-  n := (select count(*) from public.ranking(current_date));
-  if n <> 1 then raise exception 'Rangliste für Kind A sollte nur Kinder aus A zeigen (1), zeigt %', n; end if;
+  n := (select count(*) from public.ranking('a1111111-0000-0000-0000-000000000001', current_date));
+  if n <> 1 then raise exception 'Rangliste für Kind A sollte nur die Mitglieder der eigenen Gruppe zeigen (1), zeigt %', n; end if;
+  n := (select count(*) from public.ranking('b1111111-0000-0000-0000-000000000001', current_date));
+  if n <> 0 then raise exception 'Kind A sieht die Gruppe von Konto B (%)', n; end if;
   reset role;
 
   -- Betreiber (Konto A)

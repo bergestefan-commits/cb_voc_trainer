@@ -173,7 +173,8 @@ $("moveForm").onsubmit = async e => {
   $("moveBtn").disabled = false;
   if (error) { $("moveMsg").textContent = "Konnte nicht verschieben: " + error.message + (error.code === "PGRST202" || error.code === "42883" ? " Führe zuerst migration-person-verschieben.sql aus." : ""); return; }
   const gone = (data && data.removed) || [];
-  $("moveMsg").textContent = kid.display_name + " ist jetzt in „" + target.name + "“." + (gone.length ? " Zuweisung entfernt: " + gone.join(", ") + "." : " Alle Zuweisungen bleiben.");
+  $("moveMsg").textContent = kid.display_name + " ist jetzt in „" + target.name + "“." + (gone.length ? " Zuweisung entfernt: " + gone.join(", ") + "." : " Alle Zuweisungen bleiben.") +
+    (data && data.groups ? " Ranglisten verlassen: " + data.groups + "." : "");
   await load();
 };
 
