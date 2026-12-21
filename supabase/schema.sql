@@ -1142,6 +1142,18 @@ $$;
 revoke all on function public.usernames_taken(text[]) from public, anon;
 grant execute on function public.usernames_taken(text[]) to authenticated;
 
+-- F76: Der Auth-Dienst legt app_metadata beim Anlegen eines Benutzers erst NACH dem Insert in auth.users an, der Trigger sah sie also nicht
+-- ("Registrierung nur mit Einladungscode"). Darum meldet die Edge Function ein Kind vorher hier an (nur Service-Schlüssel, kein Zugriff für Browser)
+-- und gibt dem Benutzer ein Einmal-Kennzeichen (user_metadata.kid_nonce) mit, das der Trigger gegen diese Zeile prüft.
+create table if not exists public.kid_pending (
+  email      text primary key,
+  nonce      text not null,
+  account_id uuid not null references public.accounts(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.kid_pending enable row level security;
+revoke all on public.kid_pending from public, anon, authenticated;
+
 -- 6. Neue Benutzer. Zwei Wege, unterschieden an den App-Metadaten (setzt nur der Service-Schlüssel, nie ein Browser):
 --  a) app_metadata.account_id + role ('kid'|'parent'): von der Edge Function angelegt, kein Code nötig.
 --  b) user_metadata.invite_code (+ consent = true): Selbstregistrierung, Rolle immer 'parent', nie Betreiber.
@@ -1155,8 +1167,14 @@ declare
   um jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   local_part text := lower(split_part(new.email, '@', 1));
   base text; uname text; n int := 1;
-  dname text; acc uuid; r text; v_code text; inv public.invites; consent timestamptz := null;
+  dname text; pend public.kid_pending; acc uuid; r text; v_code text; inv public.invites; consent timestamptz := null;
 begin
+  -- F76: Kind aus der Edge Function: Zeile in kid_pending + passendes Einmal-Kennzeichen (5 Minuten gültig)
+  delete from public.kid_pending where created_at < now() - interval '1 hour';
+  delete from public.kid_pending
+  where email = lower(new.email) and nonce = coalesce(um->>'kid_nonce', '') and created_at > now() - interval '5 minutes'
+  returning * into pend;
+  if pend.email is not null then am := jsonb_build_object('account_id', pend.account_id::text, 'role', 'kid'); end if;
   dname := nullif(btrim(left(coalesce(um->>'display_name', ''), 40)), '');
   if am ? 'account_id' then
     r := am->>'role';

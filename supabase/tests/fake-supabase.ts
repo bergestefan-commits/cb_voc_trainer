@@ -1,7 +1,7 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string };
-export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, createError: null as null | { message: string; status?: number; code?: string } };
+export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false;
@@ -24,8 +24,12 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
         return Promise.resolve(u ? { data: { user: { id: u.id } }, error: null } : { data: { user: null }, error: { message: "bad token" } });
       },
       admin: {
-        createUser: (a: { email: string; password: string; email_confirm?: boolean; app_metadata: { account_id: string; role: string }; user_metadata: { display_name: string } }) => {
+        createUser: (a: { email: string; password: string; email_confirm?: boolean; app_metadata: { account_id: string; role: string }; user_metadata: { display_name: string; kid_nonce?: string } }) => {
           if (db.createError) return Promise.resolve({ data: null, error: db.createError });
+          // wie der Trigger handle_new_user(): Kind nur mit passender Zeile in kid_pending (app_metadata kommt in echt zu spät an)
+          const pi = db.pending.findIndex((x) => x.email === a.email && x.nonce === (a.user_metadata as { kid_nonce?: string }).kid_nonce);
+          if (pi < 0) return Promise.resolve({ data: null, error: { message: "Database error creating new user", status: 500, code: "unexpected_failure" } });
+          db.pending.splice(pi, 1);
           if (db.users.some((x) => x.email === a.email)) return Promise.resolve({ data: null, error: { message: "A user with this email address has already been registered" } });
           const id = crypto.randomUUID();
           db.users.push({ id, email: a.email, password: a.password, app_metadata: a.app_metadata, user_metadata: a.user_metadata });
@@ -42,6 +46,9 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
         },
       },
     },
-    from: (t: string) => query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : []) as unknown as Record<string, unknown>[]),
+    from: (t: string) => t === "kid_pending" ? {
+      delete: () => ({ eq: (_k: string, v: string) => { db.pending = db.pending.filter((x) => x.email !== v); return Promise.resolve({ error: null }); } }),
+      insert: (row: { email: string; nonce: string; account_id: string }) => { db.pending.push(row); return Promise.resolve({ error: null }); },
+    } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : []) as unknown as Record<string, unknown>[]),
   };
 }

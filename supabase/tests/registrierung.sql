@@ -130,6 +130,31 @@ begin
     raise exception 'FEHLT: Benutzer ohne Metadaten und Code angelegt';
   exception when raise_exception then if sqlerrm like 'FEHLT%' then raise; end if; end;
 
+  -- 7b. F76: Kind ohne app_metadata beim Insert (so legt der Auth-Dienst an): nur mit Zeile in kid_pending und passendem Einmal-Kennzeichen
+  insert into public.kid_pending (email, nonce, account_id) values ('nora@vokabelheft.local', 'n-1', ab);
+  begin   -- falsches Kennzeichen
+    insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'nora@vokabelheft.local', '{"display_name":"Nora","kid_nonce":"falsch"}');
+    raise exception 'FEHLT: falsches kid_nonce akzeptiert';
+  exception when raise_exception then if sqlerrm like 'FEHLT%' then raise; end if; end;
+  begin   -- fremder Name ohne Zeile
+    insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'fremd@vokabelheft.local', '{"kid_nonce":"n-1"}');
+    raise exception 'FEHLT: kid_nonce ohne kid_pending-Zeile akzeptiert';
+  exception when raise_exception then if sqlerrm like 'FEHLT%' then raise; end if; end;
+  u := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (u, 'nora@vokabelheft.local', '{"display_name":"Nora","kid_nonce":"n-1"}');
+  select * into pr from public.profiles where id = u;
+  if pr.account_id <> ab or pr.role <> 'kid' or pr.username <> 'nora' then raise exception 'Kind per kid_pending falsch: %', row_to_json(pr); end if;
+  select count(*) into n from public.kid_pending where email = 'nora@vokabelheft.local';
+  if n <> 0 then raise exception 'kid_pending-Zeile nicht verbraucht'; end if;
+  begin   -- Kennzeichen ist nur einmal gültig
+    insert into auth.users (id, email, raw_user_meta_data) values (gen_random_uuid(), 'nora@vokabelheft.local', '{"kid_nonce":"n-1"}');
+    raise exception 'FEHLT: kid_nonce zweimal benutzt';
+  exception when raise_exception or unique_violation then if sqlerrm like 'FEHLT%' then raise; end if; end;
+  -- 20 Zeichen lange Namen bleiben ungekürzt
+  u := gen_random_uuid();
+  insert into auth.users (id, email, raw_app_meta_data) values (u, 'abcdefghijklmnopqrst@vokabelheft.local', json_build_object('account_id', ab, 'role', 'kid')::jsonb);
+  if (select username from public.profiles where id = u) <> 'abcdefghijklmnopqrst' then raise exception 'Name auf weniger als 20 Zeichen gekürzt'; end if;
+
   -- 8. check_invite (anon): nur die Art, nichts sonst
   set local role anon;
   if public.check_invite('VOKA-EEEE-EEEE') is not null then raise exception 'aufgebrauchter Code gilt noch'; end if;
