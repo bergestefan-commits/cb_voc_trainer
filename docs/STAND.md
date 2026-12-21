@@ -973,11 +973,18 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - `handle_new_user()`: Benutzername wird auf 20 statt 18 Zeichen gekürzt (passt zu `usernameOk`). Dazu `migration-registrierung.sql` erneut ausführen (idempotent); ebenso in `schema.sql`.
 - Test: `supabase/tests/personen.test.ts` (neuer Fall mit eingespieltem Auth-Fehler, PIN nicht im Log).
 
+## F74: Bestätigungs-Mails im lokalen Test
+
+- Lokale Supabase fängt Mails im Test-Postfach (Inbucket, http://127.0.0.1:54324) ab; Beschreibung im README „Mails lokal testen (F74)“.
+- `supabase/config.jsonc`: `rate_limit.email_sent` 100 (statt 2), Redirect-URLs zusätzlich für Port 8000. Nach der Änderung `supabase stop` und `supabase start`.
+- Oberfläche: `store.js` hat `localMailUrl()` und füllt alle Elemente mit `class="localMail"` (in `registrieren.html` nach dem Absenden, in `admin.html` bei „Passwort vergessen?“) mit einem Hinweis und dem Postfach-Link. Nur sichtbar, wenn die Seite lokal läuft und die Datenbank auf `localhost`/`127.0.0.1` zeigt; live und auf GitHub Pages bleibt es versteckt.
+- Keine Migration. SW-Cache v39.
+
 ## F78: Passwort zurücksetzen, Anmelde-Link, Passwort ändern
 
 - Neue Seite `konto.html` mit `js/konto/main.js` (lädt store, dates, rules). Ohne Anmeldung: „Passwort vergessen?“ (`resetPasswordForEmail`, Redirect auf `konto.html`) und „Ohne Passwort anmelden“ (`signInWithOtp`, `shouldCreateUser:false`, Redirect `konto.html`). Immer dieselbe Antwort, egal ob es die Adresse gibt; 30 s Sperre am Knopf; Supabase-Limit wird freundlich gemeldet.
 - Link aus der Mail: Recovery → „Neues Passwort“ (mind. 8, `passwordOk`); Anmelde-Link → „Passwort ändern“ mit Hinweis; abgelaufener oder benutzter Link (`#error=…otp_expired`) → „Der Link geht nicht mehr“ mit Knopf für einen neuen. Angemeldet: „Passwort ändern“, Knöpfe „Zur App“ / „Zur Verwaltung“, Abmelden.
 - Kinder (`@vokabelheft.local`, `isKidAddress`): keine Mail, Hinweis „Frag deine Eltern“; ein Kind, das `konto.html` angemeldet öffnet, sieht nur diesen Hinweis. PIN setzen weiter die Eltern (F43).
 - `rules.js`: `KID_MAIL_DOMAIN`, `isKidAddress`, `authLinkState(hash)` (rein, getestet). `admin.html`/`admin/main.js`: Formulare „vergessen“ und „Neues Passwort“ entfernt, Link auf `konto.html`; alte Recovery-Links (`type=recovery` oder `error_code=` auf `admin.html`) werden nach `konto.html` weitergereicht. `index.html`: Hinweis „PIN vergessen? Frag deine Eltern“, Link zu `konto.html`; Reiter „Ich“: Knopf „Passwort ändern“ nur für Eltern.
-- Mailvorlagen deutsch: `supabase/templates/recovery.html`, `magic_link.html` (lokal in `config.jsonc`, live im Dashboard einfügen). Lokal: `email_sent` 30, Redirect `konto.html`. Keine Migration. SW-Cache v39.
+- Mailvorlagen deutsch: `supabase/templates/recovery.html`, `magic_link.html` (lokal in `config.jsonc`, live im Dashboard einfügen). Lokal: Redirect `konto.html` (Ports 8000 und 8001), Postfach-Hinweis (F74, `localMail`) auch auf `konto.html`. Keine Migration. SW-Cache v40.
 - Nicht gebaut: eigene Vorlage „Bestätigung“ (gehört zu F77), Passwort ändern mit Abfrage des alten Passworts.
