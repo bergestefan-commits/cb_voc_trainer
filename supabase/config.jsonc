@@ -191,7 +191,7 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://localhost:8001/admin.html", "http://127.0.0.1:8001/admin.html"],   // F43: Links aus Bestätigungs- und Passwort-Mails
+    "additional_redirect_urls": ["http://localhost:8001/admin.html", "http://127.0.0.1:8001/admin.html", "http://localhost:8000/admin.html", "http://127.0.0.1:8000/admin.html"],   // F43: Links aus Bestätigungs- und Passwort-Mails
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -229,7 +229,7 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      "email_sent": 100,   // F74: lokal viele Test-Mails pro Stunde (Standard 2 ist zu knapp)
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
