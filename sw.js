@@ -1,9 +1,10 @@
 // Offline-Cache für das Vokabelheft.
 // Nur Dateien der App selbst werden zwischengespeichert (erst Netz, sonst Cache).
 // Anfragen an Supabase laufen direkt und werden nicht angefasst.
-const CACHE = "vokabelheft-db-v48";
-// Jede neue Datei der App muss hier stehen, sonst fehlt sie offline. Danach CACHE hochzählen.
-const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "konto.html", "style.css", "config.js", "lib/supabase.js",
+importScripts("js/shared/version.js"); // setzt APP_VERSION
+const CACHE = "vokabelheft-db-v" + APP_VERSION;
+// Jede neue Datei der App muss hier stehen, sonst fehlt sie offline. Danach APP_VERSION in js/shared/version.js hochzählen.
+const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "konto.html", "style.css", "config.js", "lib/supabase.js", "js/shared/version.js",
              "js/shared/store.js", "js/shared/dates.js", "js/shared/rules.js",
              "js/app/synonyms.js", "js/app/check.js", "js/app/model.js", "js/app/rewards.js", "js/app/sync.js",
              "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/main.js", "js/operator/main.js", "js/register/main.js", "js/konto/main.js",
