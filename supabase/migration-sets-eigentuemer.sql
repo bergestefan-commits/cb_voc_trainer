@@ -237,11 +237,12 @@ begin
 end;
 $$;
 
--- Wer hat das eigene Set bekommen? Nur Code (kein Name der anderen Familie).
+-- Wer hat das eigene Set bekommen? Code und Familienname (F84). Der Eigentümer bleibt für Empfänger anonym, umgekehrt sieht der Eigentümer den Namen.
+drop function if exists public.deck_shares_of(text);
 create or replace function public.deck_shares_of(p_deck text)
-returns table (account_id uuid, share_code text, created_at timestamptz)
+returns table (account_id uuid, share_code text, created_at timestamptz, name text)
 language sql stable security definer set search_path = public as $$
-  select s.account_id, a.share_code, s.created_at
+  select s.account_id, a.share_code, s.created_at, a.name
   from public.deck_shares s
   join public.accounts a on a.id = s.account_id
   where s.deck_id = p_deck and public.can_edit_deck(p_deck)

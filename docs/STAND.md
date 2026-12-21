@@ -937,6 +937,10 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
 - Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).
 
+### Neu seit F84 (Familienname beim Teilen)
+- Migration `supabase/migration-familienname.sql` (auch in `schema.sql` und `migration-sets-eigentuemer.sql`): `deck_shares_of()` liefert zusätzlich `name` (Familienname der Empfänger), neue Funktion `rename_account(p_name)` (nur Eltern, nur eigenes Konto, 1–60 Zeichen).
+- Admin: Feld „Name deiner Familie" über dem Konto-Code; im Fenster „Geteilt mit" steht „Name · Code …". Eigentümer bleiben für Empfänger anonym. Ohne Migration zeigt die Liste nur den Code.
+
 ### Neu seit F79 (Teilen-Übersicht in eigenem Fenster)
 
 - Verwaltung, Vokabelsets: Der Status eines eigenen Sets („mit 1 Familie geteilt“, „privat“, „Antrag läuft“, „für alle“) ist ein Knopf (`deck-shares-<id>`) und öffnet das Fenster „Geteilt mit“ (`shareListDialog`): Empfängerliste (Code, seit Datum) mit zweistufigem „Entfernen“ und der Abschnitt „Für alle“ mit den Knöpfen „Für alle freigeben“ / „Antrag zurückziehen“ / „Nicht mehr für alle“ (aus der Tabellenzeile hierher gezogen). Die Zeile hat nur noch „Teilen“ und „Löschen“.

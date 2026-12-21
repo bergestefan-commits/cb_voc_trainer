@@ -42,6 +42,12 @@
 
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
     <section class="sheet codeCard" id="accountCodeLine" hidden>
+      <label class="note" for="familyName">Name deiner Familie</label>
+      <div class="row" style="align-items:center">
+        <input id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge">
+        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
+      </div>
+      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst, in ihrer Übersicht. Du siehst ihn bei dir als Name der Empfänger.</p>
       <div class="note">Dein Konto-Code</div>
       <div class="row" style="align-items:center">
         <b id="accountCode" class="bigCode"></b>

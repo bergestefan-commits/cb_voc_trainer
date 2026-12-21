@@ -90,6 +90,16 @@ begin
   r := public.share_deck_with_code('a1-fr', code_b);
   if r <> 'ok' then raise exception 'Doppeltes Teilen sollte ok bleiben, lieferte %', r; end if;
   select count(*) into n from public.deck_shares_of('a1-fr'); if n <> 1 then raise exception 'Eigentümer sollte 1 benanntes Konto sehen, sieht %', n; end if;
+  -- F84: Familienname: A sieht den Namen von B; B benennt sich um, A sieht den neuen Namen
+  if (select name from public.deck_shares_of('a1-fr') limit 1) is null then raise exception 'Name der Empfängerfamilie fehlt'; end if;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', eb, 'role', 'authenticated')::text, true); set local role authenticated;
+  if public.rename_account('  Familie Blau  ') <> 'Familie Blau' then raise exception 'rename_account trimmt nicht'; end if;
+  begin perform public.rename_account(''); raise exception 'FEHLT: leerer Name'; exception when raise_exception then if sqlerrm like 'FEHLT%' then raise; end if; end;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', ea, 'role', 'authenticated')::text, true); set local role authenticated;
+  if (select name from public.deck_shares_of('a1-fr') limit 1) <> 'Familie Blau' then raise exception 'neuer Name nicht sichtbar'; end if;
+  if (select count(*) from public.accounts where name = 'Familie Blau') <> 0 then raise exception 'A sieht Konto von B direkt'; end if;
   begin perform public.share_deck_with_code('englisch', code_c); raise exception 'FEHLT: fremdes Set geteilt';
   exception when insufficient_privilege then null; end;
   reset role;
