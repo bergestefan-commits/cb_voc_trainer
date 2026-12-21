@@ -82,13 +82,22 @@
       <h2 id="shareTitle">Mit Familien teilen</h2>
       <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
       <p class="note">Den Code der anderen Familie findet sie in ihrer Verwaltung ganz oben bei „Vokabelsets“ („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
-      <ul id="shareList" class="plainList"></ul>
       <form class="row" id="shareForm" autocomplete="off">
         <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
         <button class="btn" type="submit">Teilen</button>
       </form>
       <div id="shareMsg" class="note" aria-live="polite"></div>
       <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="shareListDialog" aria-labelledby="shareListTitle">
+      <h2 id="shareListTitle">Geteilt mit</h2>
+      <ul id="shareList" class="plainList"></ul>
+      <h3 class="smallH">Für alle</h3>
+      <p class="note" id="shareAllText"></p>
+      <div class="row" id="shareAllActions"></div>
+      <div id="shareListMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn" type="button" id="shareListShare">Mit einer Familie teilen</button> <button class="btn ghost" type="button" id="shareListClose">Schließen</button></div>
     </dialog>
 
     <dialog id="requestDialog" aria-labelledby="requestTitle">

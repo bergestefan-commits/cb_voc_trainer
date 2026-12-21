@@ -937,6 +937,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
 - Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).
 
+### Neu seit F79 (Teilen-Übersicht in eigenem Fenster)
+
+- Verwaltung, Vokabelsets: Der Status eines eigenen Sets („mit 1 Familie geteilt“, „privat“, „Antrag läuft“, „für alle“) ist ein Knopf (`deck-shares-<id>`) und öffnet das Fenster „Geteilt mit“ (`shareListDialog`): Empfängerliste (Code, seit Datum) mit zweistufigem „Entfernen“ und der Abschnitt „Für alle“ mit den Knöpfen „Für alle freigeben“ / „Antrag zurückziehen“ / „Nicht mehr für alle“ (aus der Tabellenzeile hierher gezogen). Die Zeile hat nur noch „Teilen“ und „Löschen“.
+- „Teilen“ (`shareDialog`) enthält nur noch die Code-Eingabe und meldet „Geteilt mit der Familie mit Code …“; das Fenster bleibt offen. Nur Oberfläche, keine Migration. Premium-Sets und fremde Sets haben keinen Statusknopf.
+
 ### Neu seit F43 (Registrierung mit Einladungscode)
 
 - Migration `supabase/migration-registrierung.sql` (auch in `schema.sql`): Tabelle `invites(code, kind, account_id, plan, max_uses, uses, expires_at, note, created_by, revoked)` (Format `VOKA-XXXX-XXXX`, nur lesbar für Betreiber bzw. das eigene Konto, Schreiben nur über `create_invite`/`revoke_invite`), `accounts.invite_code`, `profiles.consent_at`, `check_invite(code)` (auch `anon`, gibt nur `family`/`single`/`parent`/null), `usernames_taken(names[])` (nur Eltern), `handle_new_user()` neu: Weg a) `app_metadata.account_id`+`role` (Edge Function), Weg b) `user_metadata.invite_code`+`consent` (Rolle immer `parent`, nie Betreiber, Code atomar eingelöst, Eltern-Code tritt dem Konto bei, sonst neues Konto, interner Benutzername mit Zahl bei Kollision), sonst Abbruch. Der alte Weg „ältestes Konto“ ist weg. Tests `supabase/tests/konten.sql` und `sets.sql` legen ihre Testpersonen jetzt über `raw_app_meta_data` an.
