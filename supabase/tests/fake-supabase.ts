@@ -1,13 +1,15 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
-export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string };
-export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
+export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string; is_operator?: boolean };
+export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false;
   const q: any = {
     select(_cols: string, o?: { count?: string; head?: boolean }) { head = !!o?.head; count = !!o?.count; return q; },
     eq(k: string, v: unknown) { list = list.filter((r) => r[k] === v); return q; },
+    in(k: string, v: unknown[]) { list = list.filter((r) => v.includes(r[k])); return q; },
+    limit(n: number) { list = list.slice(0, n); return q; },
     maybeSingle() { return Promise.resolve({ data: list[0] ?? null, error: null }); },
     then(res: (v: unknown) => unknown) { return Promise.resolve({ data: head ? null : list, count: count ? list.length : null, error: null }).then(res); },
   };
@@ -21,8 +23,9 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
       getUser: () => {
         const m = /^bearer tok-(.+)$/i.exec(header ?? "");
         const u = m && db.profiles.find((p) => p.id === m[1]);
-        return Promise.resolve(u ? { data: { user: { id: u.id } }, error: null } : { data: { user: null }, error: { message: "bad token" } });
+        return Promise.resolve(u ? { data: { user: { id: u.id, email: u.id + "@mail.de" } }, error: null } : { data: { user: null }, error: { message: "bad token" } });
       },
+      signInWithPassword: (a: { email: string; password: string }) => Promise.resolve(a.password === "richtig" ? { data: {}, error: null } : { data: null, error: { message: "Invalid login credentials" } }),
       admin: {
         createUser: (a: { email: string; password: string; email_confirm?: boolean; app_metadata: { account_id: string; role: string }; user_metadata: { display_name: string; kid_nonce?: string } }) => {
           if (db.createError) return Promise.resolve({ data: null, error: db.createError });
@@ -42,11 +45,19 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
         },
         deleteUser: (id: string) => {
           db.profiles = db.profiles.filter((p) => p.id !== id); db.users = db.users.filter((u) => u.id !== id);
-          return Promise.resolve({ error: null });
+          return Promise.resolve({ error: null as null | { message: string } });
         },
       },
     },
-    from: (t: string) => t === "kid_pending" ? {
+    from: (t: string) => t === "accounts" || t === "decks" ? {
+      select: () => query((t === "accounts" ? db.accounts : db.decks) as unknown as Record<string, unknown>[]),
+      delete: () => ({ eq: (_k: string, v: string) => {
+        if (t === "decks" && db.blockDelete.includes(v)) return Promise.resolve({ error: { code: "23503", message: "in Benutzung" } });
+        if (t === "accounts") db.accounts = db.accounts.filter((x) => x.id !== v); else db.decks = db.decks.filter((x) => x.id !== v);
+        return Promise.resolve({ error: null });
+      } }),
+      update: (a: { owner_account: string }) => ({ eq: (_k: string, v: string) => { db.decks.filter((x) => x.id === v).forEach((x) => { x.owner_account = a.owner_account; }); return Promise.resolve({ error: null }); } }),
+    } : t === "deck_shares" ? { select: () => query(db.shares as unknown as Record<string, unknown>[]) } : t === "kid_pending" ? {
       delete: () => ({ eq: (_k: string, v: string) => { db.pending = db.pending.filter((x) => x.email !== v); return Promise.resolve({ error: null }); } }),
       insert: (row: { email: string; nonce: string; account_id: string }) => { db.pending.push(row); return Promise.resolve({ error: null }); },
     } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : []) as unknown as Record<string, unknown>[]),

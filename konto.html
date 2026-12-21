@@ -89,6 +89,27 @@
       <a class="btn green" href="./" style="text-decoration:none">Zur App</a>
       <a class="btn" href="admin.html" style="text-decoration:none">Zur Verwaltung</a>
     </div>
+    <h2 style="margin-top:24px">Konto löschen</h2>
+    <p class="note">Du kannst dein Konto jederzeit löschen. Das kann man nicht rückgängig machen.</p>
+    <p><button class="btn ghost" type="button" id="delOpen">Konto löschen …</button></p>
+  </section>
+
+  <section id="view-delete" class="sheet" hidden>
+    <h2>Konto löschen</h2>
+    <p class="note" id="delInfo">Einen Moment …</p>
+    <div id="delBox" hidden>
+      <div class="field"><label class="label" for="delPw">Zur Sicherheit: dein Passwort</label>
+        <input class="textIn" id="delPw" type="password" autocomplete="current-password"></div>
+      <label class="note" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="delOk"> <span id="delOkText">Ja, ich will das Konto endgültig löschen.</span></label>
+      <div class="row" style="margin-top:12px"><button class="btn ghost" type="button" id="delBack">Abbrechen</button> <button class="btn" type="button" id="delGo" style="background:#c0392b" disabled>Konto endgültig löschen</button></div>
+    </div>
+    <div class="feedback" id="delMsg" hidden aria-live="polite"></div>
+  </section>
+
+  <section id="view-deleted" class="sheet" hidden>
+    <h2>Dein Konto ist gelöscht</h2>
+    <p id="deletedText">Alle Daten sind entfernt. Danke, dass du dabei warst!</p>
+    <p><a class="btn" href="./" style="text-decoration:none">Zur Startseite</a></p>
   </section>
 </div>
 

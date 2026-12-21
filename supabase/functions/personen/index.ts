@@ -8,6 +8,7 @@
 //
 // Aktionen (POST, JSON): { action: "kind_anlegen", display_name, username, pin } | { action: "pin_setzen", user_id, pin }
 //                        | { action: "kind_entfernen", user_id }
+//                        | { action: "konto_info" } | { action: "konto_loeschen", password } (F83)
 // Antwort: { ok: true, ... } oder { error: "Text" } mit passendem Status.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
   const { data: u, error: uerr } = await caller.auth.getUser();
   if (uerr || !u?.user) return json({ error: "Bitte melde dich an." }, 401);
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: me } = await admin.from("profiles").select("id,role,account_id").eq("id", u.user.id).maybeSingle();
+  const { data: me } = await admin.from("profiles").select("id,role,account_id,is_operator").eq("id", u.user.id).maybeSingle();
   if (!me || me.role !== "parent") return json({ error: "Nur für Eltern." }, 403);
 
   let body: Record<string, unknown>;
@@ -110,6 +111,58 @@ Deno.serve(async (req) => {
     if (!kid) return json({ error: "Dieses Kind gehört nicht zu deinem Konto." }, 403);
     const { error } = await admin.auth.admin.deleteUser(kid.id);   // Profil, Lernstand, Punkte, Abzeichen gehen per on delete cascade mit
     return error ? json({ error: "Das Kind konnte nicht entfernt werden." }, 500) : json({ ok: true });
+  }
+
+  // F83: Konto löschen. Gibt es noch weitere Eltern im Konto, geht nur die eigene Person. Der letzte Elternteil löscht das ganze Konto
+  // samt Kindern. Betreiber können sich hier nicht löschen (das ginge sonst versehentlich).
+  const kontoZahlen = async () => {
+    const { count: kids } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
+    const { count: parents } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "parent");
+    return { kinder: kids ?? 0, eltern: parents ?? 0 };
+  };
+  if (action === "konto_info") {
+    const z = await kontoZahlen();
+    return json({ ok: true, ...z, letzter: z.eltern <= 1, betreiber: !!me.is_operator });
+  }
+  if (action === "konto_loeschen") {
+    if (me.is_operator) return json({ error: "Das Betreiber-Konto kann hier nicht gelöscht werden." }, 403);
+    const password = String(body.password ?? "");
+    if (!password || !u.user.email) return json({ error: "Bitte gib dein Passwort ein." }, 400);
+    // Passwort prüfen: eine Anmeldung mit einem frischen Client, ohne Sitzung zu speichern
+    const checker = createClient(url, req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error: perr } = await checker.auth.signInWithPassword({ email: u.user.email, password });
+    if (perr) return json({ error: "Das Passwort stimmt nicht.", code: "passwort" }, 403);
+    const z = await kontoZahlen();
+    if (z.eltern > 1) {
+      const { error } = await admin.auth.admin.deleteUser(me.id);   // Profil, Ranglisten-Mitgliedschaften usw. gehen per cascade mit
+      if (error) { console.error("konto_loeschen: Person", JSON.stringify({ message: error.message })); return json({ error: "Das Konto konnte nicht gelöscht werden." }, 500); }
+      return json({ ok: true, ganz: false });
+    }
+    // Letzter Elternteil: erst die Kinder, dann die Sets des Kontos, dann die Person, zuletzt das Konto selbst.
+    const { data: kids } = await admin.from("profiles").select("id").eq("account_id", me.account_id).eq("role", "kid");
+    for (const k of kids ?? []) {
+      const { error } = await admin.auth.admin.deleteUser(k.id);
+      if (error) { console.error("konto_loeschen: Kind", JSON.stringify({ message: error.message })); return json({ error: "Das Konto konnte nicht vollständig gelöscht werden. Nichts weiter ist passiert; versuch es noch einmal." }, 500); }
+    }
+    // Sets: private ohne Mitnutzer werden gelöscht. Geteilte (für alle freigegeben, Premium oder an Familien weitergegeben)
+    // gehen an das Betreiber-Konto, damit der Lernstand anderer Familien nicht verschwindet.
+    const { data: decks } = await admin.from("decks").select("id,visibility").eq("owner_account", me.account_id);
+    const { data: shares } = await admin.from("deck_shares").select("deck_id").in("deck_id", (decks ?? []).map((d: { id: string }) => d.id));
+    const sharedIds = new Set((shares ?? []).map((x: { deck_id: string }) => x.deck_id));
+    const { data: op } = await admin.from("profiles").select("account_id").eq("is_operator", true).limit(1).maybeSingle();
+    for (const d of decks ?? []) {
+      const toOp = () => admin.from("decks").update({ owner_account: op!.account_id }).eq("id", d.id);
+      const canMove = !!op?.account_id && op.account_id !== me.account_id;
+      let r = (d.visibility !== "private" || sharedIds.has(d.id)) && canMove ? await toOp() : await admin.from("decks").delete().eq("id", d.id);
+      // Der Datenbank-Wächter lehnt das Löschen ab, wenn eine andere Familie das Set noch lernt: dann geht es an den Betreiber
+      if (r.error && r.error.code === "23503" && canMove) r = await toOp();
+      if (r.error) { console.error("konto_loeschen: Set", JSON.stringify({ id: d.id, message: r.error.message })); return json({ error: "Die Sets des Kontos konnten nicht aufgeräumt werden. Versuch es noch einmal." }, 500); }
+    }
+    const { error: uerr2 } = await admin.auth.admin.deleteUser(me.id);
+    if (uerr2) { console.error("konto_loeschen: Person", JSON.stringify({ message: uerr2.message })); return json({ error: "Das Konto konnte nicht gelöscht werden." }, 500); }
+    const { error: aerr } = await admin.from("accounts").delete().eq("id", me.account_id);
+    if (aerr) console.error("konto_loeschen: Konto-Zeile", JSON.stringify({ message: aerr.message }));
+    return json({ ok: true, ganz: true, kinder: z.kinder });
   }
 
   return json({ error: "Unbekannte Aktion." }, 400);

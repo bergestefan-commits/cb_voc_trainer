@@ -1000,6 +1000,13 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neuer Weg: Tabelle `kid_pending(email, nonce, account_id, created_at)` (RLS an, kein Zugriff für Browser, nur Service-Schlüssel). Die Function trägt das Kind dort ein und gibt `user_metadata.kid_nonce` mit; der Trigger verbraucht die Zeile (E-Mail und Kennzeichen müssen passen, 5 Minuten gültig) und legt das Kind im Konto an. Der Weg über `app_metadata` bleibt zusätzlich bestehen. Fehlt die Tabelle, meldet die Function `kid_pending`.
 - Deploy-Reihenfolge: `migration-registrierung.sql` im SQL Editor, dann `supabase functions deploy personen`. Test: `supabase/tests/registrierung.sql` (Fall 7b) und `personen.test.ts`.
 
+## F83: Konto löschen
+
+- `konto.html` (angemeldet, nicht für Kinder): Abschnitt „Konto löschen“ → eigene Ansicht mit Warntext (`deleteWarning()` in rules.js, nennt die Zahl der Kinder), Passwortfeld, Haken „endgültig löschen“ und rotem Knopf; danach Abmeldung und Abschlussseite.
+- Edge Function `personen`, neue Aktionen `konto_info` (Kinder, Eltern, `letzter`, `betreiber`) und `konto_loeschen` (`password`). Das Passwort wird mit `signInWithPassword` auf einem frischen Client geprüft. Gibt es weitere Eltern im Konto, wird nur die eigene Person gelöscht. Der letzte Elternteil löscht zuerst alle Kinder, dann die Sets des Kontos, dann sich selbst und zuletzt die Konto-Zeile (alles weitere per `on delete cascade`: Lernstand, Punkte, Abzeichen, Ranglisten, Einladungen). Betreiber-Konten werden abgewiesen.
+- Sets: private Sets ohne Mitnutzer werden gelöscht. Für alle freigegebene, Premium- oder an benannte Familien weitergegebene Sets (und solche, die der Datenbank-Wächter `decks_guard` wegen fremder Zuweisungen nicht löschen lässt) gehen an das Betreiber-Konto, damit der Lernstand anderer Familien bleibt.
+- Keine Migration. Nur Function-Deploy: `supabase functions deploy personen`. Test: `personen.test.ts` (4 neue Fälle), `rules.test.js` (`deleteWarning`). SW-Cache v44.
+
 ## F82: Passwort ändern mit Kontrolle
 
-- `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v43.
+- `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v44.

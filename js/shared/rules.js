@@ -458,6 +458,13 @@ const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: genau 6 Ziffer
 function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
 function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
+// F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
+function deleteWarning(info){
+  if (!info.letzter) return "Du löschst nur deine eigene Person. Das Konto bleibt mit den anderen Eltern bestehen. Das kann man nicht rückgängig machen.";
+  const k = info.kinder;
+  const wer = k === 0 ? "dein Konto" : k === 1 ? "dein Konto und das Kind in deinem Konto" : "dein Konto und alle " + k + " Kinder in deinem Konto";
+  return "Du bist der letzte Elternteil. Es werden " + wer + " mit Lernstand, Punkten und Abzeichen endgültig gelöscht. Eigene Sets, die niemand sonst nutzt, gehen mit. Das kann man nicht rückgängig machen.";
+}
 // Passwort setzen mit Kontrolle (F82): null = in Ordnung, sonst ein Schlüssel für die Meldung.
 // needOld = true beim Ändern im angemeldeten Zustand; nach Mail-Link (Reset/Anmelde-Link) entfällt das alte Passwort.
 function passwordChangeCheck(oldPw, pw, pw2, needOld){

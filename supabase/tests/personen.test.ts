@@ -108,3 +108,52 @@ Deno.test("F76: Kind braucht kid_pending, danach bleibt keine Zeile liegen", asy
   await call("eltern-a", { ...neu, username: "lea" });
   eq(db.pending.length, 0, "nach Fehler aufgeräumt");
 });
+
+// ---------- F83: Konto löschen ----------
+const kontoReset = () => {
+  reset();
+  db.profiles.push({ id: "eltern-a2", username: "eltern_a2", display_name: "A2", role: "parent", account_id: A },
+    { id: "betreiber", username: "chef", display_name: "Chef", role: "parent", account_id: S, is_operator: true });
+  db.decks = [{ id: "d-privat", owner_account: A, visibility: "private" }, { id: "d-geteilt", owner_account: A, visibility: "shared" },
+    { id: "d-benannt", owner_account: A, visibility: "private" }, { id: "d-benutzt", owner_account: A, visibility: "private" }, { id: "d-fremd", owner_account: B, visibility: "private" }];
+  db.shares = [{ deck_id: "d-benannt", account_id: B }]; db.blockDelete = ["d-benutzt"];
+};
+Deno.test("F83: Passwort nötig, Kinder und Betreiber geschützt", async () => {
+  kontoReset();
+  eq((await call("kind-a", { action: "konto_loeschen", password: "richtig" })).status, 403, "Kind");
+  eq((await call("eltern-a", { action: "konto_loeschen", password: "falsch" })).status, 403, "falsches Passwort");
+  eq((await call("eltern-a", { action: "konto_loeschen", password: "" })).status, 400, "ohne Passwort");
+  eq((await call("betreiber", { action: "konto_loeschen", password: "richtig" })).status, 403, "Betreiber");
+  eq(db.profiles.length, 7, "nichts gelöscht");
+});
+Deno.test("F83: Info zeigt Kinder und ob letzte Person", async () => {
+  kontoReset();
+  const r = await call("eltern-a", { action: "konto_info" });
+  eq(r.body.kinder, 1, "Kinder"); eq(r.body.eltern, 2, "Eltern"); eq(r.body.letzter, false, "nicht letzter");
+  db.profiles = db.profiles.filter((p) => p.id !== "eltern-a2");
+  eq((await call("eltern-a", { action: "konto_info" })).body.letzter, true, "letzter");
+});
+Deno.test("F83: Weitere Eltern vorhanden, nur die eigene Person geht", async () => {
+  kontoReset();
+  const r = await call("eltern-a", { action: "konto_loeschen", password: "richtig" });
+  eq(r.status, 200, "ok"); eq(r.body.ganz, false, "nicht ganz");
+  eq(db.profiles.some((p) => p.id === "eltern-a"), false, "Person weg");
+  eq(db.profiles.some((p) => p.id === "kind-a"), true, "Kind bleibt");
+  eq(db.accounts.some((a) => a.id === A), true, "Konto bleibt");
+  eq(db.decks.length, 5, "Sets bleiben");
+});
+Deno.test("F83: Letzter Elternteil löscht Konto, Kinder und Sets", async () => {
+  kontoReset();
+  db.profiles = db.profiles.filter((p) => p.id !== "eltern-a2");
+  const r = await call("eltern-a", { action: "konto_loeschen", password: "richtig" });
+  eq(r.status, 200, "ok"); eq(r.body.ganz, true, "ganz"); eq(r.body.kinder, 1, "Kinderzahl");
+  eq(db.profiles.some((p) => p.account_id === A), false, "alle Personen weg");
+  eq(db.accounts.some((a) => a.id === A), false, "Konto weg");
+  const own = (id: string) => db.decks.find((d) => d.id === id)?.owner_account;
+  eq(own("d-privat"), undefined, "privates Set gelöscht");
+  eq(own("d-geteilt"), S, "geteiltes Set an Betreiber");
+  eq(own("d-benannt"), S, "weitergegebenes Set an Betreiber");
+  eq(own("d-benutzt"), S, "noch benutztes Set an Betreiber");
+  eq(own("d-fremd"), B, "fremdes Set unberührt");
+  eq(db.profiles.some((p) => p.id === "eltern-b"), true, "andere Familie unberührt");
+});
