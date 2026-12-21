@@ -352,11 +352,24 @@ Einzelpersonen können sich in der App mit E-Mail und Passwort anmelden.
 2. Edge Function veröffentlichen: `supabase functions deploy personen` (kein zusätzliches Secret nötig; der Service-Schlüssel ist in Supabase vorhanden). Optional `KIDS_EMAIL_DOMAIN`, falls sich die Kinder-Domain ändert.
 3. Lokal ist das schon in `supabase/config.jsonc` gesetzt (nach `supabase stop` und `supabase start` aktiv). Live im Dashboard unter **Authentication → Sign In / Providers → Email**: **Allow new users to sign up** an, **Confirm email** an, **Minimum password length** bei **6** lassen (nicht auf 8 erhöhen: Supabase lehnt sonst auch über die Admin-API die 6-stelligen Kinder-PINs ab; die 8 Zeichen für Eltern prüfen `registrieren.html` und das Formular „Neues Passwort“ selbst).
    Unter **Authentication → URL Configuration** die Adresse von `admin.html` (live und, zum Testen, `http://localhost:8001/admin.html`) bei **Redirect URLs** eintragen.
-   Eigener E-Mail-Versand (Custom SMTP, `noreply@stefanberge.com`) ist eingerichtet. Lokal landen Mails im Inbucket (http://127.0.0.1:54324).
+   Eigener E-Mail-Versand (Custom SMTP, `noreply@stefanberge.com`) ist eingerichtet. Lokal landen Mails im Inbucket (http://127.0.0.1:54324), siehe „Mails lokal testen (F74)“.
 4. Erst danach die neue App-Version mergen.
 
 Tests: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/registrierung.sql` (ändert nichts) und
 `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts` (Edge Function mit Ersatz-Client).
+
+## Mails lokal testen (F74)
+
+Die lokale Supabase (`supabase start`) verschickt **keine echten Mails**. Alles, was die App sonst per Mail schickt
+(Bestätigung bei der Registrierung, „Passwort vergessen?“), landet in einem Test-Postfach (Inbucket):
+
+- **Adresse:** http://127.0.0.1:54324 (die Seiten `registrieren.html` und „Passwort vergessen?“ in `admin.html` zeigen den Link lokal selbst an).
+- **Ablauf:** auf `registrieren.html` mit Einladungscode registrieren, dann im Postfach die Mail öffnen und auf den Bestätigungslink klicken. Der Link führt zu `admin.html`.
+- Als Adresse geht jede erfundene, z. B. `eltern1@example.com`. Im Postfach siehst du alle Mails aller Adressen.
+- **Einstellungen** stehen in `supabase/config.jsonc` (`enable_confirmations`, `site_url`, `additional_redirect_urls` für Port 8000 und 8001, `rate_limit.email_sent`).
+  Nach jeder Änderung dort: `supabase stop`, dann `supabase start`, sonst gelten die alten Werte.
+- Der Link gehört zur Adresse, mit der du die Seite geöffnet hast (`localhost` oder `127.0.0.1`, Port 8000 oder 8001). Bleib in einem Tab bei einer Adresse.
+- Funktioniert der Link nicht oder fehlt die Mail: Postfach neu laden, Docker prüfen (`supabase status`), Registrierung mit anderer Adresse wiederholen.
 
 ## Sets mit Eigentümer und Freigabe (F42)
 

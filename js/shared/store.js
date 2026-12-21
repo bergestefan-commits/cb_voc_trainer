@@ -32,6 +32,28 @@ const LS = {
   document.body.appendChild(b);
 })();
 
+// Lokaler Test (F74): Die lokale Supabase verschickt keine Mails, sondern legt sie in ein Test-Postfach (Inbucket).
+// Elemente mit class="localMail" zeigen den Hinweis samt Link nur, wenn die Seite mit einer lokalen Datenbank spricht.
+function localMailUrl(){
+  try{
+    const u = new URL(CFG.supabaseUrl);
+    if (!CFG.local || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return null;
+    return u.protocol + "//" + u.hostname + ":54324";
+  }catch(e){ return null; }
+}
+(function localMailHints(){
+  const url = localMailUrl();
+  if (!url) return;
+  const run = () => document.querySelectorAll(".localMail").forEach(el => {
+    el.innerHTML = "Nur lokal zum Testen: Es wird keine echte Mail verschickt. Du findest sie im Test-Postfach: ";
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = url;
+    el.appendChild(a);
+    el.hidden = false;
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+})();
+
 // Text sicher in HTML einsetzen (für alles, was per innerHTML eingefügt wird).
 function esc(s){ const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
 
