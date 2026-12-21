@@ -17,6 +17,7 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [index.html](index.html) | Kids' app markup; loads `js/shared/*` then `js/app/*` |
 | [admin.html](admin.html) | Admin markup; loads `js/shared/*` then `js/admin/main.js` |
 | [js/shared/store.js](js/shared/store.js) | Both pages: `$`, `CFG`, Supabase client `sb`, `LS`, `esc`, `fetchAll` |
+| [js/shared/version.js](js/shared/version.js) | `APP_VERSION` (single source; sw.js `importScripts` it for the cache name), adds the footer "Version N" to every page, hints if the device cache has another version. Loaded right after config.js on all pages |
 | [js/shared/dates.js](js/shared/dates.js) | `dayNum`, `isoDay`, `todayKey`, `weekStart` (local calendar) |
 | [js/shared/rules.js](js/shared/rules.js) | Single source of rules for app and admin: intervals, round sizes, points, `levelOf`, `starsOf(list, box)`, `streakFrom(done)`, `BADGES`/`SET_BADGES` (incl. level badges from `LEVEL_BADGES`, F33), `rankingInfo(rows)` (places with ties and own gap, F50), F30 group limits and helpers (`GROUP_*`, `normGroupCode`, `groupCodeOk`, `groupTitle`, `familyGroupName`, `groupHasRoom`). No DOM, no app state |
 | [js/app/synonyms.js](js/app/synonyms.js) | F22: `SYNONYMS`, German synonym groups for multiple-choice distractors. Data only, loaded before check.js |
@@ -116,7 +117,7 @@ If you change the schema, update `schema.sql` so it stays idempotent (`if not ex
 
 ## When changing things
 
-- **Bump `CACHE` in [sw.js](sw.js)** (`vokabelheft-db-vN`) whenever you change, add or rename app files, and keep the `APP` list in sync (every `js/` file a page loads must be listed). Otherwise installed iPad PWAs keep serving stale assets.
+- **Bump `APP_VERSION` in [js/shared/version.js](js/shared/version.js)** (sw.js derives its cache name `vokabelheft-db-vN` from it, and every page shows "Version N" at the bottom) whenever you change, add or rename app files, and keep the `APP` list in sync (every `js/` file a page loads must be listed). Otherwise installed iPad PWAs keep serving stale assets.
 - Keep both pages working offline-tolerant and iPad Safari/home-screen compatible (no APIs that fail in standalone mode, wrap storage in try/catch as the existing code does).
 - Escape any user/DB text inserted via `innerHTML` with `esc()`.
 - Privacy is a stated goal (README "Wer darf was"): store only username, display name and per-word progress. Exception (F43): parents also have a real email (login, password reset; never in the ranking, never for kids) and `profiles.consent_at`. Don't add analytics, real emails, or external resources.
