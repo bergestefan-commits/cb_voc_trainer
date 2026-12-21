@@ -2,7 +2,7 @@
 // Für Eltern und Einzelkonten. Kinder haben keine echte E-Mail-Adresse (PIN setzen die Eltern, F43).
 // Braucht vorher: lib/supabase.js, config.js, js/shared/store.js, dates.js, rules.js.
 
-const VIEWS_KONTO = ["loading", "request", "magic", "newpw", "expired", "kid", "account"];
+const VIEWS_KONTO = ["loading", "request", "magic", "newpw", "expired", "kid", "account", "delete", "deleted"];
 const linkState = authLinkState(location.hash);   // vor allem anderen lesen: Supabase räumt den Adressteil auf
 const targetUrl = () => new URL("konto.html", location.href).href;   // muss in Supabase unter "Redirect URLs" stehen
 let recoveringKonto = linkState.kind === "recovery";
@@ -77,6 +77,41 @@ async function showAccount(note){
   show("account");
   if (note) say($("changeMsg"), true, note); else $("changeMsg").hidden = true;
 }
+
+/* ---------- Konto löschen (F83) ---------- */
+// Alles passiert in der Edge Function "personen": Passwort prüfen, dann Person bzw. (als letzter Elternteil) Konto, Kinder und Sets.
+const callPersonen = async body => {
+  const { data, error } = await sb.functions.invoke("personen", { body });
+  if (error) {
+    let msg = ""; try { msg = (await error.context.json()).error || ""; } catch (e) {}
+    return { error: msg || "Das hat nicht geklappt. Versuch es später noch einmal." };
+  }
+  return data && data.error ? { error: data.error } : { data };
+};
+let delInfo = null;
+async function loadDelete(){
+  $("delBox").hidden = true; $("delMsg").hidden = true;
+  const r = await callPersonen({ action: "konto_info" });
+  if (r.error) { $("delInfo").textContent = r.error; return; }
+  delInfo = r.data;
+  if (delInfo.betreiber) { $("delInfo").textContent = "Das Betreiber-Konto kann hier nicht gelöscht werden."; return; }
+  $("delInfo").textContent = deleteWarning(delInfo);
+  $("delOkText").textContent = delInfo.letzter ? "Ja, ich will das Konto" + (delInfo.kinder ? " und alle Kinder" : "") + " endgültig löschen." : "Ja, ich will meine Person endgültig löschen.";
+  $("delBox").hidden = false;
+}
+const syncDelBtn = () => { $("delGo").disabled = !($("delOk").checked && $("delPw").value); };
+$("delOk").onchange = syncDelBtn; $("delPw").oninput = syncDelBtn;
+$("delOpen").onclick = () => { show("delete"); loadDelete(); };
+$("delBack").onclick = () => { $("delPw").value = ""; $("delOk").checked = false; syncDelBtn(); show("account"); };
+$("delGo").onclick = async () => {
+  $("delGo").disabled = true;
+  const r = await callPersonen({ action: "konto_loeschen", password: $("delPw").value });
+  if (r.error) { $("delPw").value = ""; syncDelBtn(); return say($("delMsg"), false, r.error); }
+  await sb.auth.signOut({ scope: "local" }).catch(() => {});
+  signedKonto = false; $("who").textContent = "Vokabelheft";
+  $("deletedText").textContent = r.data.ganz ? "Das Konto und alle Daten sind gelöscht. Danke, dass du dabei warst!" : "Deine Person ist gelöscht. Das Konto mit den anderen Eltern bleibt bestehen.";
+  show("deleted");
+};
 
 /* ---------- Start ---------- */
 (async () => {

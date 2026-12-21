@@ -458,6 +458,13 @@ const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: genau 6 Ziffer
 function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
 function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
+// F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
+function deleteWarning(info){
+  if (!info.letzter) return "Du löschst nur deine eigene Person. Das Konto bleibt mit den anderen Eltern bestehen. Das kann man nicht rückgängig machen.";
+  const k = info.kinder;
+  const wer = k === 0 ? "dein Konto" : k === 1 ? "dein Konto und das Kind in deinem Konto" : "dein Konto und alle " + k + " Kinder in deinem Konto";
+  return "Du bist der letzte Elternteil. Es werden " + wer + " mit Lernstand, Punkten und Abzeichen endgültig gelöscht. Eigene Sets, die niemand sonst nutzt, gehen mit. Das kann man nicht rückgängig machen.";
+}
 function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim()); }
 // Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
 const KID_MAIL_DOMAIN = "vokabelheft.local";
