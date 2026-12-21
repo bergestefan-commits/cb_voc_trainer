@@ -458,6 +458,15 @@ const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: genau 6 Ziffer
 function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
 function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
+// Passwort setzen mit Kontrolle (F82): null = in Ordnung, sonst ein Schlüssel für die Meldung.
+// needOld = true beim Ändern im angemeldeten Zustand; nach Mail-Link (Reset/Anmelde-Link) entfällt das alte Passwort.
+function passwordChangeCheck(oldPw, pw, pw2, needOld){
+  if (needOld && !String(oldPw || "")) return "old_missing";
+  if (!passwordOk(pw)) return "short";
+  if (String(pw) !== String(pw2)) return "mismatch";
+  if (needOld && String(pw) === String(oldPw)) return "same";
+  return null;
+}
 function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim()); }
 // Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
 const KID_MAIL_DOMAIN = "vokabelheft.local";
