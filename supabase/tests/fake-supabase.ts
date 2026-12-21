@@ -1,7 +1,7 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string };
-export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0 };
+export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false;
@@ -25,6 +25,7 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
       },
       admin: {
         createUser: (a: { email: string; password: string; email_confirm?: boolean; app_metadata: { account_id: string; role: string }; user_metadata: { display_name: string } }) => {
+          if (db.createError) return Promise.resolve({ data: null, error: db.createError });
           if (db.users.some((x) => x.email === a.email)) return Promise.resolve({ data: null, error: { message: "A user with this email address has already been registered" } });
           const id = crypto.randomUUID();
           db.users.push({ id, email: a.email, password: a.password, app_metadata: a.app_metadata, user_metadata: a.user_metadata });

@@ -966,3 +966,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - **Verwaltung (alle Eltern):** Abschnitt „Ranglisten“ unter „Lernende“: eigene und fremde Gruppen, Name, Set, Ein/Aus, Gruppen-Code mit Kopieren und „Neuer Code“, Haken für eigene Personen (auch Eltern), „Entfernen“ bei fremden Mitgliedern (nur Eigentümer), zweistufiges Löschen, „Familien-Rangliste anlegen“ als Schnellstart, „Einer Rangliste beitreten“. In der Lernenden-Tabelle steht pro Person „In Ranglisten: …“. Betreiber-Moderation in der Oberfläche kommt mit F47 (heute nur per RLS-Lesezugriff).
 - **Tests:** `supabase/tests/ranglisten.sql` (Mitglied/Nichtmitglied, Beitritt per Code, Fehlversuch-Limit, neuer Code, Eigentümer entfernt, Ausschalten, Set-Filter ohne Tagesbonus, Grenzen, F72, Löschen von Personen), `konten.sql` angepasst, Node-Tests für die Grenzen und Code-Hilfen in `tests/rules.test.js`.
 - **Offen:** Spitzname pro Gruppe, Betreiber-Moderation in der Oberfläche (F47), Zeiträume außer 7 Tagen, Gruppen auf Tarife (F46). Ein Elternteil, das die Gruppe verlässt, nimmt nur die eigenen Personen mit; ist der Eigentümer weg, bleibt die Gruppe bestehen, bis das Konto sie löscht.
+
+## F76: Kind anlegen, Fehler sichtbar machen
+
+- Edge Function `personen` (`kind_anlegen`): Schlägt `createUser` fehl, schreibt die Function Status, Code und Meldung (nie die PIN) per `console.error` ins Log (Dashboard → Edge Functions → `personen` → Logs). Die Antwort enthält verständliche Texte mit `code`: `vergeben` (409), `pin_abgelehnt`, `name_abgelehnt` (422), `db_abgelehnt`, `unbekannt` (500). `admin.html` zeigt den Text unverändert an.
+- `handle_new_user()`: Benutzername wird auf 20 statt 18 Zeichen gekürzt (passt zu `usernameOk`). Dazu `migration-registrierung.sql` erneut ausführen (idempotent); ebenso in `schema.sql`.
+- Test: `supabase/tests/personen.test.ts` (neuer Fall mit eingespieltem Auth-Fehler, PIN nicht im Log).

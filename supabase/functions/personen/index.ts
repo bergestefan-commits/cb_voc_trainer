@@ -71,8 +71,16 @@ Deno.serve(async (req) => {
       app_metadata: { account_id: me.account_id, role: "kid" }, user_metadata: { display_name: name },
     });
     if (error || !data?.user) {
-      const dup = /already|registered|exists|duplicate|unique/i.test(error?.message ?? "");
-      return dup ? json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409) : json({ error: "Das Kind konnte nicht angelegt werden." }, 500);
+      // F76: den echten Grund ins Log der Function schreiben (Dashboard > Edge Functions > personen > Logs), nie die PIN
+      const ex = error as { status?: number; code?: string } | null;
+      const info = { status: ex?.status ?? null, code: ex?.code ?? null, message: error?.message ?? "kein Benutzer zurückgegeben" };
+      console.error("kind_anlegen: createUser fehlgeschlagen", JSON.stringify({ username, ...info }));
+      const msg = info.message, code = String(info.code ?? "");
+      if (/already|registered|exists|duplicate|unique/i.test(msg) || code === "email_exists") return json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409);
+      if (code === "weak_password" || /password/i.test(msg)) return json({ error: "Diese PIN ist zu einfach oder nicht erlaubt. Nimm bitte eine andere PIN mit 6 Ziffern.", code: "pin_abgelehnt" }, 422);
+      if (code === "email_address_invalid" || /email/i.test(msg)) return json({ error: "Der Benutzername wurde abgelehnt. Nimm bitte einen anderen.", code: "name_abgelehnt" }, 422);
+      if (/database error/i.test(msg) || code === "unexpected_failure") return json({ error: "Die Datenbank hat das Anlegen abgelehnt. Bitte melde das Stefan (Fehlercode db_abgelehnt).", code: "db_abgelehnt" }, 500);
+      return json({ error: "Das Kind konnte nicht angelegt werden. Versuch es später noch einmal.", code: "unbekannt" }, 500);
     }
     return json({ ok: true, user_id: data.user.id, username });
   }

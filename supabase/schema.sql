@@ -1186,7 +1186,7 @@ begin
     -- interner Benutzername: lokaler Teil der E-Mail, bereinigt, bei Kollision mit Zahl
     uname := regexp_replace(local_part, '[^a-z0-9_]', '', 'g');
   end if;
-  base := left(coalesce(nullif(uname, ''), 'eltern'), 18);
+  base := left(coalesce(nullif(uname, ''), 'eltern'), 20);   -- F76: 20 Zeichen wie in usernameOk (vorher 18: Kinder mit 19-20 Zeichen bekamen einen gekürzten Namen)
   if char_length(base) < 3 then base := rpad(base, 3, '0'); end if;
   if r = 'kid' then
     uname := base;   -- Kinder: genau der gewählte Name, bei Kollision bricht die Anlage ab
