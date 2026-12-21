@@ -16,6 +16,7 @@
     </div>
     <div class="row">
       <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none">Betreiber</a>
+      <a class="btn ghost small" href="konto.html" style="text-decoration:none">Konto</a>
       <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
       <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
     </div>
@@ -31,29 +32,7 @@
       <button class="btn" type="submit" id="loginBtn">Anmelden</button>
     </form>
     <div class="feedback no" id="loginError" hidden></div>
-    <p class="note"><button class="linkBtn" type="button" id="forgotBtn">Passwort vergessen?</button> · Noch kein Konto? <a href="registrieren.html">Mit Einladungscode registrieren</a></p>
-  </section>
-
-  <section id="view-forgot" class="sheet" hidden>
-    <h2>Passwort zurücksetzen</h2>
-    <p class="note">Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Link, mit dem du ein neues Passwort wählst.</p>
-    <form id="forgotForm" class="row">
-      <div class="field"><label class="label" for="forgotMail">E-Mail-Adresse</label>
-        <input class="textIn" id="forgotMail" type="email" autocomplete="email" autocapitalize="off" required></div>
-      <button class="btn" type="submit" id="forgotGo">Link senden</button>
-      <button class="btn ghost" type="button" id="forgotBack">Zurück</button>
-    </form>
-    <div class="feedback" id="forgotMsg" hidden aria-live="polite"></div>
-  </section>
-
-  <section id="view-newpw" class="sheet" hidden>
-    <h2>Neues Passwort</h2>
-    <form id="newpwForm" class="row">
-      <div class="field"><label class="label" for="newPw">Neues Passwort (mindestens 8 Zeichen)</label>
-        <input class="textIn" id="newPw" type="password" minlength="8" autocomplete="new-password" required></div>
-      <button class="btn" type="submit" id="newpwGo">Speichern</button>
-    </form>
-    <div class="feedback" id="newpwMsg" hidden aria-live="polite"></div>
+    <p class="note"><a href="konto.html">Passwort vergessen?</a> · <a href="konto.html">Ohne Passwort anmelden</a> · Noch kein Konto? <a href="registrieren.html">Mit Einladungscode registrieren</a></p>
   </section>
 
   <section id="view-denied" class="sheet" hidden>

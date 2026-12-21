@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Konto</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Mein Konto</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <section id="view-loading" class="sheet"><p class="muted">Einen Moment …</p></section>
+
+  <section id="view-request" class="sheet" hidden>
+    <h2>Passwort vergessen?</h2>
+    <p class="note">Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Link, mit dem du ein neues Passwort wählst.</p>
+    <form id="resetForm" class="row">
+      <div class="field"><label class="label" for="resetMail">E-Mail-Adresse</label>
+        <input class="textIn" id="resetMail" type="email" autocomplete="email" autocapitalize="off" required></div>
+      <button class="btn" type="submit" id="resetGo">Link zum Zurücksetzen senden</button>
+    </form>
+    <div class="feedback" id="resetMsg" hidden aria-live="polite"></div>
+  </section>
+
+  <section id="view-magic" class="sheet" hidden>
+    <h2>Ohne Passwort anmelden</h2>
+    <p class="note">Wir schicken dir einen Link per E-Mail. Mit einem Klick darauf bist du angemeldet, ein Passwort brauchst du dafür nicht.</p>
+    <form id="magicForm" class="row">
+      <div class="field"><label class="label" for="magicMail">E-Mail-Adresse</label>
+        <input class="textIn" id="magicMail" type="email" autocomplete="email" autocapitalize="off" required></div>
+      <button class="btn" type="submit" id="magicGo">Anmelde-Link senden</button>
+    </form>
+    <div class="feedback" id="magicMsg" hidden aria-live="polite"></div>
+    <p class="note">Kinder melden sich mit Benutzername und PIN an. Wer die PIN vergessen hat, fragt die Eltern: Sie können in der Verwaltung eine neue PIN setzen.</p>
+    <p class="note"><a href="admin.html">Zur Anmeldung der Verwaltung</a> · <a href="./">Zur App</a></p>
+  </section>
+
+  <section id="view-newpw" class="sheet" hidden>
+    <h2>Neues Passwort</h2>
+    <form id="newpwForm" class="row">
+      <div class="field"><label class="label" for="newPw">Neues Passwort (mindestens 8 Zeichen)</label>
+        <input class="textIn" id="newPw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <button class="btn" type="submit" id="newpwGo">Speichern</button>
+    </form>
+    <div class="feedback" id="newpwMsg" hidden aria-live="polite"></div>
+  </section>
+
+  <section id="view-expired" class="sheet" hidden>
+    <h2>Der Link geht nicht mehr</h2>
+    <p>Der Link ist abgelaufen oder wurde schon benutzt. Links gelten nur eine Stunde und nur einmal. Fordere einfach einen neuen an.</p>
+    <p><button class="btn" type="button" id="expiredBack">Neuen Link anfordern</button></p>
+  </section>
+
+  <section id="view-kid" class="sheet" hidden>
+    <h2>Hier brauchst du nichts einzustellen</h2>
+    <p>Wenn du deine PIN vergessen hast, frag deine Eltern. Sie können in der Verwaltung eine neue PIN für dich setzen.</p>
+    <p><a class="btn green" href="./" style="text-decoration:none">Zur App</a></p>
+  </section>
+
+  <section id="view-account" class="sheet" hidden>
+    <h2>Passwort ändern</h2>
+    <p class="note" id="magicHint" hidden>Du bist mit dem Link angemeldet. Wenn du dich künftig mit Passwort anmelden möchtest, setze hier eines.</p>
+    <form id="changeForm" class="row">
+      <div class="field"><label class="label" for="changePw">Neues Passwort (mindestens 8 Zeichen)</label>
+        <input class="textIn" id="changePw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <button class="btn" type="submit" id="changeGo">Passwort speichern</button>
+    </form>
+    <div class="feedback" id="changeMsg" hidden aria-live="polite"></div>
+    <div class="row" style="margin-top:16px">
+      <a class="btn green" href="./" style="text-decoration:none">Zur App</a>
+      <a class="btn" href="admin.html" style="text-decoration:none">Zur Verwaltung</a>
+    </div>
+  </section>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/konto/main.js"></script>
+</body>
+</html>

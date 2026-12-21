@@ -355,6 +355,14 @@ Einzelpersonen können sich in der App mit E-Mail und Passwort anmelden.
    Eigener E-Mail-Versand (Custom SMTP, `noreply@stefanberge.com`) ist eingerichtet. Lokal landen Mails im Inbucket (http://127.0.0.1:54324).
 4. Erst danach die neue App-Version mergen.
 
+### Passwort zurücksetzen und Anmelde-Link (F78)
+
+`konto.html` (Link „Passwort vergessen?“ in `admin.html` und `index.html`, Knopf „Passwort ändern“ im Reiter „Ich“ für Eltern): Passwort-vergessen-Mail, Anmelde-Link per Mail ohne Passwort (legt nie ein Konto an), neues Passwort setzen und im angemeldeten Zustand Passwort ändern. Auf Anfrage gibt es immer dieselbe Antwort, egal ob es die Adresse gibt. Kinder haben keine echte Adresse: Die Seite verweist sie an die Eltern, die PIN setzen weiterhin die Eltern.
+**Keine Migration.** Einrichten live (einmalig, vor dem Mergen):
+1. Dashboard **Authentication → URL Configuration → Redirect URLs**: die Adresse von `konto.html` eintragen (live und zum Testen `http://localhost:8001/konto.html`).
+2. Dashboard **Authentication → Emails → Templates**: bei **Reset password** den Betreff „Vokabelheft: neues Passwort wählen“ und den Inhalt aus `supabase/templates/recovery.html` einfügen, bei **Magic link** „Vokabelheft: dein Anmelde-Link“ und `supabase/templates/magic_link.html`. Lokal ist das in `supabase/config.jsonc` gesetzt (nach `supabase stop` und `supabase start` aktiv).
+Lokal testen: Mail anfordern, die Mail im Inbucket (http://127.0.0.1:54324) öffnen, auf den Link klicken. Mail-Limit lokal 30 pro Stunde.
+
 Tests: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/registrierung.sql` (ändert nichts) und
 `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts` (Edge Function mit Ersatz-Client).
 

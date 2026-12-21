@@ -191,7 +191,7 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://localhost:8001/admin.html", "http://127.0.0.1:8001/admin.html"],   // F43: Links aus Bestätigungs- und Passwort-Mails
+    "additional_redirect_urls": ["http://localhost:8001/admin.html", "http://127.0.0.1:8001/admin.html", "http://localhost:8001/konto.html", "http://127.0.0.1:8001/konto.html"],   // F43: Links aus Bestätigungs- und Passwort-Mails
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -229,7 +229,7 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      "email_sent": 30,   // F78: lokal großzügig, sonst blockiert das Testen von Mails
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -283,13 +283,17 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // F78: deutsche Mailtexte (live im Dashboard unter Authentication → Emails einfügen, siehe README)
+      "template": {
+        "recovery": {
+          "subject": "Vokabelheft: neues Passwort wählen",
+          "content_path": "./supabase/templates/recovery.html"
+        },
+        "magic_link": {
+          "subject": "Vokabelheft: dein Anmelde-Link",
+          "content_path": "./supabase/templates/magic_link.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
