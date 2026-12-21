@@ -409,9 +409,11 @@ function importText(raw, old, max){
 function isParentRole(role){ return role === "parent" || role === "admin"; }
 
 // F75: Startseite ohne sichtbare Sets. Eltern bekommen den Weg zur Verwaltung, Kinder einen Hinweis; sonst null (normale Startseite).
-function emptyHomeKind(role, deckCount){
-  if (deckCount > 0) return null;
-  return isParentRole(role) ? "parent" : "kid";
+// Rückgabe: null (normale Startseite), "kid", "parent" (kein Set) oder "parentNoWords" (Set da, aber ohne Wörter).
+function emptyHomeKind(role, deckCount, wordCount){
+  if (wordCount > 0) return null;
+  if (!isParentRole(role)) return "kid";
+  return deckCount > 0 ? "parentNoWords" : "parent";
 }
 
 // F42: Sets mit Eigentümer und Freigabe. Spiegel der Datenbankregeln für die Oberfläche (die Datenbank entscheidet, das hier

@@ -67,7 +67,8 @@ async function startFor(uid){
   upgradeRewards(k);
   if (vocab.length) afterLoad();
   const online = await refreshFromServer();
-  if (!vocab.length) {
+  // Eltern ohne Vokabeln (neues Konto, leeres Set) landen auf der Startseite mit dem Weg zur Verwaltung (F75).
+  if (!vocab.length && !(online && isParentRole(user.role))) {
     $("view-loading").innerHTML = online
       ? '<p class="muted">Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.</p>'
       : '<p class="muted">Die Vokabeln konnten nicht geladen werden. Beim ersten Mal braucht die App Internet.</p>';
@@ -89,6 +90,7 @@ function afterLoad(){
   maybeShowHelp();   // F38: Erklärung der Belohnungen einmalig zeigen
 }
 
+$("emptyLogout").onclick = () => $("logoutBtn").onclick();
 $("refreshBtn").onclick = async () => {
   $("refreshBtn").disabled = true; $("refreshBtn").textContent = "Lade …";
   await flush();
