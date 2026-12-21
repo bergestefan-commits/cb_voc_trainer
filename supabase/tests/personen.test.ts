@@ -9,7 +9,7 @@ await import("../functions/personen/index.ts");
 
 const A = "acc-a", B = "acc-b", S = "acc-s";
 const reset = () => {
-  db.users = []; db.seq = 0; db.createError = null;
+  db.users = []; db.seq = 0; db.createError = null; db.pending = [];
   db.accounts = [{ id: A, type: "family" }, { id: B, type: "family" }, { id: S, type: "single" }];
   db.profiles = [
     { id: "eltern-a", username: "eltern_a", display_name: "A", role: "parent", account_id: A },
@@ -99,4 +99,12 @@ Deno.test("F76: Fehler von createUser werden erklärt und protokolliert", async 
   eq(logged.length, 3, "drei Logeinträge");
   eq(logged.some((l) => l.includes("123456")), false, "PIN nicht im Log");
   eq(logged[0].includes("weak_password"), true, "Grund im Log");
+});
+Deno.test("F76: Kind braucht kid_pending, danach bleibt keine Zeile liegen", async () => {
+  reset();
+  eq((await call("eltern-a", neu)).status, 200, "anlegen");
+  eq(db.pending.length, 0, "kid_pending aufgeräumt");
+  db.createError = { message: "irgendwas" };
+  await call("eltern-a", { ...neu, username: "lea" });
+  eq(db.pending.length, 0, "nach Fehler aufgeräumt");
 });

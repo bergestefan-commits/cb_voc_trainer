@@ -993,3 +993,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - `rules.js`: `KID_MAIL_DOMAIN`, `isKidAddress`, `authLinkState(hash)` (rein, getestet). `admin.html`/`admin/main.js`: Formulare „vergessen“ und „Neues Passwort“ entfernt, Link auf `konto.html`; alte Recovery-Links (`type=recovery` oder `error_code=` auf `admin.html`) werden nach `konto.html` weitergereicht. `index.html`: Hinweis „PIN vergessen? Frag deine Eltern“, Link zu `konto.html`; Reiter „Ich“: Knopf „Passwort ändern“ nur für Eltern.
 - Mailvorlagen deutsch: `supabase/templates/recovery.html`, `magic_link.html` (lokal in `config.jsonc`, live im Dashboard einfügen). Lokal: Redirect `konto.html` (Ports 8000 und 8001), Postfach-Hinweis (F74, `localMail`) auch auf `konto.html`. Keine Migration. SW-Cache v40.
 - Nicht gebaut: eigene Vorlage „Bestätigung“ (gehört zu F77), Passwort ändern mit Abfrage des alten Passworts.
+
+### F76, Nachtrag: Ursache gefunden (Kind anlegen)
+
+- Ursache laut Postgres-Log: `Registrierung nur mit Einladungscode.` Der Auth-Dienst legt `app_metadata` beim Anlegen erst nach dem Insert in `auth.users` an, der Trigger `handle_new_user()` sah `account_id`/`role` also nicht (der Weg a) funktionierte nur im Test mit direktem Insert).
+- Neuer Weg: Tabelle `kid_pending(email, nonce, account_id, created_at)` (RLS an, kein Zugriff für Browser, nur Service-Schlüssel). Die Function trägt das Kind dort ein und gibt `user_metadata.kid_nonce` mit; der Trigger verbraucht die Zeile (E-Mail und Kennzeichen müssen passen, 5 Minuten gültig) und legt das Kind im Konto an. Der Weg über `app_metadata` bleibt zusätzlich bestehen. Fehlt die Tabelle, meldet die Function `kid_pending`.
+- Deploy-Reihenfolge: `migration-registrierung.sql` im SQL Editor, dann `supabase functions deploy personen`. Test: `supabase/tests/registrierung.sql` (Fall 7b) und `personen.test.ts`.

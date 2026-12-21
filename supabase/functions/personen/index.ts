@@ -2,6 +2,7 @@
 // Legt Kinder an, setzt ihre PIN und entfernt sie. Das geht nur mit dem Service-Schlüssel, den der Browser nie sieht.
 // Aufrufen darf nur ein Elternteil (profiles.role = 'parent'); es wirkt immer nur auf das eigene Konto.
 // Die E-Mail eines Kindes ist <benutzername>@vokabelheft.local (kein echtes Postfach, keine Bestätigung).
+// F76: Der Trigger erkennt das Kind an einer Zeile in kid_pending plus user_metadata.kid_nonce (app_metadata kommt zu spät an).
 // Kinder werden mit app_metadata {account_id, role:'kid'} angelegt; nur daran erkennt der Datenbank-Trigger handle_new_user()
 // einen Benutzer, der ohne Einladungscode angelegt werden darf. Gespeichert wird keine PIN im Klartext (Supabase hasht das Passwort).
 //
@@ -66,10 +67,20 @@ Deno.serve(async (req) => {
     if ((count ?? 0) >= MAX_KINDER) return json({ error: `Du kannst höchstens ${MAX_KINDER} Kinder anlegen.` }, 409);
     const { data: taken } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
     if (taken) return json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409);
+    // F76: Der Auth-Dienst setzt app_metadata erst nach dem Insert in auth.users, der Trigger sieht sie dann noch nicht.
+    // Darum vorher in kid_pending anmelden (nur Service-Schlüssel) und ein Einmal-Kennzeichen als user_metadata mitgeben.
+    const email = `${username}@${EMAIL_DOMAIN}`, nonce = crypto.randomUUID();
+    await admin.from("kid_pending").delete().eq("email", email);
+    const pend = await admin.from("kid_pending").insert({ email, nonce, account_id: me.account_id });
+    if (pend.error) {
+      console.error("kind_anlegen: kid_pending fehlgeschlagen (migration-registrierung.sql nicht ausgeführt?)", JSON.stringify({ code: pend.error.code ?? null, message: pend.error.message }));
+      return json({ error: "Das Anlegen ist noch nicht eingerichtet. Bitte melde das Stefan (Fehlercode kid_pending).", code: "kid_pending" }, 500);
+    }
     const { data, error } = await admin.auth.admin.createUser({
-      email: `${username}@${EMAIL_DOMAIN}`, password: pin, email_confirm: true,
-      app_metadata: { account_id: me.account_id, role: "kid" }, user_metadata: { display_name: name },
+      email, password: pin, email_confirm: true,
+      app_metadata: { account_id: me.account_id, role: "kid" }, user_metadata: { display_name: name, kid_nonce: nonce },
     });
+    if (error || !data?.user) await admin.from("kid_pending").delete().eq("email", email);
     if (error || !data?.user) {
       // F76: den echten Grund ins Log der Function schreiben (Dashboard > Edge Functions > personen > Logs), nie die PIN
       const ex = error as { status?: number; code?: string } | null;
