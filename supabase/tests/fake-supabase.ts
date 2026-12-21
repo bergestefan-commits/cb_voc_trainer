@@ -49,6 +49,11 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
         },
       },
     },
+    // is_admin() für vokabeln-set/-saetze/-foto: Betreiber ist, wer ein Profil mit is_operator hat
+    rpc: (name: string) => {
+      const m = /^bearer tok-(.+)$/i.exec(header ?? ""); const u = m && db.profiles.find((p) => p.id === m[1]);
+      return Promise.resolve(name === "is_admin" ? { data: !!(u && u.is_operator), error: null } : { data: null, error: { message: "unbekannt" } });
+    },
     from: (t: string) => t === "accounts" || t === "decks" ? {
       select: () => query((t === "accounts" ? db.accounts : db.decks) as unknown as Record<string, unknown>[]),
       delete: () => ({ eq: (_k: string, v: string) => {

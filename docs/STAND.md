@@ -937,6 +937,14 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
 - Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).
 
+### Neu seit F70 (Set-Werkstatt, nur Betreiber)
+- Migration `supabase/migration-set-werkstatt.sql` (auch in `schema.sql`): `decks.starter` (nur Betreiber, nur bei für alle freigegebenen Sets, fällt beim Zurückziehen weg), `level` (A1–B2), `topic`, `audience` (`kinder`/`erwachsene`), `reviewed_at`; `app_settings.publisher_name` (Standard „Vokabelheft“, nur Betreiber ändert). `decks_guard()` ersetzt. Test: `supabase/tests/werkstatt.sql`.
+- Edge Function `vokabeln-set` (Betreiber, `claude-opus-5-5`, JSON-Schema): Aufträge `entwurf` (Brief → Set), `aendern` (Entwurf + Anweisung → neuer Entwurf) und `pruefen` (Gegenprüfung, Befunde pro Wort). Speichert nichts. Grenzen: 60 Wörter, 8 Units. Test: `supabase/tests/vokabeln-set.test.ts` (deno, Ersatz-Clients).
+- `betreiber.html`: Abschnitt „Set-Werkstatt“ (Brief, editierbare Tabelle, Chat mit höchstens 10 Runden, „Prüfen“, „Als Entwurf speichern“ als privates Set des Betreiberkontos) und „Eigene Sets und Starter-Sets“ (freigeben, Starter-Set, zurückziehen mit Rückfrage, Anbietername).
+- Regeln in `rules.js` (getestet in `tests/werkstatt.test.js`): `WS_*`, `wsBrief`, `wsCheck` (Fehler: leer, Dubletten, zu lang, zu viele Wörter; Hinweise: kein/langer Beispielsatz, Wort fehlt im Satz, kleine Unit, steht schon in anderem Set), `wsRows` (stabile Ids mit Set-Präfix); `deckBadge` zeigt „Starter-Set von <Anbieter>“.
+- Festlegungen (Stefan): Sprachen Englisch/Spanisch/Französisch/Italienisch, Zielgruppe Kinder oder Erwachsene; keine automatische Zuweisung an Kinder, Starter-Sets legt der Betreiber fest; Starter-Sets kann jeder nutzen (zum Ausprobieren). Nach dem Veröffentlichen sollen Wörter nur ergänzt oder korrigiert werden (Ids stabil); Löschen löscht den Lernstand.
+- Offen: Eltern-Zugang (F63, bezahlt); Kosten pro Set sind nur geschätzt, ein Probeaufruf liefert die echten Zahlen.
+
 ### Neu seit F85 (Leere Familien werden gelöscht)
 - Migration `supabase/migration-leere-konten.sql` (auch in `schema.sql`): Trigger `profiles_drop_empty_account` löscht ein Konto, sobald seine letzte Person gelöscht oder per `move_person()` verschoben wurde. Das Konto bleibt, solange ihm noch Sets oder Ranglisten gehören (dort hängen Lernstand und Mitglieder anderer Familien). Der erste Lauf räumt auch schon vorhandene leere Konten auf.
 - Gilt für alle Wege: Kind entfernen, Konto löschen (F83), Verschieben (F72) und Löschen im Dashboard. Keine Änderung an App oder Edge Function.

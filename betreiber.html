@@ -57,6 +57,61 @@
       </div>
     </section>
 
+    <section class="sheet" id="wsSheet">
+      <h2>Set-Werkstatt</h2>
+      <p class="note">Claude schreibt einen Vorschlag für ein Set, du verfeinerst ihn im Chat, prüfst ihn und speicherst ihn als privaten Entwurf. Erst „Für alle freigeben“ macht ihn sichtbar. Die Wörter gehen dabei an die Claude-API (keine Personendaten).</p>
+      <form class="row" id="wsForm" autocomplete="off">
+        <input class="textIn" id="wsTopic" style="flex:2;min-width:180px" maxlength="60" placeholder="Thema, z. B. Essen und Trinken" aria-label="Thema" required>
+        <select class="chip" id="wsLang" aria-label="Sprache"></select>
+        <select class="chip" id="wsLevel" aria-label="Niveau"><option>A1</option><option>A2</option><option>B1</option><option>B2</option></select>
+        <select class="chip" id="wsAudience" aria-label="Zielgruppe"><option value="kinder">Kinder</option><option value="erwachsene">Erwachsene</option></select>
+        <label class="note">Wörter <input class="textIn" id="wsWords" type="number" min="10" max="60" value="50" style="max-width:80px"></label>
+        <label class="note">Units <input class="textIn" id="wsUnits" type="number" min="1" max="8" value="4" style="max-width:70px"></label>
+        <input class="textIn" id="wsNotes" style="flex:1;min-width:180px" maxlength="400" placeholder="Hinweise (optional), z. B. nur Nomen und Verben" aria-label="Hinweise">
+        <button class="btn" type="submit" id="wsGo">Entwurf erstellen</button>
+      </form>
+      <div id="wsMsg" class="note" aria-live="polite"></div>
+      <div id="wsDraft" hidden><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+        <div class="row">
+          <input class="textIn" id="wsName" style="flex:1;min-width:200px" maxlength="80" aria-label="Name des Sets" placeholder="Name des Sets">
+          <span class="note" id="wsCount"></span>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Fremdwort</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th><th style="width:70px"></th></tr></thead>
+            <tbody id="wsBody"></tbody>
+          </table>
+        </div>
+        <form class="row" id="wsChat" autocomplete="off">
+          <input class="textIn" id="wsInstr" style="flex:1;min-width:220px" maxlength="1000" placeholder="Nachricht an Claude, z. B. „mehr Verben“ oder „Unit 2 einfacher“" aria-label="Nachricht an Claude">
+          <button class="btn" type="submit" id="wsSend">Senden</button>
+          <span class="note" id="wsRounds"></span>
+        </form>
+        <div class="row">
+          <button class="btn ghost" type="button" id="wsCheckBtn">Prüfen</button>
+          <button class="btn" type="button" id="wsSave">Als Entwurf speichern</button>
+        </div>
+        <ul id="wsFindings" class="note" style="margin:0;padding-left:20px"></ul>
+      </div></div>
+    </section>
+
+    <section class="sheet" id="wsDecksSheet">
+      <h2>Eigene Sets und Starter-Sets</h2>
+      <p class="note">Starter-Sets sind für alle Familien sichtbar und dienen zum Ausprobieren. Sie werden niemandem automatisch zugewiesen; Eltern weisen sie ihren Kindern selbst zu. Der Anbietername steht beim Starter-Set.</p>
+      <form class="row" id="pubForm" autocomplete="off">
+        <label class="note">Anbietername <input class="textIn" id="pubName" maxlength="40" style="max-width:260px"></label>
+        <button class="btn ghost small" type="submit">Speichern</button>
+        <span class="note" id="pubMsg" aria-live="polite"></span>
+      </form>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Set</th><th>Sprache</th><th>Niveau</th><th class="num">Wörter</th><th>Stand</th><th style="width:260px"></th></tr></thead>
+          <tbody id="wsDecksBody"></tbody>
+        </table>
+      </div>
+      <div id="wsDecksMsg" class="note" aria-live="polite"></div>
+    </section>
+
     <section class="sheet" id="requestsSheet">
       <h2>Anträge auf Freigabe für alle</h2>
       <label class="check" for="shareAllToggle">

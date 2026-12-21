@@ -54,9 +54,12 @@ const isMine = d => d.owner_account === me.account_id;
 const isEditable = d => !!d && isMine(d) && (d.visibility !== "premium" || !!me.is_operator);
 const namedCount = d => shares.filter(x => x.deck_id === d.id && x.account_id !== me.account_id).length;
 const curDeck = () => decks.find(d => d.id === $("deckFilter").value) || null;
-const DECK_COLS = "id,name,lang,lang_name,sort,owner_account,visibility,share_status,source,publisher";
+const DECK_COLS = "id,name,lang,lang_name,sort,owner_account,visibility,share_status,source,publisher,starter";
+let publisherName = "";   // F70: Anbietername für Starter-Sets (app_settings.publisher_name)
 async function loadDecks(){
   let d = await sb.from("decks").select(DECK_COLS).order("sort").order("name");
+  // F70: ohne migration-set-werkstatt.sql fehlt nur "starter" (42703): dann mit den Spalten von F42 laden
+  if (d.error && d.error.code === "42703") d = await sb.from("decks").select(DECK_COLS.replace(",starter", "")).order("sort").order("name");
   if (d.error && d.error.code === "42703") {
     hasSharing = false;
     d = await sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name");
@@ -73,8 +76,9 @@ async function loadDecks(){
     ]);
     shares = sh.data || []; grants = gr.data || []; accounts = ac.data || [];
     myAccount = accounts.find(x => x.id === me.account_id) || null;
-    const st = await sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle();
-    shareAllParents = !!(st.data && st.data.share_all_parents);
+    let st = await sb.from("app_settings").select("share_all_parents,publisher_name").eq("id", true).maybeSingle();
+    if (st.error) st = await sb.from("app_settings").select("share_all_parents").eq("id", true).maybeSingle();
+    shareAllParents = !!(st.data && st.data.share_all_parents); publisherName = (st.data && st.data.publisher_name) || "";
   }
   const ctx = { account: me.account_id, named: new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id)),
     grants: grants.filter(x => x.account_id === me.account_id), now: new Date() };
@@ -121,7 +125,7 @@ function renderDecks(){
     const count = document.createElement("td"); count.className = "num"; count.textContent = n; tr.append(count);
     const st = document.createElement("td");
     if (hasSharing) {
-      const label = deckBadge(d, true, namedCount(d));
+      const label = deckBadge(d, true, namedCount(d), publisherName);
       if (edit && d.visibility !== "premium") {
         const sb2 = document.createElement("button"); sb2.type = "button"; sb2.id = "deck-shares-" + d.id; sb2.className = "tagBtn";
         sb2.title = "Anzeigen, mit wem das Set geteilt ist"; sb2.innerHTML = tagHtml(label); sb2.onclick = () => openShareList(d); st.append(sb2);
@@ -154,7 +158,7 @@ function renderDecks(){
   for (const d of others) {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + vocab.filter(v => v.deck === d.id).length +
-      "</td><td>" + tagHtml(deckBadge(d, false, 0)) + "</td>";
+      "</td><td>" + tagHtml(deckBadge(d, false, 0, publisherName)) + "</td>";
     const td = document.createElement("td");
     if (named.has(d.id)) {
       const b = document.createElement("button"); b.className = "btn ghost small"; b.id = "deck-hide-" + d.id; b.textContent = "Nicht mehr anzeigen";
