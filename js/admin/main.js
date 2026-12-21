@@ -148,15 +148,19 @@ function renderDecks(){
     }
     const n = vocab.filter(v => v.deck === d.id).length;
     const count = document.createElement("td"); count.className = "num"; count.textContent = n; tr.append(count);
-    const st = document.createElement("td"); st.innerHTML = hasSharing ? tagHtml(deckBadge(d, true, namedCount(d))) : ""; tr.append(st);
+    const st = document.createElement("td");
+    if (hasSharing) {
+      const label = deckBadge(d, true, namedCount(d));
+      if (edit && d.visibility !== "premium") {
+        const sb2 = document.createElement("button"); sb2.type = "button"; sb2.id = "deck-shares-" + d.id; sb2.className = "tagBtn";
+        sb2.title = "Anzeigen, mit wem das Set geteilt ist"; sb2.innerHTML = tagHtml(label); sb2.onclick = () => openShareList(d); st.append(sb2);
+      } else st.innerHTML = tagHtml(label);
+    }
+    tr.append(st);
     const td = document.createElement("td"); td.className = "actions";
     const btn = (id, text, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; td.append(b, " "); return b; };
     if (hasSharing && edit && d.visibility !== "premium") {
       btn("deck-share", "Teilen", "ghost", () => openShare(d));
-      if (d.visibility === "shared" || d.share_status === "requested")
-        btn("deck-pull", d.visibility === "shared" ? "Nicht mehr für alle" : "Antrag zurückziehen", "ghost", () => setShareStatus(d, "none"));
-      else if (me.is_operator) btn("deck-request", "Für alle freigeben", "ghost", () => setShareStatus(d, "approved"));   // Betreiber gibt direkt frei
-      else if (shareAllParents) btn("deck-request", "Für alle freigeben", "ghost", () => openRequest(d));
     }
     if (edit) {
       const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
@@ -209,24 +213,46 @@ $("addDeckForm").onsubmit = async e => {
 };
 
 /* ---------- Teilen (F42) ---------- */
-let shareDeck = null;
-async function openShare(d){
+let shareDeck = null, pendingShareDel = null;
+function openShare(d){
   shareDeck = d; $("shareOwnCode").textContent = myAccount ? myAccount.share_code : ""; $("shareTitle").textContent = "„" + d.name + "“ mit Familien teilen"; $("shareMsg").textContent = ""; $("shareCode").value = "";
-  renderShareList(); $("shareDialog").showModal();
+  $("shareDialog").showModal();
+}
+// Übersicht: mit wem ist das Set geteilt (F79)
+function openShareList(d){
+  shareDeck = d; pendingShareDel = null; $("shareListTitle").textContent = "„" + d.name + "“ ist geteilt mit"; $("shareListMsg").textContent = "";
+  renderShareList(); renderShareAll(); $("shareListDialog").showModal();
+}
+function renderShareAll(){
+  const d = shareDeck, box = $("shareAllActions"); box.innerHTML = "";
+  const add = (id, text, fn) => { const b = document.createElement("button"); b.className = "btn ghost small"; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; box.append(b, " "); };
+  const done = async st => { await setShareStatus(d, st); $("shareListMsg").textContent = $("deckMsg").textContent; renderShareAll(); };
+  let text = "Das Set ist privat. Nur Familien, mit denen du es teilst, sehen es.";
+  if (d.visibility === "shared") { text = "Das Set ist für alle sichtbar (nur lesen)."; add("deck-pull", "Nicht mehr für alle", () => done("none")); }
+  else if (d.share_status === "requested") { text = "Dein Antrag läuft. Der Betreiber prüft das Set."; add("deck-pull", "Antrag zurückziehen", () => done("none")); }
+  else {
+    if (d.share_status === "rejected") text = "Der Antrag wurde abgelehnt. Das Set ist privat.";
+    if (me.is_operator) add("deck-request", "Für alle freigeben", () => done("approved"));
+    else if (shareAllParents) add("deck-request", "Für alle freigeben", () => { $("shareListDialog").close(); openRequest(d); });
+  }
+  $("shareAllText").textContent = text;
 }
 async function renderShareList(){
   const ul = $("shareList"); ul.innerHTML = "";
   const { data, error } = await sb.rpc("deck_shares_of", { p_deck: shareDeck.id });
-  if (error) { $("shareMsg").textContent = "Konnte die Liste nicht laden: " + error.message; return; }
+  if (error) { $("shareListMsg").textContent = "Konnte die Liste nicht laden: " + error.message; return; }
   if (!data.length) ul.innerHTML = '<li class="muted">Noch mit keiner Familie geteilt.</li>';
   for (const r of data) {
     const li = document.createElement("li");
-    li.append("Familie mit Code " + r.share_code + " ");
-    const b = document.createElement("button"); b.className = "btn danger small"; b.textContent = "Entfernen"; b.id = "share-del-" + r.share_code;
+    li.append("Familie mit Code " + r.share_code + (r.created_at ? " (seit " + new Date(r.created_at).toLocaleDateString("de-DE") + ")" : "") + " ");
+    const b = document.createElement("button"); b.className = "btn danger small"; b.id = "share-del-" + r.share_code;
+    b.textContent = pendingShareDel === r.share_code ? "Wirklich?" : "Entfernen";
     b.onclick = async () => {
+      if (pendingShareDel !== r.share_code) { pendingShareDel = r.share_code; renderShareList(); return; }
+      pendingShareDel = null;
       const { error: e2 } = await sb.from("deck_shares").delete().eq("deck_id", shareDeck.id).eq("account_id", r.account_id);
-      if (e2) { $("shareMsg").textContent = "Konnte nicht entfernen: " + e2.message; return; }
-      $("shareMsg").textContent = "Freigabe entfernt."; await refreshShares(); renderShareList();
+      if (e2) { $("shareListMsg").textContent = "Konnte nicht entfernen: " + e2.message; return; }
+      $("shareListMsg").textContent = "Freigabe für die Familie mit Code " + r.share_code + " entfernt."; await refreshShares(); renderShareList();
     };
     li.append(b); ul.append(li);
   }
@@ -241,11 +267,13 @@ $("shareForm").onsubmit = async e => {
   if (!shareNamedAllowed(namedCount(shareDeck))) { msg.textContent = "Mit mehr Familien kannst du dieses Set in deinem Tarif nicht teilen."; return; }
   const { data, error } = await sb.rpc("share_deck_with_code", { p_deck: shareDeck.id, p_code: code });
   if (error) { msg.textContent = "Konnte nicht teilen: " + error.message; return; }
-  msg.textContent = { ok: "Geteilt. Die andere Familie sieht das Set jetzt unter „Von anderen geteilt“.",
+  msg.textContent = { ok: "Geteilt mit der Familie mit Code " + code + ". Sie sieht das Set jetzt unter „Von anderen geteilt“.",
     unbekannt: "Diesen Code gibt es nicht. Bitte prüfe ihn noch einmal.", selbst: "Das ist dein eigener Code.",
     gesperrt: "Zu viele falsche Codes. Versuch es in einer Stunde nochmal." }[data] || "Unbekannte Antwort: " + data;
-  if (data === "ok") { $("shareCode").value = ""; await refreshShares(); renderShareList(); }
+  if (data === "ok") { $("shareCode").value = ""; await refreshShares(); }
 };
+$("shareListClose").onclick = () => $("shareListDialog").close();
+$("shareListShare").onclick = () => { $("shareListDialog").close(); openShare(shareDeck); };
 $("shareClose").onclick = () => $("shareDialog").close();
 
 /* ---------- Für alle freigeben (F42) ---------- */
