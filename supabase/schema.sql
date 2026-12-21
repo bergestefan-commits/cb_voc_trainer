@@ -1507,6 +1507,29 @@ grant execute on function public.create_rank_group(text, text, uuid[]), public.u
   public.rank_group_preview(text), public.join_group_by_code(text, uuid[]), public.rank_groups_of_account(),
   public.rank_group_members_of(uuid), public.my_rank_groups(), public.ranking(uuid, date) to authenticated;
 
+-- ========== Leere Konten löschen (identisch mit migration-leere-konten.sql, F85; ohne die einmalige Aufräumung) ==========
+-- Es bleibt stehen, wenn ihm noch Sets oder Ranglisten gehören (dort hängen Lernstand und Mitglieder anderer Familien dran).
+-- Keine Änderung an Tabellen oder Zugriffsregeln.
+
+create or replace function public.drop_empty_account()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and old.account_id is not distinct from new.account_id then return null; end if;
+  delete from public.accounts a
+  where a.id = old.account_id
+    and not exists (select 1 from public.profiles p where p.account_id = a.id)
+    and not exists (select 1 from public.decks d where d.owner_account = a.id)
+    and not exists (select 1 from public.rank_groups g where g.owner_account = a.id);
+  return null;
+end;
+$$;
+revoke all on function public.drop_empty_account() from public, anon, authenticated;
+
+drop trigger if exists profiles_drop_empty_account on public.profiles;
+create trigger profiles_drop_empty_account
+  after delete or update of account_id on public.profiles
+  for each row execute function public.drop_empty_account();
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;

@@ -937,6 +937,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neue Set-Ids mit Kontopräfix, Vokabel-Ids erben es. Grenze für benannte Konten: Konstante `SHARE_NAMED_MAX` (null), Tarife kommen mit F46.
 - Offen: Kopieren eines geteilten Sets (eigenes Feature); Foto-Import für Eltern (F63).
 
+### Neu seit F85 (Leere Familien werden gelöscht)
+- Migration `supabase/migration-leere-konten.sql` (auch in `schema.sql`): Trigger `profiles_drop_empty_account` löscht ein Konto, sobald seine letzte Person gelöscht oder per `move_person()` verschoben wurde. Das Konto bleibt, solange ihm noch Sets oder Ranglisten gehören (dort hängen Lernstand und Mitglieder anderer Familien). Der erste Lauf räumt auch schon vorhandene leere Konten auf.
+- Gilt für alle Wege: Kind entfernen, Konto löschen (F83), Verschieben (F72) und Löschen im Dashboard. Keine Änderung an App oder Edge Function.
+- Beim Verschieben fallen Zuweisungen zu Sets weg, die die Zielfamilie nicht sehen darf (privat, nicht geteilt). Das ist gewollt; Set vorher mit der Zielfamilie teilen (Konto-Code).
+
 ### Neu seit F84 (Familienname beim Teilen)
 - Migration `supabase/migration-familienname.sql` (auch in `schema.sql` und `migration-sets-eigentuemer.sql`): `deck_shares_of()` liefert zusätzlich `name` (Familienname der Empfänger), neue Funktion `rename_account(p_name)` (nur Eltern, nur eigenes Konto, 1–60 Zeichen).
 - Admin: Feld „Name deiner Familie" über dem Konto-Code; im Fenster „Geteilt mit" steht „Name · Code …". Eigentümer bleiben für Empfänger anonym. Ohne Migration zeigt die Liste nur den Code.
