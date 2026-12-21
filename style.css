@@ -350,3 +350,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .tagBtn{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .tagBtn .tag{text-decoration:underline dotted}
 .smallH{font-size:1rem;margin:12px 0 4px}
+
+/* Fix: Abstand zwischen den Boxen der Startseite (Wrapper aus F75) */
+#homeMain{display:flex;flex-direction:column;gap:14px}
