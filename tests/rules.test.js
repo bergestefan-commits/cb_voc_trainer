@@ -621,11 +621,13 @@ test("F30: Überschrift und Familien-Name", () => {
 });
 
 test("emptyHomeKind: leere Startseite für Eltern und Kinder (F75)", () => {
-  assert.equal(R.emptyHomeKind("parent", 0), "parent");
-  assert.equal(R.emptyHomeKind("admin", 0), "parent");
-  assert.equal(R.emptyHomeKind("kid", 0), "kid");
-  assert.equal(R.emptyHomeKind("parent", 1), null);
-  assert.equal(R.emptyHomeKind("kid", 3), null);
+  assert.equal(R.emptyHomeKind("parent", 0, 0), "parent");
+  assert.equal(R.emptyHomeKind("admin", 0, 0), "parent");
+  assert.equal(R.emptyHomeKind("parent", 1, 0), "parentNoWords");
+  assert.equal(R.emptyHomeKind("kid", 0, 0), "kid");
+  assert.equal(R.emptyHomeKind("kid", 1, 0), "kid");
+  assert.equal(R.emptyHomeKind("parent", 1, 5), null);
+  assert.equal(R.emptyHomeKind("kid", 3, 5), null);
 });
 
 test("F78: Kinder-Adressen erkennen", () => {

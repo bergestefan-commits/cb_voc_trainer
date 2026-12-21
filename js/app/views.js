@@ -254,12 +254,12 @@ function maybeShowHelp(){
 function renderHome(){
   if (!user) return;
   // F75: Ohne sichtbare Sets (z. B. neues Elternkonto) gibt es nichts zu üben: Weg zur Verwaltung zeigen.
-  const empty = emptyHomeKind(user.role, decks.length);
+  const empty = emptyHomeKind(user.role, decks.length, vocab.length);
   $("homeMain").hidden = !!empty; $("emptyHome").hidden = !empty;
   if (empty) {
-    const parent = empty === "parent";
+    const parent = empty !== "kid";
     $("emptyTitle").textContent = parent ? "Willkommen im Vokabelheft!" : "Noch kein Set da";
-    $("emptyText").textContent = parent ? "Hier ist noch nichts zum Üben. Lege zuerst ein Set und Kinder an." : "Deine Eltern haben dir noch kein Set freigeschaltet.";
+    $("emptyText").textContent = parent ? (empty === "parentNoWords" ? "Dein Set hat noch keine Wörter. Füge sie in der Verwaltung hinzu." : "Hier ist noch nichts zum Üben. Lege zuerst ein Set und Kinder an.") : "Deine Eltern haben dir noch kein Set freigeschaltet.";
     $("emptyAdmin").hidden = !parent;
     return;
   }
