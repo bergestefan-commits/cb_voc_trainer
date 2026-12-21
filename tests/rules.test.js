@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
+  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, isKidAddress, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -626,4 +626,23 @@ test("emptyHomeKind: leere Startseite für Eltern und Kinder (F75)", () => {
   assert.equal(R.emptyHomeKind("kid", 0), "kid");
   assert.equal(R.emptyHomeKind("parent", 1), null);
   assert.equal(R.emptyHomeKind("kid", 3), null);
+});
+
+test("F78: Kinder-Adressen erkennen", () => {
+  assert.equal(R.isKidAddress("clara@vokabelheft.local"), true);
+  assert.equal(R.isKidAddress("  Clara@Vokabelheft.LOCAL "), true);
+  assert.equal(R.isKidAddress("mama@example.de"), false);
+  assert.equal(R.isKidAddress("x@vokabelheft.local.de"), false);
+  assert.equal(R.isKidAddress("a@b.de", "b.de"), true);
+  assert.equal(R.isKidAddress(""), false);
+});
+
+test("F78: Link aus der Mail im Adressteil lesen", () => {
+  same(R.authLinkState("#access_token=abc&refresh_token=x&type=recovery"), { kind: "recovery" });
+  same(R.authLinkState("#access_token=abc&type=magiclink"), { kind: "magiclink" });
+  same(R.authLinkState("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), { kind: "error", expired: true });
+  same(R.authLinkState("#error=server_error&error_code=unexpected_failure&error_description=boom"), { kind: "error", expired: false });
+  same(R.authLinkState(""), { kind: "none" });
+  same(R.authLinkState("#type=recovery"), { kind: "none" });
+  same(R.authLinkState("#abschnitt"), { kind: "none" });
 });

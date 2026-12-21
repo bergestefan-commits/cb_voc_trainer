@@ -459,6 +459,27 @@ function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
 function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim()); }
+// Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
+const KID_MAIL_DOMAIN = "vokabelheft.local";
+function isKidAddress(mail, domain = KID_MAIL_DOMAIN){ return String(mail || "").trim().toLowerCase().endsWith("@" + String(domain).toLowerCase()); }
+// Was ein Link aus einer Auth-Mail im Adressteil (#…) mitbringt (F78): "recovery" (Passwort zurücksetzen), "magiclink"
+// (Anmeldung per Link), "error" (abgelaufen oder schon benutzt, expired = true), sonst "none".
+function authLinkState(raw){
+  const q = {};
+  for (const part of String(raw || "").replace(/^[#?]/, "").split("&")) {
+    if (!part) continue;
+    const i = part.indexOf("=");
+    const dec = x => { try { return decodeURIComponent(x.replace(/\+/g, " ")); } catch(e) { return x; } };
+    q[dec(i < 0 ? part : part.slice(0, i))] = i < 0 ? "" : dec(part.slice(i + 1));
+  }
+  if (q.error || q.error_code || q.error_description) {
+    const code = String(q.error_code || "");
+    return { kind: "error", expired: code === "otp_expired" || /expired|invalid/i.test(String(q.error_description || "")) };
+  }
+  if (q.type === "recovery" && q.access_token) return { kind: "recovery" };
+  if (q.type === "magiclink" && q.access_token) return { kind: "magiclink" };
+  return { kind: "none" };
+}
 function kidAllowed(count, max = MAX_KINDER){ return max === null || count < max; }
 // Eingabe eines Einladungscodes vereinheitlichen: Großbuchstaben, ohne Leerzeichen; "VOKAXXXXXXXX" oder nur die 8 Zeichen
 // werden zu "VOKA-XXXX-XXXX". Alphabet wie in der Datenbank (ohne 0/O, 1/I, L).
