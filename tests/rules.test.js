@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  exampleVisible, importText, isParentRole, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -618,4 +618,12 @@ test("F30: Überschrift und Familien-Name", () => {
   assert.equal(R.familyGroupName("Familie Berge"), "Familie Berge");
   assert.equal(R.familyGroupName("Berge"), "Familie Berge");
   assert.equal(R.familyGroupName("x".repeat(60)).length, 30);
+});
+
+test("emptyHomeKind: leere Startseite für Eltern und Kinder (F75)", () => {
+  assert.equal(R.emptyHomeKind("parent", 0), "parent");
+  assert.equal(R.emptyHomeKind("admin", 0), "parent");
+  assert.equal(R.emptyHomeKind("kid", 0), "kid");
+  assert.equal(R.emptyHomeKind("parent", 1), null);
+  assert.equal(R.emptyHomeKind("kid", 3), null);
 });

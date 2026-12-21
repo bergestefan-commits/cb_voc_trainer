@@ -253,6 +253,16 @@ function maybeShowHelp(){
 /* ---------- practice home ---------- */
 function renderHome(){
   if (!user) return;
+  // F75: Ohne sichtbare Sets (z. B. neues Elternkonto) gibt es nichts zu üben: Weg zur Verwaltung zeigen.
+  const empty = emptyHomeKind(user.role, decks.length);
+  $("homeMain").hidden = !!empty; $("emptyHome").hidden = !empty;
+  if (empty) {
+    const parent = empty === "parent";
+    $("emptyTitle").textContent = parent ? "Willkommen im Vokabelheft!" : "Noch kein Set da";
+    $("emptyText").textContent = parent ? "Hier ist noch nichts zum Üben. Lege zuerst ein Set und Kinder an." : "Deine Eltern haben dir noch kein Set freigeschaltet.";
+    $("emptyAdmin").hidden = !parent;
+    return;
+  }
   // Beim Start und nach einem Tageswechsel: Lücken in der Serie mit Jokern überbrücken.
   const used = useJokers();
   if (used) setTimeout(() => celebrate(JOKER_ICON, used === 1 ? "Ein Joker hat deine Serie gerettet!" : used + " Joker haben deine Serie gerettet!"), 300);

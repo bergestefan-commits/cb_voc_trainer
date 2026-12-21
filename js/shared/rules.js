@@ -408,6 +408,12 @@ function importText(raw, old, max){
 // gespeichertes Profil nicht neu vom Server geladen wurde.
 function isParentRole(role){ return role === "parent" || role === "admin"; }
 
+// F75: Startseite ohne sichtbare Sets. Eltern bekommen den Weg zur Verwaltung, Kinder einen Hinweis; sonst null (normale Startseite).
+function emptyHomeKind(role, deckCount){
+  if (deckCount > 0) return null;
+  return isParentRole(role) ? "parent" : "kid";
+}
+
 // F42: Sets mit Eigentümer und Freigabe. Spiegel der Datenbankregeln für die Oberfläche (die Datenbank entscheidet, das hier
 // erklärt nur und sortiert). Kein DOM, kein Zustand.
 // Grenze für Familien, mit denen ein Set benannt geteilt wird. null = unbegrenzt (Beta). Die Tarife kommen mit F46.

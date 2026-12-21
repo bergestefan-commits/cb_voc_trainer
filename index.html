@@ -72,6 +72,12 @@
       <span>Auf diesem Gerät gibt es noch Lernstand aus der alten Version. Welcher gehört dir?</span>
       <div class="row" id="migrateChoices" style="margin-top:10px"></div>
     </div>
+    <div id="emptyHome" class="emptyHome" hidden>
+      <h2 id="emptyTitle"></h2>
+      <p id="emptyText"></p>
+      <a class="btn green" id="emptyAdmin" href="admin.html" hidden style="text-decoration:none">Zur Verwaltung</a>
+    </div>
+    <div id="homeMain">
     <div class="rewards">
       <button type="button" class="tap flame" id="flame" data-help="streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2.2c.9 3.4-1.4 5-1.4 7.4 0 1.1.8 1.9 1.8 1.9 1.5 0 2.2-1.5 1.7-3.4 2.7 1.7 4.4 4.4 4.4 7.4A6.6 6.6 0 0 1 12.2 22 6.6 6.6 0 0 1 5.4 15.5c0-4.6 4.9-7.4 6.9-13.3z"/></svg><b id="streakNum">0</b><span id="streakLabel">Tage</span></button>
       <button type="button" class="tap joker" id="joker" data-help="joker"><span aria-hidden="true">🛡️</span><b id="jokerNum">0</b><span class="sr">Joker</span></button>
@@ -119,6 +125,7 @@
       <div class="label">Meine schwierigen Wörter</div>
       <button class="btn ghost" id="startHard">Schwierige Wörter üben</button>
       <div class="note" id="hardNote"></div>
+    </div>
     </div>
   </section>
 
@@ -185,8 +192,8 @@
     </div>
     <p id="profileSync"></p>
     <div class="row">
+      <a class="btn green" id="adminLink" href="admin.html" hidden style="text-decoration:none">Zur Verwaltung</a>
       <button class="btn ghost" id="refreshBtn">Neue Vokabeln laden</button>
-      <a class="btn ghost" id="adminLink" href="admin.html" hidden style="text-decoration:none">Verwaltung</a>
       <button class="btn danger" id="logoutBtn">Abmelden</button>
     </div>
     <p class="note">Wenn mehrere Kinder dieses Gerät benutzen: abmelden, dann meldet sich das nächste Kind an.</p>
