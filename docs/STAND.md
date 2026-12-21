@@ -977,3 +977,10 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Edge Function `personen` (`kind_anlegen`): Schlägt `createUser` fehl, schreibt die Function Status, Code und Meldung (nie die PIN) per `console.error` ins Log (Dashboard → Edge Functions → `personen` → Logs). Die Antwort enthält verständliche Texte mit `code`: `vergeben` (409), `pin_abgelehnt`, `name_abgelehnt` (422), `db_abgelehnt`, `unbekannt` (500). `admin.html` zeigt den Text unverändert an.
 - `handle_new_user()`: Benutzername wird auf 20 statt 18 Zeichen gekürzt (passt zu `usernameOk`). Dazu `migration-registrierung.sql` erneut ausführen (idempotent); ebenso in `schema.sql`.
 - Test: `supabase/tests/personen.test.ts` (neuer Fall mit eingespieltem Auth-Fehler, PIN nicht im Log).
+
+## F74: Bestätigungs-Mails im lokalen Test
+
+- Lokale Supabase fängt Mails im Test-Postfach (Inbucket, http://127.0.0.1:54324) ab; Beschreibung im README „Mails lokal testen (F74)“.
+- `supabase/config.jsonc`: `rate_limit.email_sent` 100 (statt 2), Redirect-URLs zusätzlich für Port 8000. Nach der Änderung `supabase stop` und `supabase start`.
+- Oberfläche: `store.js` hat `localMailUrl()` und füllt alle Elemente mit `class="localMail"` (in `registrieren.html` nach dem Absenden, in `admin.html` bei „Passwort vergessen?“) mit einem Hinweis und dem Postfach-Link. Nur sichtbar, wenn die Seite lokal läuft und die Datenbank auf `localhost`/`127.0.0.1` zeigt; live und auf GitHub Pages bleibt es versteckt.
+- Keine Migration. SW-Cache v39.
