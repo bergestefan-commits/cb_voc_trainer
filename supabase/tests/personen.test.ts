@@ -9,7 +9,7 @@ await import("../functions/personen/index.ts");
 
 const A = "acc-a", B = "acc-b", S = "acc-s";
 const reset = () => {
-  db.users = []; db.seq = 0;
+  db.users = []; db.seq = 0; db.createError = null;
   db.accounts = [{ id: A, type: "family" }, { id: B, type: "family" }, { id: S, type: "single" }];
   db.profiles = [
     { id: "eltern-a", username: "eltern_a", display_name: "A", role: "parent", account_id: A },
@@ -84,4 +84,19 @@ Deno.test("Einzelkonto darf keine Kinder anlegen", async () => {
   const r = await call("solo", { ...neu, username: "solokind" });
   eq(r.status, 403, "Einzelkonto legt Kind an");
   eq(db.users.length, 0, "nichts angelegt");
+});
+Deno.test("F76: Fehler von createUser werden erklärt und protokolliert", async () => {
+  reset();
+  const logged: string[] = []; const orig = console.error; console.error = (...a: unknown[]) => { logged.push(a.join(" ")); };
+  try {
+    db.createError = { message: "Password is known to be weak", status: 422, code: "weak_password" };
+    const w = await call("eltern-a", neu); eq(w.status, 422, "schwache PIN"); eq(w.body.code, "pin_abgelehnt", "Code PIN");
+    db.createError = { message: "Database error creating new user", status: 500, code: "unexpected_failure" };
+    const d = await call("eltern-a", neu); eq(d.status, 500, "Datenbankfehler"); eq(d.body.code, "db_abgelehnt", "Code Datenbank");
+    db.createError = { message: "irgendwas" };
+    eq((await call("eltern-a", neu)).body.code, "unbekannt", "unbekannter Fehler");
+  } finally { console.error = orig; }
+  eq(logged.length, 3, "drei Logeinträge");
+  eq(logged.some((l) => l.includes("123456")), false, "PIN nicht im Log");
+  eq(logged[0].includes("weak_password"), true, "Grund im Log");
 });
