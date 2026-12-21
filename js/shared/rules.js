@@ -465,6 +465,15 @@ function deleteWarning(info){
   const wer = k === 0 ? "dein Konto" : k === 1 ? "dein Konto und das Kind in deinem Konto" : "dein Konto und alle " + k + " Kinder in deinem Konto";
   return "Du bist der letzte Elternteil. Es werden " + wer + " mit Lernstand, Punkten und Abzeichen endgültig gelöscht. Eigene Sets, die niemand sonst nutzt, gehen mit. Das kann man nicht rückgängig machen.";
 }
+// Passwort setzen mit Kontrolle (F82): null = in Ordnung, sonst ein Schlüssel für die Meldung.
+// needOld = true beim Ändern im angemeldeten Zustand; nach Mail-Link (Reset/Anmelde-Link) entfällt das alte Passwort.
+function passwordChangeCheck(oldPw, pw, pw2, needOld){
+  if (needOld && !String(oldPw || "")) return "old_missing";
+  if (!passwordOk(pw)) return "short";
+  if (String(pw) !== String(pw2)) return "mismatch";
+  if (needOld && String(pw) === String(oldPw)) return "same";
+  return null;
+}
 function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim()); }
 // Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
 const KID_MAIL_DOMAIN = "vokabelheft.local";

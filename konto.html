@@ -53,6 +53,8 @@
     <form id="newpwForm" class="row">
       <div class="field"><label class="label" for="newPw">Neues Passwort (mindestens 8 Zeichen)</label>
         <input class="textIn" id="newPw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div class="field"><label class="label" for="newPw2">Neues Passwort noch einmal</label>
+        <input class="textIn" id="newPw2" type="password" minlength="8" autocomplete="new-password" required></div>
       <button class="btn" type="submit" id="newpwGo">Speichern</button>
     </form>
     <div class="feedback" id="newpwMsg" hidden aria-live="polite"></div>
@@ -74,8 +76,12 @@
     <h2>Passwort ändern</h2>
     <p class="note" id="magicHint" hidden>Du bist mit dem Link angemeldet. Wenn du dich künftig mit Passwort anmelden möchtest, setze hier eines.</p>
     <form id="changeForm" class="row">
+      <div class="field" id="oldPwField"><label class="label" for="oldPw">Altes Passwort</label>
+        <input class="textIn" id="oldPw" type="password" autocomplete="current-password"></div>
       <div class="field"><label class="label" for="changePw">Neues Passwort (mindestens 8 Zeichen)</label>
         <input class="textIn" id="changePw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div class="field"><label class="label" for="changePw2">Neues Passwort noch einmal</label>
+        <input class="textIn" id="changePw2" type="password" minlength="8" autocomplete="new-password" required></div>
       <button class="btn" type="submit" id="changeGo">Passwort speichern</button>
     </form>
     <div class="feedback" id="changeMsg" hidden aria-live="polite"></div>

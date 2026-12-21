@@ -43,12 +43,25 @@ mailForm("magicForm", "magicMail", "magicMsg", "magicGo", mail => sb.auth.signIn
 $("expiredBack").onclick = () => show("request", "magic");
 
 /* ---------- Passwort setzen und ändern ---------- */
-function pwForm(formId, inputId, msgId, btnId, done){
+// oldId = null: kein altes Passwort nötig (nach Mail-Link). Sonst wird es vor dem Ändern geprüft.
+function pwForm(formId, oldId, inputId, input2Id, msgId, btnId, done){
   $(formId).onsubmit = async e => {
     e.preventDefault();
-    const pw = $(inputId).value, msg = $(msgId);
-    if (!passwordOk(pw)) return say(msg, false, "Das Passwort braucht mindestens " + PASSWORD_MIN + " Zeichen.");
+    const msg = $(msgId), pw = $(inputId).value, pw2 = $(input2Id).value;
+    const needOld = !!oldId && !$(oldId).closest(".field").hidden, old = needOld ? $(oldId).value : "";
+    const bad = passwordChangeCheck(old, pw, pw2, needOld);
+    if (bad) return say(msg, false, {
+      old_missing: "Bitte gib dein altes Passwort ein.",
+      short: "Das Passwort braucht mindestens " + PASSWORD_MIN + " Zeichen.",
+      mismatch: "Die beiden neuen Passwörter sind nicht gleich. Bitte tippe sie noch einmal.",
+      same: "Das ist schon dein Passwort. Wähle ein anderes." }[bad]);
     $(btnId).disabled = true;
+    if (needOld) {
+      const { data } = await sb.auth.getUser();
+      const mail = data && data.user && data.user.email;
+      const { error: oe } = mail ? await sb.auth.signInWithPassword({ email: mail, password: old }) : { error: true };
+      if (oe) { $(btnId).disabled = false; return say(msg, false, "Das alte Passwort stimmt nicht."); }
+    }
     const { error } = await sb.auth.updateUser({ password: pw });
     $(btnId).disabled = false;
     if (error) {
@@ -56,16 +69,18 @@ function pwForm(formId, inputId, msgId, btnId, done){
       return say(msg, false, same ? "Das ist schon dein Passwort. Wähle ein anderes."
         : "Das Passwort konnte nicht gespeichert werden. Der Link ist vielleicht abgelaufen: Fordere einen neuen an.");
     }
-    $(inputId).value = ""; done();
+    for (const id of [oldId, inputId, input2Id]) if (id) $(id).value = "";
+    done();
   };
 }
-pwForm("newpwForm", "newPw", "newpwMsg", "newpwGo", () => { recoveringKonto = false; history.replaceState(null, "", location.pathname); showAccount("Dein neues Passwort ist gespeichert."); });
-pwForm("changeForm", "changePw", "changeMsg", "changeGo", () => say($("changeMsg"), true, "Dein Passwort ist gespeichert."));
+pwForm("newpwForm", null, "newPw", "newPw2", "newpwMsg", "newpwGo", () => { recoveringKonto = false; justRecovered = true; history.replaceState(null, "", location.pathname); showAccount("Dein neues Passwort ist gespeichert."); });
+pwForm("changeForm", "oldPw", "changePw", "changePw2", "changeMsg", "changeGo", () => say($("changeMsg"), true, "Dein Passwort ist gespeichert."));
 
 sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") { recoveringKonto = true; signedKonto = true; show("newpw"); } });
 
 $("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); signedKonto = false; $("who").textContent = "Vokabelheft"; history.replaceState(null, "", location.pathname); show("request", "magic"); };
 
+let justRecovered = false;
 async function showAccount(note){
   signedKonto = true;
   const { data } = await sb.auth.getUser();
@@ -74,6 +89,7 @@ async function showAccount(note){
   const { data: p } = u ? await sb.from("profiles").select("display_name").eq("id", u.id).maybeSingle() : { data: null };
   $("who").textContent = "Angemeldet als " + ((p && p.display_name) || (u && u.email) || "");
   $("magicHint").hidden = linkState.kind !== "magiclink";
+  $("oldPwField").hidden = linkState.kind === "magiclink" || justRecovered;   // nach Mail-Link kein altes Passwort
   show("account");
   if (note) say($("changeMsg"), true, note); else $("changeMsg").hidden = true;
 }
