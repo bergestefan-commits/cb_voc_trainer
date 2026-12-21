@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, emailOk, isKidAddress, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
+  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, passwordChangeCheck, emailOk, isKidAddress, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -645,4 +645,14 @@ test("F78: Link aus der Mail im Adressteil lesen", () => {
   same(R.authLinkState(""), { kind: "none" });
   same(R.authLinkState("#type=recovery"), { kind: "none" });
   same(R.authLinkState("#abschnitt"), { kind: "none" });
+});
+
+test("passwordChangeCheck: altes Passwort, Länge, Wiederholung (F82)", () => {
+  assert.equal(R.passwordChangeCheck("alt12345", "neu12345", "neu12345", true), null);
+  assert.equal(R.passwordChangeCheck("", "neu12345", "neu12345", true), "old_missing");
+  assert.equal(R.passwordChangeCheck("alt12345", "kurz", "kurz", true), "short");
+  assert.equal(R.passwordChangeCheck("alt12345", "neu12345", "neu12346", true), "mismatch");
+  assert.equal(R.passwordChangeCheck("alt12345", "alt12345", "alt12345", true), "same");
+  assert.equal(R.passwordChangeCheck("", "neu12345", "neu12345", false), null);
+  assert.equal(R.passwordChangeCheck("", "neu12345", "x", false), "mismatch");
 });

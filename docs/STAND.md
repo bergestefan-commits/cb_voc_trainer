@@ -999,3 +999,7 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Ursache laut Postgres-Log: `Registrierung nur mit Einladungscode.` Der Auth-Dienst legt `app_metadata` beim Anlegen erst nach dem Insert in `auth.users` an, der Trigger `handle_new_user()` sah `account_id`/`role` also nicht (der Weg a) funktionierte nur im Test mit direktem Insert).
 - Neuer Weg: Tabelle `kid_pending(email, nonce, account_id, created_at)` (RLS an, kein Zugriff für Browser, nur Service-Schlüssel). Die Function trägt das Kind dort ein und gibt `user_metadata.kid_nonce` mit; der Trigger verbraucht die Zeile (E-Mail und Kennzeichen müssen passen, 5 Minuten gültig) und legt das Kind im Konto an. Der Weg über `app_metadata` bleibt zusätzlich bestehen. Fehlt die Tabelle, meldet die Function `kid_pending`.
 - Deploy-Reihenfolge: `migration-registrierung.sql` im SQL Editor, dann `supabase functions deploy personen`. Test: `supabase/tests/registrierung.sql` (Fall 7b) und `personen.test.ts`.
+
+## F82: Passwort ändern mit Kontrolle
+
+- `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v43.
