@@ -31,6 +31,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | `supabase/migration-sets-eigentuemer.sql` | Einmalig (F42): Sets gehören einem Konto, Teilen mit benannten Familien (Konto-Code) oder für alle (nach Freigabe), Premium-Sets. Test: `supabase/tests/sets.sql` |
 | `supabase/migration-familienname.sql` | Einmalig (F84): Familienname beim Teilen (`deck_shares_of` mit Name, `rename_account`). Zuerst im Test, dann live, vor dem Merge. Test: `supabase/tests/sets.sql` |
 | `supabase/migration-leere-konten.sql` | Einmalig (F85): leere Konten (keine Person, keine Sets, keine Ranglisten) werden automatisch gelöscht, wenn die letzte Person geht oder verschoben wird; räumt beim ersten Lauf vorhandene leere Konten auf. Zuerst im Test, dann live. Test: `supabase/tests/leere-konten.sql` |
+| `supabase/migration-set-werkstatt.sql` | Einmalig (F70): `decks.starter/level/topic/audience/reviewed_at`, `app_settings.publisher_name`, `decks_guard()` ersetzt (nur der Betreiber setzt starter/reviewed_at). **Nach migration-sets-eigentuemer.sql ausführen**, sonst kommt dessen alter Wächter zurück. Zuerst im Test, dann live. Test: `supabase/tests/werkstatt.sql` |
 | `supabase/migration-aufraeumen.sql` | Einmalig: löscht die alte Spalte `profiles.new_per_day` und die ungenutzte View `progress_overview` |
 | `tests/` | Tests für die Regeln, laufen ohne Browser: `node --test "tests/*.test.js"` |
 | `supabase/functions/vokabeln-foto/` | Liest Vokabeln aus Fotos (Supabase Edge Function, nutzt Claude) |
@@ -151,6 +152,8 @@ Fehlt `example` im Import, bleibt ein vorhandener Satz stehen; `""` löscht ihn.
 Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Beispielsätze ergänzen** (Claude schreibt sie, du prüfst sie in der Import-Vorschau).
 
 **Einmalig einrichten für F57:** (1) `supabase/migration-beispielsatz.sql` im SQL Editor ausführen (zuerst im Test-Projekt, dann im echten). Die App läuft auch ohne, zeigt dann aber keine Sätze. (2) Die Funktion `vokabeln-foto` neu deployen und die neue Funktion `vokabeln-saetze` (`supabase/functions/vokabeln-saetze/index.ts`) wie `vokabeln-foto` anlegen (gleiches Secret, gleiche Einstellung für „Verify JWT“): `supabase functions deploy vokabeln-foto vokabeln-saetze`.
+
+**Einmalig einrichten für F70 (Set-Werkstatt, nur Betreiber):** (1) `supabase/migration-set-werkstatt.sql` im SQL Editor ausführen (zuerst im Test, dann live; nach `migration-sets-eigentuemer.sql`). (2) Die neue Funktion deployen: `supabase functions deploy vokabeln-set` (gleiches Secret `ANTHROPIC_API_KEY`, gleiche „Verify JWT“-Einstellung wie `vokabeln-saetze`). (3) Auf `betreiber.html` den Abschnitt „Set-Werkstatt“ nutzen: Thema, Sprache (Englisch, Spanisch, Französisch, Italienisch), Niveau und Zielgruppe angeben, Entwurf erstellen, im Chat verfeinern, „Prüfen“, „Als Entwurf speichern“ (privat). Unter „Eigene Sets und Starter-Sets“ gibst du das Set für alle frei, optional als Starter-Set. Starter-Sets werden niemandem automatisch zugewiesen. Der Anbietername („Vokabelheft“) steht dort ebenfalls und lässt sich ändern.
 
 ### Foto-Funktion einrichten (einmalig)
 

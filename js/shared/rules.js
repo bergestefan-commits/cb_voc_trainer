@@ -445,8 +445,9 @@ function deckVisibleTo(deck, ctx){
   return false;
 }
 // Kurzer Text für das Abzeichen am Set. mine = eigenes Set; named = Anzahl benannter Familien (nur beim Eigentümer bekannt).
-function deckBadge(deck, mine, named){
+function deckBadge(deck, mine, named, publisher){
   if (deck.visibility === "premium") return "Premium";
+  if (deck.starter && deck.visibility === "shared") return publisher ? "Starter-Set von " + publisher : "Starter-Set";   // F70
   if (!mine) return deck.visibility === "shared" ? "für alle" : "geteilt";
   if (deck.visibility === "shared") return "für alle";
   if (deck.share_status === "requested") return "Antrag läuft";
@@ -526,4 +527,90 @@ function inviteStatus(inv, now = new Date()){
   if (inv.uses >= inv.max_uses) return "aufgebraucht";
   if (inv.expires_at && new Date(inv.expires_at) <= now) return "abgelaufen";
   return "offen";
+}
+
+/* ---------- Set-Werkstatt (F70, nur Betreiber) ---------- */
+// Sprachen der Werkstatt: lang = BCP-47 für die Sprachausgabe, lang_name = Anzeige und Eingabe für Claude.
+const WS_LANGS = [
+  { lang: "en-GB", lang_name: "Englisch" },
+  { lang: "es-ES", lang_name: "Spanisch" },
+  { lang: "fr-FR", lang_name: "Französisch" },
+  { lang: "it-IT", lang_name: "Italienisch" }
+];
+const WS_LEVELS = ["A1", "A2", "B1", "B2"];
+const WS_AUDIENCES = ["kinder", "erwachsene"];
+const WS_MAX_WORDS = 60;       // so viele Wörter pro Set und pro Claude-Aufruf (Obergrenze, die Function prüft dasselbe)
+const WS_MAX_UNITS = 8;
+const WS_CHAT_MAX = 10;        // Nachbesserungsrunden pro Entwurf
+const WS_TOPIC_MAX = 60;       // wie die Datenbank (decks_topic_len)
+// Entwurf: { name, lang, lang_name, level, audience, topic, units: [{ name, words: [{ en, de, hint, example }] }] }
+function wsWordCount(draft){ return ((draft && draft.units) || []).reduce((n, u) => n + ((u && u.words) || []).length, 0); }
+const wsNorm = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
+// Automatische Prüfung eines Entwurfs. existing: Map kleingeschriebenes Fremdwort -> Name des Sets, in dem es schon steht.
+// Rückgabe: { errors: [...], warns: [...] }, je { unit, en, text }. Fehler verhindern das Speichern, Hinweise nicht.
+function wsCheck(draft, existing){
+  const errors = [], warns = [];
+  const add = (list, unit, en, text) => list.push({ unit: unit || "", en: en || "", text });
+  if (!draft || !Array.isArray(draft.units)) { add(errors, "", "", "Kein Entwurf."); return { errors, warns }; }
+  if (!String(draft.name || "").trim()) add(errors, "", "", "Das Set braucht einen Namen.");
+  if (!WS_LANGS.some(l => l.lang === draft.lang)) add(errors, "", "", "Sprache fehlt.");
+  const n = wsWordCount(draft);
+  if (!n) add(errors, "", "", "Keine Wörter.");
+  if (n > WS_MAX_WORDS) add(errors, "", "", "Zu viele Wörter (" + n + ", höchstens " + WS_MAX_WORDS + ").");
+  if (draft.units.length > WS_MAX_UNITS) add(errors, "", "", "Zu viele Units (höchstens " + WS_MAX_UNITS + ").");
+  const seenUnits = new Set(), seen = new Map();
+  for (const u of draft.units) {
+    const un = String((u && u.name) || "").trim(), words = (u && u.words) || [];
+    if (!un) add(errors, "", "", "Eine Unit hat keinen Namen.");
+    else if (seenUnits.has(wsNorm(un))) add(errors, un, "", "Unit-Name kommt doppelt vor.");
+    seenUnits.add(wsNorm(un));
+    if (words.length && (words.length < 5 || words.length > 20)) add(warns, un, "", "Unit hat " + words.length + " Wörter (empfohlen 5 bis 20).");
+    for (const w of words) {
+      const en = String((w && w.en) || "").trim(), de = String((w && w.de) || "").trim(), ex = String((w && w.example) || "").trim();
+      if (!en || !de) { add(errors, un, en, "Fremdwort oder deutsche Bedeutung fehlt."); continue; }
+      if (en.length > 100 || de.length > 100) add(errors, un, en, "Wort ist zu lang.");
+      const key = wsNorm(en.split(" / ")[0]);
+      if (seen.has(key)) add(errors, un, en, "Doppelt im Set (auch in Unit " + seen.get(key) + ").");
+      else seen.set(key, un);
+      if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
+      if (ex.length > EXAMPLE_MAX) add(errors, un, en, "Beispielsatz zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
+      else if (!ex) add(warns, un, en, "Ohne Beispielsatz.");
+      else {
+        if (ex.split(/\s+/).length > 12) add(warns, un, en, "Beispielsatz länger als 12 Wörter.");
+        // Nomen mit Artikel ("el gato", "l'eau"): im Satz reicht das Nomen ohne Artikel
+        const bare = key.replace(/^[a-zà-ÿ]{1,3}'/, "").split(" ").slice(key.includes(" ") ? 1 : 0).join(" ");
+        const exn = wsNorm(ex);
+        if (!exn.includes(key) && !(bare && exn.includes(bare))) add(warns, un, en, "Das Wort steht nicht im Beispielsatz.");
+      }
+    }
+  }
+  return { errors, warns };
+}
+// Zeilen für die Tabelle vocab aus einem geprüften Entwurf. Ids: Set-Präfix + "u" + Unit + "-" + Wort, bei Kollision "-2", "-3" ...
+function wsRows(draft, deckId, takenIds){
+  const taken = new Set(takenIds || []), rows = [];
+  let sort = 0;
+  for (const u of draft.units) {
+    const unit = String(u.name).trim();
+    for (const w of u.words) {
+      const en = String(w.en).trim();
+      const base = vocabIdPrefix(deckId) + "u" + idSlug(unit) + "-" + idSlug(en);
+      let id = base, i = 2;
+      while (taken.has(id)) id = base + "-" + i++;
+      taken.add(id);
+      rows.push({ id, deck: deckId, unit, en, de: String(w.de).trim(), hint: importText(w.hint, null), example: importText(w.example, null, EXAMPLE_MAX), sort: ++sort });
+    }
+  }
+  return rows;
+}
+// Brief für Claude: bereinigt und begrenzt die Eingaben aus dem Formular.
+function wsBrief(f){
+  const lang = WS_LANGS.find(l => l.lang === f.lang) || WS_LANGS[0];
+  const words = Math.max(10, Math.min(WS_MAX_WORDS, parseInt(f.words, 10) || 50));
+  const units = Math.max(1, Math.min(WS_MAX_UNITS, parseInt(f.units, 10) || 4));
+  return {
+    topic: String(f.topic || "").trim().slice(0, WS_TOPIC_MAX), lang: lang.lang, lang_name: lang.lang_name,
+    level: WS_LEVELS.includes(f.level) ? f.level : "A1", audience: WS_AUDIENCES.includes(f.audience) ? f.audience : "kinder",
+    words, units, notes: String(f.notes || "").trim().slice(0, 400)
+  };
 }

@@ -1,7 +1,7 @@
 // Vokabelheft – Versionsnummer (einzige Stelle). Wird von allen Seiten und vom Service Worker geladen.
 // Bei jeder Änderung an App-Dateien hier hochzählen: der Cache-Name in sw.js leitet sich daraus ab.
 // Klassisches Skript, ohne Abhängigkeiten (läuft auch im Service Worker per importScripts).
-var APP_VERSION = 48;
+var APP_VERSION = 49;
 
 (function versionFooter(){
   if (typeof document === "undefined") return;
