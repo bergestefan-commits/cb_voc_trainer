@@ -342,3 +342,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 /* F30: Ranglisten-Gruppen in der Verwaltung */
 .groupBox{border:1px solid var(--line);box-shadow:none;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px}
 #joinStep2 .check{white-space:normal;align-items:flex-start}
+
+/* F75: leere Startseite */
+.emptyHome{text-align:center;padding:24px 8px}
+.emptyHome p{color:var(--muted);margin:8px 0 18px}
