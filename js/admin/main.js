@@ -8,11 +8,9 @@ const unitSort = (a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || String(a)
 
 function show(which){
   $("view-login").hidden = which !== "login";
-  $("view-forgot").hidden = which !== "forgot";
-  $("view-newpw").hidden = which !== "newpw";
   $("view-denied").hidden = which !== "denied";
   $("adminArea").hidden = which !== "admin";
-  $("logoutBtn").hidden = which === "login" || which === "forgot";
+  $("logoutBtn").hidden = which === "login";
 }
 
 /* ---------- auth ---------- */
@@ -27,36 +25,9 @@ $("loginForm").onsubmit = async e => {
 };
 $("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); me = null; $("who").textContent = "Vokabelheft"; show("login"); };
 
-// Passwort vergessen (F43): Link per E-Mail, der Link öffnet diese Seite im "Neues Passwort"-Zustand.
-const resetUrl = () => new URL("admin.html", location.href).href;
-$("forgotBtn").onclick = () => { $("forgotMsg").hidden = true; show("forgot"); };
-$("forgotBack").onclick = () => show("login");
-$("forgotForm").onsubmit = async e => {
-  e.preventDefault();
-  const mail = $("forgotMail").value.trim().toLowerCase(), msg = $("forgotMsg");
-  if (!emailOk(mail)) { msg.className = "feedback no"; msg.textContent = "Bitte gib eine gültige E-Mail-Adresse an."; msg.hidden = false; return; }
-  $("forgotGo").disabled = true;
-  const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: resetUrl() });
-  $("forgotGo").disabled = false;
-  msg.hidden = false;
-  if (error) { msg.className = "feedback no"; msg.textContent = /rate|seconds|too many/i.test(error.message || "") ? "Bitte warte kurz, bevor du es noch einmal versuchst." : "Das hat nicht geklappt. Versuch es später noch einmal."; return; }
-  // Immer dieselbe Antwort, egal ob es das Konto gibt.
-  msg.className = "feedback ok"; msg.textContent = "Wenn es zu dieser Adresse ein Konto gibt, ist eine E-Mail unterwegs.";
-};
-let recovering = /type=recovery/.test(location.hash);
-sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") { recovering = true; show("newpw"); } });
-$("newpwForm").onsubmit = async e => {
-  e.preventDefault();
-  const pw = $("newPw").value, msg = $("newpwMsg"); msg.hidden = false;
-  if (!passwordOk(pw)) { msg.className = "feedback no"; msg.textContent = "Das Passwort braucht mindestens " + PASSWORD_MIN + " Zeichen."; return; }
-  $("newpwGo").disabled = true;
-  const { data, error } = await sb.auth.updateUser({ password: pw });
-  $("newpwGo").disabled = false;
-  if (error) { msg.className = "feedback no"; msg.textContent = "Das Passwort konnte nicht gespeichert werden. Der Link ist vielleicht abgelaufen: Fordere einen neuen an."; return; }
-  recovering = false; $("newPw").value = ""; msg.hidden = true;
-  history.replaceState(null, "", location.pathname);
-  boot(data.user.id);
-};
+// Passwort vergessen, Anmelde-Link und neues Passwort liegen seit F78 auf konto.html.
+// Alte Links aus Mails (F43) zeigten hierher: dorthin weiterreichen.
+if (/type=recovery|error_code=/.test(location.hash)) location.replace("konto.html" + location.hash);
 
 async function boot(uid){
   const { data, error } = await sb.from("profiles").select("id,username,display_name,role,account_id,is_operator").eq("id", uid).single();
@@ -1048,6 +1019,5 @@ $("exampleBtn").onclick = async () => {
 (async () => {
   if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("DEIN-PROJEKT")) { show("denied"); $("view-denied").innerHTML = "<h2>Noch nicht eingerichtet</h2><p class='muted'>In config.js fehlen die Supabase-Daten.</p>"; return; }
   const { data } = await sb.auth.getSession();
-  if (recovering) show("newpw");
-  else if (data && data.session) boot(data.session.user.id); else show("login");
+  if (data && data.session) boot(data.session.user.id); else show("login");
 })();

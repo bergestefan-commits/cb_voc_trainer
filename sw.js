@@ -3,10 +3,10 @@
 // Anfragen an Supabase laufen direkt und werden nicht angefasst.
 const CACHE = "vokabelheft-db-v40";
 // Jede neue Datei der App muss hier stehen, sonst fehlt sie offline. Danach CACHE hochzählen.
-const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "style.css", "config.js", "lib/supabase.js",
+const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "konto.html", "style.css", "config.js", "lib/supabase.js",
              "js/shared/store.js", "js/shared/dates.js", "js/shared/rules.js",
              "js/app/synonyms.js", "js/app/check.js", "js/app/model.js", "js/app/rewards.js", "js/app/sync.js",
-             "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/main.js", "js/operator/main.js", "js/register/main.js",
+             "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/main.js", "js/operator/main.js", "js/register/main.js", "js/konto/main.js",
              "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
