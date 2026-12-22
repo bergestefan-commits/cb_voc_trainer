@@ -27,7 +27,7 @@
         <h2>Lernende</h2>
         <button class="btn ghost small" id="reloadKids">Aktualisieren</button>
       </div>
-      <div id="kidsList" aria-live="polite"><p class="muted">Einen Moment …</p></div>
+      <h3 class="groupHead" id="kidsHead">Kinder</h3>
       <form class="row" id="addKidForm" autocomplete="off">
         <input class="textIn" id="kidName" style="flex:1;min-width:120px" maxlength="40" placeholder="Name, z. B. Clara" required aria-label="Name des Kindes">
         <input class="textIn" id="kidUser" style="flex:1;min-width:120px" maxlength="20" placeholder="Benutzername" autocapitalize="off" spellcheck="false" required aria-label="Benutzername des Kindes">
@@ -36,6 +36,7 @@
       </form>
       <p class="note">Mit „Kind anlegen“ bestätigst du, dass du dazu berechtigt bist und dass der Lernstand deines Kindes gespeichert wird (<a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>).</p>
       <div id="kidMsg" class="note" aria-live="polite"></div>
+      <div id="kidsList" aria-live="polite"><p class="muted">Einen Moment …</p></div>
       <p class="note">Ein weiteres Elternteil lädst du unter <a href="konto.html">Konto</a> ein.</p>
       <p class="note">Das Kind meldet sich in der Lern-App mit Benutzername und PIN an. Der Benutzername ist für alle Familien gemeinsam, ist er schon vergeben, schlagen wir dir Alternativen vor (z. B. clara2). Die PIN musst du dir nicht merken: Mit „PIN ändern“ vergibst du jederzeit eine neue. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist. Anzeigenamen kannst du hier direkt ändern.
         Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.

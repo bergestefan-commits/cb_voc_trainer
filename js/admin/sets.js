@@ -39,7 +39,7 @@ function renderDecks(){
     const st = document.createElement("td");
     if (hasSharing) {
       const label = deckBadge(d, true, namedCount(d), publisherName);
-      if (edit && d.visibility !== "premium") {
+      if (edit && d.visibility !== "premium" && !d.starter) {
         const sb2 = document.createElement("button"); sb2.type = "button"; sb2.id = "deck-shares-" + d.id; sb2.className = "tagBtn";
         sb2.title = "Anzeigen, mit wem das Set geteilt ist"; sb2.innerHTML = tagHtml(label); sb2.onclick = () => openShareList(d); st.append(sb2);
       } else st.innerHTML = tagHtml(label);
@@ -47,10 +47,12 @@ function renderDecks(){
     tr.append(st);
     const td = document.createElement("td"); td.className = "actions";
     const btn = (id, text, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; td.append(b, " "); return b; };
-    if (hasSharing && edit && d.visibility !== "premium") {
+    // Starter-Sets gehören dem Betreiber für alle: hier weder teilen noch löschen (Betreiber-Bereich, Seite Sets)
+    if (d.starter) { const note = document.createElement("span"); note.className = "muted"; note.textContent = "Starter-Set, vom Betreiber verwaltet"; td.append(note); }
+    if (hasSharing && edit && d.visibility !== "premium" && !d.starter) {
       btn("deck-share", "Teilen", "ghost", () => openShare(d));
     }
-    if (edit) {
+    if (edit && !d.starter) {
       const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
         if (n) { deckMsg("Im Set „" + d.name + "“ sind noch " + n + " Wörter. Lösch zuerst die Wörter (Seite „Vokabeln“)."); return; }
         if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }

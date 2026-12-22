@@ -11,7 +11,7 @@ let signedKonto = false;
 function show(...which){
   for (const v of VIEWS_KONTO) $("view-" + v).hidden = !which.includes(v);
   $("logoutBtn").hidden = !signedKonto;
-  const nav = document.getElementById("mainNav"); if (nav) nav.hidden = !which.includes("account");
+  const nav = document.getElementById("mainNav"); if (nav) nav.hidden = !(which.includes("account") || which.includes("delete"));
 }
 function say(el, ok, text){ el.className = "feedback " + (ok ? "ok" : "no"); el.textContent = text; el.hidden = false; }
 // Mails nicht zu schnell hintereinander: kurze Sperre am Knopf (das Limit selbst setzt Supabase)

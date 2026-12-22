@@ -31,13 +31,24 @@
     <button class="btn green" type="button" id="helpDone">Alles klar!</button>
   </div>
 </div>
+<div class="helpOverlay" id="logoutBox" hidden>
+  <div class="sheet helpSheet logoutSheet" role="dialog" aria-modal="true" aria-labelledby="logoutTitle">
+    <h2 id="logoutTitle">Abmelden?</h2>
+    <p id="logoutText"></p>
+    <p class="note">Wenn mehrere Kinder dieses Gerät benutzen: abmelden, dann meldet sich das nächste Kind an.</p>
+    <div class="row">
+      <button class="btn ghost" type="button" id="logoutCancel">Abbrechen</button>
+      <button class="btn danger" type="button" id="logoutGo">Abmelden</button>
+    </div>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div>
       <h1 id="hello">Vokabelheft</h1>
       <div class="sub muted" id="subline">Vokabeln üben, Wort für Wort</div>
     </div>
-    <span class="sync" id="sync" hidden><i></i><span id="syncText"></span></span>
+    <button type="button" class="sync" id="sync" hidden aria-label="Speicherstatus und Abmelden"><i></i><span id="syncText"></span><span class="syncMore" aria-hidden="true">▾</span></button>
   </header>
 
   <!-- LOGIN -->
@@ -196,10 +207,8 @@
     <div class="row">
       <a class="btn green" id="adminLink" href="admin.html" hidden style="text-decoration:none">Zur Verwaltung</a>
       <a class="btn ghost" id="kontoLink" href="konto.html" hidden style="text-decoration:none">Passwort ändern</a>
-      <button class="btn ghost" id="refreshBtn">Neue Vokabeln laden</button>
-      <button class="btn danger" id="logoutBtn">Abmelden</button>
     </div>
-    <p class="note">Wenn mehrere Kinder dieses Gerät benutzen: abmelden, dann meldet sich das nächste Kind an. Beim Abmelden werden deine Daten von diesem Gerät gelöscht. Gespeichert bleibt alles bei uns.</p>
+    <p class="note">Zum Abmelden tippe oben auf „gespeichert“. Neue Vokabeln holt sich die App von selbst, sobald du sie öffnest.</p>
     <div id="lookBox">
       <h3>Mein Look</h3>
       <p class="note" id="lookNext"></p>

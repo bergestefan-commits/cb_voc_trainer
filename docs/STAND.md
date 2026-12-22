@@ -85,7 +85,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | Was | Von → nach | Wann |
 |---|---|---|
 | Login (Benutzername + `@<emailDomain>`, PIN als Passwort) | Browser → Supabase Auth | beim Anmelden |
-| Profil, Sets, Vokabeln, eigener Lernstand, eigene Übungstage | Supabase → Browser → localStorage | beim Start, beim Zurückkehren in die App, per Knopf „Neue Vokabeln laden“ |
+| Profil, Sets, Vokabeln, eigener Lernstand, eigene Übungstage | Supabase → Browser → localStorage | beim Start, beim Zurückkehren in die App und wenn wieder Internet da ist (den Knopf „Neue Vokabeln laden“ gibt es seit 0.61.0 nicht mehr) |
 | Ergebnis jeder Antwort (Richtung, Stufe, Zähler, Zeitpunkt) | Browser → localStorage-Warteschlange → Supabase `progress` (Upsert) | 1,5 s nach der Antwort, beim Verlassen der App, bei „online“ |
 | Tageswerte (gewertete Antworten, Tagesbonus, Tagesaufgabe) | Browser → Warteschlange → Supabase `practice_days` | wie oben |
 | Punkte pro Set und Tag | Browser → Warteschlange → Supabase `deck_days` | wie oben |
@@ -1086,3 +1086,12 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Migration `migration-betreiber.sql` vor dem Deploy von `vokabeln-foto`/`vokabeln-saetze`. Tests: `rules.test.js`, `supabase/tests/betreiber.sql` (lokal gegen Postgres 16 bestanden); Browserprüfung bei 390 und 1100 px (Konten, System, Eltern mit und ohne Freigabe). Nicht geprüft: echter Claude-Lauf, Edge-Function-Deploy.
 - Datenschutz: `datenschutz.html` nennt Anthropic jetzt auch für Konten mit Freigabe und erklärt das KI-Protokoll (Abschnitt 3 und 5); `PRIVACY_VERSION` und die Angabe in der Seite auf 2026-12-23 angehoben, Bestandseltern müssen nicht neu zustimmen (Version wird nur bei der Registrierung gespeichert). Prüfung durch Fachperson bleibt empfohlen.
 - Offen: Laufzeit je Freigabe in der Oberfläche, Gruppen von Konten („Beta-Tester“).
+
+## F69d: Navigation und Darstellung nachgebessert (0.61.0)
+
+- **Abmelden in der Kinder-App:** Die Anzeige „gespeichert“ oben (mit kleinem ▾) ist jetzt antippbar und öffnet einen Dialog „Abmelden?“. Der Dialog meldet nie sofort ab: erst Abbrechen oder Abmelden. Sind noch Ergebnisse nicht hochgeladen, versucht er zuerst `flush()`, zeigt sonst die Anzahl und der Knopf heißt „Trotzdem abmelden“ (verschlechtert sich der Stand zwischen Öffnen und Tippen, kommt erst die Warnung). Die Knöpfe „Abmelden“ im Reiter Ich und „Neue Vokabeln laden“ sind entfernt; die Abmelde-Knöpfe auf der leeren Startseite und beim Laden öffnen denselben Dialog.
+- **Neue Vokabeln:** kommen beim Start, bei der Anmeldung, jedes Mal wenn die App wieder sichtbar wird (nicht mitten in einer Runde) und neu: wenn wieder Internet da ist (`online`, nach dem Hochladen).
+- **Konto** gehört zur Verwaltung: gleiche breite Seite und gleicher Kopf (Betreiber, Zur App, Abmelden), die Navigation bleibt auch in „Konto löschen“ sichtbar.
+- **Betreiber-Seiten:** nur noch das Betreiber-Menü (gleiche Leiste wie die Verwaltung, mit Symbolen), nicht mehr zusätzlich das Verwaltungsmenü; im Kopf Verwaltung, Zur App, Abmelden.
+- **Lernende:** Die Zeile „Kind anlegen“ steht jetzt direkt unter der Überschrift „Kinder“, über den Karten (bei Einzelkonten ohne Kinder-Überschrift).
+- **Sets:** Starter-Sets (`decks.starter`) haben in der Verwaltung weder „Teilen“ noch „Löschen“ noch den Teilen-Dialog, nur den Hinweis „Starter-Set, vom Betreiber verwaltet“. Das ist nur die Oberfläche: Die Datenbank hindert Eltern aus der Familie des Betreibers noch nicht am Löschen oder Zurückziehen eines Starter-Sets (andere Familien sind Nicht-Eigentümer und können es nicht). Ein Ausblenden mit Katalog ist als Feature-Wunsch offen.

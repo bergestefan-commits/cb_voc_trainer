@@ -747,3 +747,7 @@ test("F47: agoText", () => {
   assert.equal(R.agoText("2026-06-22T12:00:00Z", now), "vor 6 Monaten");
   assert.equal(R.agoText("2024-12-20T12:00:00Z", now), "vor 2 Jahren");
 });
+
+test("F69d: Betreiber-Navigation hat Symbole", () => {
+  assert.ok(R.OPERATOR_NAV.every(x => x.icon && x.label && x.href));
+});

@@ -25,14 +25,35 @@ $("loginForm").onsubmit = async e => {
   $("pinIn").value = "";
   await startFor(data.user.id);
 };
-$("logoutBtn").onclick = async () => {
+/* ---------- Abmelden (Dialog über "gespeichert" oben) ---------- */
+// Ein versehentlicher Tipp meldet nie sofort ab: erst fragt der Dialog. Sind noch Ergebnisse nicht hochgeladen (kein Internet),
+// steht das im Dialog und der Knopf heißt "Trotzdem abmelden". Beim Abmelden wird alles Lokale gelöscht (F24).
+let logoutWarned = false;
+function logoutTexts(){
+  const n = pendingCount();
+  $("logoutText").textContent = n
+    ? "Achtung: " + (n === 1 ? "Ein Ergebnis ist" : n + " Ergebnisse sind") + " noch nicht gespeichert, weil gerade kein Internet da ist. Wenn du dich jetzt abmeldest, " + (n === 1 ? "geht es" : "gehen sie") + " verloren."
+    : "Dein Lernstand ist gespeichert. Beim Abmelden werden deine Daten von diesem Gerät gelöscht, bei uns bleibt alles.";
+  $("logoutGo").textContent = n ? "Trotzdem abmelden" : "Abmelden";
+  logoutWarned = n > 0;
+}
+async function openLogout(){
+  logoutTexts();
+  $("logoutBox").hidden = false; document.body.classList.add("noScroll");
+  $("logoutCancel").focus({ preventScroll: true });
+  await flush();      // noch Wartendes versuchen hochzuladen, dann Text neu
+  if (!$("logoutBox").hidden) logoutTexts();
+}
+function closeLogout(){ $("logoutBox").hidden = true; document.body.classList.remove("noScroll"); }
+$("sync").onclick = openLogout;
+$("logoutCancel").onclick = closeLogout;
+$("logoutBox").addEventListener("click", e => { if (e.target === $("logoutBox")) closeLogout(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("logoutBox").hidden) closeLogout(); });
+$("logoutGo").onclick = async () => {
   await flush();
-  if (pendingCount() && !confirmLogoutPending) {
-    confirmLogoutPending = true;
-    $("profileSync").textContent = "Achtung: Es sind noch Ergebnisse nicht gespeichert, weil kein Internet da ist. Nochmal auf „Abmelden“ tippen, um sie zu verwerfen.";
-    return;
-  }
-  confirmLogoutPending = false;
+  // Hat sich der Stand verschlechtert, seit der Dialog offen ist: erst warnen, dann noch einmal bestätigen lassen.
+  if (pendingCount() && !logoutWarned) { logoutTexts(); return; }
+  closeLogout();
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   LS.purgeUsers(null);   // F24: nichts von den Kindern bleibt auf dem Gerät (Queues, Cache, Einstellungen)
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; dueDir = "mixed"; access = {};
@@ -41,7 +62,6 @@ $("logoutBtn").onclick = async () => {
   $("hello").textContent = "Vokabelheft"; $("subline").textContent = "Vokabeln üben, Wort für Wort"; $("sync").hidden = true;
   show("login");
 };
-let confirmLogoutPending = false;
 
 /* ---------- loading data ---------- */
 async function startFor(uid){
@@ -74,7 +94,7 @@ async function startFor(uid){
       ? '<p class="muted">Dir ist noch kein Vokabelset zugewiesen. Frag deine Eltern.</p>'
       : '<p class="muted">Die Vokabeln konnten nicht geladen werden. Beim ersten Mal braucht die App Internet.</p>';
     $("view-loading").insertAdjacentHTML("beforeend", '<button class="btn ghost" id="loadingLogout">Abmelden</button>');
-    $("loadingLogout").onclick = () => $("logoutBtn").onclick();
+    $("loadingLogout").onclick = openLogout;
     show("loading"); return;
   }
   if (online) checkBadges();   // nachträglich verdiente Abzeichen (z. B. nach der Umstellung)
@@ -91,16 +111,7 @@ function afterLoad(){
   maybeShowHelp();   // F38: Erklärung der Belohnungen einmalig zeigen
 }
 
-$("emptyLogout").onclick = () => $("logoutBtn").onclick();
-$("refreshBtn").onclick = async () => {
-  $("refreshBtn").disabled = true; $("refreshBtn").textContent = "Lade …";
-  await flush();
-  const ok = await refreshFromServer();
-  if (ok) ensureDeck();
-  $("refreshBtn").disabled = false; $("refreshBtn").textContent = "Neue Vokabeln laden";
-  $("profileSync").textContent = ok ? "Aktuell: " + vocab.length + " Vokabeln in " + decks.length + (decks.length === 1 ? " Set." : " Sets.") : "Gerade kein Internet. Probier es später nochmal.";
-  applyLook();
-};
+$("emptyLogout").onclick = openLogout;
 
 /* ---------- boot ---------- */
 (async () => {
