@@ -24,7 +24,7 @@ const call = async (who: string | null, body: unknown) => {
   return { status: res.status, body: await res.json() };
 };
 const eq = (a: unknown, b: unknown, msg: string) => { if (a !== b) throw new Error(`${msg}: erwartet ${b}, ist ${a}`); };
-const neu = { action: "kind_anlegen", display_name: "Mia", username: "mia", pin: "123456" };
+const neu = { action: "kind_anlegen", display_name: "Mia", username: "mia", pin: "483915" };
 
 Deno.test("Fremde (nicht angemeldet, falscher Token) werden abgewiesen", async () => {
   reset();
@@ -35,13 +35,13 @@ Deno.test("Fremde (nicht angemeldet, falscher Token) werden abgewiesen", async (
 Deno.test("Kinder dürfen nichts", async () => {
   reset();
   eq((await call("kind-a", neu)).status, 403, "Kind legt an");
-  eq((await call("kind-a", { action: "pin_setzen", user_id: "kind-a", pin: "654321" })).status, 403, "Kind setzt PIN");
+  eq((await call("kind-a", { action: "pin_setzen", user_id: "kind-a", pin: "593726" })).status, 403, "Kind setzt PIN");
   eq((await call("kind-a", { action: "kind_entfernen", user_id: "kind-a" })).status, 403, "Kind entfernt sich");
   eq(db.users.length, 0, "nichts angelegt");
 });
 Deno.test("Eltern wirken nur auf das eigene Konto", async () => {
   reset();
-  eq((await call("eltern-a", { action: "pin_setzen", user_id: "kind-b", pin: "654321" })).status, 403, "fremde PIN");
+  eq((await call("eltern-a", { action: "pin_setzen", user_id: "kind-b", pin: "593726" })).status, 403, "fremde PIN");
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "kind-b" })).status, 403, "fremdes Kind entfernen");
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "eltern-a" })).status, 403, "Elternteil entfernen");
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: "keine-uuid" })).status, 403, "ungültige Id");
@@ -56,7 +56,7 @@ Deno.test("Kind anlegen: Prüfungen und app_metadata", async () => {
   const u = db.users[0];
   eq(u.email, "mia@vokabelheft.local", "E-Mail");
   eq(JSON.stringify(u.app_metadata), JSON.stringify({ account_id: A, role: "kid" }), "app_metadata");
-  eq(u.password, "123456", "PIN als Passwort");
+  eq(u.password, "483915", "PIN als Passwort");
   eq((await call("eltern-a", neu)).status, 409, "doppelter Name im Konto");
   const dup = await call("eltern-b", neu);
   eq(dup.status, 409, "Name in anderem Konto vergeben"); eq(dup.body.code, "vergeben", "Code");
@@ -71,10 +71,16 @@ Deno.test("Höchstens 6 Kinder pro Konto", async () => {
 Deno.test("PIN setzen und Kind entfernen im eigenen Konto", async () => {
   reset();
   eq((await call("eltern-a", { action: "pin_setzen", user_id: "kind-a", pin: "12" })).status, 400, "kurze PIN");
-  const r = await call("eltern-a", { action: "kind_anlegen", display_name: "Mia", username: "mia", pin: "111111" });
+  const r = await call("eltern-a", { action: "kind_anlegen", display_name: "Mia", username: "mia", pin: "385916" });
   const id = r.body.user_id;
-  eq((await call("eltern-a", { action: "pin_setzen", user_id: id, pin: "222222" })).status, 200, "PIN ändern");
-  eq(db.users[0].password, "222222", "neue PIN");
+  eq((await call("eltern-a", { action: "pin_setzen", user_id: id, pin: "716294" })).status, 200, "PIN ändern");
+  eq(db.users[0].password, "716294", "neue PIN");
+  eq((await call("eltern-a", { action: "pin_setzen", user_id: id, pin: "7162948" })).status, 200, "7 Ziffern");
+  eq((await call("eltern-a", { action: "pin_setzen", user_id: id, pin: "716294851" })).status, 400, "9 Ziffern");
+  for (const weak of ["111111", "123456", "654321", "121212", "123123"]) {
+    const w = await call("eltern-a", { action: "pin_setzen", user_id: id, pin: weak });
+    eq(w.status, 422, "schwache PIN " + weak); eq(w.body.code, "pin_abgelehnt", "Code " + weak);
+  }
   eq((await call("eltern-a", { action: "kind_entfernen", user_id: id })).status, 200, "entfernen");
   eq(db.users.length, 0, "Benutzer weg");
   eq((await call("eltern-a", { action: "gibtsnicht" })).status, 400, "unbekannte Aktion");
@@ -97,7 +103,7 @@ Deno.test("F76: Fehler von createUser werden erklärt und protokolliert", async 
     eq((await call("eltern-a", neu)).body.code, "unbekannt", "unbekannter Fehler");
   } finally { console.error = orig; }
   eq(logged.length, 3, "drei Logeinträge");
-  eq(logged.some((l) => l.includes("123456")), false, "PIN nicht im Log");
+  eq(logged.some((l) => l.includes("483915")), false, "PIN nicht im Log");
   eq(logged[0].includes("weak_password"), true, "Grund im Log");
 });
 Deno.test("F76: Kind braucht kid_pending, danach bleibt keine Zeile liegen", async () => {

@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
+  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -557,7 +557,13 @@ test("F43: Benutzername, PIN, Passwort, E-Mail", () => {
   for (const ok of ["abc", "clara_2", "a".repeat(20), "x1y2z3"]) assert.equal(R.usernameOk(ok), true, ok);
   for (const bad of ["ab", "a".repeat(21), "Clara", "cla ra", "clärä", "a-b", ""]) assert.equal(R.usernameOk(bad), false, bad);
   assert.equal(R.pinOk("123456"), true);
-  for (const bad of ["12345", "1234567", "12345a", "", "12 456"]) assert.equal(R.pinOk(bad), false, bad);
+  for (const ok of ["483915", "4839152", "48391527"]) assert.equal(R.pinOk(ok), true, ok);
+  for (const bad of ["12345", "483915271", "12345a", "", "12 456"]) assert.equal(R.pinOk(bad), false, bad);
+  for (const weak of ["000000", "111111", "123456", "654321", "234567", "121212", "696969", "123123", "112233", "1234567", "12345678", "98765432", "11111111"]) assert.equal(R.pinWeak(weak), true, weak);
+  for (const fine of ["483915", "135790", "246810", "4839152", "19910507"]) assert.equal(R.pinWeak(fine), false, fine);
+  assert.equal(R.pinProblem("483915"), null);
+  assert.equal(R.pinProblem("123"), R.PIN_HINT);
+  assert.equal(R.pinProblem("123456"), R.PIN_WEAK_HINT);
   assert.equal(R.passwordOk("12345678"), true);
   assert.equal(R.passwordOk("1234567"), false);
   assert.equal(R.emailOk("mama@example.org"), true);

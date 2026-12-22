@@ -777,7 +777,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 ### Sicherheit und Datenschutz
 
-32. 6-stellige PINs sind kurz; Schutz gegen Durchprobieren kommt nur aus dem Standard-Rate-Limit von Supabase Auth. Die App erzwingt die 6 Stellen nicht.
+32. PINs sind kurz (seit F25 6 bis 8 Ziffern, zu leichte werden abgelehnt); Schutz gegen Durchprobieren kommt nur aus dem Standard-Rate-Limit von Supabase Auth. Offen: Der Server nimmt bei Eltern auch 6 statt 8 Zeichen an (vor F46 neu bewerten).
 33. Die Edge Function erlaubt CORS von jedem Ursprung (geschützt ist sie über den Admin-Check).
 
 ### Veraltete Texte und Altlasten
@@ -1028,6 +1028,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 
 - `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v44.
 - Claude-Modell je Edge Function: Reihenfolge `app_settings.model_foto/model_saetze/model_set` (Betreiber, betreiber.html, Abschnitt „Claude-Modell der KI-Funktionen“) > Secrets `CLAUDE_MODEL_FOTO/_SAETZE/_SET` > `CLAUDE_MODEL` > `claude-sonnet-5-6`. Migration `migration-modell-einstellung.sql`; fehlt die Spalte, fallen die Functions auf Secret/Standard zurück. Bei Haiku wird `effort` nicht gesendet.
+
+## F25: PIN-Länge (0.54.0)
+
+- Kinder-PIN: 6 bis 8 Ziffern (`PIN_MIN`/`PIN_MAX`, `pinOk`), `pinWeak` lehnt eine Ziffer (111111), Folgen (123456, 654321), Wiederholung von 2 oder 3 Ziffern (121212, 123123) und eine kleine Liste ab; `pinProblem` liefert den Hinweistext. Gleiche Regel in der Edge Function `personen` (400 bei falscher Länge, 422 `pin_abgelehnt` bei zu leichter PIN) und im Formular „Kind anlegen“ / „PIN ändern“. Bestehende 6-stellige PINs gehen weiter. Keine Migration, nur `supabase functions deploy personen`.
+- Test: `tests/rules.test.js`, `supabase/tests/personen.test.ts` (Aufruf mit `--import-map=supabase/tests/personen-importmap.json`).
 
 ## F44: Rechtliches und Datenrechte
 
