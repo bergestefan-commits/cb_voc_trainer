@@ -5,6 +5,7 @@
 // 30 Tage danach Löschung (gleicher Code wie "Konto löschen", _shared/konto.ts). Aktivität nach der Mail setzt zurück.
 // Betreiber-Konten werden nie angefasst (die Datenbankfunktion inactive_accounts() schließt sie aus).
 // Body (optional): { "dry_run": true } zählt nur, schickt nichts und löscht nichts.
+//                  { "test_mail": "adresse@beispiel.de" } schickt nur eine Probe-Mail (prüft die SMTP-Einstellungen), sonst nichts.
 // Secrets: CRON_SECRET, SMTP_HOST, SMTP_PORT (465), SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL.
 // Je Lauf höchstens MAX_MAILS Mails und MAX_LOESCHEN Löschungen (Sicherung gegen Fehler in den Regeln).
 // Im Log stehen nur Konto-Ids und Zahlen, keine Namen und keine Adressen.
@@ -47,10 +48,23 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
   const secret = Deno.env.get("CRON_SECRET") ?? "";
   if (!secret || req.headers.get("x-cron-secret") !== secret) return json({ error: "Nicht erlaubt." }, 401);
-  let body: { dry_run?: boolean } = {};
+  let body: { dry_run?: boolean; test_mail?: unknown } = {};
   try { body = await req.json(); } catch { /* leerer Body ist in Ordnung */ }
   const dry = body.dry_run === true;
   const site = (Deno.env.get("SITE_URL") ?? "https://vokabeltrainer.stefanberge.com").replace(/\/$/, "");
+
+  // Probe-Mail: prüft SMTP-Secrets und Absender, ohne ein Konto anzufassen
+  if (body.test_mail !== undefined) {
+    const to = String(body.test_mail).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return json({ error: "Keine gültige E-Mail-Adresse." }, 400);
+    try {
+      await sender()(to, "Probe: Erinnerungs-Mail des Vokabelhefts", "PROBE (kein echter Fall)\n\n" + mailText("Probe", loeschtag(new Date()), site));
+    } catch (e) {
+      console.error("konten_aufraeumen: Probe-Mail", JSON.stringify({ message: String((e as Error).message) }));
+      return json({ error: "Die Probe-Mail konnte nicht gesendet werden. Prüfe SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS und SMTP_FROM.", detail: String((e as Error).message).slice(0, 200) }, 500);
+    }
+    return json({ ok: true, test_mail: true, fehler: 0 });
+  }
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: zeilen, error } = await admin.rpc("inactive_accounts");

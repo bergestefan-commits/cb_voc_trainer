@@ -1049,3 +1049,8 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Edge Function `konten-aufraeumen` (Header `x-cron-secret`, `--no-verify-jwt`, `dry_run`, höchstens 50 Mails und 20 Löschungen je Lauf, Mail per SMTP über `npm:nodemailer`, Adressen von Kindern werden übersprungen; ohne gesendete Mail kein Vermerk, ohne Vermerk nie Löschung). Aufgerufen täglich von `.github/workflows/konten-aufraeumen.yml`; der Zeitplan bleibt Trockenlauf, bis die Repository-Variable `KONTEN_LIVE` = `true` gesetzt ist.
 - Löschen ist jetzt gemeinsamer Code: `supabase/functions/_shared/konto.ts` (`kontoGanzLoeschen`), von `personen` (F83) und der Aufräum-Function genutzt. `personen` muss nach dieser Änderung neu veröffentlicht werden.
 - Einrichtung (Secrets, GitHub-Secrets, Trockenlauf): README, Abschnitt „Inaktive Konten“. Version 0.56.0.
+
+### F44c: Probe-Mail und Fehlermeldung für die Aufräum-Function
+
+- `konten-aufraeumen` kennt zusätzlich `{ "test_mail": "adresse" }`: schickt nur eine Probe-Mail (zur Prüfung der SMTP-Secrets), fasst keine Konten an, meldet SMTP-Fehler mit Status 500. Im Workflow über das Feld „Probe-Mail an diese Adresse“ beim manuellen Start.
+- Der Workflow wird rot, wenn die Function einen Fehler meldet oder `fehler` > 0 in der Antwort steht (GitHub schickt dann eine Mail). Keine App-Dateien geändert, deshalb keine neue Version. Nach der Änderung `supabase functions deploy konten-aufraeumen --no-verify-jwt`.

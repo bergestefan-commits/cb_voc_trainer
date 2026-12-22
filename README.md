@@ -425,6 +425,7 @@ Einrichtung (einmalig, in dieser Reihenfolge):
 3. `supabase functions deploy konten-aufraeumen --no-verify-jwt` und danach `supabase functions deploy personen` (nutzt jetzt gemeinsamen Code aus `_shared/`).
 4. GitHub → Settings → Secrets and variables → Actions: `KONTEN_AUFRAEUMEN_URL` (`https://<projekt>.supabase.co/functions/v1/konten-aufraeumen`) und `CRON_SECRET` (derselbe Wert wie in Supabase).
 5. Nach dem Merge: Actions → „Inaktive Konten aufräumen“ → Run workflow mit „Nur zählen“ (Trockenlauf). Die Antwort zeigt, wie viele Konten gemahnt, gelöscht oder zurückgesetzt würden. (GitHub zeigt den Knopf erst, wenn die Datei auf main liegt.) Der tägliche Zeitplan (03:17 UTC) läuft bis dahin ebenfalls nur als Trockenlauf.
-6. Erst wenn der Trockenlauf passt: Settings → Secrets and variables → Actions → Variables → `KONTEN_LIVE` = `true`. Ab dann verschickt und löscht der Zeitplan wirklich. (GitHub pausiert Zeitpläne, wenn das Repository 60 Tage lang keine Aktivität hat.)
+6. **SMTP prüfen:** Run workflow mit Adresse im Feld „Probe-Mail an diese Adresse“ (z. B. deine eigene). Es geht eine Mail mit dem Betreff „Probe: Erinnerungs-Mail des Vokabelhefts“ raus, sonst passiert nichts. Kommt der Lauf rot zurück, stimmen die SMTP-Secrets nicht. Ein Lauf mit `fehler` > 0 wird ebenfalls rot, dann schickt GitHub dir eine Mail.
+7. Erst wenn der Trockenlauf passt: Settings → Secrets and variables → Actions → Variables → `KONTEN_LIVE` = `true`. Ab dann verschickt und löscht der Zeitplan wirklich. (GitHub pausiert Zeitpläne, wenn das Repository 60 Tage lang keine Aktivität hat.)
 
 Tests: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/konten-aufraeumen.test.ts`, SQL: `supabase/tests/inaktive-konten.sql`.

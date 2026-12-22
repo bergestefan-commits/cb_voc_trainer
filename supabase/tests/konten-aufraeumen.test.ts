@@ -101,3 +101,16 @@ Deno.test("Betreiber-Konten schließt die Datenbankfunktion aus; die Function l�
   const r = await call("geheim");
   eq(r.body.geloescht, 0, "nicht gelöscht"); eq(db.accounts.some((a) => a.id === "faellig"), true, "Konto bleibt");
 });
+
+Deno.test("Probe-Mail: nur mit Geheimnis, prüft die Adresse, meldet SMTP-Fehler, fasst keine Konten an", async () => {
+  reset();
+  eq((await call(null, { test_mail: "a@example.org" })).status, 401, "ohne Geheimnis");
+  eq((await call("geheim", { test_mail: "kaputt" })).status, 400, "ungültige Adresse");
+  const r = await call("geheim", { test_mail: "ich@example.org" });
+  eq(r.status, 200, "ok"); eq(r.body.test_mail, true, "Probe");
+  eq(mails.length, 1, "eine Mail"); eq(mails[0].to, "ich@example.org", "Empfänger"); eq(mails[0].text.startsWith("PROBE"), true, "als Probe gekennzeichnet");
+  eq(db.accounts.length, 5, "keine Konten gelöscht"); eq((db.accounts.find((a) => a.id === "alt") as never as { inactive_notice_at?: string }).inactive_notice_at, undefined, "kein Vermerk");
+  mailFehler = true;
+  const e = await call("geheim", { test_mail: "ich@example.org" });
+  eq(e.status, 500, "SMTP-Fehler wird gemeldet"); eq(String(e.body.error).includes("SMTP_HOST"), true, "Hinweis auf die Einstellungen");
+});
