@@ -38,11 +38,19 @@
           <button class="btn ghost operator-only" type="button" id="exampleBtn">Beispielsätze ergänzen</button>
         </div>
       </div>
+      <div class="row">
+        <input class="textIn" id="vocabSearch" type="search" style="flex:1;min-width:160px" placeholder="Suchen (Fremdwort, Deutsch, Hinweis, Satz)" aria-label="Wörter suchen" autocomplete="off">
+      </div>
       <div class="tablewrap">
-        <table>
+        <table class="rt">
           <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th style="width:90px"></th></tr></thead>
           <tbody id="vocabBody"></tbody>
         </table>
+      </div>
+      <div class="row" id="vocabPager" hidden>
+        <button class="btn ghost small" type="button" id="pagePrev">Zurück</button>
+        <span class="note" id="pageInfo" aria-live="polite"></span>
+        <button class="btn ghost small" type="button" id="pageNext">Weiter</button>
       </div>
       <form class="row" id="addForm" autocomplete="off">
         <input class="textIn" id="addUnit" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
@@ -81,7 +89,7 @@
       </div>
       <div id="importMsg" class="feedback" hidden></div>
       <div class="tablewrap" id="previewWrap" hidden>
-        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th></tr></thead><tbody id="previewBody"></tbody></table>
+        <table class="rt"><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th></tr></thead><tbody id="previewBody"></tbody></table>
       </div>
     </section>
     </div>

@@ -32,13 +32,26 @@ function renderFilter(){
   sel.innerHTML = '<option value="">Alle</option>' + units.map(u => '<option value="' + esc(u) + '">Unit ' + esc(u) + "</option>").join("");
   sel.value = units.includes(cur) ? cur : "";
 }
-$("unitFilter").onchange = renderVocab;
-$("deckFilter").onchange = () => { renderFilter(); renderVocab(); };
+const VOCAB_PAGE = 50;
+let vocabPage = 0;
+$("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
+$("deckFilter").onchange = () => { vocabPage = 0; renderFilter(); renderVocab(); };
+$("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
+$("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
+$("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 let pendingDelete = null;
 function renderVocab(){
   const f = $("unitFilter").value, deck = $("deckFilter").value;
   const inDeck = vocab.filter(v => v.deck === deck);
-  const list = inDeck.filter(v => !f || String(v.unit) === f);
+  const q = ($("vocabSearch").value || "").trim().toLowerCase();
+  const matches = inDeck.filter(v => (!f || String(v.unit) === f) && (!q || [v.en, v.de, v.hint, v.example].some(x => (x || "").toLowerCase().includes(q))));
+  // F69b: höchstens VOCAB_PAGE Wörter pro Seite (die Karten am Handy werden sonst sehr lang)
+  const pages = Math.max(1, Math.ceil(matches.length / VOCAB_PAGE));
+  vocabPage = Math.min(vocabPage, pages - 1);
+  const list = matches.slice(vocabPage * VOCAB_PAGE, (vocabPage + 1) * VOCAB_PAGE);
+  $("vocabPager").hidden = pages <= 1;
+  $("pageInfo").textContent = "Seite " + (vocabPage + 1) + " von " + pages + " (" + matches.length + " Wörter)";
+  $("pagePrev").disabled = vocabPage === 0; $("pageNext").disabled = vocabPage >= pages - 1;
   const L = (curDeck() || {}).lang_name || "Fremdsprache";
   const canEdit = isEditable(curDeck());
   $("addForm").hidden = !canEdit;
