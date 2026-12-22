@@ -46,6 +46,11 @@ Regeln:
 - Ist "en" selbst schon ein Satz, lass "example" leer.
 - Gib zu jeder id aus der Eingabe genau einen Eintrag zurück, die id unverändert.`;
 
+// Modellwahl: nicht im Code, sondern in Supabase-Secrets. Reihenfolge: CLAUDE_MODEL_SAETZE > CLAUDE_MODEL > Standard.
+// Der API-Schlüssel ANTHROPIC_API_KEY bleibt für alle Modelle derselbe.
+const MODEL = (Deno.env.get("CLAUDE_MODEL_SAETZE") ?? "").trim() || (Deno.env.get("CLAUDE_MODEL") ?? "").trim() || "claude-sonnet-5-6";
+// Haiku kennt den Parameter "effort" nicht; für alle anderen Modelle wird er mitgeschickt.
+const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
 Deno.serve(async (req) => {
@@ -74,11 +79,11 @@ Deno.serve(async (req) => {
 
   try {
     const msg = await anthropic.beta.messages.create({
-      model: "claude-opus-5-5",
+      model: MODEL,
       max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: outputConfig(MODEL, { type: "json_schema", schema: SCHEMA }),
       system: system(lang),
       messages: [{ role: "user", content: "Wörter (JSON):\n" + JSON.stringify(input) }],
     } as any);

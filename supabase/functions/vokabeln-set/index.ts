@@ -122,15 +122,20 @@ Regeln:
 const briefText = (b: Brief) => `Thema: ${b.topic}
 Gewünscht: etwa ${b.words} Wörter in ${b.units} Units.${b.notes ? "\nHinweise des Betreibers: " + b.notes : ""}`;
 
+// Modellwahl: nicht im Code, sondern in Supabase-Secrets. Reihenfolge: CLAUDE_MODEL_SET > CLAUDE_MODEL > Standard.
+// Der API-Schlüssel ANTHROPIC_API_KEY bleibt für alle Modelle derselbe.
+const MODEL = (Deno.env.get("CLAUDE_MODEL_SET") ?? "").trim() || (Deno.env.get("CLAUDE_MODEL") ?? "").trim() || "claude-sonnet-5-6";
+// Haiku kennt den Parameter "effort" nicht; für alle anderen Modelle wird er mitgeschickt.
+const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
 async function ask(sys: string, user: string, schema: unknown) {
   const msg = await anthropic.beta.messages.create({
-    model: "claude-opus-5-5",
+    model: MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: "medium", format: { type: "json_schema", schema } },
+    output_config: outputConfig(MODEL, { type: "json_schema", schema }),
     system: sys,
     messages: [{ role: "user", content: user }],
   } as any);
