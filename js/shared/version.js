@@ -1,7 +1,9 @@
 // Vokabelheft – Versionsnummer (einzige Stelle). Wird von allen Seiten und vom Service Worker geladen.
-// Bei jeder Änderung an App-Dateien hier hochzählen: der Cache-Name in sw.js leitet sich daraus ab.
+// Format "Major.Minor.Bugfix": Major = große, nicht abwärtskompatible Umbrüche; Minor = neues Feature (Migration, neue Funktion);
+// Bugfix = Fehlerbehebung oder kleine Korrektur. Bei jeder Änderung an App-Dateien hochzählen (dabei rechts davon auf 0 zurücksetzen):
+// der Cache-Name in sw.js leitet sich daraus ab.
 // Klassisches Skript, ohne Abhängigkeiten (läuft auch im Service Worker per importScripts).
-var APP_VERSION = 49;
+var APP_VERSION = "0.50.0";
 
 (function versionFooter(){
   if (typeof document === "undefined") return;
@@ -13,9 +15,12 @@ var APP_VERSION = 49;
       document.body.appendChild(el);
       // Zeigt, welcher Stand wirklich aus dem Cache des Geräts läuft (kann nach einem Update kurz abweichen).
       if (window.caches && caches.keys) caches.keys().then(keys => {
-        const mine = keys.map(k => /^vokabelheft-db-v(\d+)$/.exec(k)).filter(Boolean).map(m => +m[1]);
-        if (mine.length && Math.max.apply(null, mine) !== APP_VERSION)
-          el.textContent += " (Gerät hat Stand " + Math.max.apply(null, mine) + " – Seite neu laden)";
+        const num = v => v.split(".").map(Number);
+        const cmp = (a, b) => { a = num(a); b = num(b); for (let i = 0; i < 3; i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
+        const mine = keys.map(k => /^vokabelheft-db-v(\d+(?:\.\d+){0,2})$/.exec(k)).filter(Boolean).map(m => m[1]);
+        const newest = mine.sort(cmp).pop();
+        if (newest && cmp(newest, APP_VERSION) !== 0)
+          el.textContent += " (Gerät hat Stand " + newest + " – Seite neu laden)";
       }).catch(() => {});
     }catch(e){}
   }
