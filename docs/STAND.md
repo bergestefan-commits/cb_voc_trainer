@@ -1027,3 +1027,4 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 ## F82: Passwort ändern mit Kontrolle
 
 - `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v44.
+- Claude-Modell je Edge Function: Reihenfolge `app_settings.model_foto/model_saetze/model_set` (Betreiber, betreiber.html, Abschnitt „Claude-Modell der KI-Funktionen“) > Secrets `CLAUDE_MODEL_FOTO/_SAETZE/_SET` > `CLAUDE_MODEL` > `claude-sonnet-5-6`. Migration `migration-modell-einstellung.sql`; fehlt die Spalte, fallen die Functions auf Secret/Standard zurück. Bei Haiku wird `effort` nicht gesendet.

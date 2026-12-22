@@ -122,20 +122,28 @@ Regeln:
 const briefText = (b: Brief) => `Thema: ${b.topic}
 Gewünscht: etwa ${b.words} Wörter in ${b.units} Units.${b.notes ? "\nHinweise des Betreibers: " + b.notes : ""}`;
 
-// Modellwahl: nicht im Code, sondern in Supabase-Secrets. Reihenfolge: CLAUDE_MODEL_SET > CLAUDE_MODEL > Standard.
-// Der API-Schlüssel ANTHROPIC_API_KEY bleibt für alle Modelle derselbe.
-const MODEL = (Deno.env.get("CLAUDE_MODEL_SET") ?? "").trim() || (Deno.env.get("CLAUDE_MODEL") ?? "").trim() || "claude-sonnet-5-6";
+// Modellwahl, Reihenfolge: Einstellung des Betreibers (betreiber.html, app_settings.model_set) > Secret CLAUDE_MODEL_SET
+// > Secret CLAUDE_MODEL > Standard. Der API-Schlüssel ANTHROPIC_API_KEY bleibt für alle Modelle derselbe.
+// deno-lint-ignore no-explicit-any
+async function modelFor(sb: any): Promise<string> {
+  try {
+    const { data } = await sb.from("app_settings").select("model_set").eq("id", true).maybeSingle();
+    const v = data?.model_set;
+    if (typeof v === "string" && /^claude-[a-z0-9.-]{1,60}$/.test(v.trim())) return v.trim();
+  } catch (_e) { /* Spalte fehlt (Migration nicht gelaufen) oder nicht lesbar: Secret/Standard */ }
+  return (Deno.env.get("CLAUDE_MODEL_SET") ?? "").trim() || (Deno.env.get("CLAUDE_MODEL") ?? "").trim() || "claude-sonnet-5-6";
+}
 // Haiku kennt den Parameter "effort" nicht; für alle anderen Modelle wird er mitgeschickt.
 const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
-async function ask(sys: string, user: string, schema: unknown) {
+async function ask(model: string, sys: string, user: string, schema: unknown) {
   const msg = await anthropic.beta.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: outputConfig(MODEL, { type: "json_schema", schema }),
+    output_config: outputConfig(model, { type: "json_schema", schema }),
     system: sys,
     messages: [{ role: "user", content: user }],
   } as any);
@@ -165,17 +173,18 @@ Deno.serve(async (req) => {
   const brief = cleanBrief(body?.brief);
   if (!brief) return json({ error: "Thema und Sprache fehlen." }, 400);
   const mode = body?.mode;
+  const model = await modelFor(sb);
 
   try {
     if (mode === "entwurf") {
-      const out = cleanDraft(await ask(system(brief), briefText(brief), DRAFT_SCHEMA));
+      const out = cleanDraft(await ask(model, system(brief), briefText(brief), DRAFT_SCHEMA));
       if (!out) throw new Fail("Der Entwurf war leer oder zu groß. Versuch es nochmal.", 502);
       return json({ draft: out });
     }
     if (mode === "aendern") {
       const cur = cleanDraft(body?.draft), instruction = str(body?.instruction, 1000);
       if (!cur || !instruction) return json({ error: "Entwurf oder Anweisung fehlt." }, 400);
-      const out = cleanDraft(await ask(system(brief),
+      const out = cleanDraft(await ask(model, system(brief),
         briefText(brief) + "\n\nAktueller Entwurf (JSON):\n" + JSON.stringify(cur) +
         "\n\nAnweisung des Betreibers: " + instruction +
         "\n\nGib den vollständigen neuen Entwurf zurück. Was die Anweisung nicht betrifft, bleibt unverändert.", DRAFT_SCHEMA));
@@ -194,7 +203,7 @@ Melde nur echte Probleme, jeweils zu einem Wort ("en" so wie im Entwurf, "unit" 
 - für Kinder unpassender Inhalt (nur bei Zielgruppe Kinder)
 - Beispielsatz unnatürlich oder passt nicht zum Wort
 Ist alles in Ordnung, gib eine leere Liste zurück. Keine Stilfragen, keine Lob-Einträge.`;
-      const out = await ask(sys, "Entwurf (JSON):\n" + JSON.stringify(cur), CHECK_SCHEMA);
+      const out = await ask(model, sys, "Entwurf (JSON):\n" + JSON.stringify(cur), CHECK_SCHEMA);
       const findings = (Array.isArray(out.findings) ? out.findings : []).slice(0, 100).map((f: any) => ({
         unit: str(f?.unit, TEXT_MAX), en: str(f?.en, TEXT_MAX), problem: str(f?.problem, 300), suggestion: str(f?.suggestion, 300),
       })).filter((f: { problem: string }) => f.problem);

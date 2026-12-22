@@ -95,6 +95,18 @@
       </div></div>
     </section>
 
+    <section class="sheet" id="modelSheet">
+      <h2>Claude-Modell der KI-Funktionen</h2>
+      <p class="note">Welches Modell die drei Funktionen benutzen. Der API-Schlüssel bleibt derselbe. „Standard“ nimmt das Secret der Funktion in Supabase, sonst Sonnet 5.6. Sonnet ist der gute Mittelweg, Haiku ist am günstigsten, Opus am stärksten und teuersten. Wirkt beim nächsten Aufruf.</p>
+      <form id="modelForm" autocomplete="off">
+        <div class="tablewrap"><table>
+          <thead><tr><th>Funktion</th><th>Modell</th><th>Eigener Modellname</th></tr></thead>
+          <tbody id="modelBody"></tbody>
+        </table></div>
+        <div class="row"><button class="btn ghost small" type="submit">Speichern</button> <span class="note" id="modelMsg" aria-live="polite"></span></div>
+      </form>
+    </section>
+
     <section class="sheet" id="wsDecksSheet">
       <h2>Eigene Sets und Starter-Sets</h2>
       <p class="note">Starter-Sets sind für alle Familien sichtbar und dienen zum Ausprobieren. Sie werden niemandem automatisch zugewiesen; Eltern weisen sie ihren Kindern selbst zu. Der Anbietername steht beim Starter-Set.</p>

@@ -174,6 +174,8 @@ Die Funktion musst du dafür nicht neu deployen. Den Schlüssel nie in `config.j
 
 **Claude-Modell einstellen (ohne Codeänderung):** Das Modell der Funktionen steht in Supabase-Secrets (**Edge Functions → Secrets**), der API-Schlüssel `ANTHROPIC_API_KEY` bleibt für alle Modelle derselbe. Gemeinsam für alle drei Funktionen: `CLAUDE_MODEL`, z. B. `claude-sonnet-5-6` (Standard, wenn nichts gesetzt ist), `claude-haiku-5-5` (günstig) oder `claude-opus-5-6` (stärker, teurer). Pro Funktion überschreibt das: `CLAUDE_MODEL_FOTO` (vokabeln-foto), `CLAUDE_MODEL_SAETZE` (vokabeln-saetze), `CLAUDE_MODEL_SET` (vokabeln-set). Per CLI: `supabase secrets set CLAUDE_MODEL_SET=claude-opus-5-6`. Ein Secret wirkt nach kurzer Zeit, ein neues Deploy ist nur einmal nötig (Code mit der Einstellung). Ein falscher Modellname führt zu einer Fehlermeldung in der Verwaltung.
 
+**Modell im Betreiber-Bereich einstellen:** Einmalig `supabase/migration-modell-einstellung.sql` im SQL Editor ausführen und die drei Funktionen neu deployen. Danach steht auf `betreiber.html` der Abschnitt „Claude-Modell der KI-Funktionen“: pro Funktion Standard, Sonnet 5.6, Haiku 5.5, Opus 5.6 oder ein eigener Modellname. Die Einstellung gilt vor den Secrets; „Standard“ nimmt wieder das Secret bzw. Sonnet 5.6.
+
 Das Foto wird nirgends gespeichert, auch nicht in Supabase. Anthropic verarbeitet es nur für die Antwort.
 Nur Admins können die Funktion nutzen.
 
