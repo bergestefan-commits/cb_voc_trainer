@@ -15,5 +15,5 @@ Kein Rechtsrat. Die Texte in `impressum.html` und `datenschutz.html` sind Entwü
 | United Domains | SMTP-Versand | Auftragsverarbeitungsvertrag im Kundenmenü abschließen und ablegen. |
 | Anthropic | nur Betreiber-Import (Fotos von Buchseiten) | DPA ist Teil der Commercial Terms; Stand mit Datum ablegen. Es gehen keine Konto- oder Kinderdaten dorthin. |
 
-## Noch nicht gebaut
-- Automatisches Löschen inaktiver Konten (24 Monate, vorher Erinnerungs-E-Mail): braucht Mailversand per Function und einen Zeitplan. Der Satz dazu kommt erst in die Datenschutzerklärung, wenn es das gibt.
+## Inaktive Konten (F44b)
+Konten ohne Anmeldung und Übung seit 24 Monaten bekommen eine Erinnerungs-Mail und werden 30 Tage später gelöscht (Regeln: `supabase/functions/_shared/inaktiv.ts`). Betreiber-Konten sind ausgenommen. Einrichtung im README, Abschnitt „Inaktive Konten“. Wegen der neuen Aussage in der Datenschutzerklärung (Abschnitt 6) erst live nehmen, wenn Function, Secrets und Zeitplan laufen. Die Version der Erklärung (`PRIVACY_VERSION`) blieb 2026-12-22 (Ergänzung ohne neue Datenarten); bei Bedarf anheben.

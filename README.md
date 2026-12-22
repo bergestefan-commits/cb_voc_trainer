@@ -413,3 +413,17 @@ Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERRO
 - Migration: `supabase/migration-datenschutz.sql` im SQL Editor ausführen (neue Spalte `profiles.consent_version`, `handle_new_user()` ersetzt), danach `supabase functions deploy personen` (neue Aktion `daten_export`), dann die neue App-Version veröffentlichen. Ohne Migration schlägt die Registrierung fehl (die App sendet die Version mit).
 - Konto-Seite (`konto.html`): „Meine Daten“ lädt alle Daten des eigenen Kontos als JSON (nicht für Betreiber-Konten).
 - Tests: `node --test "tests/*.test.js"`, Function: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts`, SQL: `supabase/tests/registrierung.sql`.
+
+
+## Inaktive Konten (F44b)
+
+Konten, die 24 Monate lang niemand benutzt hat (keine Anmeldung, keine Übung), bekommen eine Erinnerungs-E-Mail an alle Eltern und werden 30 Tage später samt Kindern, Lernstand und eigenen Sets gelöscht (geteilte Sets gehen wie bei „Konto löschen“ an den Betreiber). Wer sich in der Zwischenzeit anmeldet oder übt, bleibt. Betreiber-Konten werden nie angefasst. Je Lauf höchstens 50 Mails und 20 Löschungen.
+
+Einrichtung (einmalig, in dieser Reihenfolge):
+1. `supabase/migration-inaktive-konten.sql` im SQL Editor ausführen (zuerst lokal, dann live).
+2. Secrets der Function setzen (Dashboard → Edge Functions → Secrets oder `supabase secrets set`): `CRON_SECRET` (langer Zufallswert), `SMTP_HOST` (`smtps.udag.de`), `SMTP_PORT` (`465`), `SMTP_USER`, `SMTP_PASS` (Zugang von noreply@stefanberge.com bei United Domains), `SMTP_FROM` (z. B. `Vokabelheft <noreply@stefanberge.com>`), optional `SITE_URL` (Standard `https://vokabeltrainer.stefanberge.com`).
+3. `supabase functions deploy konten-aufraeumen --no-verify-jwt` und danach `supabase functions deploy personen` (nutzt jetzt gemeinsamen Code aus `_shared/`).
+4. GitHub → Settings → Secrets and variables → Actions: `KONTEN_AUFRAEUMEN_URL` (`https://<projekt>.supabase.co/functions/v1/konten-aufraeumen`) und `CRON_SECRET` (derselbe Wert wie in Supabase).
+5. Actions → „Inaktive Konten aufräumen“ → Run workflow mit „Nur zählen“ (Trockenlauf). Die Antwort zeigt, wie viele Konten gemahnt, gelöscht oder zurückgesetzt würden. Danach läuft es täglich um 03:17 UTC von selbst (GitHub pausiert Zeitpläne, wenn das Repository 60 Tage lang keine Aktivität hat).
+
+Tests: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/konten-aufraeumen.test.ts`, SQL: `supabase/tests/inaktive-konten.sql`.
