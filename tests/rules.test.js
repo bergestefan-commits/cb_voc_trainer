@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -681,4 +681,13 @@ test("F44: Rechtsseiten sind im Service Worker und im Footer verlinkt", () => {
   assert.ok(sw.includes('"impressum.html"') && sw.includes('"datenschutz.html"'));
   const v = fs.readFileSync(path.join(__dirname, "..", "js/shared/version.js"), "utf8");
   assert.ok(v.includes("impressum.html") && v.includes("datenschutz.html"));
+});
+
+test("F24: userKeysToPurge wählt nur personenbezogene Schlüssel der eigenen Umgebung", () => {
+  const keys = ["vh.auth", "vh.env", "vh.u.a1.progress", "vh.u.a1.queue", "vh.u.b2.profile", "vh.u.b2.unitsoff.englisch",
+    "vh.u.a1.migrated", "vh.profiles", "vh.p.x", "vh.test.u.a1.progress", "other", null];
+  same(R.userKeysToPurge(keys, "vh.", null), ["u.a1.progress", "u.a1.queue", "u.b2.profile", "u.b2.unitsoff.englisch"]);
+  same(R.userKeysToPurge(keys, "vh.", "a1"), ["u.b2.profile", "u.b2.unitsoff.englisch"]);
+  same(R.userKeysToPurge(keys, "vh.test.", null), ["u.a1.progress"]);
+  same(R.userKeysToPurge(undefined, "vh.", null), []);
 });

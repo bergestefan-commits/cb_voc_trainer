@@ -705,7 +705,7 @@ Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben kompl
 - `flush()` lädt 1,5 s nach der letzten Antwort hoch, außerdem beim Verlassen/Verstecken der App, beim Ereignis „online“, am Rundenende, beim Abbrechen und vor dem Abmelden.
 - Upload als Upsert, nacheinander: `progress` (`user_id, word_id, direction`), `practice_days` (`profile_id, datum`), `deck_days` (`profile_id, datum, deck_id`), `badges` (`profile_id, badge_key`, mit „ignore duplicates“: ein vorhandenes Abzeichen behält sein Datum).
 - Nach Erfolg werden nur die Einträge aus der Warteschlange entfernt, die sich während des Uploads nicht geändert haben (Vergleich der Objekt-Identität).
-- Statusanzeige („N wartet auf Internet“), Profiltext und Abmelde-Warnung zählen **alle vier** Warteschlangen (Fix 16). Abmelden mit Wartendem: erst Warnung, beim zweiten Tippen werden die Warteschlangen verworfen.
+- Statusanzeige („N wartet auf Internet“), Profiltext und Abmelde-Warnung zählen **alle vier** Warteschlangen (Fix 16). Abmelden mit Wartendem: erst Warnung, beim zweiten Tippen werden die Ergebnisse verworfen.
 
 ### Konflikte
 
@@ -759,7 +759,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 17. „Letzter gewinnt“ pro Zeile, keine Zusammenführung von Zählern (siehe Abschnitt 7). Mehrere Geräte pro Kind können Punkte/Zähler verlieren; seit Phase 2 betrifft das auch `deck_days`.
 18. Läuft gerade ein Upload, wird ein weiterer `flush()` übersprungen; Ergebnisse bleiben dann bis zum nächsten Anlass (nächste Antwort, App verlassen, online) in der Warteschlange.
 19. Kinder-App und Verwaltung teilen sich die Sitzung (`vh.auth`). Meldet sich der Admin auf dem Kinder-iPad in der Verwaltung an, ist er auch in der Kinder-App angemeldet (und umgekehrt beim Abmelden).
-20. Nach dem Abmelden bleiben Profil, Vokabeln und Lernstand des Kindes im localStorage des Geräts.
+20. (F24, erledigt) Beim Abmelden (Kinder-App und Verwaltung) löscht `LS.purgeUsers(null)` alle `u.<uid>.*`-Schlüssel (außer dem Merkzeichen `migrated`); beim Start löscht `startFor` zusätzlich Reste anderer Personen. Folge: Der nächste Login braucht Internet; lokale Einstellungen (abgewählte Units, Übungsart, `helpseen`, `newday`, `freeday`) beginnen neu. Auswahl der Schlüssel: `userKeysToPurge` in `rules.js`. Reste der alten Lokalversion (`profiles`, `p.<id>`) bleiben.
 
 ### Datenmodell und Admin
 
@@ -1034,5 +1034,5 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Neue statische Seiten `impressum.html` und `datenschutz.html` (Entwurfstexte, **gelbe Platzhalter** für Anschrift, E-Mail, Bundesland; Texte vor der offenen Beta prüfen lassen). `version.js` hängt „Impressum · Datenschutz · Version X“ als Footer an jede Seite; beide Seiten stehen im Service-Worker-Cache. Checkliste für Verträge und Platzhalter: `docs/RECHTLICHES.md`.
 - Einwilligung: `PRIVACY_VERSION` (rules.js, Format JJJJ-MM-TT) muss der Angabe in `datenschutz.html` entsprechen (Test). Die Registrierung sendet `consent_version`; `profiles.consent_version` bleibt bei bestehenden Personen leer. Der Haken verlinkt die Erklärung, bei „Kind anlegen“ steht ein kurzer Hinweis (kein eigener Haken, kein Zeitstempel für Kinder).
 - Datenexport: `konto.html` → „Meine Daten“ → Function `personen`, Aktion `daten_export`: Konto, Personen des Kontos mit Lernstand, Übungstagen, Punkten je Set, Abzeichen, Set-Zuweisungen, Ranglisten, eigene Sets mit Vokabeln (Kinder-E-Mail-Adressen, Passwörter und PINs nie; weitere Eltern nur mit Namen; Betreiber-Konten ausgenommen). Seitenweise Abfrage wegen der 1000-Zeilen-Grenze, die Datei baut der Browser.
-- Migration `migration-datenschutz.sql` (Spalte + `handle_new_user()`), danach `supabase functions deploy personen`. Tests: `rules.test.js`, `personen.test.ts` (2 neue Fälle), `registrierung.sql`. Version 0.53.0.
+- Migration `migration-datenschutz.sql` (Spalte + `handle_new_user()`), danach `supabase functions deploy personen`. Tests: `rules.test.js`, `personen.test.ts` (2 neue Fälle), `registrierung.sql`. Version 0.55.0.
 - Nicht gebaut: automatisches Löschen inaktiver Konten nach 24 Monaten mit Erinnerungs-E-Mail (Stefans Wunsch, braucht Mailversand und Zeitplan, eigener PR); erneute Zustimmung bei geänderter Erklärung.
