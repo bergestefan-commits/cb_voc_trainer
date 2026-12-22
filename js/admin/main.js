@@ -23,7 +23,7 @@ $("loginForm").onsubmit = async e => {
   if (error) { $("loginError").textContent = "Anmeldung fehlgeschlagen. Benutzername oder Passwort prüfen."; $("loginError").hidden = false; return; }
   $("pwIn").value = ""; boot(data.user.id);
 };
-$("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); me = null; $("who").textContent = "Vokabelheft"; show("login"); };
+$("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); LS.purgeUsers(null); me = null; $("who").textContent = "Vokabelheft"; show("login"); };
 
 // Passwort vergessen, Anmelde-Link und neues Passwort liegen seit F78 auf konto.html.
 // Alte Links aus Mails (F43) zeigten hierher: dorthin weiterreichen.

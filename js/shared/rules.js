@@ -614,3 +614,22 @@ function wsBrief(f){
     words, units, notes: String(f.notes || "").trim().slice(0, 400)
   };
 }
+
+// F24: Welche lokalen Schlüssel gehören zu Personen und müssen beim Abmelden weg?
+// allKeys = alle Schlüssel des localStorage, prefix = Speicher-Präfix ("vh." bzw. "vh.test."),
+// keepUid = Person, die gerade angemeldet bleibt (null beim Abmelden: niemand).
+// Zurück kommen die Schlüssel ohne Präfix. Nicht betroffen: Schlüssel anderer Präfixe, geräteweite
+// Schlüssel (auth, env), Reste der alten Lokalversion (profiles, p.<id>) und das Merkzeichen "migrated"
+// (nur ein Haken, damit die Übernahme-Frage nicht wiederkommt).
+function userKeysToPurge(allKeys, prefix, keepUid){
+  const out = [];
+  for (const full of allKeys || []) {
+    if (typeof full !== "string" || !full.startsWith(prefix)) continue;
+    const k = full.slice(prefix.length);
+    const m = /^u\.([^.]+)\.(.+)$/.exec(k);
+    if (!m || m[2] === "migrated") continue;
+    if (keepUid && m[1] === keepUid) continue;
+    out.push(k);
+  }
+  return out;
+}
