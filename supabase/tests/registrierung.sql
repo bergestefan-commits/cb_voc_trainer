@@ -30,11 +30,12 @@ begin
   -- 1. Gültiger Familien-Code: Konto und Profil entstehen, Code ist verbraucht
   u := gen_random_uuid();
   insert into auth.users (id, email, raw_user_meta_data) values (u, 'Clara.Mama@example.org',
-    '{"invite_code":"voka-aaaa-aaaa","display_name":"Mia","consent":"true"}');
+    '{"invite_code":"voka-aaaa-aaaa","display_name":"Mia","consent":"true","consent_version":"2026-12-22"}');
   select * into pr from public.profiles where id = u;
   if pr.id is null then raise exception 'Profil fehlt nach gültigem Code'; end if;
   if pr.role <> 'parent' or pr.is_operator then raise exception 'Selbstregistrierung muss parent und kein Betreiber sein'; end if;
   if pr.consent_at is null then raise exception 'Einwilligungs-Zeitstempel fehlt'; end if;
+  if pr.consent_version is distinct from '2026-12-22' then raise exception 'Version des Datenschutztextes (F44) fehlt: %', pr.consent_version; end if;
   if pr.display_name <> 'Mia' or pr.username <> 'claramama' then raise exception 'Name/Benutzername falsch: % / %', pr.display_name, pr.username; end if;
   select * into ac from public.accounts where id = pr.account_id;
   if ac.type <> 'family' or ac.name <> 'Familie Mia' or ac.invite_code <> 'VOKA-AAAA-AAAA' then raise exception 'Konto falsch: %', row_to_json(ac); end if;
@@ -52,7 +53,8 @@ begin
 
   -- 3. Einzelperson
   u := gen_random_uuid();
-  insert into auth.users (id, email, raw_user_meta_data) values (u, 'solo@example.org', '{"invite_code":"VOKA-BBBB-BBBB","display_name":"Solo","consent":"true"}');
+  insert into auth.users (id, email, raw_user_meta_data) values (u, 'solo@example.org', '{"invite_code":"VOKA-BBBB-BBBB","display_name":"Solo","consent":"true","consent_version":"bösartig"}');
+  if (select consent_version from public.profiles where id = u) is not null then raise exception 'Ungültige Version darf nicht gespeichert werden (F44)'; end if;
   select a.type, a.name into t, cd from public.profiles p join public.accounts a on a.id = p.account_id where p.id = u;
   if t <> 'single' or cd <> 'Solo' then raise exception 'Einzelkonto falsch: % %', t, cd; end if;
 

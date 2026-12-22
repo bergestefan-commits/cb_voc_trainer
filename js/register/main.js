@@ -34,14 +34,14 @@ $("regForm").onsubmit = async e => {
   if (!name) return formError("Bitte gib deinen Namen an.");
   if (!emailOk(mail) || mail.endsWith(".local")) return formError("Bitte gib eine echte E-Mail-Adresse an.");
   if (!passwordOk(pw)) return formError("Das Passwort braucht mindestens " + PASSWORD_MIN + " Zeichen.");
-  if (!$("consentIn").checked) return formError("Bitte bestätige den Haken zu den Datenschutzhinweisen.");
+  if (!$("consentIn").checked) return formError("Bitte bestätige den Haken zu den Datenschutzerklärung.");
   await checkCode();
   if (!codeKind) return formError("Der Einladungscode ist ungültig oder abgelaufen.");
   $("regBtn").disabled = true;
   const { data, error } = await sb.auth.signUp({
     email: mail, password: pw,
     options: { emailRedirectTo: new URL("admin.html", location.href).href,
-      data: { invite_code: normalizeInviteCode($("codeIn").value), display_name: name, consent: "true" } }
+      data: { invite_code: normalizeInviteCode($("codeIn").value), display_name: name, consent: "true", consent_version: PRIVACY_VERSION } }
   });
   $("regBtn").disabled = false;
   if (error) {

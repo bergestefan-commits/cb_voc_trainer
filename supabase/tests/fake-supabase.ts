@@ -1,17 +1,19 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string; is_operator?: boolean };
-export const db = { settings: {} as Record<string, unknown>, accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
+export const db = { tables: {} as Record<string, Record<string, unknown>[]>, settings: {} as Record<string, unknown>, accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
-  let list = rows.slice(); let head = false; let count = false;
+  let list = rows.slice(); let head = false; let count = false; let rng: [number, number] | null = null;
   const q: any = {
     select(_cols: string, o?: { count?: string; head?: boolean }) { head = !!o?.head; count = !!o?.count; return q; },
     eq(k: string, v: unknown) { list = list.filter((r) => r[k] === v); return q; },
     in(k: string, v: unknown[]) { list = list.filter((r) => v.includes(r[k])); return q; },
+    order() { return q; },
+    range(a: number, b: number) { rng = [a, b]; return q; },
     limit(n: number) { list = list.slice(0, n); return q; },
     maybeSingle() { return Promise.resolve({ data: list[0] ?? null, error: null }); },
-    then(res: (v: unknown) => unknown) { return Promise.resolve({ data: head ? null : list, count: count ? list.length : null, error: null }).then(res); },
+    then(res: (v: unknown) => unknown) { const out = rng ? list.slice(rng[0], rng[1] + 1) : list; return Promise.resolve({ data: head ? null : out, count: count ? list.length : null, error: null }).then(res); },
   };
   return q;
 }
@@ -65,6 +67,6 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
     } : t === "deck_shares" ? { select: () => query(db.shares as unknown as Record<string, unknown>[]) } : t === "kid_pending" ? {
       delete: () => ({ eq: (_k: string, v: string) => { db.pending = db.pending.filter((x) => x.email !== v); return Promise.resolve({ error: null }); } }),
       insert: (row: { email: string; nonce: string; account_id: string }) => { db.pending.push(row); return Promise.resolve({ error: null }); },
-    } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : t === "app_settings" ? [db.settings] : []) as unknown as Record<string, unknown>[]),
+    } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : t === "app_settings" ? [db.settings] : db.tables[t] ?? []) as unknown as Record<string, unknown>[]),
   };
 }
