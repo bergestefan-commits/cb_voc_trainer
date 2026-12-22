@@ -849,6 +849,11 @@ alter table public.app_settings add constraint app_settings_model_fmt check (
 create or replace function public.decks_guard()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- F90: Starter-Sets verwaltet nur der Betreiber (löschen, ändern, zurückziehen); Eltern, auch aus der Familie des Betreibers, nicht
+  if tg_op in ('UPDATE', 'DELETE') and not public.is_operator() and auth.uid() is not null then
+    if old.starter then raise exception 'Starter-Sets verwaltet der Betreiber.' using errcode = '42501'; end if;
+  end if;
+
   if tg_op = 'DELETE' then
     if exists (select 1 from public.deck_access da join public.profiles p on p.id = da.user_id
                where da.deck_id = old.id and p.account_id <> old.owner_account) then
@@ -928,6 +933,9 @@ begin
   if not public.can_edit_deck(p_deck) then raise exception 'Das ist nicht dein Set.' using errcode = '42501'; end if;
   if exists (select 1 from public.decks where id = p_deck and visibility = 'premium') then
     raise exception 'Premium-Sets können nicht geteilt werden.' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.decks where id = p_deck and starter) and not public.is_operator() then
+    raise exception 'Starter-Sets verwaltet der Betreiber.' using errcode = '42501';
   end if;
   delete from public.share_attempts where created_at < now() - interval '1 day';
   if (select count(*) from public.share_attempts where account_id = acc and created_at > now() - interval '1 hour') >= 10 then

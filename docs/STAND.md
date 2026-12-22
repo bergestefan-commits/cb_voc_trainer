@@ -1086,3 +1086,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Migration `migration-betreiber.sql` vor dem Deploy von `vokabeln-foto`/`vokabeln-saetze`. Tests: `rules.test.js`, `supabase/tests/betreiber.sql` (lokal gegen Postgres 16 bestanden); Browserprüfung bei 390 und 1100 px (Konten, System, Eltern mit und ohne Freigabe). Nicht geprüft: echter Claude-Lauf, Edge-Function-Deploy.
 - Datenschutz: `datenschutz.html` nennt Anthropic jetzt auch für Konten mit Freigabe und erklärt das KI-Protokoll (Abschnitt 3 und 5); `PRIVACY_VERSION` und die Angabe in der Seite auf 2026-12-23 angehoben, Bestandseltern müssen nicht neu zustimmen (Version wird nur bei der Registrierung gespeichert). Prüfung durch Fachperson bleibt empfohlen.
 - Offen: Laufzeit je Freigabe in der Oberfläche, Gruppen von Konten („Beta-Tester“).
+
+## F90: Starter-Sets nur durch den Betreiber (0.61.1)
+
+- Datenbank: `decks_guard()` lehnt für Nicht-Betreiber bei Sets mit `starter = true` Löschen und jedes Ändern ab (auch Zurückziehen, Umbenennen); `share_deck_with_code()` lehnt das Teilen ab. Gilt auch für Eltern in der Familie des Betreibers, denen das Set mit gehört. Migration `migration-starter-schutz.sql`, Test `supabase/tests/starter-schutz.sql` (schlägt mit der alten Fassung fehl, mit der neuen besteht er).
+- Oberfläche: Betreiber → Sets hat bei Starter-Sets jetzt „Löschen“ (nur leere Sets, zwei Klicks; andere Familien, die das Set nutzen, blockieren das Löschen wie bisher). In der Verwaltung hatten Starter-Sets schon kein „Teilen“ und „Löschen“ (F69d).
+- Nicht geschützt: Wörter in Starter-Sets bearbeiten (Seite Vokabeln) können Eltern in der Familie des Betreibers noch.
