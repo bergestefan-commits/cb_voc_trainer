@@ -641,6 +641,18 @@ function wsRows(draft, deckId, takenIds){
   }
   return rows;
 }
+// Gleichartige Befunde zusammenfassen: gleicher Text (z. B. "Steht schon im Set „X“.") wird eine Zeile mit der Wortliste.
+// list: [{ unit, en, text }]. Rückgabe: [{ text, n, words: [...], shown: [...] }], Reihenfolge des ersten Auftretens.
+// Ab 2 gleichen Befunden (n > 1) zeigt "shown" höchstens max Wörter.
+function wsGroup(list, max){
+  const lim = max || 6, order = [], by = new Map();
+  for (const x of list || []) {
+    let g = by.get(x.text);
+    if (!g) { g = { text: x.text, n: 0, words: [] }; by.set(x.text, g); order.push(g); }
+    g.n++; if (x.en) g.words.push(x.en);
+  }
+  return order.map(g => ({ text: g.text, n: g.n, words: g.words, shown: g.words.slice(0, lim) }));
+}
 // Brief für Claude: bereinigt und begrenzt die Eingaben aus dem Formular.
 function wsBrief(f){
   const lang = WS_LANGS.find(l => l.lang === f.lang) || WS_LANGS[0];

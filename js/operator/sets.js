@@ -62,7 +62,8 @@ $("premiumForm").onsubmit = async e => {
 /* ---------- Set-Werkstatt (F70) ---------- */
 let wsDraft = null, wsBriefData = null, wsRounds = 0, wsBusy = false;
 $("wsLang").innerHTML = WS_LANGS.map(l => '<option value="' + esc(l.lang) + '">' + esc(l.lang_name) + "</option>").join("");
-const wsMsg = t => { $("wsMsg").textContent = t || ""; };
+// Meldung oben (beim Formular) und unten (bei den Knöpfen), damit sie nach dem Scrollen nicht übersehen wird
+const wsMsg = t => { $("wsMsg").textContent = t || ""; $("wsMsg2").textContent = t || ""; };
 async function wsCall(body){
   const { data, error } = await sb.functions.invoke("vokabeln-set", { body });
   if (error) {
@@ -114,8 +115,14 @@ function wsRender(){
 }
 function wsFindings(errors, warns, extra){
   const ul = $("wsFindings"); ul.innerHTML = "";
-  const add = (cls, label, x) => { const li = document.createElement("li"); li.className = cls; li.textContent = label + (x.en ? x.en + ": " : "") + x.text; ul.append(li); };
-  errors.forEach(x => add("err", "Fehler: ", x)); warns.forEach(x => add("warn", "Hinweis: ", x)); (extra || []).forEach(x => add("ai", "Claude: ", x));
+  const add = (cls, label, g) => {
+    const li = document.createElement("li"); li.className = cls;
+    // gleichartige Befunde sind zusammengefasst: "12 Wörter: Steht schon im Set …: a, b, c …"
+    li.textContent = g.n > 1 ? label + g.n + " Wörter: " + g.text + " (" + g.shown.join(", ") + (g.words.length > g.shown.length ? ", …" : "") + ")"
+                             : label + (g.words[0] ? g.words[0] + ": " : "") + g.text;
+    ul.append(li);
+  };
+  wsGroup(errors).forEach(g => add("err", "Fehler: ", g)); wsGroup(warns).forEach(g => add("warn", "Hinweis: ", g)); wsGroup(extra).forEach(g => add("ai", "Claude: ", g));
   if (!errors.length && !warns.length && !(extra || []).length) { const li = document.createElement("li"); li.textContent = "Keine Auffälligkeiten."; ul.append(li); }
 }
 $("wsForm").onsubmit = async e => {
@@ -172,20 +179,23 @@ $("wsSave").onclick = async () => {
     const lang = WS_LANGS.find(l => l.lang === wsBriefData.lang);
     const ins = await sb.from("decks").insert({ id, name: wsDraft.name, lang: lang.lang, lang_name: lang.lang_name,
       sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1, level: wsBriefData.level, topic: wsBriefData.topic || null, audience: wsBriefData.audience });
-    if (ins.error) { wsMsg("Konnte das Set nicht anlegen: " + ins.error.message + (ins.error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : "")); return; }
-    const rows = wsRows(wsDraft, id, []);
+    if (ins.error) { wsMsg("Das Set wurde nicht gespeichert. Konnte das Set nicht anlegen: " + ins.error.message + (ins.error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : "")); return; }
+    // Vokabel-Ids tragen das Präfix des Kontos und gelten für alle Sets des Kontos: bestehende Ids dürfen nicht doppelt vergeben werden
+    const pre = vocabIdPrefix(id), taken2 = [];
+    if (pre) { const old = await fetchAll(() => sb.from("vocab").select("id").like("id", pre + "%").order("id")); if (old.error) throw new Error(old.error.message); (old.data || []).forEach(v => taken2.push(v.id)); }
+    const rows = wsRows(wsDraft, id, taken2);
     for (let i = 0; i < rows.length; i += 100) {
       const v = await sb.from("vocab").insert(rows.slice(i, i + 100));
       if (v.error) {
         await sb.from("decks").delete().eq("id", id);
-        wsMsg("Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql aus." : ""));
+        wsMsg("Das Set wurde nicht gespeichert. Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql aus." : ""));
         return;
       }
     }
     wsMsg("Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei.");
     wsDraft = null; wsRender(); $("wsFindings").innerHTML = "";
     await load();
-  } catch (err) { wsMsg("Fehler: " + err.message); }
+  } catch (err) { wsMsg("Das Set wurde nicht gespeichert. Fehler: " + err.message); }
   finally { wsBusySet(false); }
 };
 

@@ -9,7 +9,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ wsCheck, wsRows, wsBrief, wsWordCount, WS_MAX_WORDS, WS_LANGS, deckBadge })", ctx);
+const R = vm.runInContext("({ wsCheck, wsRows, wsBrief, wsWordCount, wsGroup, WS_MAX_WORDS, WS_LANGS, deckBadge })", ctx);
 const J = x => JSON.parse(JSON.stringify(x));
 
 const word = (en, de, example) => ({ en, de, hint: "", example: example === undefined ? "I like the " + en + "." : example });
@@ -87,4 +87,21 @@ test("Nomen mit Artikel: im Beispielsatz reicht das Nomen", () => {
   assert.deepEqual(J(R.wsCheck(ok).warns), []);
   const bad = draft([{ name: "A", words: [word("el gato", "Katze", "Veo un perro."), ...five(["b1", "b2", "b3", "b4"])] }]);
   assert.ok(R.wsCheck(bad).warns.some(w => /nicht im Beispielsatz/.test(w.text)));
+});
+
+test("wsGroup: gleichartige Befunde zusammenfassen, Reihenfolge bleibt, Liste gekürzt", () => {
+  const list = [];
+  for (let i = 0; i < 10; i++) list.push({ unit: "A", en: "w" + i, text: "Steht schon im Set „X“." });
+  list.push({ unit: "A", en: "x", text: "Ohne Beispielsatz." }, { unit: "A", en: "y", text: "Ohne Beispielsatz." }, { unit: "", en: "", text: "Unit hat 1 Wörter" });
+  const g = J(R.wsGroup(list, 3));
+  assert.equal(g.length, 3);
+  assert.equal(g[0].n, 10); assert.deepEqual(g[0].shown, ["w0", "w1", "w2"]); assert.equal(g[0].words.length, 10);
+  assert.equal(g[1].n, 2); assert.equal(g[2].n, 1); assert.deepEqual(g[2].words, []);
+  assert.deepEqual(J(R.wsGroup(null)), []);
+});
+
+test("wsRows: bestehende Ids anderer Sets desselben Kontos werden nicht doppelt vergeben", () => {
+  const d = draft([{ name: "Basics", words: [word("ciao", "Hallo"), word("grazie", "Danke")] }]);
+  const rows = J(R.wsRows(d, "a7f3-neu", ["a7f3-ubasics-ciao", "a7f3-ubasics-grazie", "a7f3-ubasics-grazie-2"]));
+  assert.deepEqual(rows.map(r => r.id), ["a7f3-ubasics-ciao-2", "a7f3-ubasics-grazie-3"]);
 });
