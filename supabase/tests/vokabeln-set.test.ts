@@ -75,3 +75,10 @@ Deno.test("Fehler von Claude werden verständlich gemeldet", async () => {
   eq((await call("op", { mode: "entwurf", brief })).status, 422, "Ablehnung");
   reply.stop = "max_tokens"; eq((await call("op", { mode: "entwurf", brief })).status, 422, "zu lang");
 });
+
+Deno.test("Standardmodell ohne Secret, effort gesetzt", async () => {
+  reset();
+  await call("op", { mode: "entwurf", brief });
+  eq(calls[0].model, "claude-sonnet-5-6", "Standard");
+  eq((calls[0].output_config as { effort?: string }).effort, "medium", "effort");
+});

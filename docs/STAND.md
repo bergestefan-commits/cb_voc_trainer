@@ -38,7 +38,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 
 - **Hosting:** GitHub Pages, Branch `main`, Root-Verzeichnis. Eigene Domain über die Datei `CNAME`. Kein Build-Schritt, kein Paketmanager, kein Framework. Deploy = Push.
 - **Backend:** Supabase (Postgres + Auth + Edge Functions). Der Browser spricht nur mit Supabase. Es gibt keine weiteren Drittanbieter-Anfragen aus dem Browser (keine CDNs, Fonts, Analytics).
-- **KI:** Nur die Edge Function `vokabeln-foto` ruft serverseitig die Claude-API auf (Modell `claude-opus-5-5`). Der API-Schlüssel liegt als Supabase-Secret, nie im Repository.
+- **KI:** Nur die Edge Function `vokabeln-foto` ruft serverseitig die Claude-API auf (Modell `claude-sonnet-5-6 (einstellbar)`). Der API-Schlüssel liegt als Supabase-Secret, nie im Repository.
 
 ### Dateien
 
@@ -939,7 +939,7 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 
 ### Neu seit F70 (Set-Werkstatt, nur Betreiber)
 - Migration `supabase/migration-set-werkstatt.sql` (auch in `schema.sql`): `decks.starter` (nur Betreiber, nur bei für alle freigegebenen Sets, fällt beim Zurückziehen weg), `level` (A1–B2), `topic`, `audience` (`kinder`/`erwachsene`), `reviewed_at`; `app_settings.publisher_name` (Standard „Vokabelheft“, nur Betreiber ändert). `decks_guard()` ersetzt. Test: `supabase/tests/werkstatt.sql`.
-- Edge Function `vokabeln-set` (Betreiber, `claude-opus-5-5`, JSON-Schema): Aufträge `entwurf` (Brief → Set), `aendern` (Entwurf + Anweisung → neuer Entwurf) und `pruefen` (Gegenprüfung, Befunde pro Wort). Speichert nichts. Grenzen: 60 Wörter, 8 Units. Test: `supabase/tests/vokabeln-set.test.ts` (deno, Ersatz-Clients).
+- Edge Function `vokabeln-set` (Betreiber, `claude-sonnet-5-6 (einstellbar)`, JSON-Schema): Aufträge `entwurf` (Brief → Set), `aendern` (Entwurf + Anweisung → neuer Entwurf) und `pruefen` (Gegenprüfung, Befunde pro Wort). Speichert nichts. Grenzen: 60 Wörter, 8 Units. Test: `supabase/tests/vokabeln-set.test.ts` (deno, Ersatz-Clients).
 - `betreiber.html`: Abschnitt „Set-Werkstatt“ (Brief, editierbare Tabelle, Chat mit höchstens 10 Runden, „Prüfen“, „Als Entwurf speichern“ als privates Set des Betreiberkontos) und „Eigene Sets und Starter-Sets“ (freigeben, Starter-Set, zurückziehen mit Rückfrage, Anbietername).
 - Regeln in `rules.js` (getestet in `tests/werkstatt.test.js`): `WS_*`, `wsBrief`, `wsCheck` (Fehler: leer, Dubletten, zu lang, zu viele Wörter; Hinweise: kein/langer Beispielsatz, Wort fehlt im Satz, kleine Unit, steht schon in anderem Set), `wsRows` (stabile Ids mit Set-Präfix); `deckBadge` zeigt „Starter-Set von <Anbieter>“.
 - Festlegungen (Stefan): Sprachen Englisch/Spanisch/Französisch/Italienisch, Zielgruppe Kinder oder Erwachsene; keine automatische Zuweisung an Kinder, Starter-Sets legt der Betreiber fest; Starter-Sets kann jeder nutzen (zum Ausprobieren). Nach dem Veröffentlichen sollen Wörter nur ergänzt oder korrigiert werden (Ids stabil); Löschen löscht den Lernstand.
