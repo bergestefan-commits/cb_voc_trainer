@@ -13,6 +13,7 @@
 // Antwort: { ok: true, ... } oder { error: "Text" } mit passendem Status.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { kontoGanzLoeschen } from "../_shared/konto.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -151,30 +152,9 @@ Deno.serve(async (req) => {
       if (error) { console.error("konto_loeschen: Person", JSON.stringify({ message: error.message })); return json({ error: "Das Konto konnte nicht gelöscht werden." }, 500); }
       return json({ ok: true, ganz: false });
     }
-    // Letzter Elternteil: erst die Kinder, dann die Sets des Kontos, dann die Person, zuletzt das Konto selbst.
-    const { data: kids } = await admin.from("profiles").select("id").eq("account_id", me.account_id).eq("role", "kid");
-    for (const k of kids ?? []) {
-      const { error } = await admin.auth.admin.deleteUser(k.id);
-      if (error) { console.error("konto_loeschen: Kind", JSON.stringify({ message: error.message })); return json({ error: "Das Konto konnte nicht vollständig gelöscht werden. Nichts weiter ist passiert; versuch es noch einmal." }, 500); }
-    }
-    // Sets: private ohne Mitnutzer werden gelöscht. Geteilte (für alle freigegeben, Premium oder an Familien weitergegeben)
-    // gehen an das Betreiber-Konto, damit der Lernstand anderer Familien nicht verschwindet.
-    const { data: decks } = await admin.from("decks").select("id,visibility").eq("owner_account", me.account_id);
-    const { data: shares } = await admin.from("deck_shares").select("deck_id").in("deck_id", (decks ?? []).map((d: { id: string }) => d.id));
-    const sharedIds = new Set((shares ?? []).map((x: { deck_id: string }) => x.deck_id));
-    const { data: op } = await admin.from("profiles").select("account_id").eq("is_operator", true).limit(1).maybeSingle();
-    for (const d of decks ?? []) {
-      const toOp = () => admin.from("decks").update({ owner_account: op!.account_id }).eq("id", d.id);
-      const canMove = !!op?.account_id && op.account_id !== me.account_id;
-      let r = (d.visibility !== "private" || sharedIds.has(d.id)) && canMove ? await toOp() : await admin.from("decks").delete().eq("id", d.id);
-      // Der Datenbank-Wächter lehnt das Löschen ab, wenn eine andere Familie das Set noch lernt: dann geht es an den Betreiber
-      if (r.error && r.error.code === "23503" && canMove) r = await toOp();
-      if (r.error) { console.error("konto_loeschen: Set", JSON.stringify({ id: d.id, message: r.error.message })); return json({ error: "Die Sets des Kontos konnten nicht aufgeräumt werden. Versuch es noch einmal." }, 500); }
-    }
-    const { error: uerr2 } = await admin.auth.admin.deleteUser(me.id);
-    if (uerr2) { console.error("konto_loeschen: Person", JSON.stringify({ message: uerr2.message })); return json({ error: "Das Konto konnte nicht gelöscht werden." }, 500); }
-    const { error: aerr } = await admin.from("accounts").delete().eq("id", me.account_id);
-    if (aerr) console.error("konto_loeschen: Konto-Zeile", JSON.stringify({ message: aerr.message }));
+    // Letzter Elternteil: ganzes Konto (Kinder, Sets, Person, Konto-Zeile), gemeinsamer Code mit der Aufräum-Function (F44b)
+    const res = await kontoGanzLoeschen(admin, me.account_id);
+    if (!res.ok) return json({ error: res.fehler }, 500);
     return json({ ok: true, ganz: true, kinder: z.kinder });
   }
 

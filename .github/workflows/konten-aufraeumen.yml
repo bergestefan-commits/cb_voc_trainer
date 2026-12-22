@@ -1,0 +1,31 @@
+# F44b: ruft täglich die Edge Function "konten-aufraeumen" auf (Erinnerungs-Mail nach 24 Monaten ohne Nutzung, Löschung 30 Tage später).
+# Einrichtung: README, Abschnitt "Inaktive Konten". Nötige Repository-Secrets: KONTEN_AUFRAEUMEN_URL, CRON_SECRET.
+# Von Hand testen: Actions -> "Inaktive Konten aufräumen" -> Run workflow, "Nur zählen" angehakt (schickt nichts, löscht nichts).
+# Der Zeitplan läuft nach dem Merge zunächst nur als Trockenlauf. Scharf wird er erst mit der Variable KONTEN_LIVE = true
+# (Settings -> Secrets and variables -> Actions -> Variables).
+name: Inaktive Konten aufräumen
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Nur zählen (keine Mails, kein Löschen)"
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  aufraeumen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Function aufrufen
+        env:
+          URL: ${{ secrets.KONTEN_AUFRAEUMEN_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+          # Zeitplan: bleibt Trockenlauf, bis die Repository-Variable KONTEN_LIVE auf "true" steht. Von Hand: nach Haken "Nur zählen".
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || (vars.KONTEN_LIVE == 'true' && 'false' || 'true') }}
+        run: |
+          test -n "$URL" && test -n "$SECRET" || { echo "Secrets KONTEN_AUFRAEUMEN_URL und CRON_SECRET fehlen"; exit 1; }
+          curl --silent --show-error --fail-with-body --max-time 120 -X POST "$URL" \
+            -H "x-cron-secret: $SECRET" -H "Content-Type: application/json" \
+            -d "{\"dry_run\": $DRY}"
