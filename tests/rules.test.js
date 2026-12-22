@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -705,4 +705,12 @@ test("F69: Navigation der Eltern-Seiten", () => {
   same(R.navItemsFor(null), []);
   assert.ok(R.PARENT_NAV.every(x => x.href.endsWith(".html") && x.label && x.icon));
   assert.equal(new Set(R.PARENT_NAV.map(x => x.id)).size, R.PARENT_NAV.length);
+});
+
+test("F69c: Navigation der Betreiber-Seiten nur für den Betreiber", () => {
+  same(R.operatorNavFor({ role: "parent", is_operator: true }).map(x => x.id), ["konten", "einladungen", "sets", "system"]);
+  same(R.operatorNavFor({ role: "parent", is_operator: false }), []);
+  same(R.operatorNavFor({ role: "kid", is_operator: true }), []);
+  same(R.operatorNavFor(null), []);
+  assert.equal(new Set(R.OPERATOR_NAV.map(x => x.id)).size, R.OPERATOR_NAV.length);
 });

@@ -35,6 +35,21 @@ function renderParentNav(profile, pageId){
   for (const el of document.querySelectorAll(".operator-only")) el.hidden = !profile.is_operator;
 }
 
+// Zweite Zeile nur für die Betreiber-Seiten: Konten, Einladungen, Sets, System.
+function renderOperatorNav(profile, pageId){
+  const old = document.getElementById("opNav"); if (old) old.remove();
+  const items = operatorNavFor(profile);
+  if (!items.length) return;
+  const nav = document.createElement("nav");
+  nav.id = "opNav"; nav.className = "opNav"; nav.setAttribute("aria-label", "Betreiber");
+  for (const it of items) {
+    const a = document.createElement("a"); a.href = it.href; a.id = "opnav-" + it.id; a.textContent = it.label;
+    if (it.id === pageId) a.setAttribute("aria-current", "page");
+    nav.append(a);
+  }
+  (document.getElementById("mainNav") || document.querySelector("header")).insertAdjacentElement("afterend", nav);
+}
+
 function parentInject(){
   if ($("view-login")) return;
   const area = $("adminArea");
@@ -53,17 +68,22 @@ function parentInject(){
 
 async function parentEnter(uid){
   const { data, error } = await sb.from("profiles").select("id,username,display_name,role,account_id,is_operator").eq("id", uid).single();
-  if (error || !data || !isParentRole(data.role)) { parentShow("denied"); return; }
+  if (error || !data || !isParentRole(data.role) || (parentOpts.operatorOnly && !data.is_operator)) {
+    $("view-denied").querySelector("p").textContent = parentOpts.operatorOnly ? "Diese Seite ist nur für den Betreiber der App." : "Dieses Konto ist kein Elternkonto. Die Verwaltung ist nur für Eltern.";
+    parentShow("denied"); return;
+  }
   $("who").textContent = "Angemeldet als " + data.display_name;
   parentShow("admin");
   renderParentNav(data, parentOpts.page);
+  if (parentOpts.operatorPage) renderOperatorNav(data, parentOpts.operatorPage);
   await parentOpts.onReady(data);
 }
 
-// opts = { page: id aus PARENT_NAV, onReady: async profile => … }
+// opts = { page: id aus PARENT_NAV, onReady: async profile => …, operatorPage?: id aus OPERATOR_NAV (Betreiber-Seiten), operatorOnly?: true }
 async function parentBoot(opts){
   parentOpts = opts;
   parentInject();
+  if (opts.operatorOnly) $("view-login").querySelector("h2").textContent = "Als Betreiber anmelden";
   $("loginForm").onsubmit = async e => {
     e.preventDefault();
     const u = $("userIn").value.trim().toLowerCase();
@@ -75,7 +95,7 @@ async function parentBoot(opts){
   };
   $("logoutBtn").onclick = async () => {
     await sb.auth.signOut({ scope: "local" }); LS.purgeUsers(null);
-    $("who").textContent = "Vokabelheft"; const nav = document.getElementById("mainNav"); if (nav) nav.remove();
+    $("who").textContent = "Vokabelheft"; for (const id of ["mainNav", "opNav"]) { const n = document.getElementById(id); if (n) n.remove(); }
     document.body.classList.remove("hasNav"); parentShow("login");
   };
   // Alte Links aus Mails (F43) zeigten hierher: Passwort-Zurücksetzen liegt seit F78 auf konto.html.
@@ -86,3 +106,27 @@ async function parentBoot(opts){
   const { data } = await sb.auth.getSession();
   if (data && data.session) parentEnter(data.session.user.id); else parentShow("login");
 }
+
+/* ---------- Tabellen als Karten am Handy (F69b) ---------- */
+// Tabellen mit class="rt" werden unter 720 px zu Karten (style.css). Jede Zelle trägt dafür ihre Spaltenüberschrift als data-label.
+// Liegt in parent.js, damit Eltern- und Betreiber-Seiten es nutzen. Die Beschriftung läuft von selbst bei jeder Änderung des tbody, die Render-Funktionen müssen nichts davon wissen.
+function labelCells(table){
+  const heads = [...table.querySelectorAll("thead th")].map(th => th.textContent.trim());
+  for (const tr of table.querySelectorAll("tbody tr")) {
+    let col = 0;
+    for (const td of tr.children) {
+      const span = td.colSpan || 1;
+      if (span === 1 && td.dataset.label !== (heads[col] || "")) td.dataset.label = heads[col] || "";
+      col += span;
+    }
+  }
+}
+document.addEventListener("DOMContentLoaded", () => {
+  for (const table of document.querySelectorAll("table.rt")) {
+    const body = table.tBodies[0]; if (!body) continue;
+    const run = () => labelCells(table);
+    new MutationObserver(run).observe(body, { childList: true });
+    new MutationObserver(run).observe(table.tHead, { childList: true, subtree: true, characterData: true });
+    run();
+  }
+});

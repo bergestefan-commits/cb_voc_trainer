@@ -347,7 +347,7 @@ Wer `migration-ebenen.sql` oder `migration-freischaltungen.sql` noch einmal ausf
 
 Eltern und Einzelpersonen registrieren sich selbst mit einem **Einladungscode** (`registrieren.html`), Kinder legen die Eltern in der Verwaltung an.
 
-**Ablauf:** Du erzeugst auf `betreiber.html` unter „Einladungscodes“ einen Code (Familie oder Einzelperson, Nutzungen, Gültigkeit, Notiz) und schickst den Link
+**Ablauf:** Du erzeugst auf `betreiber-einladungen.html` (Betreiber, Reiter „Einladungen“) einen Code (Familie oder Einzelperson, Nutzungen, Gültigkeit, Notiz) und schickst den Link
 (`…/registrieren.html?code=VOKA-XXXX-XXXX`). Wer ihn einlöst, gibt Name, E-Mail, Passwort und den Haken zu den Datenschutzhinweisen an, bestätigt die E-Mail und meldet sich in `admin.html` an
 (E-Mail oder Benutzername und Passwort, „Passwort vergessen?“ schickt einen Link). Dort legt das Elternteil Kinder an (Name, Benutzername, PIN mit 6 bis 8 Ziffern (zu leichte wie 123456 oder 111111 lehnt `pinWeak` ab), höchstens 6 Kinder, Konstante `MAX_KINDER`),
 ändert PINs, entfernt Kinder und lädt über „Elternteil einladen“ ein zweites Elternteil ein (Code für eine Person, 14 Tage). Kinder melden sich wie bisher in der App an.
@@ -393,7 +393,7 @@ Die lokale Supabase (`supabase start`) verschickt **keine echten Mails**. Alles,
 **Einrichten (einmalig):** `supabase/migration-sets-eigentuemer.sql` im SQL Editor ausführen, **zuerst im Test, dann live, bevor** die neue App online geht (setzt F41 voraus, ist idempotent).
 Bestehende Sets gehören danach dem ältesten Konto (Familie Berge) und bleiben privat. Jedes Konto bekommt einen 8-stelligen **Konto-Code** (ganz oben in der Verwaltung).
 Jedes Elternteil kann eigene Sets anlegen und pflegen. **Teilen** mit einer anderen Familie geht über deren Konto-Code und wirkt sofort (nur lesen, die andere Familie kann es ausblenden, 10 Fehlversuche pro Stunde). **Für alle freigeben** kann zunächst nur der Betreiber; den Antrag für alle Eltern schaltest du auf `betreiber.html` ein (`app_settings.share_all_parents`), dann prüfst du die Anträge dort.
-Anträge, Premium-Sets und Freischaltungen pro Konto pflegt der Betreiber auf `betreiber.html` (Link „Betreiber“ oben in der Verwaltung). Wer die Migration noch nicht eingespielt hat, sieht die Verwaltung wie vorher.
+Anträge, Premium-Sets und Freischaltungen pro Konto pflegt der Betreiber auf den Betreiber-Seiten `betreiber.html` (Konten, Freischaltungen) und `betreiber-sets.html` (Anträge, Premium) (Link „Betreiber“ oben in der Verwaltung). Wer die Migration noch nicht eingespielt hat, sieht die Verwaltung wie vorher.
 Wer `migration-konten.sql` noch einmal ausführt, muss danach `migration-sets-eigentuemer.sql` erneut ausführen.
 Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/sets.sql`
 

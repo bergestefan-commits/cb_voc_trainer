@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Vokabelheft Betreiber</title>
+<title>Vokabelheft Betreiber Konten</title>
 <link rel="stylesheet" href="style.css">
 <link rel="apple-touch-icon" href="icon-180.png">
 </head>
@@ -11,7 +11,7 @@
 <div class="wrap wide">
   <header>
     <div>
-      <h1>Betreiber</h1>
+      <h1>Konten</h1>
       <div class="sub muted" id="who">Vokabelheft</div>
     </div>
     <div class="row">
@@ -20,125 +20,7 @@
     </div>
   </header>
 
-  <section id="view-login" class="sheet" hidden>
-    <h2>Als Betreiber anmelden</h2>
-    <form id="loginForm" class="row">
-      <div class="field"><label class="label" for="userIn">Benutzername</label>
-        <input class="textIn" id="userIn" autocomplete="username" autocapitalize="off" required></div>
-      <div class="field"><label class="label" for="pwIn">Passwort</label>
-        <input class="textIn" id="pwIn" type="password" autocomplete="current-password" required></div>
-      <button class="btn" type="submit" id="loginBtn">Anmelden</button>
-    </form>
-    <div class="feedback no" id="loginError" hidden></div>
-  </section>
-
-  <section id="view-denied" class="sheet" hidden>
-    <h2>Kein Zugriff</h2>
-    <p class="muted">Diese Seite ist nur für den Betreiber der App.</p>
-  </section>
-
-  <div id="opArea" hidden style="display:flex;flex-direction:column;gap:18px">
-    <section class="sheet" id="invitesSheet">
-      <h2>Einladungscodes</h2>
-      <p class="note">Mit einem Code registrieren sich Eltern oder Einzelpersonen selbst (registrieren.html). Du schickst ihnen den Link. <b>Vor der offenen Beta die Platzhalter in impressum.html und datenschutz.html ausfüllen (gelb markiert) und die Texte prüfen lassen.</b></p>
-      <form class="row" id="inviteForm" autocomplete="off">
-        <select class="chip" id="inviteKind" aria-label="Art"><option value="family">Familie (neues Familienkonto)</option><option value="single">Einzelperson (neues Konto)</option></select>
-        <label class="note">Nutzungen <input class="textIn" id="inviteUses" type="number" min="1" max="1000" value="1" style="max-width:80px"></label>
-        <label class="note">Gültig (Tage, 0 = unbefristet) <input class="textIn" id="inviteDays" type="number" min="0" max="365" value="30" style="max-width:80px"></label>
-        <input class="textIn" id="inviteNote" style="flex:1;min-width:140px" maxlength="120" placeholder="Notiz, z. B. Freundin von Clara" aria-label="Notiz">
-        <button class="btn" type="submit" id="inviteGo">Code erzeugen</button>
-      </form>
-      <div id="inviteMsg" class="note" aria-live="polite"></div>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Code</th><th>Art</th><th class="num">Genutzt</th><th>Gültig bis</th><th>Notiz</th><th>Status</th><th>Eingelöst von</th><th style="width:230px"></th></tr></thead>
-          <tbody id="invitesBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="sheet" id="wsSheet">
-      <h2>Set-Werkstatt</h2>
-      <p class="note">Claude schreibt einen Vorschlag für ein Set, du verfeinerst ihn im Chat, prüfst ihn und speicherst ihn als privaten Entwurf. Erst „Für alle freigeben“ macht ihn sichtbar. Die Wörter gehen dabei an die Claude-API (keine Personendaten).</p>
-      <form class="row" id="wsForm" autocomplete="off">
-        <input class="textIn" id="wsTopic" style="flex:2;min-width:180px" maxlength="60" placeholder="Thema, z. B. Essen und Trinken" aria-label="Thema" required>
-        <select class="chip" id="wsLang" aria-label="Sprache"></select>
-        <select class="chip" id="wsLevel" aria-label="Niveau"><option>A1</option><option>A2</option><option>B1</option><option>B2</option></select>
-        <select class="chip" id="wsAudience" aria-label="Zielgruppe"><option value="kinder">Kinder</option><option value="erwachsene">Erwachsene</option></select>
-        <label class="note">Wörter <input class="textIn" id="wsWords" type="number" min="10" max="60" value="50" style="max-width:80px"></label>
-        <label class="note">Units <input class="textIn" id="wsUnits" type="number" min="1" max="8" value="4" style="max-width:70px"></label>
-        <input class="textIn" id="wsNotes" style="flex:1;min-width:180px" maxlength="400" placeholder="Hinweise (optional), z. B. nur Nomen und Verben" aria-label="Hinweise">
-        <button class="btn" type="submit" id="wsGo">Entwurf erstellen</button>
-      </form>
-      <div id="wsMsg" class="note" aria-live="polite"></div>
-      <div id="wsDraft" hidden><div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
-        <div class="row">
-          <input class="textIn" id="wsName" style="flex:1;min-width:200px" maxlength="80" aria-label="Name des Sets" placeholder="Name des Sets">
-          <span class="note" id="wsCount"></span>
-        </div>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th>Fremdwort</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th><th style="width:70px"></th></tr></thead>
-            <tbody id="wsBody"></tbody>
-          </table>
-        </div>
-        <form class="row" id="wsChat" autocomplete="off">
-          <input class="textIn" id="wsInstr" style="flex:1;min-width:220px" maxlength="1000" placeholder="Nachricht an Claude, z. B. „mehr Verben“ oder „Unit 2 einfacher“" aria-label="Nachricht an Claude">
-          <button class="btn" type="submit" id="wsSend">Senden</button>
-          <span class="note" id="wsRounds"></span>
-        </form>
-        <div class="row">
-          <button class="btn ghost" type="button" id="wsCheckBtn">Prüfen</button>
-          <button class="btn" type="button" id="wsSave">Als Entwurf speichern</button>
-        </div>
-        <ul id="wsFindings" class="note" style="margin:0;padding-left:20px"></ul>
-      </div></div>
-    </section>
-
-    <section class="sheet" id="modelSheet">
-      <h2>Claude-Modell der KI-Funktionen</h2>
-      <p class="note">Welches Modell die drei Funktionen benutzen. Der API-Schlüssel bleibt derselbe. „Standard“ nimmt das Secret der Funktion in Supabase, sonst Sonnet 5.6. Sonnet ist der gute Mittelweg, Haiku ist am günstigsten, Opus am stärksten und teuersten. Wirkt beim nächsten Aufruf.</p>
-      <form id="modelForm" autocomplete="off">
-        <div class="tablewrap"><table>
-          <thead><tr><th>Funktion</th><th>Modell</th><th>Eigener Modellname</th></tr></thead>
-          <tbody id="modelBody"></tbody>
-        </table></div>
-        <div class="row"><button class="btn ghost small" type="submit">Speichern</button> <span class="note" id="modelMsg" aria-live="polite"></span></div>
-      </form>
-    </section>
-
-    <section class="sheet" id="wsDecksSheet">
-      <h2>Eigene Sets und Starter-Sets</h2>
-      <p class="note">Starter-Sets sind für alle Familien sichtbar und dienen zum Ausprobieren. Sie werden niemandem automatisch zugewiesen; Eltern weisen sie ihren Kindern selbst zu. Der Anbietername steht beim Starter-Set.</p>
-      <form class="row" id="pubForm" autocomplete="off">
-        <label class="note">Anbietername <input class="textIn" id="pubName" maxlength="40" style="max-width:260px"></label>
-        <button class="btn ghost small" type="submit">Speichern</button>
-        <span class="note" id="pubMsg" aria-live="polite"></span>
-      </form>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Set</th><th>Sprache</th><th>Niveau</th><th class="num">Wörter</th><th>Stand</th><th style="width:260px"></th></tr></thead>
-          <tbody id="wsDecksBody"></tbody>
-        </table>
-      </div>
-      <div id="wsDecksMsg" class="note" aria-live="polite"></div>
-    </section>
-
-    <section class="sheet" id="requestsSheet">
-      <h2>Anträge auf Freigabe für alle</h2>
-      <label class="check" for="shareAllToggle">
-        <input type="checkbox" id="shareAllToggle" disabled>
-        <span>Auch Eltern dürfen „Für alle freigeben“ beantragen (sonst nur du)</span>
-      </label>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Set</th><th>Konto</th><th class="num">Wörter</th><th>Beispiele</th><th style="width:190px"></th></tr></thead>
-          <tbody id="requestsBody"></tbody>
-        </table>
-      </div>
-      <div id="requestsMsg" class="note" aria-live="polite"></div>
-    </section>
-
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
     <section class="sheet" id="moveSheet">
       <h2>Kind in andere Familie verschieben</h2>
       <p class="note">Lernstand, Punkte und Abzeichen bleiben beim Kind. Rangliste und Verwaltung wechseln mit. Zuweisungen zu Sets, die die neue Familie nicht sehen darf, entfallen; alle anderen bleiben. Ziel kann nur ein Familienkonto sein.</p>
@@ -151,24 +33,11 @@
       <div id="moveMsg" class="note" aria-live="polite"></div>
     </section>
 
-    <section class="sheet" id="premiumSheet">
-      <h2>Premium-Sets</h2>
-      <p class="note">Premium-Sets legt und verwaltet nur der Betreiber. Sie sind nie teilbar und nur für Konten mit Freischaltung sichtbar. Das Set gehört deinem Konto.</p>
-      <form class="row" id="premiumForm" autocomplete="off">
-        <select class="chip" id="premiumDeck" aria-label="Set"></select>
-        <select class="chip" id="premiumKind" aria-label="Art">
-          <option value="">kein Premium (privat)</option><option value="licensed">Premium: Schulbuch (Lizenz)</option><option value="own">Premium: selbst erstellt</option>
-        </select>
-        <input class="textIn" id="premiumPublisher" style="flex:1;min-width:140px" maxlength="80" placeholder="Verlag (nur Schulbuch)" aria-label="Verlag">
-        <button class="btn" type="submit">Speichern</button>
-      </form>
-    </section>
-
     <section class="sheet" id="grantsSheet">
       <h2>Freischaltungen</h2>
       <p class="note">Welches Konto welches Premium-Set sehen darf. Die Familie weist freigeschaltete Sets danach unter „Lernende“ ihren Kindern zu.</p>
       <div class="tablewrap">
-        <table>
+        <table class="rt">
           <thead><tr><th>Konto</th><th>Set</th><th>Quelle</th><th>Gültig bis</th><th style="width:90px"></th></tr></thead>
           <tbody id="grantsBody"></tbody>
         </table>
@@ -193,6 +62,7 @@
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
 <script src="js/shared/parent.js"></script>
-<script src="js/operator/main.js"></script>
+<script src="js/operator/common.js"></script>
+<script src="js/operator/konten.js"></script>
 </body>
 </html>

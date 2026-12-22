@@ -32,12 +32,25 @@ test("die Skripte jeder Seite haben keine doppelten Namen auf oberster Ebene", (
 
 test("Eltern-Seiten laden parent.js und eine Seitendatei, Navigationsziele gibt es", () => {
   const rules = fs.readFileSync(path.join(root, "js/shared/rules.js"), "utf8");
-  const hrefs = [...rules.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
+  const block = rules.slice(rules.indexOf("const PARENT_NAV"), rules.indexOf("];", rules.indexOf("const PARENT_NAV")));
+  const hrefs = [...block.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
   assert.equal(hrefs.length, 5);
   for (const h of hrefs) assert.ok(fs.existsSync(path.join(root, h)), h);
   for (const h of hrefs.filter(x => x !== "konto.html")) {
     const html = fs.readFileSync(path.join(root, h), "utf8");
     assert.ok(html.includes('src="js/shared/parent.js"'), h);
     assert.ok(html.includes('src="js/admin/common.js"'), h);
+  }
+});
+
+test("Betreiber-Seiten laden parent.js und die Betreiber-Hilfsdatei, Navigationsziele gibt es", () => {
+  const rules = fs.readFileSync(path.join(root, "js/shared/rules.js"), "utf8");
+  const block = rules.slice(rules.indexOf("const OPERATOR_NAV"), rules.indexOf("];", rules.indexOf("const OPERATOR_NAV")));
+  const hrefs = [...block.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
+  assert.equal(hrefs.length, 4);
+  for (const h of hrefs) {
+    const html = fs.readFileSync(path.join(root, h), "utf8");
+    assert.ok(html.includes('src="js/shared/parent.js"'), h);
+    assert.ok(html.includes('src="js/operator/common.js"'), h);
   }
 });

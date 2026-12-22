@@ -417,6 +417,14 @@ const PARENT_NAV = [
 ];
 // Einträge für eine angemeldete Person (Profil mit role); Kinder und nicht Angemeldete bekommen keine Navigation.
 function navItemsFor(profile){ return profile && isParentRole(profile.role) ? PARENT_NAV.map(x => ({ ...x })) : []; }
+// F69c: zweite Navigation der Betreiber-Seiten (nur is_operator), Reihe unter dem Kopf.
+const OPERATOR_NAV = [
+  { id: "konten", href: "betreiber.html", label: "Konten" },
+  { id: "einladungen", href: "betreiber-einladungen.html", label: "Einladungen" },
+  { id: "sets", href: "betreiber-sets.html", label: "Sets" },
+  { id: "system", href: "betreiber-system.html", label: "System" }
+];
+function operatorNavFor(profile){ return profile && isParentRole(profile.role) && profile.is_operator ? OPERATOR_NAV.map(x => ({ ...x })) : []; }
 
 // F75: Startseite ohne sichtbare Sets. Eltern bekommen den Weg zur Verwaltung, Kinder einen Hinweis; sonst null (normale Startseite).
 // Rückgabe: null (normale Startseite), "kid", "parent" (kein Set) oder "parentNoWords" (Set da, aber ohne Wörter).
