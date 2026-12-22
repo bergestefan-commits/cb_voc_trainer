@@ -34,7 +34,7 @@ $("logoutBtn").onclick = async () => {
   }
   confirmLogoutPending = false;
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
-  if (user) for (const q of ["queue", "dayqueue", "deckdayqueue", "badgequeue"]) LS.del("u." + user.id + "." + q);
+  LS.purgeUsers(null);   // F24: nichts von den Kindern bleibt auf dem Gerät (Queues, Cache, Einstellungen)
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; dueDir = "mixed"; access = {};
   days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; rewardsFresh = false;
   look = { ...LOOK_DEFAULT }; lookDirty = false; applyLook();
@@ -49,6 +49,7 @@ async function startFor(uid){
   show("loading");
   const k = "u." + uid + ".";
   user = LS.get(k + "profile", null) || { id: uid, display_name: "", username: "", role: "kid" };
+  LS.purgeUsers(uid);   // F24: Reste anderer Personen (z. B. von vor dem Löschen beim Abmelden) entfernen
   LS.del("vocab");   // geräteweiter Cache aus der Zeit vor den Vokabelsets
   LS.del(k + "mode");   // Schreiben/Karteikarten gibt es nicht mehr, die Richtung bestimmt die Antwortform
   vocab = LS.get(k + "vocab", []);
