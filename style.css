@@ -83,7 +83,13 @@ ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 .speak{border:2px solid var(--line);background:var(--paper);border-radius:999px;padding:4px 12px;font-weight:700;font-size:.9rem;color:var(--ink);align-self:flex-start}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .big{font-family:var(--display);font-size:3rem;font-weight:800;color:var(--cover);line-height:1}
-.unit h3{font-size:1.05rem;color:var(--ink);display:flex;justify-content:space-between;gap:8px}
+.unit h3{font-size:1.05rem;color:var(--ink);margin:0}
+.unitToggle{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;cursor:pointer;font:inherit;font-weight:800}
+.unitToggle:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
+.unitToggle .arrow{display:inline-block;transition:transform .15s}
+.unit.closed .arrow{transform:rotate(-90deg)}
+.listTools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.listTools .textIn{flex:1 1 160px;width:auto}
 .words{list-style:none;margin:0;padding:0}
 .words li{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .words li>span{min-width:0;overflow-wrap:anywhere}

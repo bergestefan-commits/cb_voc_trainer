@@ -369,11 +369,22 @@ function renderList(){
   sel.hidden = units.length < 2;
   sel.innerHTML = '<option value="">Alle Units</option>' + units.map(u => '<option value="' + esc(u) + '">' + esc(unitLabel(u)) + "</option>").join("");
   sel.value = listUnit;
-  for (const u of units.filter(u => !listUnit || u === listUnit)){
+  const closed = new Set(listClosed());
+  const shown = units.filter(u => !listUnit || u === listUnit);
+  $("listCloseAll").hidden = $("listOpenAll").hidden = !shown.length;
+  for (const u of shown){
     const unitWords = words().filter(v => unitKey(v) === u);
+    const isClosed = closed.has(u), n = learnedCount(unitWords, boxOf);
     const sec = document.createElement("div"); sec.className = "unit";
-    sec.innerHTML = "<h3><span>" + esc(unitLabel(u)) + " " + starsHtml(starsFor(unitWords)) + '</span><span class="muted">' + unitWords.length + "</span></h3>";
-    const ul = document.createElement("ul"); ul.className = "words";
+    const h = document.createElement("h3");
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "unitToggle";
+    const ul = document.createElement("ul"); ul.className = "words"; ul.id = "list-" + u;
+    btn.setAttribute("aria-controls", ul.id);
+    const paint = c => { btn.setAttribute("aria-expanded", !c); ul.hidden = c; sec.classList.toggle("closed", c); };
+    btn.innerHTML = '<span><span class="arrow" aria-hidden="true">▾</span> ' + esc(unitLabel(u)) + " " + starsHtml(starsFor(unitWords)) +
+      '</span><span class="muted">' + unitWords.length + (n ? " · " + n + " gelernt" : "") + "</span>";
+    btn.onclick = () => { const c = !closed.has(u); c ? closed.add(u) : closed.delete(u); saveListClosed([...closed]); paint(c); };
+    h.append(btn); sec.append(h);
     for (const w of unitWords){
       const li = document.createElement("li");
       li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
@@ -382,9 +393,21 @@ function renderList(){
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
       ul.append(li);
     }
+    paint(isClosed);
     sec.append(ul); body.append(sec);
   }
 }
+// F73: zugeklappte Units, pro Person und Set im Gerät gemerkt (Standard: alles offen; weg beim Abmelden, F24).
+function listClosed(){
+  return user && deckId ? closedUnits(LS.get("u." + user.id + ".listclosed." + deckId, null), unitsOf()) : [];
+}
+function saveListClosed(a){ if (user && deckId) LS.set("u." + user.id + ".listclosed." + deckId, a); }
+function setAllListClosed(c){
+  const shown = unitsOf().filter(u => !listUnit || u === listUnit);
+  saveListClosed(setAllClosed(listClosed(), shown, c)); renderList();
+}
+$("listCloseAll").onclick = () => setAllListClosed(true);
+$("listOpenAll").onclick = () => setAllListClosed(false);
 
 $("listUnitSel").onchange = e => { listUnit = e.target.value; renderList(); };
 
