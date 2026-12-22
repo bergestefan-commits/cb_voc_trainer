@@ -1076,7 +1076,7 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Keine Migration. Die Meldung zu Premium-Sets hat ein eigenes Feld (`premiumMsg`). Browserprüfung bei 390 und 1100 px: alle neun Seiten ohne seitliches Scrollen.
 - Danach: F47 setzt auf diese Seiten (Konten-Liste, Tarif, Funktionsfreigaben, Nutzung, Moderation).
 
-## F47: Betreiber-Ansicht (0.60.0)
+## F47: Betreiber-Ansicht (0.60.1)
 
 - **Konten** (`betreiber.html`): Liste aus `accounts_overview()` (security definer, nur Betreiber): Name, Typ, angelegt am, Tarif, Eltern/Kinder, Sets/Wörter, zuletzt aktiv (späteste Anmeldung oder Übung), KI-Aufrufe der letzten 30 Tage, Freigaben. Suche und Sortierung (zuletzt aktiv, Name, neueste) laufen im Browser (`accountMatches`, `sortAccounts`, `agoText` in rules.js, getestet). Keine Lerndaten, nur Zählwerte.
 - **Tarif von Hand:** Auswahl je Konto (`set_account_plan`, Werte aus `PLANS`), ohne Wirkung bis F46.
@@ -1084,4 +1084,5 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - **Nutzungsprotokoll:** `ai_usage` (Konto, Person, Funktion, Modell, Zeit; keine Inhalte), geschrieben von den Functions über `log_ai_usage()`, gelesen nur als Zähler in der Konten-Liste. Limits und Abrechnung kommen mit F45/F63.
 - **System** (`betreiber-system.html`): Schalter Foto-Funktion (`app_settings.photo_enabled`, Notbremse, Function antwortet 503) und Ranglisten-Moderation (`rank_groups_all()`, `moderate_rank_group()`, Löschen über das bestehende `delete_rank_group`, das den Betreiber schon zulässt).
 - Migration `migration-betreiber.sql` vor dem Deploy von `vokabeln-foto`/`vokabeln-saetze`. Tests: `rules.test.js`, `supabase/tests/betreiber.sql` (lokal gegen Postgres 16 bestanden); Browserprüfung bei 390 und 1100 px (Konten, System, Eltern mit und ohne Freigabe). Nicht geprüft: echter Claude-Lauf, Edge-Function-Deploy.
-- Offen: Datenschutzerklärung nennt die Foto-Verarbeitung bei Anthropic für Eltern-Aufrufe (Prüfung durch Stefan), Laufzeit je Freigabe in der Oberfläche, Gruppen von Konten („Beta-Tester“).
+- Datenschutz: `datenschutz.html` nennt Anthropic jetzt auch für Konten mit Freigabe und erklärt das KI-Protokoll (Abschnitt 3 und 5); `PRIVACY_VERSION` und die Angabe in der Seite auf 2026-12-23 angehoben, Bestandseltern müssen nicht neu zustimmen (Version wird nur bei der Registrierung gespeichert). Prüfung durch Fachperson bleibt empfohlen.
+- Offen: Laufzeit je Freigabe in der Oberfläche, Gruppen von Konten („Beta-Tester“).
