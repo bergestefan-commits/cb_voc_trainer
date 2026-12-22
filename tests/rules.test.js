@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -750,4 +750,19 @@ test("F47: agoText", () => {
 
 test("F69d: Betreiber-Navigation hat Symbole", () => {
   assert.ok(R.OPERATOR_NAV.every(x => x.icon && x.label && x.href));
+});
+
+test("F73: Units einklappen", () => {
+  same(R.closedUnits(null, ["a"]), []);
+  same(R.closedUnits("x", ["a"]), []);
+  same(R.closedUnits(["a", "weg", "a", 3], ["a", "b"]), ["a"]);
+  const c = ["a"];
+  same(R.toggleClosed(c, "b"), ["a", "b"]);
+  same(R.toggleClosed(c, "a"), []);
+  same(c, ["a"]); // Eingabe bleibt unverändert
+  same(R.setAllClosed(["x"], ["a", "b"], true), ["x", "a", "b"]);
+  same(R.setAllClosed(["x", "a"], ["a", "b"], false), ["x"]);
+  const box = (w, dir) => w.box;
+  assert.equal(R.learnedCount([{ box: 6 }, { box: 5 }, { box: 6 }], box), 2);
+  assert.equal(R.learnedCount(null, box), 0);
 });

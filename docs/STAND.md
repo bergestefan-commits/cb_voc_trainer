@@ -665,6 +665,7 @@ In der Testumgebung (F40) ist das Präfix `vh.test.` statt `vh.` (`CFG.storagePr
 | `vh.u.<uid>.vocab` | alle sichtbaren Vokabeln (alle Sets) |
 | `vh.u.<uid>.deck` | zuletzt gewähltes Set |
 | `vh.u.<uid>.unitsoff.<setId>` | **abgewählte** Units pro Set (seit Phase 1) |
+| `vh.u.<uid>.listclosed.<deckId>` | Zugeklappte Units in der Wörterliste (Liste der Unit-Namen, Standard alles offen, seit F73); wie alle `u.<uid>.*`-Schlüssel beim Abmelden gelöscht |
 | `vh.u.<uid>.unitsopen` | Bereich „Welche Units übst du?“ auf- (`true`) oder zugeklappt (`false`), nur gespeichert, wenn das Kind selbst klappt (seit F37) |
 | `vh.u.<uid>.units.<setId>` | alt: gewählte Units; wird beim ersten Start einmalig in `unitsoff` umgerechnet und gelöscht |
 | `vh.u.<uid>.mode` | alt (Schreiben/Karteikarten), wird beim Start gelöscht |
@@ -1107,3 +1108,7 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Die Fehlermeldung stand nur oben beim Formular und ging unter den Hinweisen unter. Sie steht jetzt auch bei den Knöpfen („Das Set wurde nicht gespeichert. …“).
 - Hinweise gleicher Art werden zusammengefasst (`wsGroup`): „12 Wörter: Steht schon im Set „X“ (a, b, c, …)“. Hinweise blockieren das Speichern nie, nur Fehler.
 - Tests: `tests/werkstatt.test.js` (`wsGroup`, Id-Kollision).
+
+## F73: Units in der Wörterliste ein- und ausklappen (0.62.0)
+
+Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), eingeklappt bleiben Name, Sterne, Wortzahl und „· N gelernt“ (Schreiben-Stufe 6) sichtbar. „Alle einklappen“ / „Alle ausklappen“ neben dem Unit-Filter wirken auf die angezeigten Units. Standard: alles offen. Gemerkt werden die zugeklappten Units pro Person und Set (`u.<uid>.listclosed.<deckId>`), nach dem Abmelden ist alles wieder offen (F24). Regeln `closedUnits`, `toggleClosed`, `setAllClosed`, `learnedCount` in `rules.js` (Tests in `tests/rules.test.js`). Keine Migration. Der Unit-Filter und die Unit-Auswahl auf der Startseite sind unverändert.

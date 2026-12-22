@@ -718,3 +718,25 @@ function agoText(iso, now){
   if (d < 730) return "vor " + Math.round(d / 30) + " Monaten";
   return "vor " + Math.round(d / 365) + " Jahren";
 }
+
+// F73: Wörterliste, Units ein- und ausklappen. Gemerkt werden die zugeklappten Units (Standard: alle offen,
+// neue Units sind so automatisch offen). stored = Wert aus dem Speicher (kann alles sein), existing = Units des Sets.
+function closedUnits(stored, existing){
+  if (!Array.isArray(stored)) return [];
+  const ex = new Set(existing || []);
+  return [...new Set(stored.filter(u => typeof u === "string" && ex.has(u)))];
+}
+// Eine Unit umschalten; die Eingabe bleibt unverändert.
+function toggleClosed(closed, unit){
+  const a = closed || [];
+  return a.includes(unit) ? a.filter(u => u !== unit) : [...a, unit];
+}
+// Alle angezeigten Units zu- bzw. aufklappen; nicht angezeigte (Filter) behalten ihren Zustand.
+function setAllClosed(closed, shown, closedNow){
+  const rest = (closed || []).filter(u => !shown.includes(u));
+  return closedNow ? [...rest, ...shown] : rest;
+}
+// Anzahl gelernter Wörter: Schreiben-Stufe (recall) ist LEARNED. boxOf(w, dir) wie in der App.
+function learnedCount(list, boxOf){
+  return (list || []).filter(w => boxOf(w, "recall") >= LEARNED).length;
+}
