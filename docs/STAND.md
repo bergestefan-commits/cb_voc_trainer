@@ -705,7 +705,7 @@ Erster Start braucht Internet (Login, Vokabeln). Danach funktioniert Üben kompl
 - `flush()` lädt 1,5 s nach der letzten Antwort hoch, außerdem beim Verlassen/Verstecken der App, beim Ereignis „online“, am Rundenende, beim Abbrechen und vor dem Abmelden.
 - Upload als Upsert, nacheinander: `progress` (`user_id, word_id, direction`), `practice_days` (`profile_id, datum`), `deck_days` (`profile_id, datum, deck_id`), `badges` (`profile_id, badge_key`, mit „ignore duplicates“: ein vorhandenes Abzeichen behält sein Datum).
 - Nach Erfolg werden nur die Einträge aus der Warteschlange entfernt, die sich während des Uploads nicht geändert haben (Vergleich der Objekt-Identität).
-- Statusanzeige („N wartet auf Internet“), Profiltext und Abmelde-Warnung zählen **alle vier** Warteschlangen (Fix 16). Abmelden mit Wartendem: erst Warnung, beim zweiten Tippen werden die Warteschlangen verworfen.
+- Statusanzeige („N wartet auf Internet“), Profiltext und Abmelde-Warnung zählen **alle vier** Warteschlangen (Fix 16). Abmelden mit Wartendem: erst Warnung, beim zweiten Tippen werden die Ergebnisse verworfen.
 
 ### Konflikte
 
@@ -759,7 +759,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 17. „Letzter gewinnt“ pro Zeile, keine Zusammenführung von Zählern (siehe Abschnitt 7). Mehrere Geräte pro Kind können Punkte/Zähler verlieren; seit Phase 2 betrifft das auch `deck_days`.
 18. Läuft gerade ein Upload, wird ein weiterer `flush()` übersprungen; Ergebnisse bleiben dann bis zum nächsten Anlass (nächste Antwort, App verlassen, online) in der Warteschlange.
 19. Kinder-App und Verwaltung teilen sich die Sitzung (`vh.auth`). Meldet sich der Admin auf dem Kinder-iPad in der Verwaltung an, ist er auch in der Kinder-App angemeldet (und umgekehrt beim Abmelden).
-20. Nach dem Abmelden bleiben Profil, Vokabeln und Lernstand des Kindes im localStorage des Geräts.
+20. (F24, erledigt) Beim Abmelden (Kinder-App und Verwaltung) löscht `LS.purgeUsers(null)` alle `u.<uid>.*`-Schlüssel (außer dem Merkzeichen `migrated`); beim Start löscht `startFor` zusätzlich Reste anderer Personen. Folge: Der nächste Login braucht Internet; lokale Einstellungen (abgewählte Units, Übungsart, `helpseen`, `newday`, `freeday`) beginnen neu. Auswahl der Schlüssel: `userKeysToPurge` in `rules.js`. Reste der alten Lokalversion (`profiles`, `p.<id>`) bleiben.
 
 ### Datenmodell und Admin
 
@@ -1029,7 +1029,7 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - `konto.html` / `js/konto/main.js`: „Passwort ändern“ (angemeldet) verlangt das alte Passwort (geprüft per `signInWithPassword` mit der eigenen E-Mail) und das neue zweimal. Nach Mail-Link (Passwort vergessen, Anmelde-Link) entfällt das alte Passwort, das neue wird weiterhin zweimal eingegeben. Regel `passwordChangeCheck` in `rules.js` (getestet). Keine Migration. SW-Cache v44.
 - Claude-Modell je Edge Function: Reihenfolge `app_settings.model_foto/model_saetze/model_set` (Betreiber, betreiber.html, Abschnitt „Claude-Modell der KI-Funktionen“) > Secrets `CLAUDE_MODEL_FOTO/_SAETZE/_SET` > `CLAUDE_MODEL` > `claude-sonnet-5-6`. Migration `migration-modell-einstellung.sql`; fehlt die Spalte, fallen die Functions auf Secret/Standard zurück. Bei Haiku wird `effort` nicht gesendet.
 
-## F25: PIN-Länge (0.53.0)
+## F25: PIN-Länge (0.54.0)
 
 - Kinder-PIN: 6 bis 8 Ziffern (`PIN_MIN`/`PIN_MAX`, `pinOk`), `pinWeak` lehnt eine Ziffer (111111), Folgen (123456, 654321), Wiederholung von 2 oder 3 Ziffern (121212, 123123) und eine kleine Liste ab; `pinProblem` liefert den Hinweistext. Gleiche Regel in der Edge Function `personen` (400 bei falscher Länge, 422 `pin_abgelehnt` bei zu leichter PIN) und im Formular „Kind anlegen“ / „PIN ändern“. Bestehende 6-stellige PINs gehen weiter. Keine Migration, nur `supabase functions deploy personen`.
 - Test: `tests/rules.test.js`, `supabase/tests/personen.test.ts` (Aufruf mit `--import-map=supabase/tests/personen-importmap.json`).

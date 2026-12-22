@@ -15,7 +15,14 @@ const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem(LSP + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem(LSP + k, JSON.stringify(v)); }catch(e){} },
-  del(k){ try{ localStorage.removeItem(LSP + k); }catch(e){} }
+  del(k){ try{ localStorage.removeItem(LSP + k); }catch(e){} },
+  // F24: alle personenbezogenen Daten (u.<uid>.*) löschen, außer die der Person keepUid.
+  purgeUsers(keepUid){
+    try{
+      const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i));
+      for (const k of userKeysToPurge(all, LSP, keepUid || null)) localStorage.removeItem(LSP + k);
+    }catch(e){}
+  }
 };
 
 // Hinweis oben auf der Seite, mit welcher Datenbank die Seite spricht (F40).
