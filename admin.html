@@ -11,122 +11,23 @@
 <div class="wrap wide">
   <header>
     <div>
-      <h1>Verwaltung</h1>
+      <h1>Lernende</h1>
       <div class="sub muted" id="who">Vokabelheft</div>
     </div>
     <div class="row">
-      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none">Betreiber</a>
-      <a class="btn ghost small" href="konto.html" style="text-decoration:none">Konto</a>
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none" hidden>Betreiber</a>
       <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
       <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
     </div>
   </header>
 
-  <section id="view-login" class="sheet" hidden>
-    <h2>Als Elternteil anmelden</h2>
-    <form id="loginForm" class="row">
-      <div class="field"><label class="label" for="userIn">Benutzername oder E-Mail</label>
-        <input class="textIn" id="userIn" autocomplete="username" autocapitalize="off" required></div>
-      <div class="field"><label class="label" for="pwIn">Passwort</label>
-        <input class="textIn" id="pwIn" type="password" autocomplete="current-password" required></div>
-      <button class="btn" type="submit" id="loginBtn">Anmelden</button>
-    </form>
-    <div class="feedback no" id="loginError" hidden></div>
-    <p class="note"><a href="konto.html">Passwort vergessen?</a> · <a href="konto.html">Ohne Passwort anmelden</a> · Noch kein Konto? <a href="registrieren.html">Mit Einladungscode registrieren</a></p>
-  </section>
-
-  <section id="view-denied" class="sheet" hidden>
-    <h2>Kein Zugriff</h2>
-    <p class="muted">Dieses Konto ist kein Elternkonto. Die Verwaltung ist nur für Eltern.</p>
-  </section>
-
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
-    <section class="sheet codeCard" id="accountCodeLine" hidden>
-      <label class="note" for="familyName">Name deiner Familie</label>
-      <div class="row" style="align-items:center">
-        <input id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge">
-        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
-      </div>
-      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst, in ihrer Übersicht. Du siehst ihn bei dir als Name der Empfänger.</p>
-      <div class="note">Dein Konto-Code</div>
-      <div class="row" style="align-items:center">
-        <b id="accountCode" class="bigCode"></b>
-        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
-      </div>
-      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können. Wenn du ein Set teilen willst, brauchst du den Code der anderen Familie.</p>
-    </section>
-
-    <section class="sheet">
-      <h2>Vokabelsets</h2>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>
-          <tbody id="decksBody"></tbody>
-        </table>
-      </div>
-      <form class="row" id="addDeckForm" autocomplete="off">
-        <input class="textIn" id="deckName" style="flex:1;min-width:140px" placeholder="Name, z. B. Französisch Papa" required aria-label="Name des Sets">
-        <input class="textIn" id="deckLangName" style="flex:1;min-width:120px" placeholder="Sprache, z. B. Französisch" required aria-label="Sprache">
-        <input class="textIn" id="deckLang" style="max-width:110px" placeholder="fr-FR" required aria-label="Sprachcode">
-        <button class="btn" type="submit">Set anlegen</button>
-      </form>
-      <p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Neue Sets sind <b>privat</b>: Nur dein Konto sieht sie. Wer welches Set übt, legst du unten bei den Lernenden fest.
-        Mit <b>Teilen</b> gibst du ein Set anderen Familien frei (sie brauchen nur ihren Konto-Code), mit <b>Für alle freigeben</b> bittest du den Betreiber, es für alle sichtbar zu machen. Geteilte Sets können die anderen nur lesen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
-      <div id="deckMsg" class="note" aria-live="polite"></div>
-      <div id="othersWrap" hidden>
-        <h3>Von anderen geteilt</h3>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th>Name</th><th>Sprache</th><th class="num">Wörter</th><th>Status</th><th style="width:170px"></th></tr></thead>
-            <tbody id="othersBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <dialog id="shareDialog" aria-labelledby="shareTitle">
-      <h2 id="shareTitle">Mit Familien teilen</h2>
-      <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
-      <p class="note">Den Code der anderen Familie findet sie in ihrer Verwaltung ganz oben bei „Vokabelsets“ („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
-      <form class="row" id="shareForm" autocomplete="off">
-        <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
-        <button class="btn" type="submit">Teilen</button>
-      </form>
-      <div id="shareMsg" class="note" aria-live="polite"></div>
-      <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
-    </dialog>
-
-    <dialog id="shareListDialog" aria-labelledby="shareListTitle">
-      <h2 id="shareListTitle">Geteilt mit</h2>
-      <ul id="shareList" class="plainList"></ul>
-      <h3 class="smallH">Für alle</h3>
-      <p class="note" id="shareAllText"></p>
-      <div class="row" id="shareAllActions"></div>
-      <div id="shareListMsg" class="note" aria-live="polite"></div>
-      <div class="row"><button class="btn" type="button" id="shareListShare">Mit einer Familie teilen</button> <button class="btn ghost" type="button" id="shareListClose">Schließen</button></div>
-    </dialog>
-
-    <dialog id="requestDialog" aria-labelledby="requestTitle">
-      <h2 id="requestTitle">Für alle freigeben beantragen</h2>
-      <p class="note">Der Betreiber prüft das Set. Erst nach der Freigabe sehen es alle Familien (nur lesen). Du kannst den Antrag oder die Freigabe jederzeit zurückziehen.</p>
-      <label class="check"><input type="checkbox" id="requestOk"> <span>Ich habe diese Vokabeln selbst zusammengestellt, nicht aus einem Schulbuch abgeschrieben.</span></label>
-      <div class="row">
-        <button class="btn" type="button" id="requestGo" disabled>Antrag senden</button>
-        <button class="btn ghost" type="button" id="requestClose">Abbrechen</button>
-      </div>
-    </dialog>
-
     <section class="sheet">
       <div class="row" style="justify-content:space-between">
         <h2>Lernende</h2>
         <button class="btn ghost small" id="reloadKids">Aktualisieren</button>
       </div>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>Anzeigename</th><th>Benutzername</th><th style="min-width:220px">Karteikasten (erkennen / schreiben)</th><th>Gesamt</th><th>Zuletzt geübt</th><th style="min-width:260px">Sets</th></tr></thead>
-          <tbody id="kidsBody"></tbody>
-        </table>
-      </div>
+      <div id="kidsList" aria-live="polite"><p class="muted">Einen Moment …</p></div>
       <form class="row" id="addKidForm" autocomplete="off">
         <input class="textIn" id="kidName" style="flex:1;min-width:120px" maxlength="40" placeholder="Name, z. B. Clara" required aria-label="Name des Kindes">
         <input class="textIn" id="kidUser" style="flex:1;min-width:120px" maxlength="20" placeholder="Benutzername" autocapitalize="off" spellcheck="false" required aria-label="Benutzername des Kindes">
@@ -135,110 +36,12 @@
       </form>
       <p class="note">Mit „Kind anlegen“ bestätigst du, dass du dazu berechtigt bist und dass der Lernstand deines Kindes gespeichert wird (<a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>).</p>
       <div id="kidMsg" class="note" aria-live="polite"></div>
-      <div class="row">
-        <button class="btn ghost" type="button" id="inviteParent">Elternteil einladen</button>
-      </div>
-      <div id="inviteBox" hidden>
-        <div class="note">Dieser Link gilt für eine Person und 14 Tage. Wer ihn öffnet, registriert sich und tritt als Elternteil in dein Konto ein:</div>
-        <div class="row" style="align-items:center"><b id="inviteLink" class="bigCode" style="font-size:1rem;word-break:break-all"></b><button class="btn ghost small" type="button" id="inviteCopy">Kopieren</button></div>
-      </div>
-      <ul id="inviteList" class="plainList"></ul>
+      <p class="note">Ein weiteres Elternteil lädst du unter <a href="konto.html">Konto</a> ein.</p>
       <p class="note">Das Kind meldet sich in der Lern-App mit Benutzername und PIN an. Der Benutzername ist für alle Familien gemeinsam, ist er schon vergeben, schlagen wir dir Alternativen vor (z. B. clara2). Die PIN musst du dir nicht merken: Mit „PIN ändern“ vergibst du jederzeit eine neue. Ein neues Kind sieht erst Vokabeln, wenn du ihm hier ein Set zuweist. Anzeigenamen kannst du hier direkt ändern.
         Die Balken zeigen, wie sich die Wörter der zugewiesenen Sets auf die Stufen verteilen, oben beim Erkennen (Fremdsprache → Deutsch), unten beim Schreiben (Deutsch → Fremdsprache): von hell (neu) bis dunkelgrün (gelernt). Schreiben wird freigeschaltet, sobald Erkennen Stufe 2 erreicht.
         Unter <b>Erwachsene</b> stehen die Elternkonten (auch deins). Ohne Häkchen übst du als Elternteil in der Lern-App alle für dich sichtbaren Sets, mit Häkchen nur die angehakten. Zur Auswahl stehen deine eigenen, von anderen geteilte und freigeschaltete Sets.
-        Unter <b>Sets</b> siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).
+        Unter <b>Sets</b> (aufklappen) siehst du pro zugewiesenem Set: Wörter sicher (Schreiben auf Stufe 6), Sterne, Punkte (gesamt und letzte 7 Tage) und „Neue pro Tag“ (0–50, wie viele neue Wörter das Kind in diesem Set täglich lernen darf).
         <b>Gesamt</b> zeigt Serie, Level, alle Punkte inklusive Tagesbonus und die Zahl der Abzeichen.</p>
-    </section>
-
-    <section class="sheet" id="rankSection">
-      <div class="row" style="justify-content:space-between">
-        <h2>Ranglisten</h2>
-        <button class="btn ghost small" id="reloadGroups" type="button">Aktualisieren</button>
-      </div>
-      <p class="note">Eine Rangliste gibt es nur in Gruppen. Wer in einer Gruppe ist, sieht dort die Wochenpunkte aller Mitglieder (Punkte der letzten 7 Tage). Kinder und Eltern können mitmachen, eine Person kann in mehreren Gruppen sein. Mit einem Gruppen-Code treten auch andere Familien bei. Sie sehen dann nur Anzeigename, Avatar, Titel und Wochenpunkte, keinen Benutzernamen und keinen Lernstand.</p>
-      <div id="groupList"></div>
-      <div class="row">
-        <button class="btn" type="button" id="familyGroupBtn" hidden>Familien-Rangliste anlegen</button>
-      </div>
-      <form class="row" id="addGroupForm" autocomplete="off">
-        <input class="textIn" id="groupName" style="flex:1;min-width:140px" maxlength="30" placeholder="Name, z. B. Freundinnen" required aria-label="Name der Rangliste">
-        <select class="textIn" id="groupDeck" aria-label="Zählt nur dieses Set"></select>
-        <button class="btn" type="submit">Rangliste anlegen</button>
-      </form>
-      <p class="note">Ohne Set zählen alle Punkte (auch der Tagesbonus). Mit Set zählen nur die Wortpunkte dieses Sets, so haben Lernende mit mehreren Sprachen keinen Vorteil. Neue Gruppen enthalten niemanden: hake danach die Personen an, die mitmachen sollen.</p>
-      <h3>Einer Rangliste beitreten</h3>
-      <form class="row" id="joinGroupForm" autocomplete="off">
-        <input class="textIn" id="joinCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="12" placeholder="Gruppen-Code, z. B. K7M2Q9XA" required aria-label="Gruppen-Code">
-        <button class="btn ghost" type="submit">Code prüfen</button>
-      </form>
-      <div id="joinStep2" hidden>
-        <p><b id="joinName"></b> <span class="note" id="joinInfo"></span></p>
-        <div class="note">Wer soll mitmachen?</div>
-        <div id="joinPeople" class="plainList"></div>
-        <label class="check"><input type="checkbox" id="joinOk"> <span>Ich bin damit einverstanden, dass die Mitglieder dieser Rangliste den Anzeigenamen, den Avatar, den Titel und die Wochenpunkte der angehakten Personen sehen.</span></label>
-        <div class="row">
-          <button class="btn" type="button" id="joinGo" disabled>Beitreten</button>
-          <button class="btn ghost" type="button" id="joinCancel">Abbrechen</button>
-        </div>
-      </div>
-      <div id="groupMsg" class="note" aria-live="polite"></div>
-    </section>
-
-    <section class="sheet">
-      <h2>Vokabeln importieren</h2>
-      <p class="muted">Fotografiere eine Vokabelseite oder füge eine Liste als JSON ein. In der Vorschau siehst du, was neu ist, was sich ändert und was es schon gibt. Importiert wird nur, was angehakt ist.</p>
-      <div class="row">
-        <div class="field" style="max-width:240px"><label class="label" for="importDeck">Set</label>
-          <select class="textIn" id="importDeck"></select></div>
-        <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
-          <input class="textIn" id="importUnit" inputmode="numeric" placeholder="z. B. 7"></div>
-      </div>
-      <div class="row operator-only">
-        <label class="btn" for="photoIn" id="photoBtn">Foto auslesen</label>
-        <input type="file" id="photoIn" accept="image/*" multiple hidden>
-        <span class="note">Du kannst mehrere Fotos auf einmal wählen. Claude liest die Vokabeln aus, das dauert pro Foto etwa eine halbe Minute.</span>
-      </div>
-      <textarea id="importText" placeholder='[{"en": "kitchen", "de": "Küche"}, {"en": "bench", "de": "Bank", "hint": "zum Sitzen", "example": "We sat on a bench."}, …]'></textarea>
-      <div class="row">
-        <button class="btn ghost" id="previewBtn">Vorschau</button>
-        <button class="btn green" id="importBtn" disabled>Importieren</button>
-      </div>
-      <div id="importMsg" class="feedback" hidden></div>
-      <div class="tablewrap" id="previewWrap" hidden>
-        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th></tr></thead><tbody id="previewBody"></tbody></table>
-      </div>
-    </section>
-
-    <section class="sheet">
-      <div class="row" style="justify-content:space-between">
-        <h2>Alle Vokabeln <span class="muted" id="vocabCount"></span></h2>
-        <div class="row">
-          <label class="label" for="deckFilter">Set</label>
-          <select id="deckFilter" class="chip"></select>
-          <label class="label" for="unitFilter">Unit</label>
-          <select id="unitFilter" class="chip"></select>
-          <button class="btn ghost operator-only" type="button" id="exampleBtn">Beispielsätze ergänzen</button>
-        </div>
-      </div>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th style="width:90px"></th></tr></thead>
-          <tbody id="vocabBody"></tbody>
-        </table>
-      </div>
-      <form class="row" id="addForm" autocomplete="off">
-        <input class="textIn" id="addUnit" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
-        <input class="textIn" id="addEn" style="flex:1;min-width:140px" placeholder="Englisch" required aria-label="Englisch">
-        <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
-        <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
-        <input class="textIn" id="addExample" style="flex:2;min-width:160px" maxlength="200" placeholder="Beispielsatz (optional)" aria-label="Beispielsatz">
-        <button class="btn" type="submit">Hinzufügen</button>
-      </form>
-      <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.
-        Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.
-        Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort.</p>
-      <div id="vocabMsg" class="note" aria-live="polite"></div>
-      <p class="note operator-only"><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert.</p>
     </section>
   </div>
 </div>
@@ -249,6 +52,8 @@
 <script src="js/shared/store.js"></script>
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
-<script src="js/admin/main.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/admin/common.js"></script>
+<script src="js/admin/lernende.js"></script>
 </body>
 </html>

@@ -1,0 +1,43 @@
+// Tests für die Seiten (F69): Jede Seite lädt nur vorhandene Skripte, jedes Skript steht in sw.js (sonst fehlt es offline),
+// und die Skripte einer Seite lassen sich zusammen laden (ein doppelter let/const-Name auf oberster Ebene wäre ein SyntaxError).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const pages = fs.readdirSync(root).filter(f => f.endsWith(".html"));
+const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+const scriptsOf = html => [...html.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
+
+test("jede Seite lädt nur vorhandene Skripte, die im Service Worker stehen", () => {
+  assert.ok(pages.length >= 8);
+  for (const p of pages) {
+    assert.ok(sw.includes('"' + p + '"'), p + " fehlt in sw.js (APP)");
+    for (const s of scriptsOf(fs.readFileSync(path.join(root, p), "utf8"))) {
+      assert.ok(fs.existsSync(path.join(root, s)), p + ": " + s + " gibt es nicht");
+      assert.ok(sw.includes('"' + s + '"'), p + ": " + s + " fehlt in sw.js (APP)");
+    }
+  }
+});
+
+test("die Skripte jeder Seite haben keine doppelten Namen auf oberster Ebene", () => {
+  for (const p of pages) {
+    const files = scriptsOf(fs.readFileSync(path.join(root, p), "utf8")).filter(s => !s.startsWith("lib/"));
+    const all = files.map(s => fs.readFileSync(path.join(root, s), "utf8")).join("\n;\n");
+    assert.doesNotThrow(() => new vm.Script(all, { filename: p }), p);
+  }
+});
+
+test("Eltern-Seiten laden parent.js und eine Seitendatei, Navigationsziele gibt es", () => {
+  const rules = fs.readFileSync(path.join(root, "js/shared/rules.js"), "utf8");
+  const hrefs = [...rules.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
+  assert.equal(hrefs.length, 5);
+  for (const h of hrefs) assert.ok(fs.existsSync(path.join(root, h)), h);
+  for (const h of hrefs.filter(x => x !== "konto.html")) {
+    const html = fs.readFileSync(path.join(root, h), "utf8");
+    assert.ok(html.includes('src="js/shared/parent.js"'), h);
+    assert.ok(html.includes('src="js/admin/common.js"'), h);
+  }
+});

@@ -1,0 +1,287 @@
+// Vokabelheft – Seite "Lernende" (admin.html, F69): Personen des Kontos als Karten, Kind anlegen, PIN, Sets zuweisen.
+// Braucht vorher: js/shared/parent.js und js/admin/common.js.
+
+function deckLoadError(msg){ kidMsg("Sets konnten nicht geladen werden: " + msg); }
+const STAGE_NAMES = ["neu", "Stufe 1", "Stufe 2", "Stufe 3", "Stufe 4", "Stufe 5", "gelernt"];
+// Ein Balken mit Legende pro Richtung (Erkennen, Schreiben).
+function stageBar(title, counts){
+  const total = counts.reduce((a, b) => a + b, 0);
+  const label = title + ": " + counts.map((n, i) => STAGE_NAMES[i] + ": " + n).join(", ");
+  return '<div class="note">' + esc(title) + '</div><div class="stages" role="img" aria-label="' + esc(label) + '">' +
+    counts.map((n, i) => n ? '<i class="s' + i + '" style="width:' + (n / total * 100) + '%" title="' + esc(STAGE_NAMES[i] + ": " + n) + '"></i>' : "").join("") + "</div>" +
+    '<div class="legend">' + counts.map((n, i) => '<span><i class="s' + i + '"></i>' + (i === 0 ? "neu" : i === 6 ? "gelernt" : i) + " <b>" + n + "</b></span>").join("") + "</div>";
+}
+function stageBlock(byDir){
+  const div = document.createElement("div"); div.className = "personStages";
+  if (!byDir.recognize.reduce((a, b) => a + b, 0)) { div.innerHTML = '<span class="muted">kein Set</span>'; return div; }
+  div.innerHTML = stageBar("Erkennen", byDir.recognize) + stageBar("Schreiben", byDir.recall);
+  return div;
+}
+// Pro Person in der Liste: "In Ranglisten: …" (nur Gruppen, in denen die Person selbst Mitglied ist).
+function paintPersonGroups(){
+  for (const el of document.querySelectorAll("[data-grp-for]")) {
+    const id = el.dataset.grpFor;
+    const names = groups.filter(g => (members.get(g.id) || []).some(m => m.profile_id === id)).map(g => g.name);
+    el.textContent = ""; if (!hasGroups) continue;
+    const a = document.createElement("a"); a.href = "ranglisten.html"; a.textContent = names.length ? "In Ranglisten: " + names.join(", ") : "In keiner Rangliste"; el.append(a);
+  }
+}
+// Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Eltern).
+// Alle Karten werden mit derselben Funktion gebaut (personCard), also mit denselben Regeln.
+// Quelle ist profiles (Eltern lesen die Personen des eigenen Kontos).
+async function loadKids(){
+  const body = $("kidsList");
+  const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").eq("account_id", me.account_id).order("display_name");
+  if (error) { body.innerHTML = '<p class="muted">Konnte nicht geladen werden: ' + esc(error.message) + "</p>"; return; }
+  let rows = [];
+  try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
+  const boxes = new Map();   // user_id -> Map("word_id|richtung" -> box)
+  const lastSeen = new Map();   // user_id -> letzter Zeitpunkt einer gewerteten Übung
+  for (const r of rows) {
+    if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map());
+    boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box);
+    if (r.last_seen && (!lastSeen.has(r.user_id) || r.last_seen > lastSeen.get(r.user_id))) lastSeen.set(r.user_id, r.last_seen);
+  }
+  // Belohnungen: Tagesbonus/Serie (practice_days), Punkte pro Set (deck_days), Abzeichen.
+  // Fehlen die Tabellen noch (migration-ebenen.sql nicht ausgeführt), bleibt die Zeile leer.
+  let dayRows = null, deckRows = null, badgeRows = null;
+  try {
+    [dayRows, deckRows, badgeRows] = await Promise.all([
+      loadAll("practice_days", "profile_id,datum,points,qualified,joker", ["profile_id", "datum"]),
+      loadAll("deck_days", "profile_id,datum,deck_id,points", ["profile_id", "datum", "deck_id"]),
+      loadAll("badges", "profile_id,badge_key", ["profile_id", "badge_key"])
+    ]);
+  } catch (e) { dayRows = deckRows = badgeRows = null; }
+  const week = (() => { const d = new Date(); d.setDate(d.getDate() - 6); return isoDay(d); })();
+  // profile_id -> {done:Set, jokerDays:Set, bonus, perDay: {datum -> Punkte}, deck: Map(deck_id -> {all, week}), badges}
+  const by = new Map();
+  const empty = () => ({ done: new Set(), jokerDays: new Set(), bonus: 0, perDay: {}, deck: new Map(), badges: 0 });
+  const get = id => { if (!by.has(id)) by.set(id, empty()); return by.get(id); };
+  for (const r of dayRows || []) {
+    const x = get(r.profile_id); x.bonus += r.points; x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
+    if (r.qualified) x.done.add(r.datum); if (r.joker) x.jokerDays.add(r.datum);
+  }
+  for (const r of deckRows || []) {
+    const x = get(r.profile_id); if (!x.deck.has(r.deck_id)) x.deck.set(r.deck_id, { all: 0, week: 0 });
+    const d = x.deck.get(r.deck_id); d.all += r.points; if (r.datum >= week) d.week += r.points;
+    x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
+  }
+  for (const r of badgeRows || []) get(r.profile_id).badges++;
+  const ctx = { boxes, lastSeen, by, hasRewards: !!deckRows };
+  const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
+  body.innerHTML = "";
+  const group = (title, note) => {
+    const h = document.createElement("h3"); h.className = "groupHead";
+    h.innerHTML = esc(title) + (note ? ' <span class="note">' + esc(note) + "</span>" : "");
+    body.append(h);
+  };
+  const grid = () => { const g = document.createElement("div"); g.className = "personGrid"; body.append(g); return g; };
+  if (adults.length) group("Kinder");
+  if (!kids.length) body.insertAdjacentHTML("beforeend", '<p class="muted">Noch keine Kinder angelegt.</p>');
+  else { const g = grid(); for (const k of kids) g.append(personCard(k, ctx)); }
+  if (adults.length) {
+    group("Erwachsene", "Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten.");
+    const g = grid(); for (const k of adults) g.append(personCard(k, ctx));
+  }
+  paintPersonGroups();
+}
+/* ---------- Kinder anlegen, PIN ändern, entfernen (F43, über die Edge Function "personen") ---------- */
+// Antwort der Function als { ok, error, code }: bei Statusfehlern steckt der Text im Body der Antwort.
+async function callPersonen(body){
+  const { data, error } = await sb.functions.invoke("personen", { body });
+  if (!error) return { ok: true, data };
+  let info = {};
+  try { info = await error.context.json(); } catch (e) {}
+  return { ok: false, error: info.error || (navigator.onLine ? "Das hat nicht geklappt. Versuch es später noch einmal." : "Dafür brauchst du Internet."), code: info.code || "" };
+}
+function kidMsg(t){ $("kidMsg").textContent = t; }
+// Freie Alternativen zu einem vergebenen Namen: Namen 2 bis 12 bei der Datenbank prüfen
+async function showNameSuggestions(base){
+  const { data } = await sb.rpc("usernames_taken", { p_names: usernameCandidates(base) });
+  const free = suggestUsernames(base, data || []);
+  const box = $("kidMsg");
+  box.textContent = "Der Benutzername „" + usernameBase(base) + "“ ist schon vergeben." + (free.length ? " Wie wäre es mit: " : "");
+  for (const n of free) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "linkBtn"; b.textContent = n; b.style.marginRight = "10px";
+    b.onclick = () => { $("kidUser").value = n; kidMsg(""); $("kidPin").focus(); };
+    box.append(b);
+  }
+}
+$("kidName").onchange = () => { if (!$("kidUser").value.trim()) $("kidUser").value = usernameBase($("kidName").value); };
+$("addKidForm").onsubmit = async e => {
+  e.preventDefault();
+  const name = $("kidName").value.trim(), user = $("kidUser").value.trim().toLowerCase(), pin = $("kidPin").value.trim();
+  if (!name) return kidMsg("Bitte gib den Namen des Kindes an.");
+  if (!usernameOk(user)) return kidMsg("Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _ (keine Umlaute, keine Leerzeichen).");
+  const pinErr = pinProblem(pin); if (pinErr) return kidMsg(pinErr);
+  const kids = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
+  if (kids.count != null && !kidAllowed(kids.count)) return kidMsg("Du kannst höchstens " + MAX_KINDER + " Kinder anlegen.");
+  $("kidAdd").disabled = true;
+  const r = await callPersonen({ action: "kind_anlegen", display_name: name, username: user, pin });
+  $("kidAdd").disabled = false;
+  if (!r.ok) { if (r.code === "vergeben") return showNameSuggestions(user); return kidMsg(r.error); }
+  $("addKidForm").reset();
+  kidMsg(name + " ist angelegt. Benutzername: " + user + ". Weise jetzt unten ein Set zu, damit " + name + " üben kann.");
+  loadKids();
+};
+// Knöpfe in der Zeile eines Kindes: PIN ändern (Eingabefeld erscheint) und Entfernen (zweistufig)
+function kidTools(k){
+  const box = document.createElement("div"); box.className = "kidTools";
+  const note = document.createElement("div"); note.className = "note"; note.setAttribute("aria-live", "polite");
+  const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "btn ghost small"; pinBtn.textContent = "PIN ändern";
+  const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn ghost small"; delBtn.textContent = "Entfernen";
+  const pinIn = document.createElement("input"); pinIn.hidden = true; pinIn.maxLength = 8; pinIn.inputMode = "numeric"; pinIn.placeholder = "neue PIN"; pinIn.style.maxWidth = "110px";
+  pinIn.setAttribute("aria-label", "Neue PIN für " + k.display_name);
+  const pinGo = document.createElement("button"); pinGo.type = "button"; pinGo.className = "btn small"; pinGo.textContent = "Speichern"; pinGo.hidden = true;
+  let sure = false;
+  pinBtn.onclick = () => { pinIn.hidden = pinGo.hidden = false; pinIn.focus(); sure = false; delBtn.textContent = "Entfernen"; };
+  pinGo.onclick = async () => {
+    const pin = pinIn.value.trim();
+    const pinErr = pinProblem(pin); if (pinErr) { note.textContent = pinErr; return; }
+    pinGo.disabled = true;
+    const r = await callPersonen({ action: "pin_setzen", user_id: k.user_id, pin });
+    pinGo.disabled = false;
+    if (!r.ok) { note.textContent = r.error; return; }
+    pinIn.value = ""; pinIn.hidden = pinGo.hidden = true; note.textContent = "Neue PIN gespeichert.";
+  };
+  delBtn.onclick = async () => {
+    if (!sure) { sure = true; delBtn.textContent = "Wirklich?"; note.textContent = "Der Lernstand von " + k.display_name + " wird gelöscht. Das geht nicht rückgängig."; return; }
+    delBtn.disabled = true;
+    const r = await callPersonen({ action: "kind_entfernen", user_id: k.user_id });
+    delBtn.disabled = false;
+    if (!r.ok) { note.textContent = r.error; return; }
+    kidMsg(k.display_name + " wurde entfernt.");
+    access = access.filter(a => a.user_id !== k.user_id);
+    loadKids();
+  };
+  box.append(pinBtn, pinIn, pinGo, delBtn, note);
+  return box;
+}
+
+/* ---------- Einzelkonto (F43): keine Kinder ---------- */
+// Ein Einzelkonto hat nur eine erwachsene Person, die selbst lernt. Das Formular "Kind anlegen" gibt es dort nicht
+// (die Edge Function und die Datenbank lehnen es ebenfalls ab).
+async function applyAccountType(){
+  const r = await sb.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
+  const single = !!(r.data && r.data.type === "single");
+  $("addKidForm").hidden = single;
+  if (single) kidMsg("Dies ist ein Einzelkonto: Du lernst selbst und legst keine Kinder an.");
+}
+
+/* ---------- Personenkarte ---------- */
+// Aufgeklappt-Zustand der Set-Details pro Person; ohne eigene Wahl sind sie am Rechner offen, am Handy zu.
+const openPersons = new Map();
+const wideScreen = () => !window.matchMedia || window.matchMedia("(min-width:721px)").matches;
+
+// Eine Karte für eine Person (Kind oder Elternteil).
+function personCard(p, ctx){
+  const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
+  const isAdult = isParentRole(k.role);
+  const card = document.createElement("article");
+  card.className = "personCard" + (isAdult ? " adult" : ""); card.id = "person-" + k.user_id;
+  const accOf = id => access.find(a => a.user_id === k.user_id && a.deck_id === id);
+  // Eltern ohne eigene Zuweisung üben alle Sets; dann zählt der Stufenbalken auch über alle Sets.
+  const noneChosen = isAdult && !access.some(a => a.user_id === k.user_id);
+  const counted = id => noneChosen || !!accOf(id);
+  const mine = ctx.boxes.get(k.user_id) || new Map();
+  const box = (w, dir) => mine.get(w.id + "|" + dir) || 0;
+  const counts = { recognize: [0, 0, 0, 0, 0, 0, 0], recall: [0, 0, 0, 0, 0, 0, 0] };
+  for (const v of vocab) if (counted(v.deck)) for (const dir of ["recognize", "recall"])
+    counts[dir][Math.max(0, Math.min(6, box(v, dir)))]++;
+  const last = k.last_practice ? new Date(k.last_practice).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie";
+
+  // Kopf: Name (änderbar), Benutzername, Knöpfe
+  const head = document.createElement("div"); head.className = "personHead";
+  head.innerHTML = '<input id="name-' + esc(k.user_id) + '" value="' + esc(k.display_name) + '" aria-label="Anzeigename"><div class="note">' +
+    (isAdult ? "Elternteil · " : "") + "Benutzername: <b>" + esc(k.username) + "</b></div>";
+  if (!isAdult) head.append(kidTools(k));
+  const grp = document.createElement("div"); grp.className = "note"; grp.dataset.grpFor = k.user_id; head.append(grp);   // F30: "In Ranglisten: …"
+  card.append(head);
+  const inp = head.querySelector("input");
+  inp.onchange = async () => {
+    const v = inp.value.trim(); if (!v) { inp.value = k.display_name; return; }
+    const { error } = await sb.from("profiles").update({ display_name: v }).eq("id", k.user_id);
+    if (error) { inp.value = k.display_name; alertMsg("Name konnte nicht gespeichert werden."); } else { k.display_name = v; p.display_name = v; alertMsg("Name gespeichert."); }
+  };
+
+  // Gesamt: Serie, Level, Punkte, Abzeichen, Joker, zuletzt geübt
+  const x = ctx.by.get(k.user_id) || { done: new Set(), jokerDays: new Set(), bonus: 0, perDay: {}, deck: new Map(), badges: 0 };
+  const meta = document.createElement("div"); meta.className = "personMeta";
+  const chip = (txt, title) => { const s = document.createElement("span"); s.textContent = txt; if (title) s.title = title; meta.append(s); };
+  if (!ctx.hasRewards) chip("Punkte: –", "Erst migration-ebenen.sql ausführen");
+  else {
+    const pts = x.bonus + [...x.deck.values()].reduce((a, d) => a + d.all, 0), st = streakFrom(dayStateIn(x));
+    const jk = jokerStock(x.perDay, d => x.jokerDays.has(d), isoDay());
+    chip("🔥 " + st + (st === 1 ? " Tag" : " Tage") + " Serie"); chip("Level " + levelOf(pts)); chip(pts.toLocaleString("de-DE") + " Punkte");
+    chip(x.badges + (x.badges === 1 ? " Abzeichen" : " Abzeichen")); chip(jk + (jk === 1 ? " Joker" : " Joker"));
+  }
+  chip("Zuletzt geübt: " + last);
+  card.append(meta, stageBlock(counts));
+
+  // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag" (aufklappbar)
+  const det = document.createElement("details"); det.className = "personSets"; det.id = "sets-" + k.user_id;
+  det.open = openPersons.has(k.user_id) ? openPersons.get(k.user_id) : wideScreen();
+  det.addEventListener("toggle", () => openPersons.set(k.user_id, det.open));
+  const nAssigned = decks.filter(d => accOf(d.id)).length;
+  const sum = document.createElement("summary"); sum.textContent = "Sets" + (noneChosen ? " (alle)" : " (" + nAssigned + " von " + decks.length + ")");
+  det.append(sum);
+  const sets = document.createElement("div"); sets.className = "personSetList"; det.append(sets);
+  if (noneChosen) sets.insertAdjacentHTML("beforeend", '<div class="note">Keine Auswahl: übt in der App alle Sets (Neue pro Tag: ohne Limit).</div>');
+  if (!decks.length) sets.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Sets. Leg welche auf der Seite „Sets“ an.</div>');
+  for (const d of decks) {
+    const acc = accOf(d.id);
+    const wrap = document.createElement("div"); wrap.className = "kidSet";
+    const lab = document.createElement("label"); lab.className = "check";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "access-" + k.user_id + "-" + d.id;
+    cb.checked = !!acc;
+    cb.onchange = async () => {
+      const { error } = cb.checked
+        ? await sb.from("deck_access").insert({ user_id: k.user_id, deck_id: d.id })
+        : await sb.from("deck_access").delete().eq("user_id", k.user_id).eq("deck_id", d.id);
+      if (error) { cb.checked = !cb.checked; alertMsg("Konnte nicht speichern: " + error.message); return; }
+      access = access.filter(a => !(a.user_id === k.user_id && a.deck_id === d.id));
+      if (cb.checked) access.push({ user_id: k.user_id, deck_id: d.id, new_per_day: null });
+      alertMsg(k.display_name + (cb.checked ? " sieht jetzt „" : " sieht nicht mehr „") + d.name + "“." +
+        (isAdult && !access.some(a => a.user_id === k.user_id) ? " Ohne Häkchen gelten wieder alle Sets." : ""));
+      openPersons.set(k.user_id, true);
+      loadKids();
+    };
+    lab.append(cb, " ");
+    const b = document.createElement("b"); b.textContent = d.name; lab.append(b);
+    wrap.append(lab);
+    if (acc) {
+      const st = deckStats(d.id, box), pd = x.deck.get(d.id) || { all: 0, week: 0 };
+      const info = document.createElement("div"); info.className = "note";
+      info.innerHTML = esc(st.secure + " / " + st.words + " sicher · ★ " + st.stars + " / " + st.starsMax) +
+        (ctx.hasRewards ? "<br>" + esc(pd.all.toLocaleString("de-DE") + " Punkte · " + pd.week.toLocaleString("de-DE") + " in 7 Tagen") : "");
+      wrap.append(info);
+      if ("new_per_day" in acc) {
+        // Leer = kein Limit (null). Eine Zahl ab 0 begrenzt die neuen Wörter pro Tag in diesem Set.
+        const nl = document.createElement("label"); nl.className = "note perDay";
+        const n = document.createElement("input"); n.type = "number"; n.min = 0; n.step = 1; n.inputMode = "numeric"; n.placeholder = "∞";
+        n.title = "Leer lassen = ohne Limit";
+        const shown = () => { n.value = acc.new_per_day == null ? "" : acc.new_per_day; };
+        n.id = "newperday-" + k.user_id + "-" + d.id; shown();
+        n.setAttribute("aria-label", "Neue Wörter pro Tag für " + k.display_name + " in " + d.name + " (leer = ohne Limit)");
+        n.onchange = async () => {
+          const raw = n.value.trim(), v = raw === "" ? null : Number(raw);
+          if (v !== null && (!Number.isInteger(v) || v < 0 || v > 32767)) { shown(); flash(n, "failed"); return; }
+          const { error } = await sb.from("deck_access").update({ new_per_day: v }).eq("user_id", k.user_id).eq("deck_id", d.id);
+          if (error) { shown(); flash(n, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
+          acc.new_per_day = v; shown(); flash(n, "saved");
+        };
+        nl.append("Neue pro Tag ", n); wrap.append(nl);
+      } else wrap.insertAdjacentHTML("beforeend", '<div class="note" title="Erst migration-ebenen.sql ausführen">Neue pro Tag: –</div>');
+    }
+    sets.append(wrap);
+  }
+  card.append(det);
+  return card;
+}
+$("reloadKids").onclick = async () => { await loadDecks(); loadKids(); };
+
+/* ---------- boot ---------- */
+parentBoot({ page: "lernende", onReady: async profile => {
+  me = profile;
+  await loadDecks(); await loadVocab(); applyAccountType(); await fetchGroups(); await loadKids();
+} });

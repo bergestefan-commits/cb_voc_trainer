@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Sets</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>Sets</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none" hidden>Betreiber</a>
+      <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet codeCard" id="accountCodeLine" hidden>
+      <label class="note" for="familyName">Name deiner Familie</label>
+      <div class="row" style="align-items:center">
+        <input id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge">
+        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
+      </div>
+      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst, in ihrer Übersicht. Du siehst ihn bei dir als Name der Empfänger.</p>
+      <div class="note">Dein Konto-Code</div>
+      <div class="row" style="align-items:center">
+        <b id="accountCode" class="bigCode"></b>
+        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
+      </div>
+      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können. Wenn du ein Set teilen willst, brauchst du den Code der anderen Familie.</p>
+    </section>
+
+    <section class="sheet">
+      <h2>Vokabelsets</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>
+          <tbody id="decksBody"></tbody>
+        </table>
+      </div>
+      <form class="row" id="addDeckForm" autocomplete="off">
+        <input class="textIn" id="deckName" style="flex:1;min-width:140px" placeholder="Name, z. B. Französisch Papa" required aria-label="Name des Sets">
+        <input class="textIn" id="deckLangName" style="flex:1;min-width:120px" placeholder="Sprache, z. B. Französisch" required aria-label="Sprache">
+        <input class="textIn" id="deckLang" style="max-width:110px" placeholder="fr-FR" required aria-label="Sprachcode">
+        <button class="btn" type="submit">Set anlegen</button>
+      </form>
+      <p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Neue Sets sind <b>privat</b>: Nur dein Konto sieht sie. Wer welches Set übt, legst du unten bei den Lernenden fest.
+        Mit <b>Teilen</b> gibst du ein Set anderen Familien frei (sie brauchen nur ihren Konto-Code), mit <b>Für alle freigeben</b> bittest du den Betreiber, es für alle sichtbar zu machen. Geteilte Sets können die anderen nur lesen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
+      <div id="deckMsg" class="note" aria-live="polite"></div>
+      <div id="othersWrap" hidden>
+        <h3>Von anderen geteilt</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Name</th><th>Sprache</th><th class="num">Wörter</th><th>Status</th><th style="width:170px"></th></tr></thead>
+            <tbody id="othersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Mit Familien teilen</h2>
+      <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
+      <p class="note">Den Code der anderen Familie findet sie auf der Seite „Sets“ ganz oben („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
+      <form class="row" id="shareForm" autocomplete="off">
+        <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
+        <button class="btn" type="submit">Teilen</button>
+      </form>
+      <div id="shareMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="shareListDialog" aria-labelledby="shareListTitle">
+      <h2 id="shareListTitle">Geteilt mit</h2>
+      <ul id="shareList" class="plainList"></ul>
+      <h3 class="smallH">Für alle</h3>
+      <p class="note" id="shareAllText"></p>
+      <div class="row" id="shareAllActions"></div>
+      <div id="shareListMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn" type="button" id="shareListShare">Mit einer Familie teilen</button> <button class="btn ghost" type="button" id="shareListClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="requestDialog" aria-labelledby="requestTitle">
+      <h2 id="requestTitle">Für alle freigeben beantragen</h2>
+      <p class="note">Der Betreiber prüft das Set. Erst nach der Freigabe sehen es alle Familien (nur lesen). Du kannst den Antrag oder die Freigabe jederzeit zurückziehen.</p>
+      <label class="check"><input type="checkbox" id="requestOk"> <span>Ich habe diese Vokabeln selbst zusammengestellt, nicht aus einem Schulbuch abgeschrieben.</span></label>
+      <div class="row">
+        <button class="btn" type="button" id="requestGo" disabled>Antrag senden</button>
+        <button class="btn ghost" type="button" id="requestClose">Abbrechen</button>
+      </div>
+    </dialog>
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/admin/common.js"></script>
+<script src="js/admin/sets.js"></script>
+</body>
+</html>

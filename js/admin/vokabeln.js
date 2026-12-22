@@ -1,0 +1,306 @@
+// Vokabelheft – Seite "Vokabeln" (vokabeln.html, F69): Wortliste (Reiter "Liste") und Import mit Foto, JSON und Beispielsätzen (Reiter "Import").
+// Braucht vorher: js/shared/parent.js und js/admin/common.js.
+
+const curDeck = () => decks.find(d => d.id === $("deckFilter").value) || null;
+function renderDeckSelects(){
+  const fill = (id, list) => {
+    const sel = $(id), cur = sel.value;
+    sel.innerHTML = list.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
+    sel.value = list.some(d => d.id === cur) ? cur : (list[0] ? list[0].id : "");
+  };
+  fill("deckFilter", decks);
+  fill("importDeck", decks.filter(isEditable));
+}
+function decksLoaded(){ renderDeckSelects(); renderFilter(); renderVocab(); }
+function vocabLoaded(){ $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; renderFilter(); renderVocab(); }
+function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
+
+/* ---------- Reiter: Liste und Import ---------- */
+function showTab(which){
+  $("tabList").hidden = which !== "list"; $("tabImport").hidden = which !== "import";
+  $("tabBtnList").setAttribute("aria-pressed", which === "list"); $("tabBtnImport").setAttribute("aria-pressed", which === "import");
+  try { history.replaceState(null, "", which === "import" ? "#import" : location.pathname); } catch (e) {}
+}
+$("tabBtnList").onclick = () => showTab("list");
+$("tabBtnImport").onclick = () => showTab("import");
+
+/* ---------- vocab table ---------- */
+function renderFilter(){
+  const sel = $("unitFilter"), cur = sel.value;
+  const deck = $("deckFilter").value;
+  const units = [...new Set(vocab.filter(v => v.deck === deck).map(v => String(v.unit)))].sort(unitSort);
+  sel.innerHTML = '<option value="">Alle</option>' + units.map(u => '<option value="' + esc(u) + '">Unit ' + esc(u) + "</option>").join("");
+  sel.value = units.includes(cur) ? cur : "";
+}
+$("unitFilter").onchange = renderVocab;
+$("deckFilter").onchange = () => { renderFilter(); renderVocab(); };
+let pendingDelete = null;
+function renderVocab(){
+  const f = $("unitFilter").value, deck = $("deckFilter").value;
+  const inDeck = vocab.filter(v => v.deck === deck);
+  const list = inDeck.filter(v => !f || String(v.unit) === f);
+  const L = (curDeck() || {}).lang_name || "Fremdsprache";
+  const canEdit = isEditable(curDeck());
+  $("addForm").hidden = !canEdit;
+  $("enHead").textContent = L; $("addEn").placeholder = L; $("addEn").setAttribute("aria-label", L);
+  $("vocabCount").textContent = "(" + inDeck.length + ")";
+  const body = $("vocabBody"); body.innerHTML = "";
+  for (const w of list) {
+    const tr = document.createElement("tr");
+    for (const field of hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]) {
+      const td = document.createElement("td"); const inp = document.createElement("input");
+      inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      if (!canEdit) { inp.disabled = true; td.append(inp); tr.append(td); continue; }   // geteilte Sets: nur lesen
+      if (field === "hint" || field === "example") inp.placeholder = "–";
+      if (field === "example") inp.maxLength = EXAMPLE_MAX;
+      inp.onchange = async () => {
+        // Nur Hinweis und Beispielsatz dürfen leer sein (werden dann entfernt).
+        const v = inp.value.trim() || (field === "hint" || field === "example" ? null : ""); if (v === "") { inp.value = w[field]; return; }
+        const { error } = await sb.from("vocab").update({ [field]: v }).eq("id", w.id);
+        if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
+        else { w[field] = v; inp.value = v || ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
+      };
+      td.append(inp); tr.append(td);
+    }
+    const td = document.createElement("td"); const del = document.createElement("button");
+    if (!canEdit) { tr.append(td); body.append(tr); continue; }
+    del.className = "btn danger small"; del.id = "del-" + w.id;
+    del.textContent = pendingDelete === w.id ? "Wirklich?" : "Löschen";
+    del.onclick = async () => {
+      if (pendingDelete !== w.id) { pendingDelete = w.id; renderVocab(); return; }
+      pendingDelete = null;
+      const { error } = await sb.from("vocab").delete().eq("id", w.id);
+      if (error) alertMsg("Konnte nicht löschen: " + error.message);
+      else { vocab = vocab.filter(x => x.id !== w.id); alertMsg("„" + w.en + "“ gelöscht. Der Lernstand dazu ist ebenfalls weg."); renderFilter(); renderVocab(); }
+    };
+    td.append(del); tr.append(td); body.append(tr);
+  }
+}
+// Vokabel-Id: "u<unit>-<wort>", bei Sets mit Kontopräfix (F42) mit dem Präfix davor, z. B. "a7f3-u3-chat"
+function newId(unit, en, taken, deck){
+  let base = vocabIdPrefix(deck) + "u" + slug(unit) + "-" + slug(en), id = base, i = 2;
+  while (taken.has(id)) id = base + "-" + i++;
+  taken.add(id); return id;
+}
+$("addForm").onsubmit = async e => {
+  e.preventDefault();
+  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null;
+  const deck = $("deckFilter").value;
+  if (!deck) { alertMsg("Leg zuerst auf der Seite „Sets“ ein Vokabelset an."); return; }
+  if (!unit || !en || !de) return;
+  const taken = new Set(vocab.map(v => v.id));
+  const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
+  if (hasExample) row.example = example;
+  const { error } = await sb.from("vocab").insert(row);
+  if (error) { alertMsg("Konnte nicht hinzufügen: " + error.message); return; }
+  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addEn").focus();
+  alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab();
+};
+function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
+
+/* ---------- import ---------- */
+function parseImport(){
+  let raw = $("importText").value.trim();
+  raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const data = JSON.parse(raw);
+  let unit = $("importUnit").value.trim();
+  let words;
+  if (Array.isArray(data)) words = data;
+  else if (data && Array.isArray(data.words)) { words = data.words; if (!unit && data.unit != null) unit = String(data.unit); }
+  else throw new Error("Unbekanntes Format");
+  const deck = $("importDeck").value;
+  if (!deck) throw new Error("Es gibt noch kein Vokabelset");
+  const inDeck = vocab.filter(v => v.deck === deck);
+  const byId = new Map(inDeck.map(v => [v.id, v]));
+  const byKey = new Map(inDeck.map(v => [String(v.unit) + "|" + v.en.toLowerCase(), v]));
+  const byEn = new Map();
+  for (const v of inDeck) { const k = v.en.toLowerCase(); if (!byEn.has(k)) byEn.set(k, v); }
+  const taken = new Set(vocab.map(v => v.id));
+  const seen = new Set();
+  let sort = nextSort();
+  const out = [];
+  for (const w of words) {
+    if (!w || !w.en || !w.de) continue;
+    const u = String(w.unit != null && String(w.unit).trim() ? w.unit : unit).trim();
+    if (!u) throw new Error("Für „" + w.en + "“ fehlt die Unit. Trag oben eine Unit ein.");
+    const en = String(w.en).trim(), de = String(w.de).trim();
+    // Hinweis optional. Fehlt das Feld, bleibt ein vorhandener Hinweis erhalten; "" löscht ihn.
+    const hasHint = w.hint !== undefined && w.hint !== null;
+    const newHint = hasHint ? (String(w.hint).trim() || null) : undefined;
+    // Beispielsatz (F57) genauso: fehlt das Feld, bleibt der vorhandene Satz; "" löscht ihn.
+    const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
+    const key = u + "|" + en.toLowerCase();
+    if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
+    seen.add(key);
+    const existing = (w.id && byId.get(w.id)) || byKey.get(key);
+    if (existing) {
+      const hint = hasHint ? newHint : (existing.hint || null);
+      const example = hasExample ? importText(w.example, existing.example || null, EXAMPLE_MAX) : null;
+      const same = existing.en === en && existing.de === de && String(existing.unit) === u && (existing.hint || null) === hint &&
+        (!hasExample || (existing.example || null) === example);
+      const row = { id: existing.id, deck, unit: u, en, de, hint, sort: existing.sort };
+      if (hasExample) row.example = example;
+      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row });
+      continue;
+    }
+    const elsewhere = byEn.get(en.toLowerCase());
+    const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken, deck), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
+    if (hasExample) row.example = newExample;
+    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
+  }
+  return out;
+}
+const STATUS = { neu: "neu", "ändern": "ändern", gleich: "gleich", anderswo: "schon da" };
+function renderPreview(){
+  const body = $("previewBody"); body.innerHTML = "";
+  for (const p of pendingImport) {
+    const tr = document.createElement("tr");
+    const was = p.old && p.status === "ändern"
+      ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + (p.old.hint ? " (" + esc(p.old.hint) + ")" : "") +
+        (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) : "") + "</div>"
+      : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
+    tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) +
+      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + "</td>";
+    if (p.status !== "gleich") {
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
+      cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
+      cb.onchange = () => { p.use = cb.checked; updateImportBtn(); };
+      tr.firstChild.append(cb);
+    }
+    body.append(tr);
+  }
+}
+function updateImportBtn(){
+  const n = pendingImport.filter(p => p.use).length;
+  $("importBtn").disabled = !n;
+  $("importBtn").textContent = n ? n + " importieren" : "Importieren";
+}
+$("previewBtn").onclick = () => {
+  const msg = $("importMsg");
+  try {
+    pendingImport = parseImport();
+    renderPreview();
+    const n = s => pendingImport.filter(p => p.status === s).length;
+    msg.className = "feedback info"; msg.hidden = false;
+    msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert" +
+      (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + ".";
+    $("previewWrap").hidden = !pendingImport.length;
+    updateImportBtn();
+  } catch (e) {
+    pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
+    msg.className = "feedback no"; msg.hidden = false;
+    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint und example (Beispielsatz).";
+  }
+};
+$("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
+$("importBtn").onclick = async () => {
+  const rows = pendingImport.filter(p => p.use).map(p => p.row);
+  if (!rows.length) return;
+  $("importBtn").disabled = true;
+  const { error } = await sb.from("vocab").upsert(rows, { onConflict: "id" });
+  const msg = $("importMsg"); msg.hidden = false;
+  if (error) { msg.className = "feedback no"; msg.textContent = "Import fehlgeschlagen: " + error.message; $("importBtn").disabled = false; return; }
+  msg.className = "feedback ok"; msg.textContent = rows.length + " Vokabeln gespeichert. Die Kinder sehen sie beim nächsten Öffnen der App.";
+  $("importText").value = ""; $("previewWrap").hidden = true; pendingImport = []; updateImportBtn();
+  loadVocab();
+};
+
+/* ---------- photo import ---------- */
+// Verkleinert das Foto im Browser (spart Upload und Kosten) und gibt JPEG als Base64 zurück.
+async function shrink(file){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error("Das Bild konnte nicht geöffnet werden")); i.src = url; });
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+async function readPhoto(file, langName){
+  const image = await shrink(file);
+  const { data, error } = await sb.functions.invoke("vokabeln-foto", { body: { image, media_type: "image/jpeg", lang_name: langName } });
+  if (error) {
+    let m = "";
+    try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Auswertung ist nicht erreichbar. Ist die Funktion in Supabase eingerichtet?");
+  }
+  return data;
+}
+$("photoIn").onchange = async () => {
+  const files = [...$("photoIn").files]; $("photoIn").value = "";
+  if (!files.length) return;
+  const deck = decks.find(d => d.id === $("importDeck").value);
+  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
+  if (!deck) { msg.className = "feedback no"; msg.textContent = "Leg zuerst auf der Seite „Sets“ ein Vokabelset an."; return; }
+  $("photoBtn").classList.add("busy"); $("previewBtn").disabled = true; $("importBtn").disabled = true;
+  const words = []; const problems = [];
+  for (let i = 0; i < files.length; i++) {
+    msg.textContent = "Lese Foto " + (i + 1) + " von " + files.length + " …";
+    try {
+      const r = await readPhoto(files[i], deck.lang_name);
+      for (const w of r.words || []) {
+        const o = r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de };
+        if (w.example) o.example = w.example;   // leere Sätze weglassen, damit sie vorhandene nicht löschen (F57)
+        words.push(o);
+      }
+    } catch (e) { problems.push("Foto " + (i + 1) + ": " + (e.message || e)); }
+  }
+  $("photoBtn").classList.remove("busy"); $("previewBtn").disabled = false;
+  if (!words.length) { msg.className = "feedback no"; msg.textContent = problems.join(" ") || "Auf dem Foto habe ich keine Vokabeln gefunden."; return; }
+  $("importText").value = JSON.stringify(words, null, 1);
+  $("previewBtn").click();
+  if (problems.length) msg.textContent += " Achtung: " + problems.join(" ");
+  if (words.some(w => !w.unit) && !$("importUnit").value.trim()) {
+    msg.className = "feedback no";
+    msg.textContent = "Ich konnte auf dem Foto keine Unit erkennen. Trag oben die Unit ein und tipp auf „Vorschau“.";
+  }
+};
+
+/* ---------- Beispielsätze ergänzen (F57) ---------- */
+const EXAMPLE_BATCH = 40;   // so viele Wörter pro Aufruf der Funktion vokabeln-saetze
+async function askExamples(langName, words){
+  const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: langName, words } });
+  if (error) {
+    let m = "";
+    try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Auswertung ist nicht erreichbar. Ist die Funktion vokabeln-saetze in Supabase eingerichtet?");
+  }
+  return data.words || [];
+}
+$("exampleBtn").onclick = async () => {
+  showTab("import");
+  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
+  if (!hasExample) { msg.className = "feedback no"; msg.textContent = "Führe zuerst migration-beispielsatz.sql in Supabase aus."; return; }
+  const deckId = $("deckFilter").value, f = $("unitFilter").value;
+  const deck = decks.find(d => d.id === deckId);
+  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f) && !(v.example || "").trim());
+  if (!deck || !todo.length) { msg.textContent = "Alle Wörter in dieser Auswahl haben schon einen Beispielsatz."; return; }
+  $("exampleBtn").disabled = true; $("previewBtn").disabled = true; $("importBtn").disabled = true;
+  const done = [], batches = Math.ceil(todo.length / EXAMPLE_BATCH); let problem = "";
+  for (let i = 0; i < batches; i++) {
+    msg.className = "feedback info"; msg.textContent = "Beispielsätze: Paket " + (i + 1) + " von " + batches + " …";
+    const part = todo.slice(i * EXAMPLE_BATCH, (i + 1) * EXAMPLE_BATCH);
+    try {
+      const res = await askExamples(deck.lang_name, part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })));
+      const byId = new Map(part.map(v => [v.id, v]));
+      for (const r of res) { const v = byId.get(r.id); if (v && r.example) done.push({ id: v.id, unit: String(v.unit), en: v.en, de: v.de, example: r.example }); }
+    } catch (e) { problem = e.message || String(e); break; }   // fertige Pakete bleiben erhalten
+  }
+  $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
+  if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Sätze geliefert."; return; }
+  $("importDeck").value = deckId;
+  $("importText").value = JSON.stringify(done, null, 1);
+  $("previewBtn").click();
+  const missing = todo.length - done.length;
+  if (problem) msg.textContent += " Achtung: " + problem + " Es fehlen noch " + missing + " Wörter, starte „Beispielsätze ergänzen“ später nochmal.";
+  else if (missing) msg.textContent += " Für " + missing + " Wörter gab es keinen Satz.";
+  msg.scrollIntoView({ block: "nearest" });
+};
+
+/* ---------- boot ---------- */
+parentBoot({ page: "vokabeln", onReady: async profile => {
+  me = profile; showTab(location.hash === "#import" ? "import" : "list");
+  await loadDecks(); await loadVocab();
+} });

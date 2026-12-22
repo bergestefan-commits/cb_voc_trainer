@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Vokabeln</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>Vokabeln</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none" hidden>Betreiber</a>
+      <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="tabs" role="group" aria-label="Ansicht">
+      <button class="chip" type="button" id="tabBtnList" aria-pressed="true">Liste</button>
+      <button class="chip" type="button" id="tabBtnImport" aria-pressed="false">Import</button>
+    </div>
+    <div id="tabList" style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet">
+      <div class="row" style="justify-content:space-between">
+        <h2>Alle Vokabeln <span class="muted" id="vocabCount"></span></h2>
+        <div class="row">
+          <label class="label" for="deckFilter">Set</label>
+          <select id="deckFilter" class="chip"></select>
+          <label class="label" for="unitFilter">Unit</label>
+          <select id="unitFilter" class="chip"></select>
+          <button class="btn ghost operator-only" type="button" id="exampleBtn">Beispielsätze ergänzen</button>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th style="width:90px"></th></tr></thead>
+          <tbody id="vocabBody"></tbody>
+        </table>
+      </div>
+      <form class="row" id="addForm" autocomplete="off">
+        <input class="textIn" id="addUnit" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
+        <input class="textIn" id="addEn" style="flex:1;min-width:140px" placeholder="Englisch" required aria-label="Englisch">
+        <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
+        <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
+        <input class="textIn" id="addExample" style="flex:2;min-width:160px" maxlength="200" placeholder="Beispielsatz (optional)" aria-label="Beispielsatz">
+        <button class="btn" type="submit">Hinzufügen</button>
+      </form>
+      <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.
+        Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.
+        Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort.</p>
+      <div id="vocabMsg" class="note" aria-live="polite"></div>
+      <p class="note operator-only"><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert.</p>
+    </section>
+    </div>
+    <div id="tabImport" style="display:flex;flex-direction:column;gap:18px" hidden>
+    <section class="sheet">
+      <h2>Vokabeln importieren</h2>
+      <p class="muted">Fotografiere eine Vokabelseite oder füge eine Liste als JSON ein. In der Vorschau siehst du, was neu ist, was sich ändert und was es schon gibt. Importiert wird nur, was angehakt ist.</p>
+      <div class="row">
+        <div class="field" style="max-width:240px"><label class="label" for="importDeck">Set</label>
+          <select class="textIn" id="importDeck"></select></div>
+        <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
+          <input class="textIn" id="importUnit" inputmode="numeric" placeholder="z. B. 7"></div>
+      </div>
+      <div class="row operator-only">
+        <label class="btn" for="photoIn" id="photoBtn">Foto auslesen</label>
+        <input type="file" id="photoIn" accept="image/*" multiple hidden>
+        <span class="note">Du kannst mehrere Fotos auf einmal wählen. Claude liest die Vokabeln aus, das dauert pro Foto etwa eine halbe Minute.</span>
+      </div>
+      <textarea id="importText" placeholder='[{"en": "kitchen", "de": "Küche"}, {"en": "bench", "de": "Bank", "hint": "zum Sitzen", "example": "We sat on a bench."}, …]'></textarea>
+      <div class="row">
+        <button class="btn ghost" id="previewBtn">Vorschau</button>
+        <button class="btn green" id="importBtn" disabled>Importieren</button>
+      </div>
+      <div id="importMsg" class="feedback" hidden></div>
+      <div class="tablewrap" id="previewWrap" hidden>
+        <table><thead><tr><th style="width:40px"><span class="sr">Übernehmen</span></th><th>Status</th><th>Unit</th><th>Fremdsprache</th><th>Deutsch</th><th>Hinweis</th><th>Beispielsatz</th></tr></thead><tbody id="previewBody"></tbody></table>
+      </div>
+    </section>
+    </div>
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/admin/common.js"></script>
+<script src="js/admin/vokabeln.js"></script>
+</body>
+</html>

@@ -10,6 +10,7 @@ function show(which){
   $("view-denied").hidden = which !== "denied";
   $("opArea").hidden = which !== "admin";
   $("logoutBtn").hidden = which === "login";
+  const nav = document.getElementById("mainNav"); if (nav) nav.hidden = which !== "admin";
 }
 
 /* ---------- auth ---------- */
@@ -30,6 +31,7 @@ async function boot(uid){
   me = data; $("who").textContent = "Angemeldet als " + me.display_name;
   if (!me.is_operator) { show("denied"); return; }
   show("admin");
+  renderParentNav(me, "");   // F69: Navigation der Eltern-Seiten (Betreiber ist auch Elternteil)
   await load();
 }
 
