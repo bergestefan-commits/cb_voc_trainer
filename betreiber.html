@@ -21,6 +21,22 @@
   </header>
 
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet" id="accountsSheet">
+      <h2>Konten</h2>
+      <p class="note">Alle Familien- und Einzelkonten. Du siehst nur Zählwerte und wann zuletzt geübt oder angemeldet wurde, keine Lerndaten. Der Tarif wirkt erst mit F46 und ist bis dahin nur eine Anzeige. Mit den Haken gibst du einem Konto Funktionen frei, die sonst nur du hast (Eltern sehen sie dann auf der Seite Vokabeln, Reiter Import).</p>
+      <div class="row">
+        <input class="textIn" type="search" id="accSearch" placeholder="Konto suchen …" aria-label="Konto suchen" style="max-width:260px">
+        <select class="chip" id="accSort" aria-label="Sortierung"><option value="active">Zuletzt aktiv</option><option value="name">Name</option><option value="created">Neueste zuerst</option></select>
+      </div>
+      <div class="tablewrap">
+        <table class="rt">
+          <thead><tr><th>Konto</th><th>Tarif</th><th>Personen</th><th>Sets</th><th>Zuletzt aktiv</th><th>KI-Aufrufe (30 Tage)</th><th>Freigaben</th></tr></thead>
+          <tbody id="accBody"></tbody>
+        </table>
+      </div>
+      <div id="accMsg" class="note" aria-live="polite"></div>
+    </section>
+
     <section class="sheet" id="moveSheet">
       <h2>Kind in andere Familie verschieben</h2>
       <p class="note">Lernstand, Punkte und Abzeichen bleiben beim Kind. Rangliste und Verwaltung wechseln mit. Zuweisungen zu Sets, die die neue Familie nicht sehen darf, entfallen; alle anderen bleiben. Ziel kann nur ein Familienkonto sein.</p>

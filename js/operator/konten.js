@@ -1,8 +1,52 @@
-// Vokabelheft – Betreiber, Seite "Konten" (betreiber.html, F69c): Kind in andere Familie verschieben, Freischaltungen von Premium-Sets pro Konto.
+// Vokabelheft – Betreiber, Seite "Konten" (betreiber.html, F69c, F47): Konten-Liste mit Tarif und Funktionsfreigaben, Kind in andere Familie verschieben,
+// Freischaltungen von Premium-Sets pro Konto.
 // Braucht vorher: js/shared/parent.js und js/operator/common.js.
 
 function loadError(msg){ $("moveMsg").textContent = msg; }
-function pageLoaded(){ renderMove(); renderGrants(); }
+async function pageLoaded(){ renderMove(); renderGrants(); await loadOverview(); }
+
+/* ---------- Konten-Liste (F47) ---------- */
+let overview = [];
+const MIGRATION_HINT = " Führe zuerst migration-betreiber.sql aus.";
+const noFunction = e => e && (e.code === "PGRST202" || e.code === "42883" || e.code === "42P01");
+async function loadOverview(){
+  const r = await sb.rpc("accounts_overview");
+  if (r.error) { $("accMsg").textContent = "Konten konnten nicht geladen werden: " + r.error.message + (noFunction(r.error) ? MIGRATION_HINT : ""); return; }
+  overview = r.data || []; renderOverview();
+}
+function renderOverview(){
+  const body = $("accBody"), list = sortAccounts(overview.filter(a => accountMatches(a, $("accSearch").value)), $("accSort").value);
+  body.innerHTML = "";
+  if (!list.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Kein Konto gefunden.</td></tr>'; return; }
+  for (const a of list) {
+    const tr = document.createElement("tr");
+    const plans = PLANS.some(p => p[0] === a.plan) ? PLANS : PLANS.concat([[a.plan, a.plan]]);
+    tr.innerHTML = '<td><b>' + esc(a.name) + "</b><br><span class=\"muted\">" + (a.type === "single" ? "Einzelkonto" : "Familie") + ", seit " + esc(new Date(a.created_at).toLocaleDateString("de-DE")) + "</span></td>" +
+      '<td><select class="textIn" style="min-width:110px" data-plan="' + esc(a.id) + '" aria-label="Tarif von ' + esc(a.name) + '">' + plans.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === a.plan ? " selected" : "") + ">" + esc(p[1]) + "</option>").join("") + "</select></td>" +
+      "<td>" + a.parents + " Eltern, " + a.kids + " Kinder</td><td>" + a.decks + " Sets, " + a.words + " Wörter</td>" +
+      "<td>" + esc(agoText(a.last_active)) + "</td><td>" + a.ai_30d + "</td><td></td>";
+    tr.querySelector("select").onchange = async e => {
+      const { error } = await sb.rpc("set_account_plan", { p_account: a.id, p_plan: e.target.value });
+      $("accMsg").textContent = error ? "Konnte den Tarif nicht speichern: " + error.message : "Tarif von „" + a.name + "“: " + planLabel(e.target.value) + ".";
+      if (error) e.target.value = a.plan; else a.plan = e.target.value;
+    };
+    const td = tr.lastElementChild;
+    for (const f of FEATURES) {
+      const lab = document.createElement("label"), cb = document.createElement("input");
+      lab.className = "check"; lab.title = f.hint; cb.type = "checkbox"; cb.checked = (a.features || []).includes(f.id);
+      cb.onchange = async () => {
+        const { error } = await sb.rpc("set_account_feature", { p_account: a.id, p_feature: f.id, p_on: cb.checked });
+        if (error) { cb.checked = !cb.checked; $("accMsg").textContent = "Konnte die Freigabe nicht speichern: " + error.message; return; }
+        a.features = cb.checked ? (a.features || []).concat([f.id]) : (a.features || []).filter(x => x !== f.id);
+        $("accMsg").textContent = f.label + (cb.checked ? " freigegeben für „" : " entzogen für „") + a.name + "“.";
+      };
+      lab.append(cb, " " + f.label); td.append(lab);
+    }
+    body.append(tr);
+  }
+}
+$("accSearch").oninput = renderOverview;
+$("accSort").onchange = renderOverview;
 
 /* ---------- Freischaltungen pro Konto (F42) ---------- */
 function renderGrants(){

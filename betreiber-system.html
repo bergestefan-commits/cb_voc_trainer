@@ -33,6 +33,23 @@
       </form>
     </section>
 
+    <section class="sheet" id="photoSheet">
+      <h2>Foto-Funktion</h2>
+      <p class="note">Notbremse bei Kosten: Ist die Foto-Funktion aus, liest niemand mehr Vokabeln aus Fotos, auch du nicht. Beispielsätze und Set-Werkstatt bleiben unberührt. Wirkt beim nächsten Aufruf.</p>
+      <label class="check"><input type="checkbox" id="photoOn"> Foto auslesen ist erlaubt</label>
+      <div class="note" id="photoMsg" aria-live="polite"></div>
+    </section>
+
+    <section class="sheet" id="groupsSheet">
+      <h2>Ranglisten-Moderation</h2>
+      <p class="note">Alle Ranglisten aller Konten (ohne Beitrittscode). Ausschalten blendet die Rangliste für alle Mitglieder aus, die Familie kann sie wieder einschalten. Löschen entfernt sie samt Mitgliedschaften (zweimal drücken).</p>
+      <div class="tablewrap"><table class="rt">
+        <thead><tr><th>Rangliste</th><th>Konto</th><th>Mitglieder</th><th>Status</th><th style="width:170px"></th></tr></thead>
+        <tbody id="groupsBody"></tbody>
+      </table></div>
+      <div class="note" id="groupsMsg" aria-live="polite"></div>
+    </section>
+
   </div>
 </div>
 

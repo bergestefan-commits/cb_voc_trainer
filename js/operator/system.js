@@ -1,8 +1,51 @@
-// Vokabelheft – Betreiber, Seite "System" (betreiber-system.html, F69c): Claude-Modell je KI-Funktion.
+// Vokabelheft – Betreiber, Seite "System" (betreiber-system.html, F69c, F47): Claude-Modell je KI-Funktion, Foto-Schalter, Ranglisten-Moderation.
 // Braucht vorher: js/shared/parent.js und js/operator/common.js.
 
 function loadError(msg){ $("modelMsg").textContent = msg; }
-async function pageLoaded(){ await renderModels(); }
+async function pageLoaded(){ await renderModels(); await renderPhoto(); await renderGroups(); }
+
+/* ---------- Foto-Schalter (F47) ---------- */
+async function renderPhoto(){
+  const r = await sb.from("app_settings").select("photo_enabled").eq("id", true).maybeSingle();
+  const cb = $("photoOn");
+  if (r.error) { cb.disabled = true; $("photoMsg").textContent = "Konnte nicht geladen werden: " + r.error.message + (r.error.code === "42703" ? " Führe zuerst migration-betreiber.sql aus." : ""); return; }
+  cb.checked = !r.data || r.data.photo_enabled !== false;
+}
+$("photoOn").onchange = async e => {
+  const cb = e.target, { error } = await sb.from("app_settings").update({ photo_enabled: cb.checked }).eq("id", true);
+  if (error) { cb.checked = !cb.checked; $("photoMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+  $("photoMsg").textContent = cb.checked ? "Foto auslesen ist wieder erlaubt." : "Foto auslesen ist abgeschaltet.";
+};
+
+/* ---------- Ranglisten-Moderation (F47) ---------- */
+let allGroups = [];
+async function renderGroups(){
+  const body = $("groupsBody");
+  const r = await sb.rpc("rank_groups_all");
+  if (r.error) { body.innerHTML = ""; $("groupsMsg").textContent = "Konnte nicht geladen werden: " + r.error.message + (r.error.code === "PGRST202" || r.error.code === "42883" ? " Führe zuerst migration-betreiber.sql aus." : ""); return; }
+  allGroups = r.data || [];
+  body.innerHTML = "";
+  if (!allGroups.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Noch keine Ranglisten.</td></tr>'; return; }
+  for (const g of allGroups) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td><b>" + esc(g.name) + "</b>" + (g.deck_id ? '<br><span class="muted">Set: ' + esc((decks.find(d => d.id === g.deck_id) || {}).name || g.deck_id) + "</span>" : "") + "</td><td>" + esc(g.owner_name) + "</td><td>" + g.members + "</td><td>" + (g.enabled ? "an" : "aus") + "</td><td></td>";
+    const td = tr.lastElementChild, tog = document.createElement("button"), del = document.createElement("button");
+    tog.className = "btn ghost small"; tog.textContent = g.enabled ? "Ausschalten" : "Einschalten";
+    tog.onclick = async () => {
+      const { error } = await sb.rpc("moderate_rank_group", { p_group: g.id, p_enabled: !g.enabled });
+      $("groupsMsg").textContent = error ? "Konnte nicht ändern: " + error.message : "„" + g.name + "“ ist jetzt " + (g.enabled ? "aus" : "an") + ".";
+      if (!error) await renderGroups();
+    };
+    del.className = "btn danger small"; del.textContent = "Löschen"; let armed = false;
+    del.onclick = async () => {
+      if (!armed) { armed = true; del.textContent = "Wirklich?"; return; }
+      const { error } = await sb.rpc("delete_rank_group", { p_group: g.id });
+      $("groupsMsg").textContent = error ? "Konnte nicht löschen: " + error.message : "„" + g.name + "“ gelöscht.";
+      if (!error) await renderGroups();
+    };
+    td.append(tog, " ", del); body.append(tr);
+  }
+}
 
 /* Claude-Modell je Edge Function (app_settings.model_*) */
 const MODEL_FUNCS = [["model_foto", "Foto auslesen (vokabeln-foto)"], ["model_saetze", "Beispielsätze (vokabeln-saetze)"], ["model_set", "Set-Werkstatt (vokabeln-set)"]];

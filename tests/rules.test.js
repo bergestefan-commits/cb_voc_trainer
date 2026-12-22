@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -713,4 +713,37 @@ test("F69c: Navigation der Betreiber-Seiten nur für den Betreiber", () => {
   same(R.operatorNavFor({ role: "kid", is_operator: true }), []);
   same(R.operatorNavFor(null), []);
   assert.equal(new Set(R.OPERATOR_NAV.map(x => x.id)).size, R.OPERATOR_NAV.length);
+});
+
+test("F47: Funktionen, Tarife, Suche und Sortierung der Konten-Liste", () => {
+  same(R.FEATURES.map(f => f.id), ["photo_import", "example_sentences"]);
+  assert.ok(R.FEATURES.every(f => /^[a-z_]{1,30}$/.test(f.id) && f.label && f.hint));
+  assert.equal(R.featureLabel("photo_import"), "Foto auslesen");
+  assert.equal(R.featureLabel("unbekannt"), "unbekannt");
+  assert.equal(R.planLabel("family"), "Familie");
+  assert.equal(R.planLabel("xyz"), "xyz");
+  assert.ok(R.PLANS.every(p => /^[a-z0-9_]{1,24}$/.test(p[0])));
+  const a = [
+    { name: "Berge", type: "family", plan: "beta", last_active: "2026-12-20T10:00:00Z", created_at: "2026-01-01T00:00:00Z" },
+    { name: "Albers", type: "single", plan: "free", last_active: null, created_at: "2026-06-01T00:00:00Z" },
+    { name: "Müller", type: "family", plan: "family", last_active: "2026-12-21T10:00:00Z", created_at: "2026-03-01T00:00:00Z" }
+  ];
+  same(R.sortAccounts(a, "name").map(x => x.name), ["Albers", "Berge", "Müller"]);
+  same(R.sortAccounts(a, "active").map(x => x.name), ["Müller", "Berge", "Albers"]);
+  same(R.sortAccounts(a, "created").map(x => x.name), ["Albers", "Müller", "Berge"]);
+  assert.equal(a[0].name, "Berge"); // Eingabe bleibt unverändert
+  same(a.filter(x => R.accountMatches(x, "BERG")).map(x => x.name), ["Berge"]);
+  same(a.filter(x => R.accountMatches(x, "einzel")).map(x => x.name), ["Albers"]);
+  same(a.filter(x => R.accountMatches(x, "gratis")).map(x => x.name), ["Albers"]);
+  assert.equal(a.filter(x => R.accountMatches(x, "  ")).length, 3);
+});
+
+test("F47: agoText", () => {
+  const now = new Date("2026-12-22T12:00:00Z");
+  assert.equal(R.agoText(null, now), "noch nie");
+  assert.equal(R.agoText("2026-12-22T01:00:00Z", now), "heute");
+  assert.equal(R.agoText("2026-12-21T01:00:00Z", now), "gestern");
+  assert.equal(R.agoText("2026-12-12T12:00:00Z", now), "vor 10 Tagen");
+  assert.equal(R.agoText("2026-06-22T12:00:00Z", now), "vor 6 Monaten");
+  assert.equal(R.agoText("2024-12-20T12:00:00Z", now), "vor 2 Jahren");
 });
