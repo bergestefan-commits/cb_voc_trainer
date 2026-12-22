@@ -1,6 +1,6 @@
 # Vokabelheft
 
-Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Frankfurt).
+Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Irland).
 Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der Betreiber (Stefan).
 
 ## Was wo liegt

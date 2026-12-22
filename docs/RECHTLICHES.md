@@ -10,7 +10,7 @@ Kein Rechtsrat. Die Texte in `impressum.html` und `datenschutz.html` sind Entwü
 ## Verträge zur Auftragsverarbeitung (Nachweise legt Stefan ab, nicht im Repo)
 | Anbieter | Wofür | Was zu tun ist |
 |---|---|---|
-| Supabase | Datenbank, Anmeldung (Frankfurt) | Der DPA ist Teil der Nutzungsbedingungen (Abschnitt 7b), man kann ihn nur ansehen, nicht unterschreiben: https://supabase.com/legal/customer-resources/data-processing-addendum. Den DPA als PDF mit Datum ablegen. |
+| Supabase | Datenbank, Anmeldung (Irland) | Der DPA ist Teil der Nutzungsbedingungen (Abschnitt 7b), man kann ihn nur ansehen, nicht unterschreiben: https://supabase.com/legal/customer-resources/data-processing-addendum. Den DPA als PDF mit Datum ablegen. |
 | GitHub | Pages-Hosting (IP-Adressen) | Datenschutzvereinbarung (DPA) ist Teil der GitHub-Bedingungen; Stand mit Datum ablegen. |
 | United Domains | SMTP-Versand | Auftragsverarbeitungsvertrag im Kundenmenü abschließen und ablegen. |
 | Anthropic | nur Betreiber-Import (Fotos von Buchseiten) | DPA ist Teil der Commercial Terms; Stand mit Datum ablegen. Es gehen keine Konto- oder Kinderdaten dorthin. |

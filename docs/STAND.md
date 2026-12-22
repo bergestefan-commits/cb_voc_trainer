@@ -24,7 +24,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 ### Bausteine
 
 ```
- iPad / Browser (PWA)                      Supabase (Region Frankfurt)                 Anthropic
+ iPad / Browser (PWA)                      Supabase (Region Irland)                    Anthropic
  ┌───────────────────────────┐   HTTPS    ┌──────────────────────────────┐   HTTPS   ┌─────────────┐
  │ index.html + js/app/      │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
  │ admin.html + js/admin/    │           │ PostgREST: Tabellen, View, RPC│           │             │
