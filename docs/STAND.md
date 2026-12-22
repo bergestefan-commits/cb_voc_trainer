@@ -62,7 +62,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 | `js/admin/main.js` | Programm der Verwaltung. |
 
 **Aufbau der Skripte (seit Dezember 2026):** Klassische Skriptdateien (keine ES-Module, kein Build-Schritt). Alle Dateien einer Seite teilen sich eine gemeinsame oberste Ebene; so teilen sie den veränderlichen Zustand (`user`, `progress`, `S` …). Deshalb gilt: Die Reihenfolge der `<script>`-Tags ist wichtig, und ein Name auf oberster Ebene darf pro Seite nur einmal vorkommen. `rules.js` und `check.js` (mit `synonyms.js`) lassen sich ohne Browser in Node laden und testen. |
-| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v37`. Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
+| `sw.js` | Service Worker: erst Netz, sonst Cache, nur für eigene Dateien (gleicher Origin, GET). Supabase-Anfragen werden nicht angefasst. Cache-Name `vokabelheft-db-v<APP_VERSION>` (Format Major.Minor.Bugfix, z. B. `v0.50.0`). Die Liste `APP` enthält alle Dateien unter `js/`; jede neue Datei muss dort eingetragen werden. |
 | `manifest.webmanifest`, `icon-*.png` | PWA-Installation („Zum Home-Bildschirm“). |
 | `lib/supabase.js` | Supabase-JS-Client v2.117.3, lokal abgelegt (minifiziert). |
 | `supabase/schema.sql` | Komplettes Schema inkl. RLS, Trigger, Belohnungstabellen. Idempotent. Endet mit dem Aufräum-Block aus `migration-aufraeumen.sql`. |
