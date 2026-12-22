@@ -457,9 +457,23 @@ function deckBadge(deck, mine, named, publisher){
 
 /* ---------- Registrierung und Personen (F43) ---------- */
 const MAX_KINDER = 6;              // Beta: höchstens so viele Kinder pro Konto (später pro Tarif, F46); die Edge Function prüft dasselbe
-const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: genau 6 Ziffern)
+const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: 6 bis 8 Ziffern)
+const PIN_MIN = 6, PIN_MAX = 8;    // F25; gleiche Werte in supabase/functions/personen/index.ts
 function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
-function pinOk(s){ return /^[0-9]{6}$/.test(String(s)); }
+function pinOk(s){ return /^[0-9]{6,8}$/.test(String(s)); }
+// F25: zu leicht zu erratende PINs: eine Ziffer (111111), Folgen (123456, 876543), Wiederholung von 2 oder 3 Ziffern (121212, 123123), kleine Liste.
+const PIN_WEAK = ["112233", "123321", "102030", "11223344", "1234567", "12345678"];
+function pinWeak(s){
+  s = String(s);
+  if (!/^[0-9]+$/.test(s)) return false;
+  if (PIN_WEAK.includes(s)) return true;
+  const d = [...s].map(Number);
+  if (d.every((x, i) => i === 0 || x - d[i - 1] === 1) || d.every((x, i) => i === 0 || d[i - 1] - x === 1)) return true;
+  return [1, 2, 3].some(p => d.every((x, i) => i < p || x === d[i - p]));
+}
+const PIN_HINT = "Die PIN muss aus 6 bis 8 Ziffern bestehen.", PIN_WEAK_HINT = "Diese PIN ist zu leicht zu erraten. Nimm bitte eine andere.";
+// Liefert null oder den Hinweistext für das Formular.
+function pinProblem(s){ return !pinOk(s) ? PIN_HINT : pinWeak(s) ? PIN_WEAK_HINT : null; }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
 function deleteWarning(info){

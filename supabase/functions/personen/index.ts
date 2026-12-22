@@ -25,7 +25,17 @@ const json = (body: unknown, status = 200) =>
 const MAX_KINDER = 6;
 const EMAIL_DOMAIN = Deno.env.get("KIDS_EMAIL_DOMAIN") ?? "vokabelheft.local";
 const usernameOk = (s: string) => /^[a-z0-9_]{3,20}$/.test(s);
-const pinOk = (s: string) => /^[0-9]{6}$/.test(s);
+const pinOk = (s: string) => /^[0-9]{6,8}$/.test(s);
+// F25: wie pinWeak() in rules.js (eine Ziffer, Folgen, Wiederholung von 2 oder 3 Ziffern, kleine Liste)
+const PIN_WEAK = ["112233", "123321", "102030", "11223344", "1234567", "12345678"];
+const pinWeak = (s: string) => {
+  if (PIN_WEAK.includes(s)) return true;
+  const d = [...s].map(Number);
+  if (d.every((x, i) => i === 0 || x - d[i - 1] === 1) || d.every((x, i) => i === 0 || d[i - 1] - x === 1)) return true;
+  return [1, 2, 3].some((p) => d.every((x, i) => i < p || x === d[i - p]));
+};
+const PIN_HINT = "Die PIN muss aus 6 bis 8 Ziffern bestehen.";
+const PIN_WEAK_HINT = "Diese PIN ist zu leicht zu erraten. Nimm bitte eine andere.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
@@ -61,7 +71,8 @@ Deno.serve(async (req) => {
     const name = String(body.display_name ?? "").trim().slice(0, 40);
     if (!name) return json({ error: "Bitte gib einen Namen an." }, 400);
     if (!usernameOk(username)) return json({ error: "Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _." }, 400);
-    if (!pinOk(pin)) return json({ error: "Die PIN muss aus genau 6 Ziffern bestehen." }, 400);
+    if (!pinOk(pin)) return json({ error: PIN_HINT }, 400);
+    if (pinWeak(pin)) return json({ error: PIN_WEAK_HINT, code: "pin_abgelehnt" }, 422);
     const { data: acc } = await admin.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
     if (!acc || acc.type !== "family") return json({ error: "Ein Einzelkonto hat keine Kinder. Dafür brauchst du ein Familienkonto." }, 403);
     const { count } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
@@ -89,7 +100,7 @@ Deno.serve(async (req) => {
       console.error("kind_anlegen: createUser fehlgeschlagen", JSON.stringify({ username, ...info }));
       const msg = info.message, code = String(info.code ?? "");
       if (/already|registered|exists|duplicate|unique/i.test(msg) || code === "email_exists") return json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409);
-      if (code === "weak_password" || /password/i.test(msg)) return json({ error: "Diese PIN ist zu einfach oder nicht erlaubt. Nimm bitte eine andere PIN mit 6 Ziffern.", code: "pin_abgelehnt" }, 422);
+      if (code === "weak_password" || /password/i.test(msg)) return json({ error: "Diese PIN ist zu einfach oder nicht erlaubt. Nimm bitte eine andere PIN mit 6 bis 8 Ziffern.", code: "pin_abgelehnt" }, 422);
       if (code === "email_address_invalid" || /email/i.test(msg)) return json({ error: "Der Benutzername wurde abgelehnt. Nimm bitte einen anderen.", code: "name_abgelehnt" }, 422);
       if (/database error/i.test(msg) || code === "unexpected_failure") return json({ error: "Die Datenbank hat das Anlegen abgelehnt. Bitte melde das Stefan (Fehlercode db_abgelehnt).", code: "db_abgelehnt" }, 500);
       return json({ error: "Das Kind konnte nicht angelegt werden. Versuch es später noch einmal.", code: "unbekannt" }, 500);
@@ -99,7 +110,8 @@ Deno.serve(async (req) => {
 
   if (action === "pin_setzen") {
     const pin = String(body.pin ?? "");
-    if (!pinOk(pin)) return json({ error: "Die PIN muss aus genau 6 Ziffern bestehen." }, 400);
+    if (!pinOk(pin)) return json({ error: PIN_HINT }, 400);
+    if (pinWeak(pin)) return json({ error: PIN_WEAK_HINT, code: "pin_abgelehnt" }, 422);
     const kid = await ownKid(body.user_id);
     if (!kid) return json({ error: "Dieses Kind gehört nicht zu deinem Konto." }, 403);
     const { error } = await admin.auth.admin.updateUserById(kid.id, { password: pin });
