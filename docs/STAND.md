@@ -24,7 +24,7 @@ Begriffe, die im Text immer gleich verwendet werden:
 ### Bausteine
 
 ```
- iPad / Browser (PWA)                      Supabase (Region Frankfurt)                 Anthropic
+ iPad / Browser (PWA)                      Supabase (Region Irland)                    Anthropic
  ┌───────────────────────────┐   HTTPS    ┌──────────────────────────────┐   HTTPS   ┌─────────────┐
  │ index.html + js/app/      │──────────▶│ Auth (E-Mail + Passwort/PIN)  │           │ Claude-API  │
  │ admin.html + js/admin/    │           │ PostgREST: Tabellen, View, RPC│           │             │
@@ -1033,3 +1033,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 
 - Kinder-PIN: 6 bis 8 Ziffern (`PIN_MIN`/`PIN_MAX`, `pinOk`), `pinWeak` lehnt eine Ziffer (111111), Folgen (123456, 654321), Wiederholung von 2 oder 3 Ziffern (121212, 123123) und eine kleine Liste ab; `pinProblem` liefert den Hinweistext. Gleiche Regel in der Edge Function `personen` (400 bei falscher Länge, 422 `pin_abgelehnt` bei zu leichter PIN) und im Formular „Kind anlegen“ / „PIN ändern“. Bestehende 6-stellige PINs gehen weiter. Keine Migration, nur `supabase functions deploy personen`.
 - Test: `tests/rules.test.js`, `supabase/tests/personen.test.ts` (Aufruf mit `--import-map=supabase/tests/personen-importmap.json`).
+
+## F44: Rechtliches und Datenrechte
+
+- Neue statische Seiten `impressum.html` und `datenschutz.html` (Entwurfstexte, **gelbe Platzhalter** für Anschrift, E-Mail, Bundesland; Texte vor der offenen Beta prüfen lassen). `version.js` hängt „Impressum · Datenschutz · Version X“ als Footer an jede Seite; beide Seiten stehen im Service-Worker-Cache. Checkliste für Verträge und Platzhalter: `docs/RECHTLICHES.md`.
+- Einwilligung: `PRIVACY_VERSION` (rules.js, Format JJJJ-MM-TT) muss der Angabe in `datenschutz.html` entsprechen (Test). Die Registrierung sendet `consent_version`; `profiles.consent_version` bleibt bei bestehenden Personen leer. Der Haken verlinkt die Erklärung, bei „Kind anlegen“ steht ein kurzer Hinweis (kein eigener Haken, kein Zeitstempel für Kinder).
+- Datenexport: `konto.html` → „Meine Daten“ → Function `personen`, Aktion `daten_export`: Konto, Personen des Kontos mit Lernstand, Übungstagen, Punkten je Set, Abzeichen, Set-Zuweisungen, Ranglisten, eigene Sets mit Vokabeln (Kinder-E-Mail-Adressen, Passwörter und PINs nie; weitere Eltern nur mit Namen; Betreiber-Konten ausgenommen). Seitenweise Abfrage wegen der 1000-Zeilen-Grenze, die Datei baut der Browser.
+- Migration `migration-datenschutz.sql` (Spalte + `handle_new_user()`), danach `supabase functions deploy personen`. Tests: `rules.test.js`, `personen.test.ts` (2 neue Fälle), `registrierung.sql`. Version 0.55.0.
+- Nicht gebaut: automatisches Löschen inaktiver Konten nach 24 Monaten mit Erinnerungs-E-Mail (Stefans Wunsch, braucht Mailversand und Zeitplan, eigener PR); erneute Zustimmung bei geänderter Erklärung.

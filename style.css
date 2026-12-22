@@ -354,3 +354,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 /* Fix: Abstand zwischen den Boxen der Startseite (Wrapper aus F75) */
 #homeMain{display:flex;flex-direction:column;gap:14px}
 .app-version{margin:18px 0 8px;text-align:center;font-size:.75rem;color:var(--muted)}
+
+/* F44: Impressum und Datenschutzerklärung */
+.legal .sheet h2{margin-top:20px}
+.legal .sheet h2:first-child{margin-top:0}
+.legal ul{padding-left:20px}
+.platzhalter{background:#fff3b0;color:#5a4a00;padding:0 3px;border-radius:3px}
+.app-version a{color:inherit}

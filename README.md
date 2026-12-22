@@ -1,6 +1,6 @@
 # Vokabelheft
 
-Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Frankfurt).
+Vokabeltrainer für Kinder, für Englisch und andere Sprachen (Vokabelsets). Die Web-App liegt auf GitHub Pages, Vokabeln und Lernstand in Supabase (Region Irland).
 Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der Betreiber (Stefan).
 
 ## Was wo liegt
@@ -405,3 +405,11 @@ Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERRO
 
 **Test der Zugriffsregeln** (lokale Datenbank, ändert nichts):
 `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/konten.sql`
+
+
+## Datenschutz, Impressum und Datenexport (F44)
+
+- `impressum.html` und `datenschutz.html` sind Entwürfe mit **gelb markierten Platzhaltern** (Anschrift, E-Mail, Bundesland). Vor der offenen Beta ausfüllen und prüfen lassen, siehe `docs/RECHTLICHES.md` (inkl. Verträge mit Supabase, GitHub, United Domains, Anthropic). Die Links stehen im Footer jeder Seite.
+- Migration: `supabase/migration-datenschutz.sql` im SQL Editor ausführen (neue Spalte `profiles.consent_version`, `handle_new_user()` ersetzt), danach `supabase functions deploy personen` (neue Aktion `daten_export`), dann die neue App-Version veröffentlichen. Ohne Migration schlägt die Registrierung fehl (die App sendet die Version mit).
+- Konto-Seite (`konto.html`): „Meine Daten“ lädt alle Daten des eigenen Kontos als JSON (nicht für Betreiber-Konten).
+- Tests: `node --test "tests/*.test.js"`, Function: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts`, SQL: `supabase/tests/registrierung.sql`.

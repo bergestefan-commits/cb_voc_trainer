@@ -9,6 +9,7 @@
 // Aktionen (POST, JSON): { action: "kind_anlegen", display_name, username, pin } | { action: "pin_setzen", user_id, pin }
 //                        | { action: "kind_entfernen", user_id }
 //                        | { action: "konto_info" } | { action: "konto_loeschen", password } (F83)
+//                        | { action: "daten_export" } (F44: alle Daten des eigenen Kontos als JSON, ohne Passwörter/PINs; nicht für Betreiber-Konten)
 // Antwort: { ok: true, ... } oder { error: "Text" } mit passendem Status.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -175,6 +176,70 @@ Deno.serve(async (req) => {
     const { error: aerr } = await admin.from("accounts").delete().eq("id", me.account_id);
     if (aerr) console.error("konto_loeschen: Konto-Zeile", JSON.stringify({ message: aerr.message }));
     return json({ ok: true, ganz: true, kinder: z.kinder });
+  }
+
+  // F44: Datenexport (Art. 15 und 20 DSGVO). Alle Daten des eigenen Kontos: Konto, Personen (ohne Hashes), Lernstand, Übungstage, Punkte,
+  // Abzeichen, Set-Zuweisungen, Ranglisten, eigene Sets mit Vokabeln. Von weiteren Eltern im Konto nur der Name (deren Daten gehören ihnen).
+  // Betreiber-Konten sind ausgenommen. Die Datei baut der Browser; hier wird nichts gespeichert.
+  if (action === "daten_export") {
+    if (me.is_operator) return json({ error: "Für das Betreiber-Konto gibt es keinen Export." }, 403);
+    const PAGE = 1000;
+    // Supabase liefert höchstens 1000 Zeilen je Anfrage: seitenweise holen, mit festem Sortierschlüssel
+    const alle = async (table: string, col: string, ids: string[], order: string[]) => {
+      if (!ids.length) return [];
+      const rows: Record<string, unknown>[] = [];
+      for (let from = 0; ; from += PAGE) {
+        let q = admin.from(table).select("*").in(col, ids);
+        for (const o of order) q = q.order(o);
+        const { data, error } = await q.range(from, from + PAGE - 1);
+        if (error) throw new Error(table + ": " + error.message);
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      return rows;
+    };
+    const drop = (rows: Record<string, unknown>[], key: string) => rows.map((r) => { const c = { ...r }; delete c[key]; return c; });
+    try {
+      const { data: konto } = await admin.from("accounts").select("id,type,name,plan,created_at").eq("id", me.account_id).maybeSingle();
+      const { data: leute } = await admin.from("profiles").select("*").eq("account_id", me.account_id);
+      const personen: Record<string, unknown>[] = [];
+      for (const p of leute ?? []) {
+        if (p.role === "parent" && p.id !== me.id) { personen.push({ rolle: "parent", anzeigename: p.display_name, hinweis: "Weitere erwachsene Person im Konto. Ihre Daten gehören ihr und sind hier nicht enthalten." }); continue; }
+        const [fortschritt, tage, setTage, abzeichen, zuweisung, gruppen] = await Promise.all([
+          alle("progress", "user_id", [p.id], ["word_id", "direction"]),
+          alle("practice_days", "profile_id", [p.id], ["datum"]),
+          alle("deck_days", "profile_id", [p.id], ["datum", "deck_id"]),
+          alle("badges", "profile_id", [p.id], ["badge_key"]),
+          alle("deck_access", "user_id", [p.id], ["deck_id"]),
+          alle("rank_group_members", "profile_id", [p.id], ["group_id"]),
+        ]);
+        const gids = gruppen.map((g) => String(g.group_id));
+        const gr = gids.length ? await alle("rank_groups", "id", gids, ["id"]) : [];
+        let email: string | null = null;
+        if (p.id === me.id) email = u.user.email ?? null;   // Kinder haben nur eine technische Adresse, die nicht ausgegeben wird
+        personen.push({
+          rolle: p.role, anzeigename: p.display_name, benutzername: p.username, email,
+          avatar: p.avatar ?? null, farbe: p.theme ?? null, titel: p.title ?? null,
+          einwilligung_am: p.consent_at ?? null, einwilligung_version: p.consent_version ?? null,
+          sets_zugewiesen: zuweisung.map((z) => z.deck_id),
+          lernstand: drop(fortschritt, "user_id"), uebungstage: drop(tage, "profile_id"), punkte_je_set_und_tag: drop(setTage, "profile_id"),
+          abzeichen: drop(abzeichen, "profile_id"),
+          ranglisten: gr.map((g) => ({ name: g.name, set: g.deck_id ?? null, mitglied_seit: gruppen.find((m) => m.group_id === g.id)?.added_at ?? null })),
+        });
+      }
+      const { data: decks } = await admin.from("decks").select("*").eq("owner_account", me.account_id);
+      const sets = [];
+      for (const d of decks ?? []) {
+        const vokabeln = await alle("vocab", "deck", [d.id], ["id"]);
+        const { count: geteilt } = await admin.from("deck_shares").select("deck_id", { count: "exact", head: true }).eq("deck_id", d.id);
+        sets.push({ id: d.id, name: d.name, sprache: d.lang_name, sichtbarkeit: d.visibility, an_familien_weitergegeben: geteilt ?? 0,
+          vokabeln: vokabeln.map((v) => ({ id: v.id, unit: v.unit, fremdsprache: v.en, deutsch: v.de, hinweis: v.hint ?? null, beispielsatz: v.example ?? null })) });
+      }
+      return json({ ok: true, export: { erstellt_am: new Date().toISOString(), hinweis: "Alle Daten deines Vokabelheft-Kontos. Passwörter und PINs werden nicht gespeichert und sind nicht enthalten.", konto, personen, sets } });
+    } catch (e) {
+      console.error("daten_export:", JSON.stringify({ message: String((e as Error).message) }));
+      return json({ error: "Die Daten konnten gerade nicht gesammelt werden. Versuch es später noch einmal." }, 500);
+    }
   }
 
   return json({ error: "Unbekannte Aktion." }, 400);

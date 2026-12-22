@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
+  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -670,6 +670,23 @@ test("passwordChangeCheck: altes Passwort, Länge, Wiederholung (F82)", () => {
   assert.equal(R.passwordChangeCheck("alt12345", "alt12345", "alt12345", true), "same");
   assert.equal(R.passwordChangeCheck("", "neu12345", "neu12345", false), null);
   assert.equal(R.passwordChangeCheck("", "neu12345", "x", false), "mismatch");
+});
+
+// ---------- F44: Datenschutz ----------
+test("F44: Version des Datenschutztextes passt zur Seite und hat das erwartete Format", () => {
+  assert.equal(R.privacyVersionOk(R.PRIVACY_VERSION), true);
+  for (const bad of ["", "2026-12", "2026-12-22x", "bösartig", "2026-12-22'; drop", null, undefined]) assert.equal(R.privacyVersionOk(bad), false, String(bad));
+  const html = fs.readFileSync(path.join(__dirname, "..", "datenschutz.html"), "utf8");
+  assert.ok(html.includes('id="privacyVersion">' + R.PRIVACY_VERSION + "<"), "datenschutz.html nennt eine andere Version als rules.js");
+});
+test("F44: Dateiname des Exports", () => {
+  assert.equal(R.exportFileName("2026-12-22"), "vokabelheft-daten-2026-12-22.json");
+});
+test("F44: Rechtsseiten sind im Service Worker und im Footer verlinkt", () => {
+  const sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  assert.ok(sw.includes('"impressum.html"') && sw.includes('"datenschutz.html"'));
+  const v = fs.readFileSync(path.join(__dirname, "..", "js/shared/version.js"), "utf8");
+  assert.ok(v.includes("impressum.html") && v.includes("datenschutz.html"));
 });
 
 test("F24: userKeysToPurge wählt nur personenbezogene Schlüssel der eigenen Umgebung", () => {

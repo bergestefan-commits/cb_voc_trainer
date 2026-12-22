@@ -163,3 +163,51 @@ Deno.test("F83: Letzter Elternteil löscht Konto, Kinder und Sets", async () => 
   eq(own("d-fremd"), B, "fremdes Set unberührt");
   eq(db.profiles.some((p) => p.id === "eltern-b"), true, "andere Familie unberührt");
 });
+
+// ---------- F44: Datenexport ----------
+const exportReset = () => {
+  kontoReset();
+  db.profiles[0] = { ...db.profiles[0], consent_at: "2026-12-22T10:00:00Z", consent_version: "2026-12-22" } as never;
+  db.accounts = db.accounts.map((a) => ({ ...a, name: "Konto " + a.id, plan: "beta", created_at: "2026-01-01" }));
+  db.tables = {
+    progress: [{ user_id: "kind-a", word_id: "w1", direction: "recall", box: 3 }, { user_id: "kind-b", word_id: "w9", direction: "recall", box: 5 },
+      ...Array.from({ length: 1500 }, (_, i) => ({ user_id: "eltern-a", word_id: "x" + i, direction: "recognize", box: 1 }))],
+    practice_days: [{ profile_id: "kind-a", datum: "2026-12-01", words: 10 }],
+    deck_days: [{ profile_id: "kind-a", datum: "2026-12-01", deck_id: "d-privat", words: 10, points: 100 }],
+    badges: [{ profile_id: "kind-a", badge_key: "streak_7" }],
+    deck_access: [{ user_id: "kind-a", deck_id: "d-privat" }],
+    rank_group_members: [{ group_id: "g1", profile_id: "kind-a", added_at: "2026-12-02" }],
+    rank_groups: [{ id: "g1", name: "Familie A", deck_id: null }],
+    vocab: [{ id: "u1-cat", deck: "d-privat", unit: "U1", en: "cat", de: "Katze", hint: null, example: "A cat." }, { id: "f-1", deck: "d-fremd", unit: "U", en: "x", de: "y" }],
+  };
+};
+Deno.test("F44: Export nur für Eltern, nicht für Betreiber, nicht ohne Login", async () => {
+  exportReset();
+  eq((await call(null, { action: "daten_export" })).status, 401, "ohne Login");
+  eq((await call("kind-a", { action: "daten_export" })).status, 403, "Kind");
+  eq((await call("betreiber", { action: "daten_export" })).status, 403, "Betreiber");
+});
+Deno.test("F44: Export enthält nur das eigene Konto, ohne Passwörter, mit allen Seiten", async () => {
+  exportReset();
+  const r = await call("eltern-a", { action: "daten_export" });
+  eq(r.status, 200, "ok");
+  const e = r.body.export;
+  eq(e.konto.id, A, "Konto");
+  eq(e.personen.length, 3, "drei Personen (Eltern, Kind, weitere Eltern)");
+  const me = e.personen.find((p: { benutzername?: string }) => p.benutzername === "eltern_a");
+  eq(me.email, "eltern-a@mail.de", "eigene E-Mail");
+  eq(me.einwilligung_version, "2026-12-22", "Version");
+  eq(me.lernstand.length, 1500, "mehr als 1000 Zeilen werden seitenweise geholt");
+  eq("user_id" in me.lernstand[0], false, "user_id nicht doppelt");
+  const kind = e.personen.find((p: { benutzername?: string }) => p.benutzername === "kind_a");
+  eq(kind.email, null, "Kinder-Adresse nicht ausgegeben");
+  eq(kind.lernstand.length, 1, "Kind Lernstand"); eq(kind.lernstand[0].word_id, "w1", "richtiges Wort");
+  eq(kind.abzeichen[0].badge_key, "streak_7", "Abzeichen"); eq(kind.sets_zugewiesen[0], "d-privat", "Zuweisung");
+  eq(kind.ranglisten[0].name, "Familie A", "Rangliste");
+  const andere = e.personen.find((p: { anzeigename?: string }) => p.anzeigename === "A2");
+  eq(andere.lernstand, undefined, "weitere Eltern nur mit Namen");
+  eq(e.sets.length, 4, "eigene Sets"); eq(e.sets.find((s: { id: string }) => s.id === "d-privat").vokabeln[0].deutsch, "Katze", "Vokabeln");
+  const text = JSON.stringify(e);
+  eq(text.includes("kind-b") || text.includes("w9") || text.includes("d-fremd"), false, "nichts aus anderen Konten");
+  eq(/"[a-z_]*(password|pin|hash|nonce)[a-z_]*"\s*:/i.test(text), false, "keine Geheimnisse");
+});

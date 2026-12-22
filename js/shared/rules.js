@@ -475,6 +475,12 @@ const PIN_HINT = "Die PIN muss aus 6 bis 8 Ziffern bestehen.", PIN_WEAK_HINT = "
 // Liefert null oder den Hinweistext für das Formular.
 function pinProblem(s){ return !pinOk(s) ? PIN_HINT : pinWeak(s) ? PIN_WEAK_HINT : null; }
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
+// F44: Version des Datenschutztextes (muss mit der Angabe in datenschutz.html übereinstimmen; ein Test prüft das).
+// Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
+const PRIVACY_VERSION = "2026-12-22";
+function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
+// F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
+function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }
 // F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
 function deleteWarning(info){
   if (!info.letzter) return "Du löschst nur deine eigene Person. Das Konto bleibt mit den anderen Eltern bestehen. Das kann man nicht rückgängig machen.";

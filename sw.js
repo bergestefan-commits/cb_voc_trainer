@@ -4,7 +4,7 @@
 importScripts("js/shared/version.js"); // setzt APP_VERSION
 const CACHE = "vokabelheft-db-v" + APP_VERSION;
 // Jede neue Datei der App muss hier stehen, sonst fehlt sie offline. Danach APP_VERSION in js/shared/version.js hochzählen.
-const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "konto.html", "style.css", "config.js", "lib/supabase.js", "js/shared/version.js",
+const APP = ["./", "index.html", "admin.html", "betreiber.html", "registrieren.html", "konto.html", "impressum.html", "datenschutz.html", "style.css", "config.js", "lib/supabase.js", "js/shared/version.js",
              "js/shared/store.js", "js/shared/dates.js", "js/shared/rules.js",
              "js/app/synonyms.js", "js/app/check.js", "js/app/model.js", "js/app/rewards.js", "js/app/sync.js",
              "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/main.js", "js/operator/main.js", "js/register/main.js", "js/konto/main.js",

@@ -129,6 +129,23 @@ $("delGo").onclick = async () => {
   show("deleted");
 };
 
+/* ---------- Datenexport (F44) ---------- */
+// Die Function "personen" sammelt die Daten des eigenen Kontos; die Datei entsteht nur hier im Browser (nichts wird zwischengespeichert).
+$("exportGo").onclick = async () => {
+  $("exportGo").disabled = true; $("exportMsg").hidden = true;
+  const r = await callPersonen({ action: "daten_export" });
+  $("exportGo").disabled = false;
+  if (r.error) return say($("exportMsg"), false, r.error);
+  try {
+    const blob = new Blob([JSON.stringify(r.data.export, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = exportFileName(isoDay(new Date()));
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    say($("exportMsg"), true, "Fertig. Die Datei liegt in deinen Downloads.");
+  } catch (e) { say($("exportMsg"), false, "Die Datei konnte nicht gespeichert werden."); }
+};
+
 /* ---------- Start ---------- */
 (async () => {
   if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("DEIN-PROJEKT")) { $("view-loading").innerHTML = "<h2>Noch nicht eingerichtet</h2><p class='muted'>In config.js fehlen die Supabase-Daten.</p>"; return; }

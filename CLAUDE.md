@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Vokabelheft: a vocabulary trainer for German speakers, originally English for kids; now supports multiple vocabulary sets ("decks") in any language, assigned per person. Static PWA hosted on GitHub Pages, data in Supabase (Frankfurt region). Kids log in with username + 6-digit PIN; only the admin edits vocabulary.
+Vokabelheft: a vocabulary trainer for German speakers, originally English for kids; now supports multiple vocabulary sets ("decks") in any language, assigned per person. Static PWA hosted on GitHub Pages, data in Supabase (Ireland region). Kids log in with username + 6-digit PIN; only the admin edits vocabulary.
 
 ## Stack and constraints
 
@@ -48,6 +48,8 @@ Vokabelheft: a vocabulary trainer for German speakers, originally English for ki
 | [konto.html](konto.html), [js/konto/main.js](js/konto/main.js) | F78: Passwort vergessen (`resetPasswordForEmail`), Anmelde-Link (`signInWithOtp`, `shouldCreateUser:false`), neues Passwort nach Mail-Link, Passwort ändern; `authLinkState`/`isKidAddress` in rules.js; Kinder werden an die Eltern verwiesen. Mailvorlagen in `supabase/templates/`. Redirect-URL `konto.html` muss in Supabase eingetragen sein |
 | [supabase/functions/personen/index.ts](supabase/functions/personen/index.ts) | Deno Edge Function (F43): `kind_anlegen`, `pin_setzen`, `kind_entfernen`, nur Eltern, nur eigenes Konto, `MAX_KINDER`. Legt Kinder mit `app_metadata {account_id, role:'kid'}` an (nicht in Einzelkonten, auch der Trigger lehnt das ab). Test: `supabase/tests/personen.test.ts` (deno, Ersatz-Client) |
 | [supabase/migration-registrierung.sql](supabase/migration-registrierung.sql) | One-off, re-runnable (F43): `invites`, `accounts.invite_code`, `profiles.consent_at`, `create_invite/revoke_invite/check_invite/usernames_taken`, `handle_new_user()` ersetzt (zwei Wege, siehe unten). Same block in `schema.sql` before the F14 block. Test: `supabase/tests/registrierung.sql`. Re-run it after migration-konten |
+| [impressum.html](impressum.html), [datenschutz.html](datenschutz.html), [docs/RECHTLICHES.md](docs/RECHTLICHES.md) | F44: Entwurfstexte mit gelben Platzhaltern (`.platzhalter`); `datenschutz.html` nennt die Version (`id="privacyVersion"`) = `PRIVACY_VERSION` in rules.js (Test). Links im Footer aus `version.js`. Registrierung sendet `consent_version` (Format JJJJ-MM-TT), Trigger speichert sie nur bei gültigem Format |
+| [supabase/migration-datenschutz.sql](supabase/migration-datenschutz.sql) | One-off, re-runnable (F44): `profiles.consent_version`, `handle_new_user()` ersetzt (gleiche Funktion steckt in schema.sql und migration-registrierung.sql). Test: `supabase/tests/registrierung.sql`. Function `personen` hat zusätzlich `daten_export` (konto.html „Meine Daten“, nicht für Betreiber, weitere Eltern nur mit Namen) |
 | [README.md](README.md) | German setup guide for the owner (Supabase, Pages, iPad, adding words) |
 | [docs/STAND.md](docs/STAND.md), [docs/KONZEPT.md](docs/KONZEPT.md) | German: full description of the current state, and the concept for upcoming phases. Update STAND.md after each phase |
 | [supabase/migration-neue-pro-tag.sql](supabase/migration-neue-pro-tag.sql) | One-off, re-runnable: `deck_access.new_per_day` nullable, default null (= no limit), check `null or >= 0`; first run only turns old default 10 into null. No RLS changes. Same block in `schema.sql` |

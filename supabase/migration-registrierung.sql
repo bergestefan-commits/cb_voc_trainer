@@ -35,6 +35,7 @@ create policy "invites_read" on public.invites for select to authenticated
 -- Schreiben nur über create_invite / revoke_invite / handle_new_user (security definer).
 
 alter table public.accounts add column if not exists invite_code text;   -- mit welchem Code das Konto entstand (für die Betreiber-Liste)
+alter table public.profiles add column if not exists consent_version text;   -- F44: Version des Datenschutztextes bei der Einwilligung (z. B. 2026-12-22)
 alter table public.profiles add column if not exists consent_at timestamptz;   -- Einwilligung (Haken bei der Registrierung); bestehende Personen leer
 -- Spalte nur lesbar, nicht änderbar (die Spaltenrechte auf profiles bleiben bei display_name, siehe F41).
 
@@ -152,7 +153,7 @@ declare
   um jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   local_part text := lower(split_part(new.email, '@', 1));
   base text; uname text; n int := 1;
-  dname text; pend public.kid_pending; acc uuid; r text; v_code text; inv public.invites; consent timestamptz := null;
+  dname text; pend public.kid_pending; acc uuid; r text; v_code text; inv public.invites; consent timestamptz := null; cver text := null;
 begin
   -- F76: Kind aus der Edge Function: Zeile in kid_pending + passendes Einmal-Kennzeichen (5 Minuten gültig)
   delete from public.kid_pending where created_at < now() - interval '1 hour';
@@ -178,6 +179,7 @@ begin
     returning * into inv;
     if inv.code is null then raise exception 'Der Einladungscode ist ungültig oder abgelaufen.'; end if;
     r := 'parent'; consent := now();
+    if (um->>'consent_version') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then cver := um->>'consent_version'; end if;   -- F44: Version des Datenschutztextes
     if dname is null then dname := initcap(local_part); end if;
     if inv.account_id is not null then
       acc := inv.account_id;
@@ -199,8 +201,8 @@ begin
       n := n + 1; uname := left(base, 18) || n::text;
     end loop;
   end if;
-  insert into public.profiles (id, username, display_name, account_id, role, is_operator, consent_at)
-  values (new.id, uname, coalesce(dname, initcap(uname)), acc, r, false, consent)
+  insert into public.profiles (id, username, display_name, account_id, role, is_operator, consent_at, consent_version)
+  values (new.id, uname, coalesce(dname, initcap(uname)), acc, r, false, consent, cver)
   on conflict (id) do nothing;
   return new;
 end;
