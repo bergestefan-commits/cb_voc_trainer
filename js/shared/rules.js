@@ -417,12 +417,12 @@ const PARENT_NAV = [
 ];
 // Einträge für eine angemeldete Person (Profil mit role); Kinder und nicht Angemeldete bekommen keine Navigation.
 function navItemsFor(profile){ return profile && isParentRole(profile.role) ? PARENT_NAV.map(x => ({ ...x })) : []; }
-// F69c: zweite Navigation der Betreiber-Seiten (nur is_operator), Reihe unter dem Kopf.
+// F69c: Navigation der Betreiber-Seiten (nur is_operator). Auf diesen Seiten steht nur sie, nicht das Menü der Verwaltung.
 const OPERATOR_NAV = [
-  { id: "konten", href: "betreiber.html", label: "Konten" },
-  { id: "einladungen", href: "betreiber-einladungen.html", label: "Einladungen" },
-  { id: "sets", href: "betreiber-sets.html", label: "Sets" },
-  { id: "system", href: "betreiber-system.html", label: "System" }
+  { id: "konten", href: "betreiber.html", label: "Konten", icon: "🏢" },
+  { id: "einladungen", href: "betreiber-einladungen.html", label: "Einladungen", icon: "✉️" },
+  { id: "sets", href: "betreiber-sets.html", label: "Sets", icon: "📚" },
+  { id: "system", href: "betreiber-system.html", label: "System", icon: "🛠️" }
 ];
 function operatorNavFor(profile){ return profile && isParentRole(profile.role) && profile.is_operator ? OPERATOR_NAV.map(x => ({ ...x })) : []; }
 
