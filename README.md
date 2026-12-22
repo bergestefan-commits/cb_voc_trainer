@@ -177,7 +177,7 @@ Die Funktion musst du dafür nicht neu deployen. Den Schlüssel nie in `config.j
 **Modell im Betreiber-Bereich einstellen:** Einmalig `supabase/migration-modell-einstellung.sql` im SQL Editor ausführen und die drei Funktionen neu deployen. Danach steht auf `betreiber.html` der Abschnitt „Claude-Modell der KI-Funktionen“: pro Funktion Standard, Sonnet 5.6, Haiku 5.5, Opus 5.6 oder ein eigener Modellname. Die Einstellung gilt vor den Secrets; „Standard“ nimmt wieder das Secret bzw. Sonnet 5.6.
 
 Das Foto wird nirgends gespeichert, auch nicht in Supabase. Anthropic verarbeitet es nur für die Antwort.
-Nur Admins können die Funktion nutzen.
+Nur der Betreiber kann die Funktion nutzen, außer er schaltet sie für ein Konto frei (siehe „Betreiber-Ansicht“ unten).
 
 ## Karteikasten (Wiederholen nach Plan)
 
@@ -429,3 +429,12 @@ Einrichtung (einmalig, in dieser Reihenfolge):
 7. Erst wenn der Trockenlauf passt: Settings → Secrets and variables → Actions → Variables → `KONTEN_LIVE` = `true`. Ab dann verschickt und löscht der Zeitplan wirklich. (GitHub pausiert Zeitpläne, wenn das Repository 60 Tage lang keine Aktivität hat.)
 
 Tests: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/konten-aufraeumen.test.ts`, SQL: `supabase/tests/inaktive-konten.sql`.
+
+## Betreiber-Ansicht (F47)
+
+Einmalig `supabase/migration-betreiber.sql` im SQL Editor ausführen (zuerst lokal, dann live), danach `supabase functions deploy vokabeln-foto vokabeln-saetze` (die Functions prüfen jetzt die Freigabe des Kontos und schreiben das Nutzungsprotokoll). Bis zum Deploy laufen die alten Functions unverändert weiter (nur Betreiber). Wichtig: Die Migration vor dem Deploy ausführen, sonst fehlt die Datenbankfunktion `has_feature` und auch der Betreiber bekommt eine Fehlermeldung.
+
+- **Konten** (`betreiber.html`): alle Konten mit Tarif, Personen, Sets/Wörtern, zuletzt aktiv und KI-Aufrufen der letzten 30 Tage. Der Betreiber sieht nur Zählwerte, keine Lerndaten. Der Tarif ist bis F46 nur eine Anzeige.
+- **Funktionsfreigaben:** Haken „Foto auslesen“ und „Beispielsätze ergänzen“ je Konto. Eltern des Kontos sehen die Knöpfe dann auf der Seite Vokabeln (Reiter Import) und die Functions lassen sie durch. Achtung Datenschutz: Das Foto einer Buchseite geht dann auch im Auftrag von Eltern an die Claude-API (Anthropic); die Datenschutzerklärung nennt Anthropic ggf. noch nicht für Eltern-Aufrufe.
+- **System** (`betreiber-system.html`): Schalter „Foto-Funktion“ (Notbremse bei Kosten, gilt für alle, auch für dich) und Ranglisten-Moderation (alle Ranglisten ausschalten oder löschen, ohne Beitrittscode).
+- Test: `psql … -f supabase/tests/betreiber.sql` (Transaktion mit Rollback).

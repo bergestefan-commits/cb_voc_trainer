@@ -33,6 +33,19 @@ function renderParentNav(profile, pageId){
   document.body.classList.add("hasNav");
   // Betreiber-Link nur für den Betreiber (steht im Kopf der Seite)
   for (const el of document.querySelectorAll(".operator-only")) el.hidden = !profile.is_operator;
+  paintFeatures(profile);
+}
+
+// F47: Elemente mit data-feature="<Schlüssel>" erscheinen für den Betreiber und für Konten, denen der Betreiber die Funktion freigegeben hat.
+// Fehlt die Datenbankfunktion (Migration nicht gelaufen), bleiben sie für Eltern verborgen.
+async function paintFeatures(profile){
+  const els = [...document.querySelectorAll("[data-feature]")];
+  if (!els.length) return;
+  let on = [];
+  if (!profile.is_operator) {
+    try { const r = await sb.rpc("my_features"); if (!r.error && Array.isArray(r.data)) on = r.data; } catch (_e) { /* ohne Freigaben */ }
+  }
+  for (const el of els) el.hidden = !(profile.is_operator || on.includes(el.dataset.feature));
 }
 
 // Zweite Zeile nur für die Betreiber-Seiten: Konten, Einladungen, Sets, System.

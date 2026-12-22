@@ -495,7 +495,7 @@ function pinProblem(s){ return !pinOk(s) ? PIN_HINT : pinWeak(s) ? PIN_WEAK_HINT
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // F44: Version des Datenschutztextes (muss mit der Angabe in datenschutz.html übereinstimmen; ein Test prüft das).
 // Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
-const PRIVACY_VERSION = "2026-12-22";
+const PRIVACY_VERSION = "2026-12-23";
 function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
 // F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
 function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }
@@ -670,4 +670,39 @@ function userKeysToPurge(allKeys, prefix, keepUid){
     out.push(k);
   }
   return out;
+}
+
+// F47: Betreiber-Ansicht. Funktionen, die der Betreiber je Konto freigibt (Tabelle account_features, Prüfung in der
+// Datenbankfunktion has_feature und in den Edge Functions). "set_workshop" kommt erst, wenn die Set-Werkstatt für Eltern gebaut ist.
+const FEATURES = [
+  { id: "photo_import", label: "Foto auslesen", hint: "Vokabeln aus einem Foto der Buchseite (vokabeln.html, Reiter Import)" },
+  { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
+];
+const featureLabel = id => (FEATURES.find(f => f.id === id) || { label: id }).label;
+// Tarife: wirken erst mit F46, bis dahin nur Anzeige und Sortierung.
+const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"]];
+const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];
+// Suche in der Konten-Liste: Name, Tarif oder Typ enthalten den Suchtext (ohne Groß-/Kleinschreibung).
+function accountMatches(a, q){
+  const t = String(q || "").trim().toLowerCase();
+  if (!t) return true;
+  return [a.name, planLabel(a.plan), a.type === "single" ? "einzel" : "familie"].some(x => String(x || "").toLowerCase().includes(t));
+}
+// Sortierung der Konten-Liste: "active" = zuletzt aktiv zuerst (ohne Datum zuletzt), "name", "created" = neueste zuerst.
+function sortAccounts(list, mode){
+  const t = v => v ? new Date(v).getTime() : -Infinity;
+  const by = mode === "active" ? (x, y) => t(y.last_active) - t(x.last_active)
+    : mode === "created" ? (x, y) => t(y.created_at) - t(x.created_at)
+    : (x, y) => String(x.name).localeCompare(String(y.name), "de");
+  return list.slice().sort((x, y) => (by(x, y) || String(x.name).localeCompare(String(y.name), "de")));
+}
+// "vor 3 Tagen" für das letzte Aktivitätsdatum; now ist einspritzbar.
+function agoText(iso, now){
+  if (!iso) return "noch nie";
+  const d = Math.floor((new Date(now == null ? Date.now() : now).getTime() - new Date(iso).getTime()) / 86400000);
+  if (d <= 0) return "heute";
+  if (d === 1) return "gestern";
+  if (d < 60) return "vor " + d + " Tagen";
+  if (d < 730) return "vor " + Math.round(d / 30) + " Monaten";
+  return "vor " + Math.round(d / 365) + " Jahren";
 }
