@@ -160,7 +160,11 @@ async function flush(){
   flushing = false; updateSync();
 }
 function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }
-window.addEventListener("online", flush);
+// Wieder Internet: erst Wartendes hochladen, dann (nicht mitten in einer Runde) neue Vokabeln holen. Ersetzt den früheren Knopf "Neue Vokabeln laden".
+window.addEventListener("online", async () => {
+  await flush();
+  if (user && !S && await refreshFromServer()) { checkBadges(); afterLoad(); }
+});
 document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState === "hidden") return flush();
   // App wieder geöffnet: neue Vokabeln holen, aber nicht mitten in einer Runde

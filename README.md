@@ -124,7 +124,7 @@ und die Zugriffsregeln in der Datenbank legen fest, wer was darf.
 
 1. Die Adresse in **Safari** öffnen, dann **Teilen → Zum Home-Bildschirm**.
 2. Die App über das neue Symbol öffnen und mit Benutzername und PIN anmelden.
-3. Der Login bleibt gespeichert. Teilen sich mehrere Kinder ein iPad: unter **Ich → Abmelden**, dann meldet sich das nächste an. Beim Abmelden werden alle Daten dieser Person von dem Gerät gelöscht (Lernstand bleibt in der Datenbank); der nächste Login braucht deshalb Internet.
+3. Der Login bleibt gespeichert. Teilen sich mehrere Kinder ein iPad: oben auf **„gespeichert“** tippen und **Abmelden** wählen, dann meldet sich das nächste an. Beim Abmelden werden alle Daten dieser Person von dem Gerät gelöscht (Lernstand bleibt in der Datenbank); der nächste Login braucht deshalb Internet.
 4. Gibt es auf dem iPad noch Lernstand aus der alten Version ohne Datenbank, fragt die App nach dem ersten Login einmal, ob er übernommen werden soll.
 
 ## 4. Neue Vokabeln

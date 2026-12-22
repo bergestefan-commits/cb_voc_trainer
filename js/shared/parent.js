@@ -48,19 +48,24 @@ async function paintFeatures(profile){
   for (const el of els) el.hidden = !(profile.is_operator || on.includes(el.dataset.feature));
 }
 
-// Zweite Zeile nur für die Betreiber-Seiten: Konten, Einladungen, Sets, System.
+// Navigation der Betreiber-Seiten: Konten, Einladungen, Sets, System. Sie ersetzt auf diesen Seiten das Menü der Verwaltung
+// (gleiche Leiste: unten am Handy, unter dem Kopf am Rechner). Zurück geht es über "Verwaltung" und "Zur App" im Kopf.
 function renderOperatorNav(profile, pageId){
-  const old = document.getElementById("opNav"); if (old) old.remove();
+  const old = document.getElementById("mainNav"); if (old) old.remove();
   const items = operatorNavFor(profile);
   if (!items.length) return;
   const nav = document.createElement("nav");
-  nav.id = "opNav"; nav.className = "opNav"; nav.setAttribute("aria-label", "Betreiber");
+  nav.id = "mainNav"; nav.className = "mainNav"; nav.style.setProperty("--cols", items.length); nav.setAttribute("aria-label", "Betreiber");
   for (const it of items) {
-    const a = document.createElement("a"); a.href = it.href; a.id = "opnav-" + it.id; a.textContent = it.label;
+    const a = document.createElement("a"); a.href = it.href; a.id = "opnav-" + it.id;
+    const ic = document.createElement("span"); ic.className = "navIcon"; ic.setAttribute("aria-hidden", "true"); ic.textContent = it.icon;
+    const tx = document.createElement("span"); tx.textContent = it.label;
+    a.append(ic, tx);
     if (it.id === pageId) a.setAttribute("aria-current", "page");
     nav.append(a);
   }
-  (document.getElementById("mainNav") || document.querySelector("header")).insertAdjacentElement("afterend", nav);
+  document.querySelector("header").insertAdjacentElement("afterend", nav);
+  document.body.classList.add("hasNav");
 }
 
 function parentInject(){
@@ -87,8 +92,7 @@ async function parentEnter(uid){
   }
   $("who").textContent = "Angemeldet als " + data.display_name;
   parentShow("admin");
-  renderParentNav(data, parentOpts.page);
-  if (parentOpts.operatorPage) renderOperatorNav(data, parentOpts.operatorPage);
+  if (parentOpts.operatorPage) renderOperatorNav(data, parentOpts.operatorPage); else renderParentNav(data, parentOpts.page);
   await parentOpts.onReady(data);
 }
 
@@ -108,7 +112,7 @@ async function parentBoot(opts){
   };
   $("logoutBtn").onclick = async () => {
     await sb.auth.signOut({ scope: "local" }); LS.purgeUsers(null);
-    $("who").textContent = "Vokabelheft"; for (const id of ["mainNav", "opNav"]) { const n = document.getElementById(id); if (n) n.remove(); }
+    $("who").textContent = "Vokabelheft"; { const n = document.getElementById("mainNav"); if (n) n.remove(); }
     document.body.classList.remove("hasNav"); parentShow("login");
   };
   // Alte Links aus Mails (F43) zeigten hierher: Passwort-Zurücksetzen liegt seit F78 auf konto.html.

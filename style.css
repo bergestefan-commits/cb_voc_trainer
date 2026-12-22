@@ -91,7 +91,10 @@ ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 .dots{display:flex;gap:3px}
 .dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
 .dots i.on{background:var(--cover)}
-.sync{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
+.sync{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted);background:none;border:0;font-family:inherit;cursor:pointer;min-height:44px;padding:0 4px}
+.sync .syncMore{font-size:.7rem}
+.logoutSheet{padding:18px;gap:12px;max-width:420px}
+.logoutSheet .row{justify-content:flex-end}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--cover)}
 .sync.pending i{background:var(--warn)}
 .tablewrap{overflow-x:auto}
@@ -384,7 +387,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personSetList input[type=checkbox]{width:22px;height:22px}
 
 @media (max-width:720px){
-  .mainNav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--sheet);border-top:2px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .mainNav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(var(--cols,5),1fr);gap:0;background:var(--sheet);border-top:2px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
   .mainNav a{flex-direction:column;justify-content:center;gap:2px;min-height:58px;padding:6px 2px;border:0;border-radius:0;background:none;font-size:.72rem;text-align:center}
   .mainNav a[aria-current="page"]{background:color-mix(in srgb,var(--cover) 18%,var(--sheet));color:var(--ink);box-shadow:inset 0 3px 0 var(--cover)}
   .mainNav .navIcon{font-size:1.25rem;line-height:1}
@@ -418,9 +421,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .codeCard .row>input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);color:inherit;font:inherit}
 
 /* F69c: zweite Navigation der Betreiber-Seiten */
-.opNav{display:flex;gap:8px;flex-wrap:wrap}
-.opNav a{padding:6px 14px;min-height:40px;display:inline-flex;align-items:center;border:2px solid var(--line);border-radius:10px;font-weight:700;color:var(--ink);text-decoration:none;background:var(--sheet)}
-.opNav a[aria-current="page"]{border-color:var(--cover);background:color-mix(in srgb,var(--cover) 16%,var(--sheet))}
 @media (max-width:720px){
   .check{white-space:normal}
   select{max-width:100%;min-width:0}
