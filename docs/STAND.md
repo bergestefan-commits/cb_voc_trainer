@@ -1101,3 +1101,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Datenbank: `decks_guard()` lehnt für Nicht-Betreiber bei Sets mit `starter = true` Löschen und jedes Ändern ab (auch Zurückziehen, Umbenennen); `share_deck_with_code()` lehnt das Teilen ab. Gilt auch für Eltern in der Familie des Betreibers, denen das Set mit gehört. Migration `migration-starter-schutz.sql`, Test `supabase/tests/starter-schutz.sql` (schlägt mit der alten Fassung fehl, mit der neuen besteht er).
 - Oberfläche: Betreiber → Sets hat bei Starter-Sets jetzt „Löschen“ (nur leere Sets, zwei Klicks; andere Familien, die das Set nutzen, blockieren das Löschen wie bisher). In der Verwaltung hatten Starter-Sets schon kein „Teilen“ und „Löschen“ (F69d).
 - Nicht geschützt: Wörter in Starter-Sets bearbeiten (Seite Vokabeln) können Eltern in der Familie des Betreibers noch.
+
+## F70-Nachbesserung: Set-Werkstatt speichert nicht (0.61.2)
+- Ursache (wahrscheinlich): Vokabel-Ids tragen das Kontopräfix und sind über alle Sets eines Kontos eindeutig. `wsRows` bekam beim Speichern eine leere Liste bestehender Ids, ein neues Set mit gleicher Unit und gleichem Wort wie ein altes Set des Kontos (z. B. „Italienisch Papa“) lief deshalb in einen Primärschlüssel-Konflikt; das Set wurde wieder entfernt. Jetzt werden die vorhandenen Ids mit dem Präfix geladen und bei Kollision mit `-2`, `-3` … versehen.
+- Die Fehlermeldung stand nur oben beim Formular und ging unter den Hinweisen unter. Sie steht jetzt auch bei den Knöpfen („Das Set wurde nicht gespeichert. …“).
+- Hinweise gleicher Art werden zusammengefasst (`wsGroup`): „12 Wörter: Steht schon im Set „X“ (a, b, c, …)“. Hinweise blockieren das Speichern nie, nur Fehler.
+- Tests: `tests/werkstatt.test.js` (`wsGroup`, Id-Kollision).
