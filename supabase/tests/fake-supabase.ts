@@ -1,7 +1,7 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string; is_operator?: boolean };
-export const db = { accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
+export const db = { settings: {} as Record<string, unknown>, accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false;
@@ -65,6 +65,6 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
     } : t === "deck_shares" ? { select: () => query(db.shares as unknown as Record<string, unknown>[]) } : t === "kid_pending" ? {
       delete: () => ({ eq: (_k: string, v: string) => { db.pending = db.pending.filter((x) => x.email !== v); return Promise.resolve({ error: null }); } }),
       insert: (row: { email: string; nonce: string; account_id: string }) => { db.pending.push(row); return Promise.resolve({ error: null }); },
-    } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : []) as unknown as Record<string, unknown>[]),
+    } : query((t === "profiles" ? db.profiles : t === "accounts" ? db.accounts : t === "app_settings" ? [db.settings] : []) as unknown as Record<string, unknown>[]),
   };
 }

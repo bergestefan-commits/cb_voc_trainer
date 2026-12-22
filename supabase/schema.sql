@@ -835,6 +835,15 @@ alter table public.decks add constraint decks_topic_len check (topic is null or 
 alter table public.app_settings add column if not exists publisher_name text not null default 'Vokabelheft';
 alter table public.app_settings drop constraint if exists app_settings_publisher_len;
 alter table public.app_settings add constraint app_settings_publisher_len check (char_length(publisher_name) between 1 and 40);
+-- Claude-Modell je Edge Function, vom Betreiber in betreiber.html einstellbar (null = Secret/Standard der Function).
+alter table public.app_settings add column if not exists model_foto   text;
+alter table public.app_settings add column if not exists model_saetze text;
+alter table public.app_settings add column if not exists model_set    text;
+alter table public.app_settings drop constraint if exists app_settings_model_fmt;
+alter table public.app_settings add constraint app_settings_model_fmt check (
+  (model_foto   is null or model_foto   ~ '^claude-[a-z0-9.-]{1,60}$') and
+  (model_saetze is null or model_saetze ~ '^claude-[a-z0-9.-]{1,60}$') and
+  (model_set    is null or model_set    ~ '^claude-[a-z0-9.-]{1,60}$'));
 
 -- 5. Wächter für decks: Eltern dürfen nie shared/premium/source setzen, der Betreiber entscheidet über Anträge.
 create or replace function public.decks_guard()

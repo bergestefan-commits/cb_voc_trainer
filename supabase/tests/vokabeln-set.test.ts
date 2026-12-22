@@ -82,3 +82,14 @@ Deno.test("Standardmodell ohne Secret, effort gesetzt", async () => {
   eq(calls[0].model, "claude-sonnet-5-6", "Standard");
   eq((calls[0].output_config as { effort?: string }).effort, "medium", "effort");
 });
+
+Deno.test("Einstellung des Betreibers (app_settings.model_set) schlägt das Standardmodell", async () => {
+  reset();
+  db.settings = { id: true, model_set: "claude-opus-5-6" };
+  await call("op", { mode: "entwurf", brief });
+  eq(calls[0].model, "claude-opus-5-6", "Einstellung");
+  db.settings = { id: true, model_set: "gemini; drop" };
+  await call("op", { mode: "entwurf", brief });
+  eq(calls[1].model, "claude-sonnet-5-6", "ungültiger Name wird ignoriert");
+  db.settings = {};
+});
