@@ -1050,6 +1050,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Löschen ist jetzt gemeinsamer Code: `supabase/functions/_shared/konto.ts` (`kontoGanzLoeschen`), von `personen` (F83) und der Aufräum-Function genutzt. `personen` muss nach dieser Änderung neu veröffentlicht werden.
 - Einrichtung (Secrets, GitHub-Secrets, Trockenlauf): README, Abschnitt „Inaktive Konten“. Version 0.56.0.
 
+### F44c: Probe-Mail und Fehlermeldung für die Aufräum-Function
+
+- `konten-aufraeumen` kennt zusätzlich `{ "test_mail": "adresse" }`: schickt nur eine Probe-Mail (zur Prüfung der SMTP-Secrets), fasst keine Konten an, meldet SMTP-Fehler mit Status 500. Im Workflow über das Feld „Probe-Mail an diese Adresse“ beim manuellen Start.
+- Der Workflow wird rot, wenn die Function einen Fehler meldet oder `fehler` > 0 in der Antwort steht (GitHub schickt dann eine Mail). Keine App-Dateien geändert, deshalb keine neue Version. Nach der Änderung `supabase functions deploy konten-aufraeumen --no-verify-jwt`.
+
 ## F69a: Verwaltung auf eigene Seiten, Navigation, Personenkarten (0.57.0)
 
 - Die Verwaltung ist auf Seiten aufgeteilt, mit einer gemeinsamen Navigation (`js/shared/parent.js`, Einträge `PARENT_NAV` in rules.js): **Lernende** (`admin.html`, bleibt wegen alter Links), **Sets** (`sets.html`), **Vokabeln** (`vokabeln.html`, Reiter Liste und Import), **Ranglisten** (`ranglisten.html`), **Konto** (`konto.html`). Am Handy (bis 720 px) ist die Navigation eine feste Leiste unten, am Rechner eine Reihe unter dem Kopf. `betreiber.html` zeigt dieselbe Navigation; der Betreiber-Knopf steht im Kopf der Eltern-Seiten.
