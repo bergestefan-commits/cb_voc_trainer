@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung: Vokabeln importieren und bearbeiten, Übersicht der Lernenden |
+| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `ranglisten.html`, `konto.html` |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -131,7 +131,7 @@ und die Zugriffsregeln in der Datenbank legen fest, wer was darf.
 
 **Mit Foto (nach Einrichtung, siehe unten):**
 
-1. Öffne `…/vokabelheft/admin.html`, wähle unter **Vokabeln importieren** das Set und tippe auf **Foto auslesen**.
+1. Öffne `…/vokabelheft/vokabeln.html`, wähle im Reiter **Import** das Set und tippe auf **Foto auslesen**.
    Auf dem iPad kannst du direkt fotografieren oder Bilder aus der Mediathek wählen, auch mehrere.
 2. Die erkannten Wörter erscheinen in der Vorschau, abgeglichen mit den vorhandenen:
    **neu**, **ändern** (gleiches Wort in derselben Unit, andere Übersetzung), **gleich** (gibt es schon genau so)
@@ -240,7 +240,7 @@ Belohnungen gibt es auf drei Ebenen:
   und für alles zusammen (7 / 30 / 100 Tage Serie, in zwei Sprachen je eine Unit mit 3 Sternen, 500 Wörter sicher).
   Einmal verdient, bleibt ein Abzeichen. Die Kinder sehen sie unter **Ich**.
 - Bei neuen Sternen, Abzeichen, einem neuen Level und bei 7, 30 und 100 Tagen Serie gibt es eine kleine Animation.
-- **Ranglisten (F30):** Eine Rangliste gibt es nur in **Gruppen**. In `admin.html` unter **Ranglisten** legst du eine Gruppe an
+- **Ranglisten (F30):** Eine Rangliste gibt es nur in **Gruppen**. Auf der Seite `ranglisten.html` legst du eine Gruppe an
   (Name, optional ein Set: dann zählen nur dessen Wortpunkte) und hakst die Personen an, die mitmachen (Kinder und Eltern).
   Mit dem **Gruppen-Code** der Gruppe können Eltern anderer Familien beitreten: Sie geben den Code ein, wählen ihre Personen und bestätigen.
   Fremde Familien sehen dann nur Anzeigename, Avatar, Titel und Punkte der letzten 7 Tage. Eine Person kann in mehreren Gruppen sein;
@@ -285,7 +285,7 @@ Ohne die Migration läuft die App weiter, dann kommt jedes gelernte Wort einfach
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
 
-- **Set anlegen:** In `admin.html` unter **Vokabelsets** Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
+- **Set anlegen:** Auf der Seite `sets.html` (Menü **Sets**) Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
   Der Sprachcode bestimmt die Vorlesestimme, die Sprache die Beschriftung in der App („Was heißt das auf Französisch?“).
 - **Wer sieht was:** Unter **Lernende** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
   Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten (z. B. nur „Französisch Papa“). „Neue pro Tag“ stellst du dort genauso ein wie bei den Kindern.

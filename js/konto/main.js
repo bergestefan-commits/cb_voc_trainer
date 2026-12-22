@@ -11,6 +11,7 @@ let signedKonto = false;
 function show(...which){
   for (const v of VIEWS_KONTO) $("view-" + v).hidden = !which.includes(v);
   $("logoutBtn").hidden = !signedKonto;
+  const nav = document.getElementById("mainNav"); if (nav) nav.hidden = !which.includes("account");
 }
 function say(el, ok, text){ el.className = "feedback " + (ok ? "ok" : "no"); el.textContent = text; el.hidden = false; }
 // Mails nicht zu schnell hintereinander: kurze Sperre am Knopf (das Limit selbst setzt Supabase)
@@ -86,13 +87,69 @@ async function showAccount(note){
   const { data } = await sb.auth.getUser();
   const u = data && data.user;
   if (u && isKidAddress(u.email, CFG.emailDomain)) { show("kid"); return; }
-  const { data: p } = u ? await sb.from("profiles").select("display_name").eq("id", u.id).maybeSingle() : { data: null };
+  const { data: p } = u ? await sb.from("profiles").select("id,display_name,role,account_id,is_operator").eq("id", u.id).maybeSingle() : { data: null };
   $("who").textContent = "Angemeldet als " + ((p && p.display_name) || (u && u.email) || "");
   $("magicHint").hidden = linkState.kind !== "magiclink";
   $("oldPwField").hidden = linkState.kind === "magiclink" || justRecovered;   // nach Mail-Link kein altes Passwort
   show("account");
+  if (p) { renderParentNav(p, "konto"); loadFamily(p); }
   if (note) say($("changeMsg"), true, note); else $("changeMsg").hidden = true;
 }
+
+/* ---------- Familie (F69): Name, Konto-Code, Eltern einladen ---------- */
+// Früher oben in der Verwaltung (Sets, Lernende). Ohne migration-sets-eigentuemer.sql (accounts.share_code fehlt) bleibt der Abschnitt aus.
+let familyAcc = null;
+async function loadFamily(p){
+  if (!isParentRole(p.role)) return;
+  const r = await sb.from("accounts").select("id,name,type,share_code").eq("id", p.account_id).maybeSingle();
+  if (r.error || !r.data) return;
+  familyAcc = r.data;
+  $("familySection").hidden = false;
+  $("familyName").value = familyAcc.name || ""; $("accountCode").textContent = familyAcc.share_code || "";
+  $("inviteArea").hidden = familyAcc.type === "single";   // Einzelkonten haben keine weiteren Eltern (F43)
+  loadInvites(p);
+}
+$("saveFamilyName").onclick = async () => {
+  const name = $("familyName").value.trim(), msg = $("familyNameMsg");
+  if (!name) { msg.textContent = "Bitte einen Namen eingeben."; return; }
+  const { data, error } = await sb.rpc("rename_account", { p_name: name });
+  if (error) { msg.textContent = (error.code === "42883" || error.code === "PGRST202") ? "Das geht erst nach dem Datenbank-Update (migration-familienname.sql)." : "Konnte nicht speichern: " + error.message; return; }
+  $("familyName").value = data; msg.textContent = "Gespeichert: " + data;
+};
+$("copyCode").onclick = async () => {
+  try { await navigator.clipboard.writeText($("accountCode").textContent); $("copyCode").textContent = "Kopiert"; }
+  catch (e) { $("copyCode").textContent = "Markiere den Code und kopiere ihn"; }
+  setTimeout(() => { $("copyCode").textContent = "Kopieren"; }, 2000);
+};
+const inviteMsg = t => { $("inviteMsg").textContent = t; };
+async function loadInvites(p){
+  const r = await sb.from("invites").select("code,uses,max_uses,expires_at,revoked,account_id,note").eq("account_id", p.account_id).order("created_at", { ascending: false });
+  const list = r.error ? [] : r.data;   // ohne migration-registrierung.sql (42P01) bleibt die Liste leer
+  $("inviteParent").hidden = !!r.error;
+  const ul = $("inviteList"); ul.innerHTML = "";
+  for (const i of list.filter(x => inviteStatus(x) === "offen")) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = i.code + " (gilt bis " + (i.expires_at ? new Date(i.expires_at).toLocaleDateString("de-DE") : "unbefristet") + ")";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Widerrufen";
+    b.onclick = async () => { b.disabled = true; await sb.rpc("revoke_invite", { p_code: i.code }); $("inviteBox").hidden = true; loadInvites(p); };
+    li.append(span, b); ul.append(li);
+  }
+}
+const inviteUrl = code => new URL("registrieren.html?code=" + encodeURIComponent(code), location.href).href;
+$("inviteParent").onclick = async () => {
+  $("inviteParent").disabled = true;
+  const { data, error } = await sb.rpc("create_invite", { p_kind: "parent", p_max_uses: 1, p_days: 14, p_note: null });
+  $("inviteParent").disabled = false;
+  if (error) { inviteMsg(/10 offene/.test(error.message || "") ? "Du hast schon 10 offene Codes. Widerrufe zuerst einen." : "Der Code konnte nicht erzeugt werden."); return; }
+  inviteMsg(""); $("inviteLink").textContent = inviteUrl(data); $("inviteBox").hidden = false;
+  loadInvites({ account_id: familyAcc.id });
+};
+$("inviteCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("inviteLink").textContent); $("inviteCopy").textContent = "Kopiert"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("inviteLink")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+  setTimeout(() => { $("inviteCopy").textContent = "Kopieren"; }, 1500);
+};
 
 /* ---------- Konto löschen (F83) ---------- */
 // Alles passiert in der Edge Function "personen": Passwort prüfen, dann Person bzw. (als letzter Elternteil) Konto, Kinder und Sets.

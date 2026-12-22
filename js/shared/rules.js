@@ -407,6 +407,16 @@ function importText(raw, old, max){
 // F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
 // gespeichertes Profil nicht neu vom Server geladen wurde.
 function isParentRole(role){ return role === "parent" || role === "admin"; }
+// F69: Navigation der Eltern-Seiten. id = Seitenkennung, href = Datei. Betreiber-Seiten (betreiber.html) erreicht der Betreiber über einen Knopf im Kopf.
+const PARENT_NAV = [
+  { id: "lernende", href: "admin.html", label: "Lernende", icon: "🧒" },
+  { id: "sets", href: "sets.html", label: "Sets", icon: "📚" },
+  { id: "vokabeln", href: "vokabeln.html", label: "Vokabeln", icon: "✏️" },
+  { id: "ranglisten", href: "ranglisten.html", label: "Ranglisten", icon: "🏆" },
+  { id: "konto", href: "konto.html", label: "Konto", icon: "⚙️" }
+];
+// Einträge für eine angemeldete Person (Profil mit role); Kinder und nicht Angemeldete bekommen keine Navigation.
+function navItemsFor(profile){ return profile && isParentRole(profile.role) ? PARENT_NAV.map(x => ({ ...x })) : []; }
 
 // F75: Startseite ohne sichtbare Sets. Eltern bekommen den Weg zur Verwaltung, Kinder einen Hinweis; sonst null (normale Startseite).
 // Rückgabe: null (normale Startseite), "kid", "parent" (kein Set) oder "parentNoWords" (Set da, aber ohne Wörter).

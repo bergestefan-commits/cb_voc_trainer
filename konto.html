@@ -89,6 +89,31 @@
       <a class="btn green" href="./" style="text-decoration:none">Zur App</a>
       <a class="btn" href="admin.html" style="text-decoration:none">Zur Verwaltung</a>
     </div>
+    <div id="familySection" hidden>
+      <h2 style="margin-top:24px">Familie</h2>
+      <label class="note" for="familyName">Name deiner Familie</label>
+      <div class="row">
+        <input class="textIn" id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge" style="flex:1;min-width:180px">
+        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
+      </div>
+      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst.</p>
+      <div class="note">Dein Konto-Code</div>
+      <div class="row">
+        <b id="accountCode" class="bigCode"></b>
+        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
+      </div>
+      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können.</p>
+      <div id="inviteArea">
+        <h3 class="smallH">Elternteil einladen</h3>
+        <div class="row"><button class="btn ghost" type="button" id="inviteParent">Einladungslink erzeugen</button></div>
+        <div id="inviteBox" hidden>
+          <div class="note">Dieser Link gilt für eine Person und 14 Tage. Wer ihn öffnet, registriert sich und tritt als Elternteil in dein Konto ein:</div>
+          <div class="row"><b id="inviteLink" class="bigCode" style="font-size:1rem;word-break:break-all"></b><button class="btn ghost small" type="button" id="inviteCopy">Kopieren</button></div>
+        </div>
+        <ul id="inviteList" class="plainList"></ul>
+        <div id="inviteMsg" class="note" aria-live="polite"></div>
+      </div>
+    </div>
     <h2 style="margin-top:24px">Meine Daten</h2>
     <p class="note">Hier lädst du alle Daten deines Kontos als Datei herunter: dein Konto, deine Kinder mit Lernstand, Punkten und Abzeichen und deine eigenen Sets mit Vokabeln. Passwörter und PINs sind nicht enthalten.</p>
     <p><button class="btn ghost" type="button" id="exportGo">Daten herunterladen</button></p>
@@ -123,6 +148,7 @@
 <script src="js/shared/store.js"></script>
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
 <script src="js/konto/main.js"></script>
 </body>
 </html>
