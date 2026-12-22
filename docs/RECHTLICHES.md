@@ -3,8 +3,8 @@
 Kein Rechtsrat. Die Texte in `impressum.html` und `datenschutz.html` sind Entwürfe und sollten vor der offenen Beta von einer Fachperson geprüft werden.
 
 ## Platzhalter ausfüllen (gelb markiert)
-- `impressum.html`: Straße, PLZ/Ort, E-Mail-Adresse. Für eine öffentliche Beta ist ein Impressumsservice (Postanschrift gegen Gebühr) eine Option.
-- `datenschutz.html`: Anschrift, E-Mail-Adresse, Bundesland (zuständige Aufsichtsbehörde).
+- Erledigt (22.12.2026): E-Mail-Adresse und Aufsichtsbehörde (BayLDA, Bayern) in beiden Seiten.
+- **Noch offen:** die Anschrift (Straße, PLZ/Ort) in `impressum.html` und `datenschutz.html`. Bewusst nicht eingetragen, solange das Repository öffentlich ist und die Wahl eines Impressumsdienstes (F88) offen ist: eine eingecheckte Adresse bleibt in der Git-Historie.
 - Ändert sich der Text der Datenschutzerklärung inhaltlich: neues Datum in `datenschutz.html` (`id="privacyVersion"`) **und** in `PRIVACY_VERSION` in `js/shared/rules.js` (ein Test prüft beides). Neue Registrierungen speichern diese Version in `profiles.consent_version`.
 
 ## Verträge zur Auftragsverarbeitung (Nachweise legt Stefan ab, nicht im Repo)
