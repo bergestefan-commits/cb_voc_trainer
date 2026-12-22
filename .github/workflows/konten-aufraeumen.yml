@@ -13,6 +13,10 @@ on:
         description: "Nur zählen (keine Mails, kein Löschen)"
         type: boolean
         default: true
+      test_mail:
+        description: "Probe-Mail an diese Adresse schicken (prüft die SMTP-Einstellungen; sonst passiert nichts). Leer lassen für den normalen Lauf."
+        type: string
+        default: ""
 permissions: {}
 jobs:
   aufraeumen:
@@ -22,10 +26,14 @@ jobs:
         env:
           URL: ${{ secrets.KONTEN_AUFRAEUMEN_URL }}
           SECRET: ${{ secrets.CRON_SECRET }}
+          TESTMAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mail || '' }}
           # Zeitplan: bleibt Trockenlauf, bis die Repository-Variable KONTEN_LIVE auf "true" steht. Von Hand: nach Haken "Nur zählen".
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || (vars.KONTEN_LIVE == 'true' && 'false' || 'true') }}
         run: |
           test -n "$URL" && test -n "$SECRET" || { echo "Secrets KONTEN_AUFRAEUMEN_URL und CRON_SECRET fehlen"; exit 1; }
-          curl --silent --show-error --fail-with-body --max-time 120 -X POST "$URL" \
-            -H "x-cron-secret: $SECRET" -H "Content-Type: application/json" \
-            -d "{\"dry_run\": $DRY}"
+          if [ -n "$TESTMAIL" ]; then BODY=$(jq -nc --arg m "$TESTMAIL" '{test_mail: $m}'); else BODY="{\"dry_run\": $DRY}"; fi
+          RESP=$(curl --silent --show-error --fail-with-body --max-time 120 -X POST "$URL" \
+            -H "x-cron-secret: $SECRET" -H "Content-Type: application/json" -d "$BODY") || { echo "$RESP"; echo "::error::Die Function hat einen Fehler gemeldet"; exit 1; }
+          echo "$RESP"
+          # Lauf mit Fehlern (z. B. Mail ging nicht raus) soll rot werden, damit GitHub dir eine Mail schickt
+          echo "$RESP" | jq -e '(.fehler // 0) == 0' > /dev/null || { echo "::error::Der Lauf hatte Fehler (fehler > 0)"; exit 1; }
