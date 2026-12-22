@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Betreiber Einladungen</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>Einladungen</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small" href="admin.html" style="text-decoration:none">Verwaltung</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet" id="invitesSheet">
+      <h2>Einladungscodes</h2>
+      <p class="note">Mit einem Code registrieren sich Eltern oder Einzelpersonen selbst (registrieren.html). Du schickst ihnen den Link. <b>Vor der offenen Beta die Platzhalter in impressum.html und datenschutz.html ausfüllen (gelb markiert) und die Texte prüfen lassen.</b></p>
+      <form class="row" id="inviteForm" autocomplete="off">
+        <select class="chip" id="inviteKind" aria-label="Art"><option value="family">Familie (neues Familienkonto)</option><option value="single">Einzelperson (neues Konto)</option></select>
+        <label class="note">Nutzungen <input class="textIn" id="inviteUses" type="number" min="1" max="1000" value="1" style="max-width:80px"></label>
+        <label class="note">Gültig (Tage, 0 = unbefristet) <input class="textIn" id="inviteDays" type="number" min="0" max="365" value="30" style="max-width:80px"></label>
+        <input class="textIn" id="inviteNote" style="flex:1;min-width:140px" maxlength="120" placeholder="Notiz, z. B. Freundin von Clara" aria-label="Notiz">
+        <button class="btn" type="submit" id="inviteGo">Code erzeugen</button>
+      </form>
+      <div id="inviteMsg" class="note" aria-live="polite"></div>
+      <div class="tablewrap">
+        <table class="rt">
+          <thead><tr><th>Code</th><th>Art</th><th class="num">Genutzt</th><th>Gültig bis</th><th>Notiz</th><th>Status</th><th>Eingelöst von</th><th style="width:230px"></th></tr></thead>
+          <tbody id="invitesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/operator/common.js"></script>
+<script src="js/operator/einladungen.js"></script>
+</body>
+</html>

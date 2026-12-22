@@ -1,0 +1,235 @@
+// Vokabelheft – Betreiber, Seite "Sets" (betreiber-sets.html, F69c): Set-Werkstatt, eigene Sets und Starter-Sets, Anträge auf Freigabe, Premium-Sets.
+// Braucht vorher: js/shared/parent.js und js/operator/common.js.
+
+function loadError(msg){ $("requestsMsg").textContent = msg; }
+async function pageLoaded(){
+  $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = false;
+  renderRequests(); renderPremium(); await renderWsDecks();
+}
+
+/* ---------- Anträge auf Freigabe für alle (F42) ---------- */
+$("shareAllToggle").onchange = async () => {
+  const tg = $("shareAllToggle"), v = tg.checked; tg.disabled = true;
+  const { error } = await sb.from("app_settings").update({ share_all_parents: v }).eq("id", true);
+  tg.disabled = false;
+  if (error) { tg.checked = !v; $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+  shareAllParents = v; $("requestsMsg").textContent = v ? "Eltern dürfen jetzt „Für alle freigeben“ beantragen." : "Nur du kannst Sets für alle freigeben.";
+};
+
+function renderRequests(){
+  const body = $("requestsBody"); if (!body) return; body.innerHTML = "";
+  if (!requests.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Keine offenen Anträge.</td></tr>'; return; }
+  for (const d of requests) {
+    const words = vocab.filter(v => v.deck === d.id);
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(d.name) + "<br><span class=\"note\">" + esc(d.lang_name) + "</span></td><td>" + esc(accName(d.owner_account)) + '</td><td class="num">' + words.length +
+      "</td><td>" + esc(words.slice(0, 5).map(v => v.en + " – " + v.de).join("; ")) + "</td>";
+    const td = document.createElement("td");
+    for (const [status, text, cls] of [["approved", "Annehmen", "green"], ["rejected", "Ablehnen", "danger"]]) {
+      const b = document.createElement("button"); b.className = "btn small " + cls; b.id = "req-" + status + "-" + d.id; b.textContent = text;
+      b.onclick = async () => {
+        const { error } = await sb.from("decks").update({ share_status: status }).eq("id", d.id);
+        if (error) { $("requestsMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+        $("requestsMsg").textContent = "„" + d.name + "“ " + (status === "approved" ? "ist jetzt für alle sichtbar." : "wurde abgelehnt.");
+        await load();
+      };
+      td.append(b, " ");
+    }
+    tr.append(td); body.append(tr);
+  }
+}
+/* ---------- Premium-Sets (F42) ---------- */
+function renderPremium(){
+  if (!me.is_operator) return;
+  const mine = decks.filter(isMine), prem = mine.filter(d => d.visibility === "premium");
+  const sel = $("premiumDeck"), cur = sel.value;
+  sel.innerHTML = mine.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + "</option>").join("");
+  sel.value = mine.some(d => d.id === cur) ? cur : (mine[0] ? mine[0].id : "");
+  const syncForm = () => { const d = mine.find(x => x.id === sel.value); $("premiumKind").value = d && d.visibility === "premium" ? d.source : ""; $("premiumPublisher").value = d && d.publisher || ""; };
+  sel.onchange = syncForm; syncForm();
+}
+$("premiumForm").onsubmit = async e => {
+  e.preventDefault();
+  const id = $("premiumDeck").value, kind = $("premiumKind").value;
+  if (!id) return;
+  const patch = kind ? { visibility: "premium", source: kind, publisher: kind === "licensed" ? ($("premiumPublisher").value.trim() || null) : null }
+                     : { visibility: "private" };
+  const { error } = await sb.from("decks").update(patch).eq("id", id);
+  $("premiumMsg").textContent = error ? "Konnte nicht speichern: " + error.message : "Gespeichert.";
+  if (!error) await load();
+};
+
+/* ---------- Set-Werkstatt (F70) ---------- */
+let wsDraft = null, wsBriefData = null, wsRounds = 0, wsBusy = false;
+$("wsLang").innerHTML = WS_LANGS.map(l => '<option value="' + esc(l.lang) + '">' + esc(l.lang_name) + "</option>").join("");
+const wsMsg = t => { $("wsMsg").textContent = t || ""; };
+async function wsCall(body){
+  const { data, error } = await sb.functions.invoke("vokabeln-set", { body });
+  if (error) {
+    let m = "";
+    try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Werkstatt ist nicht erreichbar. Ist die Funktion vokabeln-set in Supabase eingerichtet?");
+  }
+  return data;
+}
+function wsBusySet(on){
+  wsBusy = on;
+  for (const id of ["wsGo", "wsSend", "wsCheckBtn", "wsSave"]) $(id).classList.toggle("busy", on);
+}
+// Fremdwörter aus den eigenen Sets (für den Hinweis "steht schon im Set"), nur gleiche Sprache.
+async function wsExisting(lang){
+  const ids = decks.filter(d => isMine(d) && d.lang === lang).map(d => d.id), map = new Map();
+  if (!ids.length) return map;
+  const r = await fetchAll(() => sb.from("vocab").select("id,deck,en").in("deck", ids).order("id"));
+  for (const v of r.data || []) { const k = String(v.en).split(" / ")[0].trim().toLowerCase().replace(/\s+/g, " "); if (!map.has(k)) map.set(k, (decks.find(d => d.id === v.deck) || {}).name || v.deck); }
+  return map;
+}
+function wsRender(){
+  $("wsDraft").hidden = !wsDraft;
+  if (!wsDraft) return;
+  $("wsName").value = wsDraft.name;
+  $("wsCount").textContent = wsWordCount(wsDraft) + " Wörter in " + wsDraft.units.length + " Units";
+  $("wsRounds").textContent = "Runde " + wsRounds + " von " + WS_CHAT_MAX;
+  const body = $("wsBody"); body.innerHTML = "";
+  wsDraft.units.forEach((u, ui) => {
+    const h = document.createElement("tr");
+    h.innerHTML = '<th colspan="4" style="text-align:left"></th><th></th>';
+    const inp = document.createElement("input"); inp.className = "textIn"; inp.style.fontSize = "1rem"; inp.value = u.name; inp.maxLength = 100; inp.setAttribute("aria-label", "Name der Unit");
+    inp.onchange = () => { u.name = inp.value.trim(); };
+    h.firstChild.append(inp); body.append(h);
+    u.words.forEach((w, wi) => {
+      const tr = document.createElement("tr");
+      for (const [f, max] of [["en", 100], ["de", 100], ["hint", 200], ["example", 200]]) {
+        const td = document.createElement("td"), i = document.createElement("input");
+        i.className = "textIn"; i.style.fontSize = "1rem"; i.value = w[f] || ""; i.maxLength = max; i.setAttribute("aria-label", f);
+        i.onchange = () => { w[f] = i.value.trim(); };
+        td.append(i); tr.append(td);
+      }
+      const td = document.createElement("td"), b = document.createElement("button");
+      b.type = "button"; b.className = "btn ghost small"; b.textContent = "Weg"; b.setAttribute("aria-label", "Wort entfernen");
+      b.onclick = () => { u.words.splice(wi, 1); if (!u.words.length) wsDraft.units.splice(ui, 1); wsRender(); };
+      td.append(b); tr.append(td); body.append(tr);
+    });
+  });
+}
+function wsFindings(errors, warns, extra){
+  const ul = $("wsFindings"); ul.innerHTML = "";
+  const add = (cls, label, x) => { const li = document.createElement("li"); li.className = cls; li.textContent = label + (x.en ? x.en + ": " : "") + x.text; ul.append(li); };
+  errors.forEach(x => add("err", "Fehler: ", x)); warns.forEach(x => add("warn", "Hinweis: ", x)); (extra || []).forEach(x => add("ai", "Claude: ", x));
+  if (!errors.length && !warns.length && !(extra || []).length) { const li = document.createElement("li"); li.textContent = "Keine Auffälligkeiten."; ul.append(li); }
+}
+$("wsForm").onsubmit = async e => {
+  e.preventDefault(); if (wsBusy) return;
+  wsBriefData = wsBrief({ topic: $("wsTopic").value, lang: $("wsLang").value, level: $("wsLevel").value, audience: $("wsAudience").value, words: $("wsWords").value, units: $("wsUnits").value, notes: $("wsNotes").value });
+  if (!wsBriefData.topic) return;
+  wsMsg("Claude schreibt den Entwurf … das dauert etwa eine halbe Minute."); wsBusySet(true);
+  try {
+    const r = await wsCall({ mode: "entwurf", brief: wsBriefData });
+    wsDraft = r.draft; wsRounds = 0; $("wsFindings").innerHTML = ""; wsMsg(""); wsRender();
+  } catch (err) { wsMsg(err.message); }
+  wsBusySet(false);
+};
+$("wsName").onchange = () => { if (wsDraft) wsDraft.name = $("wsName").value.trim(); };
+$("wsChat").onsubmit = async e => {
+  e.preventDefault(); if (wsBusy || !wsDraft) return;
+  const instruction = $("wsInstr").value.trim(); if (!instruction) return;
+  if (wsRounds >= WS_CHAT_MAX) { wsMsg("Mehr als " + WS_CHAT_MAX + " Runden pro Entwurf gibt es nicht. Bearbeite die Tabelle direkt oder starte einen neuen Entwurf."); return; }
+  wsMsg("Claude überarbeitet den Entwurf …"); wsBusySet(true);
+  try {
+    const r = await wsCall({ mode: "aendern", brief: wsBriefData, draft: wsDraft, instruction });
+    wsDraft = r.draft; wsRounds++; $("wsInstr").value = ""; $("wsFindings").innerHTML = ""; wsMsg(""); wsRender();
+  } catch (err) { wsMsg(err.message); }
+  wsBusySet(false);
+};
+async function wsRunCheck(withClaude){
+  if (!wsDraft) return null;
+  wsDraft.name = $("wsName").value.trim();
+  const local = wsCheck({ ...wsDraft, lang: wsBriefData.lang }, await wsExisting(wsBriefData.lang));
+  let extra = [];
+  if (withClaude) {
+    try {
+      const r = await wsCall({ mode: "pruefen", brief: wsBriefData, draft: wsDraft });
+      extra = r.findings.map(f => ({ en: f.en, text: f.problem + (f.suggestion ? " Vorschlag: " + f.suggestion : "") }));
+    } catch (err) { wsMsg("Die Prüfung durch Claude ging nicht: " + err.message); }
+  }
+  wsFindings(local.errors, local.warns, extra);
+  return local;
+}
+$("wsCheckBtn").onclick = async () => {
+  if (wsBusy || !wsDraft) return;
+  wsMsg("Prüfe …"); wsBusySet(true);
+  const r = await wsRunCheck(true); if (r) wsMsg(r.errors.length ? "Es gibt Fehler, die vor dem Speichern behoben werden müssen." : "");
+  wsBusySet(false);
+};
+$("wsSave").onclick = async () => {
+  if (wsBusy || !wsDraft) return;
+  wsBusySet(true); wsMsg("");
+  try {
+    const r = await wsRunCheck(false);
+    if (r.errors.length) { wsMsg("Speichern geht erst, wenn die Fehler behoben sind."); return; }
+    const taken = new Set(decks.map(d => d.id));
+    const id = newDeckId(me.account_id, wsDraft.name, taken);
+    const lang = WS_LANGS.find(l => l.lang === wsBriefData.lang);
+    const ins = await sb.from("decks").insert({ id, name: wsDraft.name, lang: lang.lang, lang_name: lang.lang_name,
+      sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1, level: wsBriefData.level, topic: wsBriefData.topic || null, audience: wsBriefData.audience });
+    if (ins.error) { wsMsg("Konnte das Set nicht anlegen: " + ins.error.message + (ins.error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : "")); return; }
+    const rows = wsRows(wsDraft, id, []);
+    for (let i = 0; i < rows.length; i += 100) {
+      const v = await sb.from("vocab").insert(rows.slice(i, i + 100));
+      if (v.error) {
+        await sb.from("decks").delete().eq("id", id);
+        wsMsg("Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql aus." : ""));
+        return;
+      }
+    }
+    wsMsg("Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei.");
+    wsDraft = null; wsRender(); $("wsFindings").innerHTML = "";
+    await load();
+  } catch (err) { wsMsg("Fehler: " + err.message); }
+  finally { wsBusySet(false); }
+};
+
+/* Eigene Sets: freigeben, Starter-Set, zurückziehen */
+async function renderWsDecks(){
+  const body = $("wsDecksBody"); if (!body) return; body.innerHTML = "";
+  $("pubName").value = publisherName;
+  const mine = decks.filter(d => isMine(d) && d.visibility !== "premium");
+  if (!mine.length) { body.innerHTML = '<tr><td colspan="6" class="muted">Noch keine eigenen Sets.</td></tr>'; return; }
+  const r = await fetchAll(() => sb.from("vocab").select("id,deck").in("deck", mine.map(d => d.id)).order("id"));
+  const count = {}; for (const v of r.data || []) count[v.deck] = (count[v.deck] || 0) + 1;
+  for (const d of mine) {
+    const tr = document.createElement("tr"), shared = d.visibility === "shared";
+    tr.innerHTML = "<td>" + esc(d.name) + (d.topic ? '<br><span class="note">' + esc(d.topic) + "</span>" : "") + "</td><td>" + esc(d.lang_name || "") + "</td><td>" + esc(d.level || "") +
+      '</td><td class="num">' + (count[d.id] || 0) + "</td><td>" + esc(shared ? (d.starter ? "Starter-Set, für alle" : "für alle") : "privat") + '</td><td class="actions"></td>';
+    const td = tr.querySelector(".actions");
+    const mk = (text, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn small " + cls; b.textContent = text; b.onclick = () => fn(b); td.append(b, " "); };
+    const patch = async (p, okText) => {
+      const { error } = await sb.from("decks").update(p).eq("id", d.id);
+      if (error) { $("wsDecksMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+      $("wsDecksMsg").textContent = okText; await load();
+    };
+    if (!shared) {
+      mk("Für alle freigeben", "green", () => patch({ share_status: "approved", reviewed_at: new Date().toISOString() }, "„" + d.name + "“ ist jetzt für alle sichtbar."));
+      mk("Als Starter-Set freigeben", "green", () => patch({ share_status: "approved", starter: true, reviewed_at: new Date().toISOString() }, "„" + d.name + "“ ist jetzt ein Starter-Set."));
+    } else {
+      mk(d.starter ? "Kein Starter-Set mehr" : "Zum Starter-Set machen", "ghost", () => patch({ starter: !d.starter }, d.starter ? "Kein Starter-Set mehr." : "Jetzt Starter-Set."));
+      mk("Zurückziehen", "danger", b => {
+        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Wirklich?"; return; }
+        patch({ share_status: "none" }, "„" + d.name + "“ ist wieder privat. Familien sehen es nicht mehr.");
+      });
+    }
+    body.append(tr);
+  }
+}
+$("pubForm").onsubmit = async e => {
+  e.preventDefault();
+  const v = $("pubName").value.trim();
+  if (!v || v.length > 40) { $("pubMsg").textContent = "Name: 1 bis 40 Zeichen."; return; }
+  const { error } = await sb.from("app_settings").update({ publisher_name: v }).eq("id", true);
+  if (error) { $("pubMsg").textContent = "Konnte nicht speichern: " + error.message + (error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : ""); return; }
+  publisherName = v; $("pubMsg").textContent = "Gespeichert.";
+};
+
+
+/* ---------- boot ---------- */
+parentBoot({ page: "", operatorPage: "sets", operatorOnly: true, onReady: async profile => { me = profile; await load(); } });

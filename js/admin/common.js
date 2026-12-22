@@ -108,27 +108,3 @@ async function fetchGroups(){
   await Promise.all(groups.map(async x => { const r = await sb.rpc("rank_group_members_of", { p_group: x.id }); members.set(x.id, r.data || []); }));
   return null;
 }
-
-/* ---------- Tabellen als Karten am Handy (F69b) ---------- */
-// Tabellen mit class="rt" werden unter 720 px zu Karten (style.css). Jede Zelle trägt dafür ihre Spaltenüberschrift als data-label.
-// Die Beschriftung läuft von selbst bei jeder Änderung des tbody, die Render-Funktionen müssen nichts davon wissen.
-function labelCells(table){
-  const heads = [...table.querySelectorAll("thead th")].map(th => th.textContent.trim());
-  for (const tr of table.querySelectorAll("tbody tr")) {
-    let col = 0;
-    for (const td of tr.children) {
-      const span = td.colSpan || 1;
-      if (span === 1 && td.dataset.label !== (heads[col] || "")) td.dataset.label = heads[col] || "";
-      col += span;
-    }
-  }
-}
-document.addEventListener("DOMContentLoaded", () => {
-  for (const table of document.querySelectorAll("table.rt")) {
-    const body = table.tBodies[0]; if (!body) continue;
-    const run = () => labelCells(table);
-    new MutationObserver(run).observe(body, { childList: true });
-    new MutationObserver(run).observe(table.tHead, { childList: true, subtree: true, characterData: true });
-    run();
-  }
-});

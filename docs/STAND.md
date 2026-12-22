@@ -1068,3 +1068,10 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Tabellen mit `class="rt"` (Sets, von anderen geteilte Sets, Wortliste, Import-Vorschau) werden unter 720 px zu Karten: jede Zelle zeigt ihre Spaltenüberschrift als Beschriftung. Die Beschriftung (`data-label`) setzt `labelCells()` in `js/admin/common.js` automatisch bei jeder Änderung des `tbody`; neue Tabellen brauchen nur die Klasse `rt` und ein `thead`.
 - Wortliste (`vokabeln.html`): Suchfeld (Fremdwort, Deutsch, Hinweis, Satz), 50 Wörter pro Seite mit Zurück/Weiter (`VOCAB_PAGE`), Filter Set und Unit bleiben und springen auf Seite 1.
 - Keine Migration. Browserprüfung bei 390 und 1100 px mit 130 Wörtern: kein seitliches Scrollen, Seitenwechsel und Suche funktionieren. Noch offen: F69c (Betreiber-Seiten).
+
+## F69c: Betreiber-Bereich auf vier Seiten (0.59.0)
+
+- `betreiber.html` ist aufgeteilt, mit einer zweiten Navigationszeile (`OPERATOR_NAV`, nur für `is_operator`): **Konten** (`betreiber.html`: Kind verschieben, Freischaltungen), **Einladungen** (`betreiber-einladungen.html`), **Sets** (`betreiber-sets.html`: Set-Werkstatt, eigene Sets und Starter-Sets mit Anbietername, Anträge, Premium-Sets), **System** (`betreiber-system.html`: Claude-Modell je Funktion). Anmeldung und Zugriffsprüfung laufen über `parentBoot` mit `operatorOnly`.
+- Der Code von `js/operator/main.js` ist auf `common.js` (Daten, `load()`, Haken) und je Seite verteilt. Die Tabellen sind am Handy Karten (`class="rt"`), `labelCells()` liegt jetzt in `parent.js`.
+- Keine Migration. Die Meldung zu Premium-Sets hat ein eigenes Feld (`premiumMsg`). Browserprüfung bei 390 und 1100 px: alle neun Seiten ohne seitliches Scrollen.
+- Danach: F47 setzt auf diese Seiten (Konten-Liste, Tarif, Funktionsfreigaben, Nutzung, Moderation).

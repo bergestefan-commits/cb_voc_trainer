@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Betreiber System</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>System</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small" href="admin.html" style="text-decoration:none">Verwaltung</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet" id="modelSheet">
+      <h2>Claude-Modell der KI-Funktionen</h2>
+      <p class="note">Welches Modell die drei Funktionen benutzen. Der API-Schlüssel bleibt derselbe. „Standard“ nimmt das Secret der Funktion in Supabase, sonst Sonnet 5.6. Sonnet ist der gute Mittelweg, Haiku ist am günstigsten, Opus am stärksten und teuersten. Wirkt beim nächsten Aufruf.</p>
+      <form id="modelForm" autocomplete="off">
+        <div class="tablewrap"><table class="rt">
+          <thead><tr><th>Funktion</th><th>Modell</th><th>Eigener Modellname</th></tr></thead>
+          <tbody id="modelBody"></tbody>
+        </table></div>
+        <div class="row"><button class="btn ghost small" type="submit">Speichern</button> <span class="note" id="modelMsg" aria-live="polite"></span></div>
+      </form>
+    </section>
+
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/operator/common.js"></script>
+<script src="js/operator/system.js"></script>
+</body>
+</html>
