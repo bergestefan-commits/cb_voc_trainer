@@ -76,7 +76,6 @@ async function loadKids(){
     body.append(h);
   };
   const grid = () => { const g = document.createElement("div"); g.className = "personGrid"; body.append(g); return g; };
-  if (adults.length) group("Kinder");
   if (!kids.length) body.insertAdjacentHTML("beforeend", '<p class="muted">Noch keine Kinder angelegt.</p>');
   else { const g = grid(); for (const k of kids) g.append(personCard(k, ctx)); }
   if (adults.length) {
@@ -164,7 +163,7 @@ function kidTools(k){
 async function applyAccountType(){
   const r = await sb.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
   const single = !!(r.data && r.data.type === "single");
-  $("addKidForm").hidden = single;
+  $("addKidForm").hidden = single; $("kidsHead").hidden = single;
   if (single) kidMsg("Dies ist ein Einzelkonto: Du lernst selbst und legst keine Kinder an.");
 }
 
