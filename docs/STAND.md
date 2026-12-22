@@ -1042,6 +1042,14 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Migration `migration-datenschutz.sql` (Spalte + `handle_new_user()`), danach `supabase functions deploy personen`. Tests: `rules.test.js`, `personen.test.ts` (2 neue Fälle), `registrierung.sql`. Version 0.55.0.
 - Nicht gebaut: automatisches Löschen inaktiver Konten nach 24 Monaten mit Erinnerungs-E-Mail (Stefans Wunsch, braucht Mailversand und Zeitplan, eigener PR); erneute Zustimmung bei geänderter Erklärung.
 
+## F44b: Inaktive Konten erinnern und löschen
+
+- Regeln in `supabase/functions/_shared/inaktiv.ts` (rein, getestet): 24 Monate ohne Aktivität → Erinnerungs-Mail an alle Eltern (`accounts.inactive_notice_at` wird gesetzt), 30 Tage danach Löschung; Aktivität nach der Mail (oder wieder unter 24 Monaten) setzt den Vermerk zurück. Aktivität = späteste Anmeldung einer Person (`auth.users.last_sign_in_at`), späteste Übung (`practice_days`, `progress.last_seen`), mindestens das Anlegedatum. Betreiber-Konten kommen nie vor.
+- Datenbankfunktion `inactive_accounts()` (security definer, nur `service_role`), Migration `migration-inaktive-konten.sql`, Test `supabase/tests/inaktive-konten.sql`.
+- Edge Function `konten-aufraeumen` (Header `x-cron-secret`, `--no-verify-jwt`, `dry_run`, höchstens 50 Mails und 20 Löschungen je Lauf, Mail per SMTP über `npm:nodemailer`, Adressen von Kindern werden übersprungen; ohne gesendete Mail kein Vermerk, ohne Vermerk nie Löschung). Aufgerufen täglich von `.github/workflows/konten-aufraeumen.yml`; der Zeitplan bleibt Trockenlauf, bis die Repository-Variable `KONTEN_LIVE` = `true` gesetzt ist.
+- Löschen ist jetzt gemeinsamer Code: `supabase/functions/_shared/konto.ts` (`kontoGanzLoeschen`), von `personen` (F83) und der Aufräum-Function genutzt. `personen` muss nach dieser Änderung neu veröffentlicht werden.
+- Einrichtung (Secrets, GitHub-Secrets, Trockenlauf): README, Abschnitt „Inaktive Konten“. Version 0.56.0.
+
 ## F69a: Verwaltung auf eigene Seiten, Navigation, Personenkarten (0.57.0)
 
 - Die Verwaltung ist auf Seiten aufgeteilt, mit einer gemeinsamen Navigation (`js/shared/parent.js`, Einträge `PARENT_NAV` in rules.js): **Lernende** (`admin.html`, bleibt wegen alter Links), **Sets** (`sets.html`), **Vokabeln** (`vokabeln.html`, Reiter Liste und Import), **Ranglisten** (`ranglisten.html`), **Konto** (`konto.html`). Am Handy (bis 720 px) ist die Navigation eine feste Leiste unten, am Rechner eine Reihe unter dem Kopf. `betreiber.html` zeigt dieselbe Navigation; der Betreiber-Knopf steht im Kopf der Eltern-Seiten.
