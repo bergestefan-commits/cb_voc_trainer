@@ -349,7 +349,7 @@ Eltern und Einzelpersonen registrieren sich selbst mit einem **Einladungscode** 
 
 **Ablauf:** Du erzeugst auf `betreiber.html` unter „Einladungscodes“ einen Code (Familie oder Einzelperson, Nutzungen, Gültigkeit, Notiz) und schickst den Link
 (`…/registrieren.html?code=VOKA-XXXX-XXXX`). Wer ihn einlöst, gibt Name, E-Mail, Passwort und den Haken zu den Datenschutzhinweisen an, bestätigt die E-Mail und meldet sich in `admin.html` an
-(E-Mail oder Benutzername und Passwort, „Passwort vergessen?“ schickt einen Link). Dort legt das Elternteil Kinder an (Name, Benutzername, 6-stellige PIN, höchstens 6, Konstante `MAX_KINDER`),
+(E-Mail oder Benutzername und Passwort, „Passwort vergessen?“ schickt einen Link). Dort legt das Elternteil Kinder an (Name, Benutzername, PIN mit 6 bis 8 Ziffern (zu leichte wie 123456 oder 111111 lehnt `pinWeak` ab), höchstens 6 Kinder, Konstante `MAX_KINDER`),
 ändert PINs, entfernt Kinder und lädt über „Elternteil einladen“ ein zweites Elternteil ein (Code für eine Person, 14 Tage). Kinder melden sich wie bisher in der App an.
 Einzelpersonen können sich in der App mit E-Mail und Passwort anmelden.
 **Vor F44 (Rechtstexte) nur Familie und Freunde einladen.** Der Haken hat bis dahin einen Platzhaltertext.

@@ -561,7 +561,7 @@ $("addKidForm").onsubmit = async e => {
   const name = $("kidName").value.trim(), user = $("kidUser").value.trim().toLowerCase(), pin = $("kidPin").value.trim();
   if (!name) return kidMsg("Bitte gib den Namen des Kindes an.");
   if (!usernameOk(user)) return kidMsg("Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _ (keine Umlaute, keine Leerzeichen).");
-  if (!pinOk(pin)) return kidMsg("Die PIN muss aus genau 6 Ziffern bestehen.");
+  const pinErr = pinProblem(pin); if (pinErr) return kidMsg(pinErr);
   const kids = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
   if (kids.count != null && !kidAllowed(kids.count)) return kidMsg("Du kannst höchstens " + MAX_KINDER + " Kinder anlegen.");
   $("kidAdd").disabled = true;
@@ -578,14 +578,14 @@ function kidTools(k){
   const note = document.createElement("div"); note.className = "note"; note.setAttribute("aria-live", "polite");
   const pinBtn = document.createElement("button"); pinBtn.type = "button"; pinBtn.className = "btn ghost small"; pinBtn.textContent = "PIN ändern";
   const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn ghost small"; delBtn.textContent = "Entfernen";
-  const pinIn = document.createElement("input"); pinIn.hidden = true; pinIn.maxLength = 6; pinIn.inputMode = "numeric"; pinIn.placeholder = "neue PIN"; pinIn.style.maxWidth = "110px";
+  const pinIn = document.createElement("input"); pinIn.hidden = true; pinIn.maxLength = 8; pinIn.inputMode = "numeric"; pinIn.placeholder = "neue PIN"; pinIn.style.maxWidth = "110px";
   pinIn.setAttribute("aria-label", "Neue PIN für " + k.display_name);
   const pinGo = document.createElement("button"); pinGo.type = "button"; pinGo.className = "btn small"; pinGo.textContent = "Speichern"; pinGo.hidden = true;
   let sure = false;
   pinBtn.onclick = () => { pinIn.hidden = pinGo.hidden = false; pinIn.focus(); sure = false; delBtn.textContent = "Entfernen"; };
   pinGo.onclick = async () => {
     const pin = pinIn.value.trim();
-    if (!pinOk(pin)) { note.textContent = "Die PIN muss aus genau 6 Ziffern bestehen."; return; }
+    const pinErr = pinProblem(pin); if (pinErr) { note.textContent = pinErr; return; }
     pinGo.disabled = true;
     const r = await callPersonen({ action: "pin_setzen", user_id: k.user_id, pin });
     pinGo.disabled = false;
