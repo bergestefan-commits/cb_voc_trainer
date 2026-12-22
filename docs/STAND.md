@@ -1062,3 +1062,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - Lernende: Personen als Karten statt Tabellenzeilen (Name, Benutzername, Knöpfe, Serie/Level/Punkte/Abzeichen/Joker, Stufenbalken, Sets aufklappbar; am Handy zu, am Rechner offen, Zustand bleibt beim Neuladen der Karten). Konto: neuer Abschnitt **Familie** (Familienname, Konto-Code, Elternteil einladen, offene Einladungen); Konto-Code und Familienname stehen weiter auch auf der Seite Sets.
 - Keine Migration, keine Änderung an Rechten. Tests: `tests/pages.test.js` (Skripte vorhanden, in sw.js, keine doppelten Namen), `tests/rules.test.js` (`navItemsFor`). Browserprüfung bei 390 px und 1100 px: kein seitliches Scrollen auf Lernende, Sets, Vokabeln, Ranglisten, Konto.
 - Noch offen in F69b/F69c: Tabellen als Karten am Handy (Sets, Wortliste mit Suche und Seiten, Import-Vorschau), Betreiber-Seite auf vier Seiten aufteilen (sie ist am Handy noch zu breit).
+
+## F69b: Tabellen am Handy als Karten, Wortliste mit Suche und Seiten (0.58.0)
+
+- Tabellen mit `class="rt"` (Sets, von anderen geteilte Sets, Wortliste, Import-Vorschau) werden unter 720 px zu Karten: jede Zelle zeigt ihre Spaltenüberschrift als Beschriftung. Die Beschriftung (`data-label`) setzt `labelCells()` in `js/admin/common.js` automatisch bei jeder Änderung des `tbody`; neue Tabellen brauchen nur die Klasse `rt` und ein `thead`.
+- Wortliste (`vokabeln.html`): Suchfeld (Fremdwort, Deutsch, Hinweis, Satz), 50 Wörter pro Seite mit Zurück/Weiter (`VOCAB_PAGE`), Filter Set und Unit bleiben und springen auf Seite 1.
+- Keine Migration. Browserprüfung bei 390 und 1100 px mit 130 Wörtern: kein seitliches Scrollen, Seitenwechsel und Suche funktionieren. Noch offen: F69c (Betreiber-Seiten).

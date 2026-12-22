@@ -401,3 +401,18 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 @media (max-width:720px){
   body.hasNav .env-badge{bottom:calc(66px + env(safe-area-inset-bottom))}
 }
+
+/* F69b: Tabellen mit class="rt" werden am Handy zu Karten (Beschriftung per data-label, gesetzt in common.js) */
+@media (max-width:720px){
+  table.rt,table.rt tbody{display:block}
+  table.rt thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  table.rt tr{display:block;border:2px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px;background:var(--paper)}
+  table.rt td{display:block;border:0;padding:4px 0}
+  table.rt td[colspan]{padding:8px 0}
+  table.rt td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  table.rt td:empty{display:none}
+  table.rt td input{min-width:0}
+  table.rt td.num{text-align:left}
+  table.rt td.actions .btn{margin:2px 6px 2px 0}
+}
+.codeCard .row>input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);color:inherit;font:inherit}
