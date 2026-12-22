@@ -1095,3 +1095,9 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 - **Betreiber-Seiten:** nur noch das Betreiber-Menü (gleiche Leiste wie die Verwaltung, mit Symbolen), nicht mehr zusätzlich das Verwaltungsmenü; im Kopf Verwaltung, Zur App, Abmelden.
 - **Lernende:** Die Zeile „Kind anlegen“ steht jetzt direkt unter der Überschrift „Kinder“, über den Karten (bei Einzelkonten ohne Kinder-Überschrift).
 - **Sets:** Starter-Sets (`decks.starter`) haben in der Verwaltung weder „Teilen“ noch „Löschen“ noch den Teilen-Dialog, nur den Hinweis „Starter-Set, vom Betreiber verwaltet“. Das ist nur die Oberfläche: Die Datenbank hindert Eltern aus der Familie des Betreibers noch nicht am Löschen oder Zurückziehen eines Starter-Sets (andere Familien sind Nicht-Eigentümer und können es nicht). Ein Ausblenden mit Katalog ist als Feature-Wunsch offen.
+
+## F90: Starter-Sets nur durch den Betreiber (0.61.1)
+
+- Datenbank: `decks_guard()` lehnt für Nicht-Betreiber bei Sets mit `starter = true` Löschen und jedes Ändern ab (auch Zurückziehen, Umbenennen); `share_deck_with_code()` lehnt das Teilen ab. Gilt auch für Eltern in der Familie des Betreibers, denen das Set mit gehört. Migration `migration-starter-schutz.sql`, Test `supabase/tests/starter-schutz.sql` (schlägt mit der alten Fassung fehl, mit der neuen besteht er).
+- Oberfläche: Betreiber → Sets hat bei Starter-Sets jetzt „Löschen“ (nur leere Sets, zwei Klicks; andere Familien, die das Set nutzen, blockieren das Löschen wie bisher). In der Verwaltung hatten Starter-Sets schon kein „Teilen“ und „Löschen“ (F69d).
+- Nicht geschützt: Wörter in Starter-Sets bearbeiten (Seite Vokabeln) können Eltern in der Familie des Betreibers noch.

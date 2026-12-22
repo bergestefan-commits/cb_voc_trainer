@@ -213,6 +213,13 @@ async function renderWsDecks(){
       mk("Als Starter-Set freigeben", "green", () => patch({ share_status: "approved", starter: true, reviewed_at: new Date().toISOString() }, "„" + d.name + "“ ist jetzt ein Starter-Set."));
     } else {
       mk(d.starter ? "Kein Starter-Set mehr" : "Zum Starter-Set machen", "ghost", () => patch({ starter: !d.starter }, d.starter ? "Kein Starter-Set mehr." : "Jetzt Starter-Set."));
+      if (d.starter) mk("Löschen", "danger", async b => {
+        if (count[d.id]) { $("wsDecksMsg").textContent = "Im Set „" + d.name + "“ sind noch " + count[d.id] + " Wörter. Lösch zuerst die Wörter (Seite „Vokabeln“ der Verwaltung)."; return; }
+        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Wirklich?"; return; }
+        const { error } = await sb.from("decks").delete().eq("id", d.id);
+        $("wsDecksMsg").textContent = error ? (error.code === "23503" ? "Das Set wird noch von einer anderen Familie benutzt. Nimm zuerst „Kein Starter-Set mehr“ und „Zurückziehen“." : "Konnte nicht löschen: " + error.message) : "Set „" + d.name + "“ gelöscht.";
+        if (!error) await load();
+      });
       mk("Zurückziehen", "danger", b => {
         if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Wirklich?"; return; }
         patch({ share_status: "none" }, "„" + d.name + "“ ist wieder privat. Familien sehen es nicht mehr.");

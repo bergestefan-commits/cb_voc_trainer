@@ -438,3 +438,7 @@ Einmalig `supabase/migration-betreiber.sql` im SQL Editor ausführen (zuerst lok
 - **Funktionsfreigaben:** Haken „Foto auslesen“ und „Beispielsätze ergänzen“ je Konto. Eltern des Kontos sehen die Knöpfe dann auf der Seite Vokabeln (Reiter Import) und die Functions lassen sie durch. Achtung Datenschutz: Das Foto einer Buchseite geht dann auch im Auftrag von Eltern an die Claude-API (Anthropic); die Datenschutzerklärung nennt Anthropic ggf. noch nicht für Eltern-Aufrufe.
 - **System** (`betreiber-system.html`): Schalter „Foto-Funktion“ (Notbremse bei Kosten, gilt für alle, auch für dich) und Ranglisten-Moderation (alle Ranglisten ausschalten oder löschen, ohne Beitrittscode).
 - Test: `psql … -f supabase/tests/betreiber.sql` (Transaktion mit Rollback).
+
+## Starter-Sets schützen (F90)
+
+Einmal `supabase/migration-starter-schutz.sql` im SQL Editor ausführen (zuerst lokal, dann live), wiederholbar. Danach können nur noch Betreiber Starter-Sets löschen, ändern, zurückziehen oder teilen, auch Eltern aus deiner eigenen Familie nicht mehr. Löschen: Betreiber → Sets, in der Liste „Eigene Sets“, nur wenn das Set leer ist (erst die Wörter auf der Seite Vokabeln löschen). Wurde `migration-sets-eigentuemer.sql` oder `migration-set-werkstatt.sql` danach nochmal ausgeführt, die Starter-Schutz-Migration erneut ausführen. Test: `supabase/tests/starter-schutz.sql`.
