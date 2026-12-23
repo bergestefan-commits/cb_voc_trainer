@@ -16,6 +16,8 @@ const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkenne
 const NEW_ROUND = 10;             // höchstens so viele neue Wörter pro Runde (danach einfach weitermachen)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
 const FREE_ROUND = 10;
+const DICT_ROUND = 10;            // Hör-Diktat (F51): Wörter pro Runde
+const DICT_MIN_WORDS = 5;         // … und so viele eingeführte Wörter braucht der Start
 const HARD_ROUND = 10;            // höchstens so viele Wörter in "Meine schwierigen Wörter" (F08)
 const MAX_REPEAT = 2;             // so oft kommt ein falsches Wort am Rundenende höchstens noch einmal
 const MC_OPTIONS = 4;             // Antworten beim Erkennen
@@ -67,7 +69,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen und Punkte: "free" (Frei üben) und "hard" (schwierige Wörter).
-const PRACTICE_KINDS = ["free", "hard"];
+const PRACTICE_KINDS = ["free", "hard", "dictate"];   // "dictate" (F51) ändert die Stufen nicht, gibt aber (begrenzt) Punkte
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
 // und die Fehler bzw. richtigen Antworten in beiden Richtungen zusammen (progress.wrong_count / right_count).
@@ -92,7 +94,18 @@ function hardCardsOf(entries, off){
 /* ---------- Belohnungen (drei Ebenen) ---------- */
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
-const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 } };
+const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 },
+  dictate: { ok: 8, near: 4, no: 0 } };       // F51 Hör-Diktat
+// F51: Punkte gibt es nur für die ersten DICT_POINTS_DAY Antworten je Tag und Set (eine volle Runde), gezählt im Gerät.
+// Auf mehreren Geräten kann der Deckel mehrfach greifen; Obergrenzen setzt zusätzlich F28 (max. POINTS_MAX_PER_ANSWER je Antwort).
+const DICT_POINTS_DAY = 10;
+function dictPoints(res, answeredToday){ return answeredToday < DICT_POINTS_DAY ? (POINTS.dictate[res] || 0) : 0; }
+// Karten einer Diktat-Runde: gewichteter Zufall aus den Wörtern (niedrige Schreib-Stufe öfter), rnd injizierbar.
+// recallBox(w) = Schreib-Stufe des Worts.
+function dictCardsOf(pool, recallBox, rnd){
+  return pool.map(w => ({ w, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - recallBox(w))) }))
+    .sort((a, b) => b.k - a.k).slice(0, DICT_ROUND).map(x => ({ w: x.w, dir: "dictate", rep: 0 }));
+}
 // F28: Grenzen, die die Datenbank für deck_days durchsetzt (migration-ranglisten-grenzen.sql, gleiche Zahlen; Test prüft das).
 // Sie kappen nur Unmögliches: Mehr als 15 Punkte je Antwort vergibt die App nie, 2000 gewertete Antworten je Tag und Set sind
 // bei 5 Sekunden je Antwort fast drei Stunden ohne Pause. Tage älter als 60 Tage oder mehr als 1 Tag in der Zukunft nimmt die Datenbank nicht an.
@@ -112,7 +125,8 @@ const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1
 // Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
 // in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
 function roundSummary(kind, results, dayDone){
-  const words = isPractice(kind) ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
+  const words = kind === "dictate" ? results.reduce((a, r) => a + (r.pts || 0), 0)
+    : isPractice(kind) ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
   const bonus = dayDone ? DAY_BONUS : 0;
   return { words, bonus, total: words + bonus };
 }

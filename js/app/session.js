@@ -17,6 +17,7 @@ function pickRound(kind, dir){
   }
   if (kind === "new") { const pool = newPool();   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde
     return pool.slice(0, newRoundSize(newLeft(), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
+  if (kind === "dictate") return dictCardsOf(freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
   const pool = freePool();
@@ -35,11 +36,12 @@ for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
 $("startNew").onclick = () => start("new");
 $("startFree").onclick = () => start("free");
 $("startHard").onclick = () => start("hard");
+$("startDict").onclick = () => start("dictate");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "dictate" ? "Hör-Diktat" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
@@ -48,13 +50,23 @@ function renderCard(){
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true;
   S.answered = false;
-  if (c.dir === "recall") {
+  $("speakSlow").hidden = true;
+  if (c.dir === "dictate") {
+    // Hör-Diktat (F51): Fremdwort hören und tippen, das Deutsche erscheint erst nach der Antwort
+    $("cardLabel").textContent = "Hör gut zu und schreib das Wort auf " + curDeck().lang_name + ".";
+    $("prompt").textContent = "🔊";
+    $("speak").hidden = false; $("speak").textContent = "▶ Nochmal anhören"; $("speakSlow").hidden = false;
+    $("writeForm").hidden = false;
+    $("answer").placeholder = "Was hörst du? …";
+    $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => { $("answer").focus(); speak(w.en); }, 30);
+  } else if (c.dir === "recall") {
     // Abrufen: Deutsch sehen, Fremdwort tippen
     $("cardLabel").textContent = "Was heißt das auf " + curDeck().lang_name + "?";
     $("answer").placeholder = "Auf " + curDeck().lang_name + " …";
     $("prompt").textContent = w.de;
     if (w.hint) { $("hint").textContent = w.hint; $("hint").hidden = false; }
-    $("speak").hidden = true;
+    $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
     $("writeForm").hidden = false;
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => $("answer").focus(), 30);
@@ -62,7 +74,7 @@ function renderCard(){
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
     $("cardLabel").textContent = "Was heißt das auf Deutsch?";
     $("prompt").textContent = w.en;
-    $("speak").hidden = !canSpeak;
+    $("speak").textContent = "▶ Anhören"; $("speak").hidden = !canSpeak;
     const box = $("choices"); box.innerHTML = "";
     choicesFor(w).forEach((v, i) => {
       const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
@@ -92,6 +104,7 @@ function markChoices(chosen){
   $("mcSkip").disabled = true;
 }
 $("speak").onclick = () => speak(S.round[S.i].w.en);
+$("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
 $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
 $("skip").onclick = () => { if (!S.answered) grade("no"); };
@@ -101,10 +114,11 @@ function grade(res){
   S.answered = true;
   $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-  const solution = c.dir === "recall" ? w.en : w.de;
+  const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
   const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
-  fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
+  fb.innerHTML = esc(msg) + (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + esc(solution) + "</span>") +
+    (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);
   record(c, res);
@@ -127,7 +141,9 @@ function record(c, res){
   // (auch bei den schwierigen Wörtern, nur nicht beim freien Üben).
   if (S.kind !== "free" && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
-  S.results.push({ w, dir, res });
+  const r0 = { w, dir, res };
+  S.results.push(r0);
+  if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (scored) {
     if (S.kind === "new") markIntroduced(w.id);
     const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 };
@@ -168,13 +184,14 @@ function finish(){
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
      S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." :
+     S.kind === "dictate" ? "<br>Hör-Diktat verändert deine Stufen nicht. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
   checkDayAfterRound(S.kind, S.results.length);
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
-  const newBadges = isPractice(S.kind) ? [] : checkBadges();
+  const newBadges = isPractice(S.kind) && S.kind !== "dictate" ? [] : checkBadges();
   const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
   // Joker für den Levelaufstieg: "+1 Joker", oder der Vorrat war schon voll.
   const jokerGain = Math.max(0, jokers() - S.jokersBefore);
@@ -220,9 +237,9 @@ function choicesFor(w){
 }
 
 const canSpeak = (() => { try{ return "speechSynthesis" in window; }catch(e){ return false; } })();
-function speak(text, whole){
+function speak(text, whole, rate){
   const lang = curDeck().lang || "en-GB", short = lang.slice(0,2).toLowerCase();
-  try{ const u = new SpeechSynthesisUtterance(whole ? text : text.split(" / ")[0]); u.lang = lang; u.rate = .9;
+  try{ const u = new SpeechSynthesisUtterance(whole ? text : text.split(" / ")[0]); u.lang = lang; u.rate = rate || .9;
     const voices = speechSynthesis.getVoices(), same = l => l.replace("_","-").toLowerCase();
     const v = voices.find(v => same(v.lang) === lang.toLowerCase()) || voices.find(v => same(v.lang).startsWith(short)); if (v) u.voice = v;
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}

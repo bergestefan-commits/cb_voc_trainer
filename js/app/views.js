@@ -178,6 +178,10 @@ function helpHtml(inOverlay){
       "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +
       "<p>Kannst du ein Wort schon schreiben, schreibst du es. Sonst wählst du die richtige Antwort aus.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Hast du ein Wort gelernt, ist es nicht mehr schwierig.</p>"),
+    sec("dict", "🔊", "Hör-Diktat",
+      "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
+      "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
+      "<p>Deine Stufen ändern sich nicht. Für die ersten " + DICT_POINTS_DAY + " Antworten am Tag gibt es Punkte: " + POINTS.dictate.ok + " für richtig, " + POINTS.dictate.near + " für fast richtig.</p>"),
     sec("streak", FLAME_SVG, "Flamme und Serie",
       "<p>Die Zahl neben der Flamme zeigt, wie viele Tage hintereinander du deine Tagesaufgabe geschafft hast.</p>" +
       "<p>Hast du sie heute geschafft, leuchtet die Flamme. Bis Mitternacht hast du Zeit.</p>" +
@@ -300,6 +304,13 @@ function renderHome(){
   const free = freePool().length;
   $("startFree").disabled = !free;
   $("freeHint").hidden = none || !chosenWords.length || !!free;   // Wörter da, aber noch keins eingeführt
+  // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
+  const dictOk = canSpeak && free >= DICT_MIN_WORDS;
+  $("startDict").disabled = !dictOk;
+  $("dictNote").textContent = !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
+    : none ? "Wähle mindestens eine Unit."
+    : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
+    : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Das ändert deine Stufen nicht, gibt aber für die ersten " + DICT_POINTS_DAY + " Antworten am Tag Punkte.";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
