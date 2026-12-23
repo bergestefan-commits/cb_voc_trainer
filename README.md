@@ -495,7 +495,7 @@ Das Bezahlen ist gebaut, aber **ausgeschaltet**: Solange `app_settings.payments_
 
 **Einmal einrichten (nur Testmodus, keine Firmen- oder Bankdaten nötig):**
 
-1. Auf https://dashboard.stripe.com ein Konto anlegen, oben den **Testmodus** (Testumgebung) eingeschaltet lassen. Keine Firmendaten, keine Bankverbindung eintragen und nicht „Konto aktivieren“ klicken.
+1. Auf https://dashboard.stripe.com ein Konto anlegen, oben den **Testmodus** eingeschaltet lassen (Stripe nennt die Testumgebung jetzt auch „Sandbox“; wähle die Sandbox bzw. Testumgebung, nie die Live-Umgebung). Keine Firmendaten, keine Bankverbindung eintragen und nicht „Konto aktivieren“ klicken.
 2. **Entwickler → API-Schlüssel**: den *geheimen Schlüssel* (`sk_test_…`) kopieren. Den Schlüssel nirgends in den Chat oder ins Repo schreiben.
 3. **Einstellungen → Billing → Kundenportal**: Portal aktivieren und einmal speichern (Zahlungsmethode ändern, Rechnungen, Abo kündigen erlauben). Ohne gespeichertes Portal schlägt „Abo verwalten“ fehl.
 4. Die Function braucht zwei Secrets: `STRIPE_SECRET_KEY` (der `sk_test_…`) und `STRIPE_WEBHOOK_SECRET` (`whsec_…`, siehe unten). Ein Live-Schlüssel (`sk_live_…`) wird abgelehnt, solange nicht zusätzlich `STRIPE_ALLOW_LIVE=1` gesetzt ist.
@@ -507,7 +507,7 @@ Das Bezahlen ist gebaut, aber **ausgeschaltet**: Solange `app_settings.payments_
    STRIPE_SECRET_KEY=sk_test_…
    STRIPE_WEBHOOK_SECRET=whsec_…
    ```
-2. Stripe-CLI: `brew install stripe/stripe-cli/stripe`, dann `stripe login`, dann `stripe listen --forward-to http://127.0.0.1:54321/functions/v1/stripe-webhook`. Die Zeile „Your webhook signing secret is whsec_…“ ist das `STRIPE_WEBHOOK_SECRET` für die `.env`.
+2. Stripe-CLI: `brew install stripe/stripe-cli/stripe`, dann `stripe login`, dann `stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed --forward-to http://127.0.0.1:54321/functions/v1/stripe-webhook` (die aktuelle CLI verlangt die Ereignisse mit `--events`). Die Zeile „Your webhook signing secret is whsec_…“ ist das `STRIPE_WEBHOOK_SECRET` für die `.env`.
 3. `supabase functions serve --env-file supabase/functions/.env --no-verify-jwt` (lokal ohne JWT-Prüfung, damit der Webhook durchkommt). Webserver wie gewohnt auf Port 8001.
 4. Als Betreiber (`stefan`) `http://localhost:8001/konto.html` öffnen: Karte „Abo“ mit Hinweis „Testmodus“. Jahresplan ist vorausgewählt. „Weiter zur Bezahlung“, auf der Stripe-Seite Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft, beliebige CVC. Zurück auf `konto.html` erscheint nach ein paar Sekunden „Dein Abo ist aktiv“, „Mein Tarif“ zeigt den neuen Tarif.
 5. Weitere Fälle: Karte `4000 0000 0000 0341` (Zahlung scheitert beim Verlängern), „Abo verwalten“ (Kundenportal, Abo kündigen), `stripe trigger invoice.payment_failed`. Ein normales Konto (`eltern2`) sieht die Karte **nicht**; erst wenn du auf `betreiber-system.html` „Bezahlen für alle Eltern freischalten“ anhakst.
