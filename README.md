@@ -453,3 +453,24 @@ Einmal `supabase/migration-tarife.sql` im SQL Editor ausführen (zuerst lokal, d
 - **Funktionsfreigaben** (Haken auf `betreiber.html`) gehen weiter am Tarif vorbei.
 - Wird `migration-betreiber.sql`, `migration-sets-eigentuemer.sql` oder `migration-ranglisten-gruppen.sql` erneut ausgeführt, danach `migration-tarife.sql` nochmal.
 - Test: `supabase/tests/tarife.sql` und `deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/tarife.test.ts`.
+
+## Live-Deploy per Knopf (F91)
+
+Statt Migrationen von Hand im SQL Editor auszuführen und Functions im Terminal zu deployen, startest du in GitHub einen Ablauf: **Actions → „Live deployen“ → Run workflow**, links bei „Use workflow from“ den **Branch** wählen (auch einen PR-Branch, so kannst du vor dem Merge live gehen). Vor dem Start musst du den Lauf in GitHub noch einmal freigeben (Environment `live`, du bist Reviewer). Danach läuft alles automatisch: erst die Migrationen, die live noch fehlen (in der Reihenfolge aus `supabase/deploy/manifest.txt`), dann die Functions. Bei einem Fehler stoppt der Ablauf; die gerade laufende Migration wird zurückgerollt, schon erledigte bleiben stehen. **Gemergt wird weiterhin von dir.** Der Knopf funktioniert, sobald die Datei `live-deploy.yml` auf `main` liegt (GitHub zeigt Workflows erst dann an).
+
+Die Datenbank führt Buch: Tabelle `deploy.migrations` (nicht über die App erreichbar). Eine Migration läuft live nur, wenn sie dort noch nicht steht.
+
+### Einmal einrichten (ca. 10 Minuten)
+
+1. **Zugangstoken:** supabase.com → Konto-Menü → *Access Tokens* → *Generate new token*, Namen z. B. `github-deploy`, Token kopieren.
+2. **Datenbank-Verbindung (wichtig: Session Pooler, nicht „Direct“):** Supabase-Projekt → oben *Connect* → Reiter *Session pooler* (Port 5432) → die Zeile *URI* kopieren, `[YOUR-PASSWORD]` durch das Datenbank-Passwort ersetzen (Passwort vergessen: *Project Settings → Database → Reset database password*; der Server nutzt die Verbindung nur im Lauf). Die „Direct connection“ geht nur über IPv6, das haben GitHub-Runner nicht. Sie sieht so aus: `postgresql://postgres.<ref>:<Passwort>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`.
+3. **Project-Ref:** der Teil `<ref>` aus der Projekt-URL (`https://<ref>.supabase.co`).
+4. **GitHub:** Repo → *Settings → Environments → New environment*, Name `live`. Dort *Required reviewers* anhaken und dich eintragen, *Prevent self-review* **nicht** anhaken (du bist allein). Unter *Environment secrets* drei Secrets anlegen: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_URL`, `SUPABASE_PROJECT_REF`. Die Secrets gehören ins **Environment**, nicht ins Repository, denn nur dort greift deine Freigabe. Die Secrets nie in einen Chat oder Issue schreiben.
+5. **Startstand eintragen (einmal):** Actions → Live deployen → Modus „nur prüfen“. Das Log zeigt unter „Stichproben“, welche Migrationen in der Live-Datenbank schon wirken (OK/FEHLT). Fehlt eine, die älter ist als die letzte erledigte (z. B. `migration-leere-konten.sql`), dann erst von Hand nachholen oder mit „deployen“ laufen lassen. Dann Modus „Startstand eintragen“ und in `startstand` die **letzte** schon live eingespielte Migration eintragen (z. B. `migration-tarife.sql`). Alles bis dahin gilt ab jetzt als erledigt und läuft nie wieder (wichtig, weil ältere Migrationen neuere Stände überschreiben würden).
+
+### Alltag
+
+- Neue Migration: Dateiname **ans Ende** von `supabase/deploy/manifest.txt` schreiben (der Test `tests/deploy.test.js` meldet es, wenn das fehlt). Muss eine ältere Migration danach nochmal laufen (siehe Hinweise oben), Eintrag mit `#2` wiederholen, z. B. `migration-tarife.sql#2`.
+- Live gehen: Branch wählen, Modus „deployen“, bei „functions“ `alle` lassen oder nur die geänderten nennen (`personen vokabeln-foto`, oder `keine`). „nur prüfen“ zeigt vorher, was offen ist, und ändert nichts.
+- Lokal testen geht mit demselben Skript: `DB_URL=postgresql://… supabase/deploy/migrate.sh status|anwenden` (die lokale Datenbank hat dann ihr eigenes Buch).
+- Sicherheit: Nur Personen mit Schreibrecht im Repo können den Knopf drücken; ohne deine Freigabe sieht der Lauf die Secrets nicht. Die Logs enthalten nur Dateinamen und Fehlermeldungen. Gib einen Lauf nur frei, wenn du den Branch kennst, denn der Lauf führt den Code des gewählten Branches mit den Secrets aus.
