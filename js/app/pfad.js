@@ -60,17 +60,39 @@ function pathInfo(){
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
+// Unit-Auswahl (abgewählte Units) eines Sets lesen und schreiben; für das aktuelle Set auch im Speicher.
+function pathOffOf(id){ return id === deckId ? [...unitsOff] : (LS.get("u." + user.id + ".unitsoff." + id, []) || []); }
+function pathSetOff(id, off){
+  if (id === deckId) { unitsOff = new Set(off); saveUnits(); }
+  else LS.set("u." + user.id + ".unitsoff." + id, off);
+}
+// Die Auswahl von vor dem Pfad wird pro Gerät gemerkt (unitsoff_pre.<Set>) und zurückgesetzt, sobald der Pfad das Set
+// nicht mehr steuert, auch wenn die Eltern ihn auf einem anderen Gerät beendet haben. keep = Sets, die der Pfad noch steuert.
+function pathRestoreUnits(keep){
+  try {
+    const pre = "u." + user.id + ".unitsoff_pre.", ids = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(LSP + pre)) ids.push(k.slice((LSP + pre).length)); }
+    for (const id of ids) {
+      if (keep.has(id)) continue;
+      const b = LS.get(pre + id, null);
+      if (Array.isArray(b)) pathSetOff(id, b);
+      LS.del(pre + id);
+    }
+  } catch (e) {}
+}
 // Der Pfad wählt die Units: in jedem Set des Pfads sind nur die freigegebenen Units an.
 function applyPath(){
-  const info = pathInfo();
-  if (!info || !info.ready) return;
+  if (!user) return;
+  const info = pathInfo(), ctl = new Set(info && info.ready ? info.decks : []);
+  pathRestoreUnits(ctl);
+  if (!ctl.size) return;
   const openUnits = new Set(info.stats.slice(0, info.cap).map(s => s.deck + "|" + s.unit));
   for (const d of info.decks) {
     const units = [...new Set(wordsOf(d).map(unitKey))];
     if (!units.length) continue;
-    const off = units.filter(u => !openUnits.has(d + "|" + u));
-    if (d === deckId) { unitsOff = new Set(off); saveUnits(); }
-    else LS.set("u." + user.id + ".unitsoff." + d, off);
+    const off = units.filter(u => !openUnits.has(d + "|" + u)), preKey = "u." + user.id + ".unitsoff_pre." + d;
+    if (LS.get(preKey, null) == null) LS.set(preKey, pathOffOf(d));   // Auswahl von vor dem Pfad merken (nur einmal)
+    if (JSON.stringify(pathOffOf(d).slice().sort()) !== JSON.stringify(off.slice().sort())) pathSetOff(d, off);
   }
 }
 // Gehört dieses Set zum Pfad (dann bestimmt der Pfad die Units)?
