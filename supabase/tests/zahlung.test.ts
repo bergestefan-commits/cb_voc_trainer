@@ -2,7 +2,7 @@
 // Aufruf: deno test --allow-env --allow-read supabase/tests/zahlung.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { encodeForm, hmacHex, keyProblem, stripePost, verifySignature } from "../functions/_shared/stripe.ts";
-import { invoicePeriodEnd, planPasst, probeEnde, seitenAdresse, stripeMail, untilFromPeriodEnd, verarbeiteEreignis } from "../functions/_shared/zahlung.ts";
+import { invoicePeriodEnd, kuendigung, planPasst, probeEnde, seitenAdresse, stripeMail, untilFromPeriodEnd, verarbeiteEreignis } from "../functions/_shared/zahlung.ts";
 
 Deno.test("encodeForm: verschachtelte Namen wie Stripe sie erwartet", () => {
   const s = encodeForm({ mode: "subscription", line_items: [{ quantity: 1, price_data: { currency: "eur", recurring: { interval: "year" } } }], metadata: { a: "x y" }, leer: undefined }).join("&");
@@ -136,4 +136,35 @@ Deno.test("stripeMail: technische Kinder-Adressen werden nicht an Stripe gegeben
   assertEquals(stripeMail("stefan@vokabelheft.local", "vokabelheft.local"), undefined);
   assertEquals(stripeMail("Mama@Example.de", "vokabelheft.local"), "Mama@Example.de");
   assertEquals(stripeMail(null, "vokabelheft.local"), undefined);
+});
+
+Deno.test("Kündigung: cancel_at_period_end (alt) und cancel_at (neu), Rücknahme, Reihenfolge", async () => {
+  assertEquals(kuendigung({ cancel_at_period_end: true }), { geplant: true, endeSek: null });
+  assertEquals(kuendigung({ cancel_at_period_end: false, cancel_at: 1_830_000_000 }), { geplant: true, endeSek: 1_830_000_000 });
+  assertEquals(kuendigung({ cancel_at_period_end: false, cancel_at: null }), { geplant: false, endeSek: null });
+  const db = fakeDb();
+  await verarbeiteEreignis(checkout, db);
+  const upd = (extra: any) => ({ id: "e", type: "customer.subscription.updated", data: { object: { id: "sub_1", customer: "cus_1", status: "active", cancel_at_period_end: false, items: { data: [{ current_period_end: 1_830_000_000 }] }, ...extra } } });
+  // neue API-Version: Portal setzt nur cancel_at
+  await verarbeiteEreignis(upd({ cancel_at: 1_830_000_000 }), db);
+  assertEquals(db.t.subscriptions[0].cancel_at_period_end, true);
+  assertEquals(db.t.subscriptions[0].cancel_at, new Date(1_830_000_000 * 1000).toISOString());
+  // spätes Checkout-Ereignis und Rechnung setzen die Kündigung nicht zurück
+  await verarbeiteEreignis(checkout, db);
+  assertEquals(db.t.subscriptions[0].cancel_at_period_end, true);
+  await verarbeiteEreignis(rechnung("evt_i9"), db);
+  assertEquals(db.t.subscriptions[0].cancel_at_period_end, true);
+  assertEquals(db.t.subscriptions[0].status, "active");
+  // Kündigung zurückgenommen
+  await verarbeiteEreignis(upd({ cancel_at: null }), db);
+  assertEquals(db.t.subscriptions[0].cancel_at_period_end, false);
+  assertEquals(db.t.subscriptions[0].cancel_at, null);
+  // altes Format zurücknehmen/setzen
+  await verarbeiteEreignis(upd({ cancel_at_period_end: true }), db);
+  assertEquals(db.t.subscriptions[0].cancel_at_period_end, true);
+  // beendet; ein verspätetes "updated" oder "paid" macht es nicht wieder aktiv
+  await verarbeiteEreignis({ id: "e3", type: "customer.subscription.deleted", data: { object: { id: "sub_1" } } }, db);
+  await verarbeiteEreignis(upd({}), db);
+  await verarbeiteEreignis(rechnung("evt_i10"), db);
+  assertEquals(db.t.subscriptions[0].status, "canceled");
 });

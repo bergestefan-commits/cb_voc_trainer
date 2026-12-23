@@ -53,6 +53,12 @@ export function invoicePeriodEnd(inv: any): number | null {
   const e = inv?.lines?.data?.[0]?.period?.end ?? inv?.period_end;
   return typeof e === "number" ? e : null;
 }
+/** Kündigung vorgemerkt? Ältere API-Versionen setzen cancel_at_period_end, neuere (cancel_at_period_end ist veraltet) ein Datum in cancel_at.
+ *  Gibt das Enddatum in Sekunden zurück, true ohne bekanntes Datum, sonst false. */
+export function kuendigung(sub: any): { geplant: boolean; endeSek: number | null } {
+  const at = typeof sub?.cancel_at === "number" ? sub.cancel_at : null;
+  return { geplant: !!sub?.cancel_at_period_end || at !== null, endeSek: at };
+}
 export function subscriptionPeriodEnd(sub: any): number | null {
   const e = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end;
   return typeof e === "number" ? e : null;
@@ -82,7 +88,8 @@ export async function verarbeiteEreignis(event: any, db: Db): Promise<Ergebnis> 
         account_id: account, customer_id: obj.customer, subscription_id: obj.subscription, plan,
         status: old?.subscription_id === obj.subscription ? old.status : (obj.payment_status === "paid" ? "active" : "trialing"),
         current_period_end: old?.subscription_id === obj.subscription ? old.current_period_end : null,
-        cancel_at_period_end: false,
+        cancel_at_period_end: old?.subscription_id === obj.subscription ? old.cancel_at_period_end : false,
+        cancel_at: old?.subscription_id === obj.subscription ? old.cancel_at ?? null : null,
       });
       await db.from("accounts").update({ billing_customer_id: obj.customer }).eq("id", account);
       return { status: 200, text: "Abo angelegt" };
@@ -92,18 +99,20 @@ export async function verarbeiteEreignis(event: any, db: Db): Promise<Ergebnis> 
       const row = (await einzel(db, "subscriptions", "subscription_id", obj.id)) ?? (obj.metadata?.account_id ? await einzel(db, "subscriptions", "account_id", obj.metadata.account_id) : null);
       const account = row?.account_id ?? obj.metadata?.account_id, plan = row?.plan ?? obj.metadata?.plan;
       if (!account || !plan) return { status: 503, text: "Konto noch unbekannt" };
-      const end = subscriptionPeriodEnd(obj);
+      if (row?.status === "canceled" && obj.status !== "canceled") return { status: 200, text: "beendetes Abo, später Ereignis ignoriert" };
+      const end = subscriptionPeriodEnd(obj), k = kuendigung(obj);
       await setzeAbo(db, {
         account_id: account, customer_id: obj.customer, subscription_id: obj.id, plan, status: obj.status,
         current_period_end: end ? new Date(end * 1000).toISOString() : row?.current_period_end ?? null,
-        cancel_at_period_end: !!obj.cancel_at_period_end,
+        cancel_at_period_end: k.geplant,
+        cancel_at: k.endeSek ? new Date(k.endeSek * 1000).toISOString() : null,
       });
       return { status: 200, text: "Abo aktualisiert" };
     }
     case "customer.subscription.deleted": {
       const row = await einzel(db, "subscriptions", "subscription_id", obj.id);
       if (!row) return { status: 200, text: "unbekanntes Abo, ignoriert" };
-      await setzeAbo(db, { ...row, status: "canceled", cancel_at_period_end: false });
+      await setzeAbo(db, { ...row, status: "canceled", cancel_at_period_end: false, cancel_at: null });
       const { error } = await db.rpc("revoke_paid_plan", { p_account: row.account_id });
       if (error) throw new Error("revoke_paid_plan: " + error.message);
       return { status: 200, text: "Abo beendet" };
@@ -119,7 +128,7 @@ export async function verarbeiteEreignis(event: any, db: Db): Promise<Ergebnis> 
       const subId = invoiceSubscriptionId(obj), meta = invoiceMetadata(obj);
       let row = subId ? await einzel(db, "subscriptions", "subscription_id", subId) : null;
       if (!row && subId && meta.account_id && meta.plan && obj.customer) {   // Rechnung kam vor dem Checkout-Ereignis an
-        await setzeAbo(db, { account_id: meta.account_id, customer_id: obj.customer, subscription_id: subId, plan: meta.plan, status: "active", current_period_end: null, cancel_at_period_end: false });
+        await setzeAbo(db, { account_id: meta.account_id, customer_id: obj.customer, subscription_id: subId, plan: meta.plan, status: "active", current_period_end: null, cancel_at_period_end: false, cancel_at: null });
         row = await einzel(db, "subscriptions", "subscription_id", subId);
       }
       const end = invoicePeriodEnd(obj);
@@ -127,7 +136,7 @@ export async function verarbeiteEreignis(event: any, db: Db): Promise<Ergebnis> 
       const until = untilFromPeriodEnd(end);
       const { error } = await db.rpc("grant_paid_plan", { p_account: row.account_id, p_plan: row.plan, p_until: until });
       if (error) throw new Error("grant_paid_plan: " + error.message);
-      await setzeAbo(db, { ...row, status: "active", current_period_end: new Date(end * 1000).toISOString() });
+      await setzeAbo(db, { ...row, status: row.status === "canceled" ? "canceled" : "active", current_period_end: new Date(end * 1000).toISOString() });   // Kündigungsfelder bleiben unberührt
       const { error: pe } = await db.from("payments").insert({
         account_id: row.account_id, provider_event_id: event.id, invoice_id: obj.id ?? null, amount_cents: obj.amount_paid,
         currency: obj.currency ?? "eur", plan: row.plan, period_to: new Date(end * 1000).toISOString(), status: "paid",

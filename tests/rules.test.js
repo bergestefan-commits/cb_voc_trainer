@@ -874,3 +874,9 @@ test("F49b: Kinder-Ansicht nach Rolle, nicht nach Mail-Endung", () => {
   assert.equal(R.kidView("mia@vokabelheft.local", null, "vokabelheft.local"), true);    // Profil nicht geladen: sicher bleiben
   assert.equal(R.kidView("mama@example.de", null, "vokabelheft.local"), false);
 });
+
+test("F49b: Kündigung per cancel_at zeigt das Enddatum", () => {
+  assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: false, cancel_at: "2027-12-23T00:00:00Z", current_period_end: "2027-11-23T00:00:00Z" }), /gekündigt und läuft bis 2\d\.12\.2027/);
+  assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: true, cancel_at: null, current_period_end: "2027-12-23T00:00:00Z" }), /gekündigt und läuft bis \d+\.12\.2027/);
+  assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: false, cancel_at: null, current_period_end: "2027-12-23T00:00:00Z" }), /verlängert sich/);   // zurückgenommen
+});

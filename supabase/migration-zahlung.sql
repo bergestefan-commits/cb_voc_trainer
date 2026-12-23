@@ -35,9 +35,11 @@ create table if not exists public.subscriptions (
   status text not null,
   current_period_end timestamptz,
   cancel_at_period_end boolean not null default false,
+  cancel_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.subscriptions add column if not exists cancel_at timestamptz;   -- neuere Stripe-Versionen melden die Kündigung als Datum
 create index if not exists subscriptions_customer_idx on public.subscriptions (customer_id);
 alter table public.subscriptions enable row level security;
 drop policy if exists subscriptions_read on public.subscriptions;
@@ -111,7 +113,7 @@ begin
     'plan', a.plan, 'plan_until', a.plan_until,
     'subscription', case when s.account_id is null then null else jsonb_build_object(
       'plan', s.plan, 'status', s.status, 'current_period_end', s.current_period_end,
-      'cancel_at_period_end', s.cancel_at_period_end) end,
+      'cancel_at_period_end', s.cancel_at_period_end, 'cancel_at', s.cancel_at) end,
     'prices', coalesce((select jsonb_agg(jsonb_build_object('plan', p.plan, 'interval', p."interval",
         'amount_cents', p.amount_cents, 'currency', p.currency, 'label', p.label) order by p."interval" desc, p.amount_cents)
       from public.price_list p

@@ -759,11 +759,12 @@ function purchaseOptions(prices){
 // Stand des Abos als kurzer Satz (null = kein Abo). sub = my_billing().subscription
 function billingStatusText(sub){
   if (!sub) return null;
-  const end = sub.current_period_end ? new Date(sub.current_period_end).toLocaleDateString("de-DE") : null;
+  const fmt = d => d ? new Date(d).toLocaleDateString("de-DE") : null;
+  const end = fmt(sub.current_period_end), cancelEnd = fmt(sub.cancel_at) || end;
   if (sub.status === "canceled") return "Dein Abo ist beendet.";
   if (sub.status === "past_due") return "Die letzte Zahlung hat nicht geklappt. Bitte prüfe deine Zahlungsart unter „Abo verwalten“.";
   if (sub.status === "trialing") return "Dein Abo startet" + (end ? " am " + end : " bald") + ". Bis dahin ist alles kostenlos.";
-  if (sub.cancel_at_period_end) return "Dein Abo ist gekündigt und läuft" + (end ? " bis " + end : " bis zum Ende des Zeitraums") + ".";
+  if (sub.cancel_at_period_end || sub.cancel_at) return "Dein Abo ist gekündigt und läuft" + (cancelEnd ? " bis " + cancelEnd : " bis zum Ende des Zeitraums") + ".";
   return "Dein Abo ist aktiv" + (end ? " und verlängert sich am " + end : "") + ".";
 }
 // F49a: Durchschnitt je Aufruf in Cent bei bekannter Messung, sonst null ("ohne Messung")
