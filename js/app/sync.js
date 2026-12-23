@@ -78,6 +78,11 @@ async function refreshFromServer(){
     progress = fresh;
     const k = "u." + user.id + ".";
     LS.set(k + "profile", user); LS.set(k + "decks", decks); LS.set(k + "vocab", vocab); LS.set(k + "progress", progress); LS.set(k + "access", access);
+    // F11: Namen und Reihenfolge der Units; Fehler (z. B. Tabelle fehlt noch) stören nichts
+    try {
+      const um = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
+      if (!um.error) { unitMeta = um.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "unitmeta", unitMeta); }
+    } catch (e) {}
     await refreshRewards();
     return true;
   } catch (e) { return false; }

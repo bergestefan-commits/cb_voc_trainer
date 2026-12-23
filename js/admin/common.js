@@ -8,6 +8,14 @@
 
 let me = null, decks = [], access = [], vocab = [], pendingImport = [];
 const slug = s => String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60) || "wort";
+// F11: Namen und Reihenfolge der Units (Tabelle deck_units). Fehlt sie noch (migration-unit-namen.sql), bleibt alles wie vorher.
+let unitMeta = [], hasUnitMeta = true;
+async function loadUnitMeta(){
+  const r = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
+  if (r.error) { hasUnitMeta = false; unitMeta = []; return; }
+  hasUnitMeta = true; unitMeta = r.data;
+}
+const unitMetaOf = id => unitMeta.filter(r => r.deck_id === id);
 const unitSort = (a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || String(a).localeCompare(String(b));
 
 /* ---------- Haken (Standard: nichts tun) ---------- */
@@ -97,7 +105,7 @@ async function loadVocab(){
     }
   }
   catch (error) { vocabLoadError(error.message); return; }
-  vocab = data; vocabLoaded();
+  vocab = data; await loadUnitMeta(); vocabLoaded();
 }
 // Ranglisten-Daten (F30): groups = Gruppen des Kontos (eigene und fremde mit eigenen Mitgliedern), members = Mitglieder pro Gruppe
 // (fremde Familien sehen nur die eigenen Personen), ownPeople = Personen des eigenen Kontos.

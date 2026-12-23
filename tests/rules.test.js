@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -985,4 +985,27 @@ test("F10 calendarOf: volle Wochen Mo–So, Zustände, Zukunft leer", () => {
   assert.equal(c[6].state, "practiced");
   assert.equal(c[10].future, true); assert.equal(c[10].state, null);   // Do 24.12.
   assert.equal(c[9].future, false);                                    // Mi 23.12.
+});
+
+test("F11 unitsOrdered: gespeicherte Reihenfolge zuerst, Rest nach Zahl", () => {
+  assert.equal(R.unitsOrdered(["10", "2", "1", "a"], []).join(), "1,2,10,a");
+  assert.equal(R.unitsOrdered(["1", "2", "3"], [{ unit: "3", sort: 1 }, { unit: "1", sort: 2 }]).join(), "3,1,2");
+  assert.equal(R.unitsOrdered(["2", "2", "1"], null).join(), "1,2");
+});
+test("F11 unitText: Name, ohne Name, Sonstige", () => {
+  const meta = [{ unit: "3", title: " Greenwich ", sort: null }, { unit: "4", title: "" }];
+  assert.equal(R.unitText("3", meta), "Unit 3 · Greenwich");
+  assert.equal(R.unitText("4", meta), "Unit 4");
+  assert.equal(R.unitText("5", undefined), "Unit 5");
+  assert.equal(R.unitText("?", meta), "Sonstige");
+});
+test("F11 unitMove: tauscht Nachbarn, Ränder bleiben, nummeriert alle", () => {
+  same(R.unitMove(["1", "2", "3"], "2", -1), [{ unit: "2", sort: 1 }, { unit: "1", sort: 2 }, { unit: "3", sort: 3 }]);
+  same(R.unitMove(["1", "2", "3"], "1", -1), [{ unit: "1", sort: 1 }, { unit: "2", sort: 2 }, { unit: "3", sort: 3 }]);
+  same(R.unitMove(["1", "2", "3"], "3", 1).map(x => x.unit), ["1", "2", "3"]);
+});
+test("F11 unitNameProblem", () => {
+  assert.equal(R.unitNameProblem("  "), "Das Feld ist leer.");
+  assert.equal(R.unitNameProblem("x".repeat(41)).startsWith("Höchstens"), true);
+  assert.equal(R.unitNameProblem("Greenwich"), null);
 });

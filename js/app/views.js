@@ -9,7 +9,7 @@ function starsHtml(n){
 const BADGE_ICON = { flame: FLAME_SVG, star: "★", check: "✓", trophy: "🏆", level: "🚀" };
 const JOKER_ICON = "🛡️";
 const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe und Titel (F31)
-function unitLabel(u){ return u === "?" ? "Sonstige" : "Unit " + u; }
+function unitLabel(u){ return unitText(u, unitMetaOf(deckId)); }
 
 /* ---------- views ---------- */
 const VIEWS = ["login","loading","practice","session","result","list","profile"];
@@ -364,7 +364,7 @@ function renderUnits(){
     box.append(lab);
   }
   const chosen = units.filter(unitOn), pool = all.filter(v => unitOn(unitKey(v)));
-  const names = chosen.map(u => u === "?" ? "Sonstige" : u);
+  const names = chosen.map(u => u === "?" ? "Sonstige" : u);   // Zusammenfassung bleibt kurz: nur die Nummern
   $("unitSummary").textContent = !chosen.length ? "Keine Unit gewählt"
     : (allOn ? "Alle Units" : chosen.length > 5 ? chosen.length + " Units" : (chosen.length === 1 ? "Unit " : "Units ") + names.join(", ")) + " · " + pool.length + " Wörter";
   $("unitWarn").hidden = !noUnitSelected(units, unitsOff);

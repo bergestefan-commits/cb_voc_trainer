@@ -245,6 +245,8 @@ auth.users 1─n deck_access n─1 decks
 
 ### Set, Unit, Sprache
 
+**F11 (Version 0.76.0):** Units haben optional einen Namen und eine Reihenfolge: Tabelle `deck_units(deck_id, unit, title, sort)`, `unit` ist weiterhin der Text aus `vocab.unit`. Ohne Zeile gilt die alte Zahlenreihenfolge ohne Namen. Umbenennen der Nummer (`rename_unit`) zieht alle Wörter mit und legt bei bestehender Zielnummer zusammen; Wort-Ids und Lernstände bleiben. Verwaltung: Seite Vokabeln, Bereich „Units benennen, sortieren und umbenennen“ (nur im eigenen Set). Kinder sehen „Unit 3 · Name“ in Wörterliste, Unit-Auswahl und Sternen und die Units in der gewählten Reihenfolge.
+
 - Die **Sprache** ist eine Eigenschaft des **Sets** (`decks.lang`, `decks.lang_name`). Ein Set hat genau eine Fremdsprache; die andere Seite ist immer Deutsch.
 - Eine **Unit** ist nur ein Textfeld an der Vokabel. Units existieren implizit dadurch, dass Wörter denselben `unit`-Wert im selben Set haben. Unit „3“ in Set A und Unit „3“ in Set B sind unabhängig voneinander (die App filtert immer zuerst nach Set). Units haben weder Namen noch Reihenfolge noch Einstellungen; sortiert wird numerisch (`parseFloat`), nicht-numerische Units kommen danach alphabetisch.
 - Hierarchie also: **Set (Sprache) → Unit (Text) → Vokabel → zwei Richtungen**. Sichtbarkeit wird pro Set und Person gesteuert, nicht pro Unit.
