@@ -78,3 +78,27 @@ test("F12: nur index.html ist die Kinder-App, alle anderen Seiten teilen die Elt
     assert.equal(/<html[^>]*data-bereich="kinder"/.test(html), p === "index.html", p);
   }
 });
+
+// F48: Die Startseite trägt Name, Kernaussage und Kontakt auch fest im HTML (ohne JavaScript). Das muss zu brand.js passen.
+test("F48: start.html stimmt mit brand.js überein, ist noindex und zeigt keine Preise", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root, "js/shared/brand.js"), "utf8") + "\nthis.B = BRAND; this.P = PRICES;", ctx);
+  const html = fs.readFileSync(path.join(root, "start.html"), "utf8");
+  for (const key of ["name", "slogan"]) {
+    const m = html.match(new RegExp('data-brand="' + key + '"[^>]*>([^<]*)<'));
+    assert.ok(m, key + " fehlt in start.html");
+    assert.equal(m[1].trim(), ctx.B[key], key + " in start.html weicht von brand.js ab");
+  }
+  assert.ok(html.includes("mailto:" + ctx.B.mail), "Mailadresse weicht ab");
+  assert.ok(html.includes("<title>" + ctx.B.name), "Titel weicht ab");
+  assert.ok(/<meta name="robots" content="noindex">/.test(html), "noindex fehlt");
+  assert.equal(ctx.P, null);
+  assert.ok(/id="preise" hidden/.test(html), "Preisabschnitt muss ohne Preise versteckt sein");
+  assert.ok(!/\d\s?€|Euro/.test(html), "keine Preise im HTML");
+});
+
+test("F48: Startseite ist von der App aus erreichbar, Root und Manifest bleiben die App", () => {
+  assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('href="start.html"'));
+  const man = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+  assert.equal(man.start_url, "./"); assert.equal(man.scope, "./");
+});

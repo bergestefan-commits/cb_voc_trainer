@@ -505,3 +505,13 @@ Die Datenbank führt Buch: Tabelle `deploy.migrations` (nicht über die App erre
 - Live gehen: Branch wählen, Modus „deployen“, bei „functions“ `alle` lassen oder nur die geänderten nennen (`personen vokabeln-foto`, oder `keine`). „nur prüfen“ zeigt vorher, was offen ist, und ändert nichts.
 - Lokal testen geht mit demselben Skript: `DB_URL=postgresql://… supabase/deploy/migrate.sh status|anwenden` (die lokale Datenbank hat dann ihr eigenes Buch).
 - Sicherheit: Nur Personen mit Schreibrecht im Repo können den Knopf drücken; ohne deine Freigabe sieht der Lauf die Secrets nicht. Die Logs enthalten nur Dateinamen und Fehlermeldungen. Gib einen Lauf nur frei, wenn du den Branch kennst, denn der Lauf führt den Code des gewählten Branches mit den Secrets aus.
+
+## Startseite für Besucher (F48)
+
+`start.html` (erreichbar unter `<Adresse>/start.html`) erklärt Eltern die App. Die Hauptadresse bleibt die App, damit installierte iPad-Apps nichts merken.
+
+- Name, Kernaussage und Kontaktadresse stehen in `js/shared/brand.js` **und** als Text in `start.html` (für Linkvorschauen ohne JavaScript). Ändern: beides anpassen, `node --test "tests/*.test.js"` meldet, wenn sie auseinanderlaufen.
+- Die Seite fragt `signup_mode()`: Registrierung nur mit Einladung (Standard, auch bei Fehler) oder offen („Kostenlos starten“). Der Schalter bleibt in betreiber-system.html.
+- Preise: kein Abschnitt, solange `PRICES` in `brand.js` `null` ist. Mit der Bezahlung (F49) dort füllen.
+- Suchmaschinen: `start.html` hat `noindex`. Zum Freigeben die Zeile entfernen und `robots.txt` und `sitemap.xml` mit der Domain aus `BRAND.domain` anlegen (erst nach F88, Datenschutz-Prüfung, Rate Limits, endgültigem Namen).
+- Domain- oder Namenswechsel (F94, F95): `brand.js`, `start.html`, `manifest.webmanifest`, Icons; der Rest der Seite ist relativ.
