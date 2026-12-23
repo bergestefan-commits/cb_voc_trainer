@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -799,4 +799,17 @@ test("F46a: Ablauf in der Konten-Liste", () => {
   assert.equal(R.planStatusText({ plan_until: "2026-12-22T00:00:00Z" }, now), "abgelaufen, gilt als Gratis");
   assert.equal(R.planStatusText({ plan_until: "2027-01-02T10:00:00Z" }, now), "läuft in 10 Tagen aus");
   assert.equal(R.planStatusText({ plan_until: "2027-06-01T00:00:00Z" }, now), "");
+});
+
+test("F28: Grenzen in rules.js und in der Migration sind dieselben Zahlen", () => {
+  const maxPoints = Math.max(...Object.values(R.POINTS).flatMap(o => Object.values(o)));
+  assert.equal(R.POINTS_MAX_PER_ANSWER, maxPoints, "mehr Punkte je Antwort als die Grenze erlaubt");
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migration-ranglisten-grenzen.sql"), "utf8");
+  const num = name => Number(new RegExp(":= (\\d+);\\s+-- " + name).exec(sql)[1]);
+  assert.equal(num("DAY_ANSWERS_MAX"), R.DAY_ANSWERS_MAX);
+  assert.equal(num("POINTS_MAX_PER_ANSWER"), R.POINTS_MAX_PER_ANSWER);
+  assert.equal(num("DAY_WINDOW_PAST"), R.DAY_WINDOW_PAST);
+  const schema = fs.readFileSync(path.join(__dirname, "..", "supabase", "schema.sql"), "utf8");
+  assert.ok(schema.includes("deck_days_plausibel_trg") && schema.includes("practice_days_plausibel_trg"));
+  assert.ok(schema.includes("max_words  constant int := 2000;") && schema.includes("past_days  constant int := 60;"));
 });

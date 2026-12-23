@@ -1128,3 +1128,11 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - **KI-Budget:** Trigger `ai_usage_free_budget`, höchstens `free_ai_daily_max` (50) Versuche aller Gratis-Konten pro Tag.
 - **Aufräumen:** `unconfirmed_signups()`, die Function `konten-aufraeumen` löscht nie bestätigte offene Konten nach 7 Tagen.
 - **Vor dem Einschalten offen:** Impressum-Anschrift (F88), Datenschutztext prüfen, F45, Rate Limits in Supabase.
+
+## F28: Plausibilitätsgrenzen für Ranglisten-Punkte (0.66.0)
+
+- Ausgangslage: Kinder schreiben `deck_days` und `practice_days` selbst (RLS „eigene Zeilen“); `ranking()` summiert. Per Browser-Konsole ließen sich beliebige Punkte eintragen. Ohne Technik schummeln (nachschlagen, andere antworten lassen, Uhr verstellen) verhindert keine Datenbankgrenze.
+- `migration-ranglisten-grenzen.sql`: Trigger `deck_days_plausibel_trg` kappt `words` auf 2000 je Tag und Set und `points` auf `words × 15`; Tage vor `current_date − 60` oder nach `current_date + 1` werden still übersprungen (`return null`, kein Fehler, auch im Upsert). `practice_days_plausibel_trg` prüft nur das Datumsfenster (`points` ist schon per Constraint 0 oder 50, `words` zählt über alle Sets und beeinflusst die Rangliste nicht).
+- **Nie ablehnen:** Ein Fehler würde den Upload der ganzen Warteschlange eines ehrlichen Kindes blockieren. Vorhandene Werte werden nie verkleinert (`greatest` mit dem alten Wert). Ohne angemeldete Person (SQL Editor, Migrationen, service_role) wird nichts geprüft.
+- Zahlen in `rules.js` (`POINTS_MAX_PER_ANSWER`, `DAY_ANSWERS_MAX`, `DAY_WINDOW_PAST`) und in der Migration; `tests/rules.test.js` prüft, dass sie übereinstimmen und dass kein Punktwert in `POINTS` die Grenze übersteigt. Test der Datenbank: `supabase/tests/ranglisten-grenzen.sql`.
+- Grenze der Maßnahme: Wer schummelt, kommt auf bis zu 30 000 Punkte je Tag und Set. Eine echte Serverberechnung (Stufe 2) wäre ein Umbau der Offline-Logik und ist nicht geplant.

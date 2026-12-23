@@ -2175,6 +2175,44 @@ $$;
 revoke all on function public.unconfirmed_signups() from public, anon, authenticated;
 grant execute on function public.unconfirmed_signups() to service_role;
 
+-- ========== Plausibilitätsgrenzen für Punkte (identisch mit migration-ranglisten-grenzen.sql, F28) ==========
+-- Kappt deck_days (2000 Antworten, 15 Punkte je Antwort) und übergeht Tage außerhalb von -60/+1 Tagen; nie ablehnen, nie verkleinern.
+create or replace function public.deck_days_plausibel()
+returns trigger language plpgsql set search_path = public as $$
+declare
+  max_words  constant int := 2000;   -- DAY_ANSWERS_MAX
+  max_points constant int := 15;     -- POINTS_MAX_PER_ANSWER
+  past_days  constant int := 60;     -- DAY_WINDOW_PAST
+  old_words int := 0; old_points int := 0;
+begin
+  if auth.uid() is null then return new; end if;   -- nur Schreibzugriffe aus dem Browser prüfen
+  if tg_op = 'INSERT' or new.datum is distinct from old.datum then
+    if new.datum < current_date - past_days or new.datum > current_date + 1 then return null; end if;
+  end if;
+  if tg_op = 'UPDATE' then old_words := old.words; old_points := old.points; end if;
+  new.words  := least(new.words,  greatest(max_words, old_words));
+  new.points := least(new.points, greatest(new.words * max_points, old_points));
+  return new;
+end;
+$$;
+drop trigger if exists deck_days_plausibel_trg on public.deck_days;
+create trigger deck_days_plausibel_trg before insert or update on public.deck_days
+  for each row execute function public.deck_days_plausibel();
+
+create or replace function public.practice_days_plausibel()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' or new.datum is distinct from old.datum then
+    if new.datum < current_date - 60 or new.datum > current_date + 1 then return null; end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists practice_days_plausibel_trg on public.practice_days;
+create trigger practice_days_plausibel_trg before insert or update on public.practice_days
+  for each row execute function public.practice_days_plausibel();
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;

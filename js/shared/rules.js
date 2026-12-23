@@ -93,6 +93,12 @@ function hardCardsOf(entries, off){
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
 const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 } };
+// F28: Grenzen, die die Datenbank für deck_days durchsetzt (migration-ranglisten-grenzen.sql, gleiche Zahlen; Test prüft das).
+// Sie kappen nur Unmögliches: Mehr als 15 Punkte je Antwort vergibt die App nie, 2000 gewertete Antworten je Tag und Set sind
+// bei 5 Sekunden je Antwort fast drei Stunden ohne Pause. Tage älter als 60 Tage oder mehr als 1 Tag in der Zukunft nimmt die Datenbank nicht an.
+const POINTS_MAX_PER_ANSWER = 15;
+const DAY_ANSWERS_MAX = 2000;
+const DAY_WINDOW_PAST = 60;
 const DAY_BONUS = 50;                        // Tagesaufgabe geschafft (steht in practice_days.points)
 const DAY_MIN_WORDS = 10;                    // Weg (a): so viele gewertete Antworten an einem Tag …
 const DAY_MIN_RECALL = 5;                    // … davon so viele beim Schreiben (entfällt, wenn nichts zum Schreiben fällig ist)
