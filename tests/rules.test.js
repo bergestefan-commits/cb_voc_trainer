@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
+  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
@@ -879,4 +879,29 @@ test("F49b: Kündigung per cancel_at zeigt das Enddatum", () => {
   assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: false, cancel_at: "2027-12-23T00:00:00Z", current_period_end: "2027-11-23T00:00:00Z" }), /gekündigt und läuft bis 2\d\.12\.2027/);
   assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: true, cancel_at: null, current_period_end: "2027-12-23T00:00:00Z" }), /gekündigt und läuft bis \d+\.12\.2027/);
   assert.match(R.billingStatusText({ status: "active", cancel_at_period_end: false, cancel_at: null, current_period_end: "2027-12-23T00:00:00Z" }), /verlängert sich/);   // zurückgenommen
+});
+
+test("F51: Hör-Diktat gibt 8/4/0 Punkte, nur für die ersten DICT_POINTS_DAY Antworten am Tag", () => {
+  assert.equal(R.dictPoints("ok", 0), 8);
+  assert.equal(R.dictPoints("near", 0), 4);
+  assert.equal(R.dictPoints("no", 0), 0);
+  assert.equal(R.dictPoints("ok", R.DICT_POINTS_DAY - 1), 8);
+  assert.equal(R.dictPoints("ok", R.DICT_POINTS_DAY), 0);
+  // nie mehr als 15 je Antwort (F28)
+  assert.ok(R.dictPoints("ok", 0) <= R.POINTS_MAX_PER_ANSWER);
+});
+test("F51: Hör-Diktat ist Übung (keine Stufen, Weg b nie), Rundenpunkte kommen aus den vergebenen Punkten", () => {
+  assert.equal(R.isPractice("dictate"), true);
+  same(R.roundSummary("dictate", [{ dir: "dictate", res: "ok", pts: 8 }, { dir: "dictate", res: "ok", pts: 0 }, { dir: "dictate", res: "near", pts: 4 }], false),
+    { words: 12, bonus: 0, total: 12 });
+  assert.equal(R.dayTaskAfterRound("dictate", 10, day(0, 0, 0), NOTHING), null);
+});
+test("F51: Diktat-Runde hat höchstens DICT_ROUND Karten, bevorzugt niedrige Stufen, Richtung dictate", () => {
+  const pool = Array.from({ length: 30 }, (_, i) => ({ id: "w" + i }));
+  const box = w => Number(w.id.slice(1)) < 15 ? 1 : 6;
+  const cards = R.dictCardsOf(pool, box, () => 0.5);
+  assert.equal(cards.length, R.DICT_ROUND);
+  assert.ok(cards.every(c => c.dir === "dictate" && c.rep === 0));
+  assert.ok(cards.every(c => box(c.w) === 1));
+  assert.equal(R.dictCardsOf(pool.slice(0, 3), box, Math.random).length, 3);
 });

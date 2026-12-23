@@ -1189,3 +1189,16 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 
 - 0.70.1: `konto.html` entscheidet über die Kinder-Ansicht nach der Rolle im Profil (`kidView` in rules.js), nicht mehr nach der Mail-Endung `@vokabelheft.local`; Betreiber-Konten mit technischer Adresse sehen so die Elternansicht samt Abo. `bezahlen` gibt solche Adressen nicht als `customer_email` an Stripe (`stripeMail`), Stripe fragt dann selbst.
 - 0.70.2: Kündigung im Kundenportal kam nicht an, weil neuere Stripe-Versionen `cancel_at` (Datum) statt `cancel_at_period_end` melden (letzteres ist veraltet). Eine Kündigung gilt jetzt bei beiden (`kuendigung()` in `_shared/zahlung.ts`), `subscriptions.cancel_at` neu (in `migration-zahlung.sql` ergänzt, wiederholbar), Anzeige nennt das Enddatum. Spätes `checkout.session.completed` oder `invoice.paid` setzt die Kündigung nicht zurück, ein beendetes Abo wird nicht wieder aktiv. Die Stripe-API-Version wird nicht festgeschrieben: der Webhook liest beide Feldorte, `bezahlen` und `portal` nutzen nur stabile Felder (`url`).
+
+## F51: Hör-Diktat (0.71.0)
+
+Neue freiwillige Übungsrunde auf dem Reiter „Üben“: Das Gerät spricht ein Fremdwort (Sprachausgabe, auch „Langsam anhören“), das Kind tippt es. Das Deutsche erscheint erst nach der Antwort. Bewertung mit `judge()` (richtig / fast / falsch), falsche Karten kommen am Rundenende bis zu zweimal wieder.
+
+| Thema | Festlegung |
+|---|---|
+| Wörter | `DICT_ROUND` = 10 pro Runde aus den schon eingeführten Wörtern der gewählten Units (wie „Frei üben“, niedrige Schreib-Stufe öfter). Start ab `DICT_MIN_WORDS` = 5 Wörtern und nur mit Sprachausgabe |
+| Punkte | 8 richtig, 4 fast, 0 falsch (`POINTS.dictate`), nur für die ersten `DICT_POINTS_DAY` = 10 Antworten je Tag und Set. Wiederholungen geben nichts |
+| Stufen | keine Wirkung auf den Karteikasten, kein Weg (a) oder (b); die Antworten zählen für Weg (c) |
+| Speicherung | Punkte und Wörter in `deck_days`; `practice_days` bleibt unberührt. Keine Migration, keine Function |
+| Tagesdeckel | nur lokal je Gerät gezählt (`u.<uid>.dictday`). Auf mehreren Geräten greift der Deckel je Gerät; die F28-Grenzen (höchstens 15 Punkte je Antwort, 2000 Antworten je Tag und Set) bleiben die Obergrenze, 8 Punkte je Antwort liegen darunter |
+| Tests | `tests/rules.test.js`: Punkte und Deckel, Übungsrunde und Rundenpunkte, Kartenauswahl (178 Tests insgesamt) |

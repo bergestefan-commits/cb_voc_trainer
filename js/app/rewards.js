@@ -43,6 +43,22 @@ function freeLog(){
   return l && l.day === isoDay() ? l : { day: isoDay(), n: 0 };
 }
 function countFree(){ const l = freeLog(); l.n++; LS.set("u." + user.id + ".freeday", l); }
+// F51: Antworten im Hör-Diktat heute (für den Punkte-Deckel), nur im Gerät, je Set.
+function dictLog(){
+  const l = LS.get("u." + user.id + ".dictday", null);
+  return l && l.day === isoDay() && l.deck === deckId ? l : { day: isoDay(), deck: deckId, n: 0 };
+}
+// Zählt eine Diktat-Antwort (erster Versuch): Punkte in deck_days (Wörter des Sets +1, practice_days bleibt unberührt,
+// damit Weg (a) nicht beeinflusst wird). Gibt die vergebenen Punkte zurück.
+function countDictation(res){
+  const l = dictLog(), pts = dictPoints(res, l.n);
+  l.n++; LS.set("u." + user.id + ".dictday", l);
+  const k = isoDay() + "|" + deckId;
+  const x = { words: 0, points: 0, ...(deckDays[k] || {}) };
+  x.words++; x.points += pts;
+  deckDays[k] = x; deckDayQueue[k] = x;
+  return pts;
+}
 // Tageszähler für die Regeln der Tagesaufgabe.
 function dayCounters(){
   const r = days[isoDay()] || {};
