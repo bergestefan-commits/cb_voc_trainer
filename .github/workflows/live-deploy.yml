@@ -71,7 +71,7 @@ jobs:
             [[ "$f" =~ ^[a-z0-9-]+$ ]] && [ -f "supabase/functions/$f/index.ts" ] || { echo "::error::Unbekannte Function: $f"; exit 1; }
             FLAG=""; [ "$f" = "konten-aufraeumen" ] && FLAG="--no-verify-jwt"   # wird per Cron mit x-cron-secret aufgerufen
             echo "-> $f $FLAG"
-            supabase functions deploy "$f" --project-ref "$PROJECT_REF" $FLAG
+            supabase functions deploy "$f" --project-ref "$PROJECT_REF" --yes $FLAG   # --yes: die neue CLI fragt sonst nach und bricht ohne Terminal ab
           done
       - name: Zusammenfassung
         if: always()
