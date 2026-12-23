@@ -53,10 +53,24 @@ function dictLog(){
 function countDictation(res){
   const l = dictLog(), pts = dictPoints(res, l.n);
   l.n++; LS.set("u." + user.id + ".dictday", l);
+  addDeckPoints(pts);
+  return pts;
+}
+function addDeckPoints(pts){
   const k = isoDay() + "|" + deckId;
   const x = { words: 0, points: 0, ...(deckDays[k] || {}) };
   x.words++; x.points += pts;
   deckDays[k] = x; deckDayQueue[k] = x;
+}
+// F91b: dasselbe für das Satz-Puzzle, eigener Tageszähler (u.<uid>.puzzleday) und eigener Deckel.
+function puzzleLog(){
+  const l = LS.get("u." + user.id + ".puzzleday", null);
+  return l && l.day === isoDay() && l.deck === deckId ? l : { day: isoDay(), deck: deckId, n: 0 };
+}
+function countPuzzle(res){
+  const l = puzzleLog(), pts = puzzlePoints(res, l.n);
+  l.n++; LS.set("u." + user.id + ".puzzleday", l);
+  addDeckPoints(pts);
   return pts;
 }
 // Tageszähler für die Regeln der Tagesaufgabe.

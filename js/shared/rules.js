@@ -69,7 +69,8 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen und Punkte: "free" (Frei üben) und "hard" (schwierige Wörter).
-const PRACTICE_KINDS = ["free", "hard", "dictate"];   // "dictate" (F51) ändert die Stufen nicht, gibt aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["free", "hard", "dictate", "puzzle"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
 // und die Fehler bzw. richtigen Antworten in beiden Richtungen zusammen (progress.wrong_count / right_count).
@@ -95,7 +96,8 @@ function hardCardsOf(entries, off){
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
 const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 },
-  dictate: { ok: 8, near: 4, no: 0 } };       // F51 Hör-Diktat
+  dictate: { ok: 8, near: 4, no: 0 },         // F51 Hör-Diktat
+  puzzle: { ok: 8, near: 4, no: 0 } };        // F91b Satz-Puzzle
 // F51: Punkte gibt es nur für die ersten DICT_POINTS_DAY Antworten je Tag und Set (eine volle Runde), gezählt im Gerät.
 // Auf mehreren Geräten kann der Deckel mehrfach greifen; Obergrenzen setzt zusätzlich F28 (max. POINTS_MAX_PER_ANSWER je Antwort).
 const DICT_POINTS_DAY = 10;
@@ -105,6 +107,52 @@ function dictPoints(res, answeredToday){ return answeredToday < DICT_POINTS_DAY 
 function dictCardsOf(pool, recallBox, rnd){
   return pool.map(w => ({ w, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - recallBox(w))) }))
     .sort((a, b) => b.k - a.k).slice(0, DICT_ROUND).map(x => ({ w: x.w, dir: "dictate", rep: 0 }));
+}
+// F91b: Satz-Puzzle. Das Kind sieht den deutschen Satz (vocab.example_de) und setzt den Satz der Fremdsprache (vocab.example)
+// aus Wortkarten zusammen. Punkte wie beim Diktat, nur für die ersten PUZZLE_POINTS_DAY Sätze je Tag und Set.
+const PUZZLE_ROUND = 6;
+const PUZZLE_MIN_SENTENCES = 5;   // so viele passende Sätze braucht der Start
+const PUZZLE_MIN_TOKENS = 3, PUZZLE_MAX_TOKENS = 9;
+const PUZZLE_POINTS_DAY = 6;
+function puzzlePoints(res, answeredToday){ return answeredToday < PUZZLE_POINTS_DAY ? (POINTS.puzzle[res] || 0) : 0; }
+// Zerlegt einen Satz in Wortkarten. Satzzeichen am Ende (. ! ? …) bleiben als `end` fest stehen, Kommas bleiben am Wort.
+// Null, wenn der Satz zu kurz oder zu lang ist.
+function puzzleTokens(sentence){
+  const t = String(sentence || "").trim().replace(/\s+/g, " ");
+  if (!t) return null;
+  const m = t.match(/^(.*?)([.!?…]+["”')]*)?$/);
+  const body = (m ? m[1] : t).trim(), end = (m && m[2]) || "";
+  const tokens = body ? body.split(" ") : [];
+  return tokens.length >= PUZZLE_MIN_TOKENS && tokens.length <= PUZZLE_MAX_TOKENS ? { tokens, end } : null;
+}
+// Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
+const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
+// Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
+function puzzleOrder(tokens, rnd){
+  const n = tokens.length, idx = Array.from({ length: n }, (_, i) => i);
+  const same = o => o.every((k, i) => tokens[k] === tokens[i]);
+  for (let tries = 0; tries < 30; tries++) {
+    const o = idx.slice();
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    if (!same(o)) return o;
+  }
+  return idx.slice().reverse();   // alle Wörter gleich (oder Pech): irgendeine Reihenfolge
+}
+// Bewertet die gelegte Reihenfolge. ok = genau der Satz; near = eine einzige Karte am falschen Platz (Rest in richtiger
+// Reihenfolge, z. B. zwei Nachbarn vertauscht); sonst no. wrong = Plätze, an denen eine falsche Karte liegt.
+function puzzleJudge(placed, tokens){
+  const n = tokens.length;
+  const wrong = []; for (let i = 0; i < n; i++) if (placed[i] !== tokens[i]) wrong.push(i);
+  if (!wrong.length) return { res: "ok", wrong };
+  const d = Array.from({ length: n + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = placed[i - 1] === tokens[j - 1] ? d[i - 1][j - 1] + 1 : Math.max(d[i - 1][j], d[i][j - 1]);
+  return { res: d[n][n] >= n - 1 ? "near" : "no", wrong };
+}
+// Karten einer Puzzle-Runde: gewichteter Zufall aus den Wörtern mit passendem Satz (niedrige Schreib-Stufe öfter).
+function puzzleCardsOf(pool, recallBox, rnd){
+  return pool.filter(puzzleOk).map(w => ({ w, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - recallBox(w))) }))
+    .sort((a, b) => b.k - a.k).slice(0, PUZZLE_ROUND).map(x => ({ w: x.w, dir: "puzzle", rep: 0 }));
 }
 // F28: Grenzen, die die Datenbank für deck_days durchsetzt (migration-ranglisten-grenzen.sql, gleiche Zahlen; Test prüft das).
 // Sie kappen nur Unmögliches: Mehr als 15 Punkte je Antwort vergibt die App nie, 2000 gewertete Antworten je Tag und Set sind
@@ -125,7 +173,7 @@ const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1
 // Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
 // in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
 function roundSummary(kind, results, dayDone){
-  const words = kind === "dictate" ? results.reduce((a, r) => a + (r.pts || 0), 0)
+  const words = POINT_PRACTICE.includes(kind) ? results.reduce((a, r) => a + (r.pts || 0), 0)
     : isPractice(kind) ? 0 : results.reduce((a, r) => a + ((POINTS[r.dir] || {})[r.res] || 0), 0);
   const bonus = dayDone ? DAY_BONUS : 0;
   return { words, bonus, total: words + bonus };
