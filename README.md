@@ -477,6 +477,10 @@ Einmal `supabase/migration-tarife.sql` im SQL Editor ausführen (zuerst lokal, d
 - Wird `migration-betreiber.sql`, `migration-sets-eigentuemer.sql` oder `migration-ranglisten-gruppen.sql` erneut ausgeführt, danach `migration-tarife.sql` nochmal.
 - Test: `supabase/tests/tarife.sql` und `deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/tarife.test.ts`.
 
+## Functions nur von der eigenen Adresse (F13)
+
+Die vier Functions, die der Browser aufruft (`personen`, `vokabeln-foto`, `vokabeln-saetze`, `vokabeln-set`), erlauben CORS nur von `https://vokabeltrainer.stefanberge.com` sowie `http://localhost:8001` und `http://127.0.0.1:8001` (Datei `supabase/functions/_shared/cors.ts`). Zieht die App auf eine andere Adresse um, diese zusätzlich als Secret setzen: `supabase secrets set ALLOWED_ORIGINS=https://neue-adresse.de` (mehrere mit Komma), sonst scheitern Kind anlegen, Foto-Import, Beispielsätze und Set-Werkstatt mit einem CORS-Fehler im Browser. Nach dem Deploy sofort auf der echten Adresse ein Kind anlegen und prüfen. Test: `deno test --allow-env supabase/tests/cors.test.ts`.
+
 ## Live-Deploy per Knopf
 
 Statt Migrationen von Hand im SQL Editor auszuführen und Functions im Terminal zu deployen, startest du in GitHub einen Ablauf: **Actions → „Live deployen“ → Run workflow**, links bei „Use workflow from“ den **Branch** wählen (auch einen PR-Branch, so kannst du vor dem Merge live gehen). Vor dem Start musst du den Lauf in GitHub noch einmal freigeben (Environment `live`, du bist Reviewer). Danach läuft alles automatisch: erst die Migrationen, die live noch fehlen (in der Reihenfolge aus `supabase/deploy/manifest.txt`), dann die Functions. Bei einem Fehler stoppt der Ablauf; die gerade laufende Migration wird zurückgerollt, schon erledigte bleiben stehen. **Gemergt wird weiterhin von dir.** Der Knopf funktioniert, sobald die Datei `live-deploy.yml` auf `main` liegt (GitHub zeigt Workflows erst dann an).
