@@ -117,7 +117,10 @@ function grade(res){
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
   const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
-  fb.innerHTML = esc(msg) + (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + esc(solution) + "</span>") +
+  const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
+  const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
+  fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +
+    (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
     (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);

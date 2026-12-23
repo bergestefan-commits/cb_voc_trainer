@@ -46,6 +46,43 @@ function judge(input, en, english = isEnglish()){
   return "no";
 }
 
+// F56: Zeigt bei „fast richtig“, welche Buchstaben abweichen. Vergleicht die Eingabe zeichenweise
+// (Groß-/Kleinschreibung egal) mit der ähnlichsten Lösung. Ergebnis: { typed, solution }, je eine Liste
+// von Stücken { t: Text, bad: Bool }; bad = falscher oder überzähliger Buchstabe (typed) bzw. fehlender oder
+// falscher Buchstabe (solution). Fehlt ein Buchstabe ganz, steht in typed ein Platzhalter-Stück { t: "", gap: true }.
+// Kein DOM; null, wenn nichts zu vergleichen ist.
+function diffMark(input, en, english = isEnglish()){
+  const a = String(input || "").replace(/\s+/g, " ").trim(); if (!a) return null;
+  const na = norm(a, english);
+  let best = null, bd = 99;
+  for (const x of [en, ...answerParts(en)]) {
+    const raw = String(x || "").replace(/\s+/g, " ").trim(); if (!raw) continue;
+    const d = Math.abs(norm(raw, english).length - na.length) > 3 ? 99 : lev(na, norm(raw, english));
+    if (d < bd) { bd = d; best = raw; }
+  }
+  if (!best) return null;
+  const A = a.toLowerCase(), B = best.toLowerCase(), m = A.length, n = B.length;
+  const d = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (A[i-1] === B[j-1] ? 0 : 1));
+  const T = [], S = [];
+  let i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && d[i][j] === d[i-1][j-1] + (A[i-1] === B[j-1] ? 0 : 1)) {
+      const bad = A[i-1] !== B[j-1];
+      T.push({ t: a[i-1], bad }); S.push({ t: best[j-1], bad }); i--; j--;
+    } else if (i > 0 && d[i][j] === d[i-1][j] + 1) { T.push({ t: a[i-1], bad: true }); i--; }
+    else { T.push({ t: "", bad: true, gap: true }); S.push({ t: best[j-1], bad: true }); j--; }
+  }
+  const merge = list => list.reverse().reduce((out, p) => {
+    const l = out[out.length - 1];
+    if (l && l.bad === p.bad && !l.gap && !p.gap) l.t += p.t; else out.push({ ...p });
+    return out;
+  }, []);
+  return { typed: merge(T), solution: merge(S) };
+}
+
 /* ---------- Multiple Choice (Erkennen) ---------- */
 // Deutsche Bedeutungen eines Eintrags: getrennt an , ; /, ohne Klammern, Satzzeichen und Artikel.
 const ARTICLE = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines) /;
