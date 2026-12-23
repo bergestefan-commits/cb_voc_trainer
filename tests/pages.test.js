@@ -54,3 +54,27 @@ test("Betreiber-Seiten laden parent.js und die Betreiber-Hilfsdatei, Navigations
     assert.ok(html.includes('src="js/operator/common.js"'), h);
   }
 });
+
+// F12: Kinder-App und Verwaltung haben getrennte Anmeldungen (eigener Speicherschlüssel).
+test("F12: nur index.html ist die Kinder-App, alle anderen Seiten teilen die Eltern-Anmeldung", () => {
+  const storeSrc = fs.readFileSync(path.join(root, "js/shared/store.js"), "utf8");
+  const keyFor = (bereich, prefix) => {
+    let opts = null;
+    const ctx = {
+      window: { supabase: { createClient: (u, k, o) => { opts = o; return {}; } }, VOKABELHEFT_CONFIG: { storagePrefix: prefix } },
+      document: { documentElement: { dataset: bereich ? { bereich } : {} }, getElementById: () => null, body: null },
+      localStorage: {}, userKeysToPurge: () => []
+    };
+    vm.runInNewContext(storeSrc, ctx);
+    return opts.auth.storageKey;
+  };
+  assert.equal(keyFor("kinder", "vh."), "vh.auth");
+  assert.equal(keyFor(null, "vh."), "vh.auth.eltern");
+  assert.equal(keyFor("kinder", "vh.test."), "vh.test.auth");
+  assert.equal(keyFor(null, "vh.test."), "vh.test.auth.eltern");
+  for (const p of pages) {
+    const html = fs.readFileSync(path.join(root, p), "utf8");
+    if (!scriptsOf(html).includes("js/shared/store.js")) continue;
+    assert.equal(/<html[^>]*data-bereich="kinder"/.test(html), p === "index.html", p);
+  }
+});
