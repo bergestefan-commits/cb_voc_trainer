@@ -7,8 +7,12 @@ const $ = id => document.getElementById(id);
 const CFG = window.VOKABELHEFT_CONFIG || {};
 // Testumgebung (F40): eigener Speicher-Präfix "vh.test.", live wie bisher "vh.".
 const LSP = CFG.storagePrefix || "vh.";
+// F12: Zwei getrennte Anmeldungen. Die Kinder-App (index.html trägt data-bereich="kinder") nutzt "auth", alle Eltern- und
+// Betreiberseiten samt konto.html und registrieren.html nutzen "auth.eltern". Wer sich auf einem gemeinsamen Gerät in der
+// Verwaltung anmeldet, ist so nicht auch in der Kinder-App angemeldet (und umgekehrt).
+const AUTH_KEY = LSP + (document.documentElement.dataset.bereich === "kinder" ? "auth" : "auth.eltern");
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, storageKey: LSP + "auth" }
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY }
 });
 
 /* ---------- local storage (cache + offline queue) ---------- */
