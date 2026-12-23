@@ -12,7 +12,7 @@
 .ticks{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
 .ticks li{padding-left:1.6em;position:relative}
 .ticks li::before{content:"✓";position:absolute;left:0;color:var(--cover);font-weight:800}
-.card{align-self:center;width:min(100%,360px);background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.demoCard{align-self:center;width:min(100%,360px);background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .cardTag{font-size:.75rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .cardQ{font-family:var(--display);font-size:1.2rem;color:var(--ink);font-weight:800}
 .cardIn{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--sheet)}
