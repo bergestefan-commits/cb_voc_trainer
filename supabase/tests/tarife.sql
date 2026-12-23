@@ -89,7 +89,9 @@ begin
   for i in 1..6 loop insert into public.decks (id, name, lang, lang_name, owner_account) values ('b2-' || i, 'B', 'fr-FR', 'F', acc_b); end loop;
   for i in 1..5 loop perform public.create_rank_group('G' || i); end loop;
   begin perform public.create_rank_group('G6'); raise exception 'FEHLT: sechste Rangliste'; exception when program_limit_exceeded then null; end;
-  if public.use_feature('photo_import')->>'reason' <> 'plan' then raise exception 'Beta ohne Freigabe'; end if;
+  -- F46c: Foto-Import ist im Beta-Tarif enthalten (10 je Monat, migration-foto-beta.sql, auch in schema.sql); Beispielsätze nur mit Freigabe
+  if not (public.use_feature('photo_import')->>'ok')::boolean then raise exception 'Beta: Foto-Import fehlt'; end if;
+  if public.use_feature('example_sentences')->>'reason' <> 'plan' then raise exception 'Beta ohne Freigabe'; end if;
   -- Teilen ist nie begrenzt
   if public.share_deck_with_code('b2-1', code_a) <> 'ok' then raise exception 'Teilen an Gratis-Konto muss gehen'; end if;
   reset role;

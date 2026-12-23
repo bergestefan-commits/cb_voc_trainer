@@ -2213,6 +2213,10 @@ drop trigger if exists practice_days_plausibel_trg on public.practice_days;
 create trigger practice_days_plausibel_trg before insert or update on public.practice_days
   for each row execute function public.practice_days_plausibel();
 
+-- ========== Foto-Import für alle Beta-Konten (identisch mit migration-foto-beta.sql, F46c) ==========
+update public.plan_limits set value = 10, period = 'month'
+ where plan = 'beta' and key = 'photo_import' and value = 0;
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;
