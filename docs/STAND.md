@@ -1156,3 +1156,9 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - Keine Preise: Abschnitt `#preise` bleibt versteckt, solange `PRICES` `null` ist. FAQ: „In der Beta kostet die App nichts, und in die Beta kommst du nur mit Einladung. Bevor etwas Geld kostet, sagen wir es hier und per Mail an alle Konten.“
 - `noindex`. Foto-Import steht ohne Mengenangabe und mit „in der Beta schalten wir das auf Anfrage frei“, weil Konten mit Tarif `beta` ihn nur per Freigabe nutzen können (`plan_limits`: beta photo_import 0).
 - Keine Migration, keine Function. Tests: `startState`, Abgleich `start.html`/`brand.js`, Root und Manifest unverändert.
+
+## F46c: Foto-Import für alle Beta-Konten (0.68.0)
+
+- Migration `migration-foto-beta.sql` (letzte Zeile in `supabase/deploy/manifest.txt`, Block auch in `schema.sql`): `plan_limits` für `beta` / `photo_import` von 0 auf 30 je Monat, nur wenn noch 0. Ändern ohne Deploy per `update`. Einzelfreigaben (`account_features`) gelten weiter, ohne Kontingent. Die Notbremse `photo_enabled` gilt für alle. Das Tagesbudget `free_ai_daily_max` gilt nur für `free`, nicht für `beta`.
+- Datenschutzerklärung: KI-Absatz nennt jetzt den Tarif (Beta: Foto auslesen) statt nur die Freigabe. `PRIVACY_VERSION` blieb 2026-12-23 (gleicher Tag).
+- Startseite: Zusatz „auf Anfrage frei“ entfällt.

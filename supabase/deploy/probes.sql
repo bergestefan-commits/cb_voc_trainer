@@ -24,4 +24,5 @@ union all select 'migration-betreiber.sql', to_regclass('public.account_features
 union all select 'migration-starter-schutz.sql', exists(select 1 from pg_proc where proname='decks_guard' and pronamespace='public'::regnamespace and prosrc like '%Starter-Sets verwaltet%')
 union all select 'migration-tarife.sql', to_regclass('public.plan_limits') is not null
 union all select 'migration-offene-registrierung.sql', to_regclass('public.daily_counter') is not null and to_regclass('public.blocked_domains') is not null
+union all select 'migration-foto-beta.sql', exists(select 1 from public.plan_limits where plan='beta' and key='photo_import' and coalesce(value,1) <> 0)
 union all select 'migration-ranglisten-grenzen.sql', exists(select 1 from pg_trigger where tgname='deck_days_plausibel_trg' and not tgisinternal);
