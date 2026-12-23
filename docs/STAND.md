@@ -779,7 +779,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 ### Sicherheit und Datenschutz
 
 32. PINs sind kurz (seit F25 6 bis 8 Ziffern, zu leichte werden abgelehnt); Schutz gegen Durchprobieren kommt nur aus dem Standard-Rate-Limit von Supabase Auth. Offen: Der Server nimmt bei Eltern auch 6 statt 8 Zeichen an (vor F46 neu bewerten).
-33. Die Edge Function erlaubt CORS von jedem Ursprung (geschützt ist sie über den Admin-Check).
+33. ~~Die Edge Function erlaubt CORS von jedem Ursprung.~~ **✓ F13:** Die vier Browser-Functions antworten nur auf Anfragen der eigenen Adresse (`_shared/cors.ts`). CORS schützt nur vor fremden Webseiten im Browser; der eigentliche Schutz bleibt Anmeldung, Rollenprüfung, Kontingent und Notbremse.
 
 ### Veraltete Texte und Altlasten
 
@@ -1136,3 +1136,9 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - **Nie ablehnen:** Ein Fehler würde den Upload der ganzen Warteschlange eines ehrlichen Kindes blockieren. Vorhandene Werte werden nie verkleinert (`greatest` mit dem alten Wert). Ohne angemeldete Person (SQL Editor, Migrationen, service_role) wird nichts geprüft.
 - Zahlen in `rules.js` (`POINTS_MAX_PER_ANSWER`, `DAY_ANSWERS_MAX`, `DAY_WINDOW_PAST`) und in der Migration; `tests/rules.test.js` prüft, dass sie übereinstimmen und dass kein Punktwert in `POINTS` die Grenze übersteigt. Test der Datenbank: `supabase/tests/ranglisten-grenzen.sql`.
 - Grenze der Maßnahme: Wer schummelt, kommt auf bis zu 30 000 Punkte je Tag und Set. Eine echte Serverberechnung (Stufe 2) wäre ein Umbau der Offline-Logik und ist nicht geplant.
+
+## F13: Functions nur von der eigenen Domain
+
+- `supabase/functions/_shared/cors.ts`: `withCors(handler)` beantwortet OPTIONS und setzt auf jede Antwort die CORS-Header. `Access-Control-Allow-Origin` bekommt nur ein Origin aus der Liste: `https://vokabeltrainer.stefanberge.com`, `http://localhost:8001`, `http://127.0.0.1:8001`, dazu das optionale Secret `ALLOWED_ORIGINS` (kommagetrennt). `github.io` steht nicht drin, weil es nur weiterleitet.
+- Genutzt von `personen`, `vokabeln-foto`, `vokabeln-saetze`, `vokabeln-set`. `konten-aufraeumen` (Cron) braucht kein CORS.
+- Keine Migration, keine Änderung an App-Dateien. Test: `supabase/tests/cors.test.ts`.

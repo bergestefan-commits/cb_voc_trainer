@@ -8,14 +8,10 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { withCors } from "../_shared/cors.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 // Dieselben Grenzen wie WS_* in js/shared/rules.js
 const MAX_WORDS = 60, MAX_UNITS = 8, EXAMPLE_MAX = 200, TEXT_MAX = 100;
@@ -155,8 +151,7 @@ async function ask(model: string, sys: string, user: string, schema: unknown) {
 }
 class Fail extends Error { constructor(m: string, public status: number) { super(m); } }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+Deno.serve(withCors(async (req) => {
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
   // Nur der Betreiber darf die (kostenpflichtige) Auswertung auslösen.
@@ -225,4 +220,4 @@ Ist alles in Ordnung, gib eine leere Liste zurück. Keine Stilfragen, keine Lob-
     }
     return json({ error: "Auswertung fehlgeschlagen." }, 500);
   }
-});
+}));

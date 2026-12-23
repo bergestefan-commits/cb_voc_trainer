@@ -13,15 +13,11 @@
 // Antwort: { ok: true, ... } oder { error: "Text" } mit passendem Status.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { withCors } from "../_shared/cors.ts";
 import { kontoGanzLoeschen } from "../_shared/konto.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 // MAX_KINDER gilt nur ohne Tarif-Migration; sonst zählt plan_limits. Gleiche Werte wie in js/shared/rules.js (MAX_KINDER, usernameOk, pinOk). Bei Änderungen beide anpassen.
 const MAX_KINDER = 6;
@@ -41,8 +37,7 @@ const PIN_HINT = "Die PIN muss aus 6 bis 8 Ziffern bestehen.";
 const PIN_WEAK_HINT = "Diese PIN ist zu leicht zu erraten. Nimm bitte eine andere.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+Deno.serve(withCors(async (req) => {
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
   const url = Deno.env.get("SUPABASE_URL")!;
@@ -227,4 +222,4 @@ Deno.serve(async (req) => {
   }
 
   return json({ error: "Unbekannte Aktion." }, 400);
-});
+}));
