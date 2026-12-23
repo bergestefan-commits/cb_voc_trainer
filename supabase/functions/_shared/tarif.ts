@@ -11,6 +11,8 @@ export type Reservation =
 export async function reserveFeature(sb: any, feature: string, model: string): Promise<Reservation> {
   const { data, error } = await sb.rpc("use_feature", { p_feature: feature, p_model: model });
   if (error) console.error("use_feature fehlgeschlagen (migration-tarife.sql nicht ausgeführt?)", error.message);
+  // F46b: gemeinsames Tagesbudget aller Gratis-Konten (Trigger ai_usage_free_budget)
+  if (error?.code === "VH002") return { ok: false, status: 429, body: { error: "Für heute sind alle Gratis-Versuche vergeben. Versuch es morgen wieder.", code: "budget" } };
   if (error || !data?.ok) {
     if (data?.reason === "quota") {
       const when = data.period === "total" ? "Alle " + data.limit + " Versuche deines Tarifs sind aufgebraucht."

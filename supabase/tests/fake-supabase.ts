@@ -1,7 +1,7 @@
 // Minimaler Ersatz für @supabase/supabase-js, nur für supabase/tests/personen.test.ts (Edge Function "personen").
 // Tokens haben die Form "Bearer tok-<uid>"; alles andere ist nicht angemeldet.
 export type Profile = { id: string; username: string; display_name: string; role: string; account_id: string; is_operator?: boolean };
-export const db = { inactive: [] as { account_id: string; last_activity: string | null; notice_at: string | null }[], emails: {} as Record<string, string>, tables: {} as Record<string, Record<string, unknown>[]>, settings: {} as Record<string, unknown>, accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
+export const db = { unconfirmed: [] as { account_id: string }[], inactive: [] as { account_id: string; last_activity: string | null; notice_at: string | null }[], emails: {} as Record<string, string>, tables: {} as Record<string, Record<string, unknown>[]>, settings: {} as Record<string, unknown>, accounts: [] as { id: string; type: string }[], profiles: [] as Profile[], users: [] as { id: string; email: string; password: string; app_metadata: unknown; user_metadata: unknown }[], seq: 0, decks: [] as { id: string; owner_account: string; visibility: string }[], shares: [] as { deck_id: string; account_id: string }[], blockDelete: [] as string[], pending: [] as { email: string; nonce: string; account_id: string }[], createError: null as null | { message: string; status?: number; code?: string } };
 
 function query(rows: Record<string, unknown>[]) {
   let list = rows.slice(); let head = false; let count = false; let rng: [number, number] | null = null;
@@ -56,9 +56,12 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
     },
     // is_admin() für vokabeln-set/-saetze/-foto: Betreiber ist, wer ein Profil mit is_operator hat
     rpc: (name: string, args: Record<string, unknown> = {}) => {
-      if (rpcs[name]) return Promise.resolve({ data: rpcs[name](args), error: null });
+      if (rpcs[name]) {   // wirft die Antwort, kommt sie wie ein Datenbankfehler zurück
+        try { return Promise.resolve({ data: rpcs[name](args), error: null }); } catch (e) { return Promise.resolve({ data: null, error: e as { message: string; code?: string } }); }
+      }
       const m = /^bearer tok-(.+)$/i.exec(header ?? ""); const u = m && db.profiles.find((p) => p.id === m[1]);
       if (name === "inactive_accounts") return Promise.resolve({ data: db.inactive, error: null });   // F44b
+      if (name === "unconfirmed_signups") return Promise.resolve({ data: db.unconfirmed, error: null });   // F46b
       return Promise.resolve(name === "is_admin" ? { data: !!(u && u.is_operator), error: null } : { data: null, error: { message: "unbekannt" } });
     },
     from: (t: string) => t === "accounts" || t === "decks" ? {

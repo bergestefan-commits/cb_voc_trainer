@@ -1,8 +1,8 @@
-// Vokabelheft – Betreiber, Seite "System" (betreiber-system.html, F69c, F47): Claude-Modell je KI-Funktion, Foto-Schalter, Ranglisten-Moderation.
+// Vokabelheft – Betreiber, Seite "System" (betreiber-system.html, F69c, F47): Claude-Modell je KI-Funktion, Foto-Schalter, offene Registrierung (F46b), Ranglisten-Moderation.
 // Braucht vorher: js/shared/parent.js und js/operator/common.js.
 
 function loadError(msg){ $("modelMsg").textContent = msg; }
-async function pageLoaded(){ await renderModels(); await renderPhoto(); await renderGroups(); }
+async function pageLoaded(){ await renderModels(); await renderPhoto(); await renderSignup(); await renderGroups(); }
 
 /* ---------- Foto-Schalter (F47) ---------- */
 async function renderPhoto(){
@@ -15,6 +15,35 @@ $("photoOn").onchange = async e => {
   const cb = e.target, { error } = await sb.from("app_settings").update({ photo_enabled: cb.checked }).eq("id", true);
   if (error) { cb.checked = !cb.checked; $("photoMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
   $("photoMsg").textContent = cb.checked ? "Foto auslesen ist wieder erlaubt." : "Foto auslesen ist abgeschaltet.";
+};
+
+/* ---------- Offene Registrierung (F46b) ---------- */
+async function renderSignup(){
+  const r = await sb.from("app_settings").select("open_signup,open_signup_daily_max,free_ai_daily_max").eq("id", true).maybeSingle();
+  if (r.error || !r.data) {
+    $("signupForm").querySelector("button").disabled = true;
+    $("signupMsg").textContent = "Konnte nicht geladen werden: " + (r.error ? r.error.message : "keine Einstellungen") +
+      (r.error && r.error.code === "42703" ? " Führe zuerst migration-offene-registrierung.sql aus." : "");
+    return;
+  }
+  $("openSignup").checked = !!r.data.open_signup;
+  $("signupMax").value = r.data.open_signup_daily_max;
+  $("aiMax").value = r.data.free_ai_daily_max;
+  const c = await sb.from("daily_counter").select("kind,n").eq("day", todayBerlin());
+  if (c.error) return;
+  const n = kind => ((c.data || []).find(x => x.kind === kind) || {}).n || 0;
+  $("signupToday").textContent = "Heute: " + n("signup") + " neue offene Konten, " + n("free_ai") + " Gratis-KI-Versuche.";
+}
+// Die Datenbank zählt nach deutscher Zeit
+const todayBerlin = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+$("signupForm").onsubmit = async e => {
+  e.preventDefault();
+  const num = id => { const v = Number($(id).value); return Number.isInteger(v) && v >= 0 && v <= 10000 ? v : null; };
+  const max = num("signupMax"), ai = num("aiMax");
+  if (max === null || ai === null) { $("signupMsg").textContent = "Bitte ganze Zahlen von 0 bis 10000."; return; }
+  const open = $("openSignup").checked;
+  const { error } = await sb.from("app_settings").update({ open_signup: open, open_signup_daily_max: max, free_ai_daily_max: ai }).eq("id", true);
+  $("signupMsg").textContent = error ? "Konnte nicht speichern: " + error.message : "Gespeichert. Die offene Registrierung ist " + (open ? "an." : "aus.");
 };
 
 /* ---------- Ranglisten-Moderation (F47) ---------- */
