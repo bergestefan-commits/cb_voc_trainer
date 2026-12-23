@@ -9,7 +9,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/app/synonyms.js", "js/app/check.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors, judge, answerParts, foreignAlts })`, ctx);
+const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors, judge, answerParts, foreignAlts, diffMark })`, ctx);
 
 const overlap = (a, b) => { const s = new Set(C.senses(a)); return C.senses(b).some(m => s.has(m)); };
 const W = (id, en, de) => ({ id, en, de });
@@ -134,3 +134,24 @@ test("Ablenker: gleiches Fremdwort zählt auch über Komma", () => {
   const pick = C.pickDistractors(w, [[W("b", "large", "breit"), W("c", "small", "klein")]], 3, true);
   assert.equal(ids(pick), "c");
 });
+
+/* ---------- diffMark (F56): Fehler im getippten Wort markieren ---------- */
+const flat = list => list.map(p => (p.gap ? "_" : p.bad ? "[" + p.t + "]" : p.t)).join("");
+test("diffMark: falscher Buchstabe wird in Eingabe und Lösung markiert", () => {
+  const d = C.diffMark("Mondey", "Monday", true);
+  assert.equal(flat(d.typed), "Mond[e]y")
+  assert.equal(flat(d.solution), "Mond[a]y");
+});
+test("diffMark: fehlender Buchstabe zeigt Lücke und markiert die Lösung", () => {
+  const d = C.diffMark("freind", "friend", true);
+  assert.ok(d.typed.some(p => p.bad) && d.solution.some(p => p.bad));
+  const e = C.diffMark("bautiful", "beautiful", true);
+  assert.equal(flat(e.typed), "b_autiful");
+  assert.equal(flat(e.solution), "b[e]autiful");
+});
+test("diffMark: überzähliger Buchstabe, Großschreibung egal, wählt ähnlichste Alternative", () => {
+  assert.equal(flat(C.diffMark("hause", "house", true).typed), "h[a]use");
+  assert.equal(flat(C.diffMark("House", "house", true).typed), "House");
+  assert.equal(flat(C.diffMark("larg", "big / large", true).solution), "larg[e]");
+});
+test("diffMark: leere Eingabe gibt null", () => { assert.equal(C.diffMark("  ", "house", true), null); });

@@ -1202,3 +1202,9 @@ Neue freiwillige Übungsrunde auf dem Reiter „Üben“: Das Gerät spricht ein
 | Speicherung | Punkte und Wörter in `deck_days`; `practice_days` bleibt unberührt. Keine Migration, keine Function |
 | Tagesdeckel | nur lokal je Gerät gezählt (`u.<uid>.dictday`). Auf mehreren Geräten greift der Deckel je Gerät; die F28-Grenzen (höchstens 15 Punkte je Antwort, 2000 Antworten je Tag und Set) bleiben die Obergrenze, 8 Punkte je Antwort liegen darunter |
 | Tests | `tests/rules.test.js`: Punkte und Deckel, Übungsrunde und Rundenpunkte, Kartenauswahl (178 Tests insgesamt) |
+
+## F56: Fehler im getippten Wort markieren (0.72.0)
+
+- Bei „Fast!“ (Abrufen und Hör-Diktat) zeigt die Rückmeldung zusätzlich „Du hast geschrieben: …“ mit markierten Abweichungen (falscher oder überzähliger Buchstabe rot unterlegt, fehlender Buchstabe als roter Strich) und darunter die Lösung mit den betroffenen Buchstaben markiert.
+- `diffMark(input, en, english)` in `js/app/check.js` (kein DOM, getestet in `tests/check.test.js`): wählt die ähnlichste Alternative, vergleicht zeichenweise (Groß-/Kleinschreibung egal), liefert Stücke `{t, bad, gap}`.
+- Bewertung, Stufen und Punkte unverändert. Bei „Nicht ganz“ keine Markierung (zu weit weg). Keine Migration.
