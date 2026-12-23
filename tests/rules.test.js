@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
+  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
@@ -904,4 +904,63 @@ test("F51: Diktat-Runde hat höchstens DICT_ROUND Karten, bevorzugt niedrige Stu
   assert.ok(cards.every(c => c.dir === "dictate" && c.rep === 0));
   assert.ok(cards.every(c => box(c.w) === 1));
   assert.equal(R.dictCardsOf(pool.slice(0, 3), box, Math.random).length, 3);
+});
+
+test("F91b: puzzleTokens zerlegt einen Satz, Satzzeichen am Ende bleibt fest, zu kurz oder zu lang gibt null", () => {
+  same(R.puzzleTokens("I'm from Greenwich."), { tokens: ["I'm", "from", "Greenwich"], end: "." });
+  same(R.puzzleTokens("  Where   are you, Tom?  "), { tokens: ["Where", "are", "you,", "Tom"], end: "?" });
+  same(R.puzzleTokens("Wow it is cold!!"), { tokens: ["Wow", "it", "is", "cold"], end: "!!" });
+  same(R.puzzleTokens("We like cats"), { tokens: ["We", "like", "cats"], end: "" });
+  assert.equal(R.puzzleTokens("Hello there."), null);
+  assert.equal(R.puzzleTokens(""), null);
+  assert.equal(R.puzzleTokens(null), null);
+  assert.equal(R.puzzleTokens("one two three four five six seven eight nine ten."), null);
+  assert.ok(R.puzzleTokens("one two three four five six seven eight nine."));
+});
+test("F91b: puzzleOk braucht Satz im passenden Umfang und eine Übersetzung", () => {
+  assert.equal(R.puzzleOk({ example: "I like cats.", example_de: "Ich mag Katzen." }), true);
+  assert.equal(R.puzzleOk({ example: "I like cats.", example_de: " " }), false);
+  assert.equal(R.puzzleOk({ example: "I like cats." }), false);
+  assert.equal(R.puzzleOk({ example_de: "Ich mag Katzen." }), false);
+  assert.equal(R.puzzleOk({ example: "Hi there.", example_de: "Hallo." }), false);
+});
+test("F91b: puzzleOrder mischt, nie schon die richtige Reihenfolge, auch bei festem Zufall", () => {
+  const t = ["I", "like", "cats"];
+  for (const r of [() => 0, () => 0.999, () => 0.5, Math.random]) {
+    const o = R.puzzleOrder(t, r);
+    assert.deepEqual([...o].sort(), [0, 1, 2]);
+    assert.notDeepEqual(Array.from(o), [0, 1, 2]);
+  }
+  // lauter gleiche Wörter: es gibt keine andere Reihenfolge, die Funktion liefert trotzdem eine Permutation
+  assert.equal(R.puzzleOrder(["a", "a", "a"], Math.random).length, 3);
+});
+test("F91b: puzzleJudge: richtig, fast (eine Karte am falschen Platz), falsch", () => {
+  const t = ["I'm", "from", "Greenwich"];
+  assert.equal(R.puzzleJudge(["I'm", "from", "Greenwich"], t).res, "ok");
+  const near = R.puzzleJudge(["I'm", "Greenwich", "from"], t);
+  assert.equal(near.res, "near"); same(near.wrong, [1, 2]);
+  assert.equal(R.puzzleJudge(["from", "I'm", "Greenwich"], t).res, "near");
+  assert.equal(R.puzzleJudge(["Greenwich", "from", "I'm"], t).res, "no");
+  // eine Karte weit verschoben ist noch "fast"
+  assert.equal(R.puzzleJudge(["b", "c", "d", "a"], ["a", "b", "c", "d"]).res, "near");
+  assert.equal(R.puzzleJudge(["c", "d", "a", "b"], ["a", "b", "c", "d"]).res, "no");
+  // gleiche Wörter sind austauschbar
+  assert.equal(R.puzzleJudge(["a", "b", "a"], ["a", "b", "a"]).res, "ok");
+});
+test("F91b: Puzzle gibt 8/4/0 Punkte nur für die ersten PUZZLE_POINTS_DAY Sätze, ist Übung, Rundenpunkte aus pts", () => {
+  assert.equal(R.puzzlePoints("ok", 0), 8); assert.equal(R.puzzlePoints("near", 0), 4); assert.equal(R.puzzlePoints("no", 0), 0);
+  assert.equal(R.puzzlePoints("ok", R.PUZZLE_POINTS_DAY - 1), 8); assert.equal(R.puzzlePoints("ok", R.PUZZLE_POINTS_DAY), 0);
+  assert.ok(R.puzzlePoints("ok", 0) <= R.POINTS_MAX_PER_ANSWER);
+  assert.equal(R.isPractice("puzzle"), true);
+  same(R.roundSummary("puzzle", [{ dir: "puzzle", res: "ok", pts: 8 }, { dir: "puzzle", res: "near", pts: 4 }], false), { words: 12, bonus: 0, total: 12 });
+  assert.equal(R.dayTaskAfterRound("puzzle", 6, day(0, 0, 0), NOTHING), null);
+});
+test("F91b: Puzzle-Runde nimmt nur passende Wörter, höchstens PUZZLE_ROUND, bevorzugt niedrige Stufen, Richtung puzzle", () => {
+  const pool = Array.from({ length: 20 }, (_, i) => ({ id: "w" + i, example: "I like cats " + i + ".", example_de: i === 3 ? "" : "Ich mag Katzen." }));
+  pool.push({ id: "short", example: "Hi.", example_de: "Hallo." });
+  const box = w => Number(w.id.slice(1)) < 10 ? 1 : 6;
+  const cards = R.puzzleCardsOf(pool, box, () => 0.5);
+  assert.equal(cards.length, R.PUZZLE_ROUND);
+  assert.ok(cards.every(c => c.dir === "puzzle" && c.rep === 0 && c.w.id !== "w3" && c.w.id !== "short" && box(c.w) === 1));
+  assert.equal(R.puzzleCardsOf(pool.slice(0, 2), box, Math.random).length, 2);
 });

@@ -182,6 +182,10 @@ function helpHtml(inOverlay){
       "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
       "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
       "<p>Deine Stufen ändern sich nicht. Für die ersten " + DICT_POINTS_DAY + " Antworten am Tag gibt es Punkte: " + POINTS.dictate.ok + " für richtig, " + POINTS.dictate.near + " für fast richtig.</p>"),
+    sec("puzzle", "🧩", "Satz-Puzzle",
+      "<p>Du liest einen Satz auf Deutsch und legst den Satz in der Fremdsprache aus Wortkarten zusammen. Tippe die Karten in der richtigen Reihenfolge an. Tippst du eine gelegte Karte an, geht sie zurück. Eine Runde hat höchstens " + PUZZLE_ROUND + " Sätze.</p>" +
+      "<p>Liegt nur eine Karte falsch, heißt das „Fast“. Danach siehst du den Satz und kannst ihn dir anhören.</p>" +
+      "<p>Deine Stufen ändern sich nicht. Für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag gibt es Punkte: " + POINTS.puzzle.ok + " für richtig, " + POINTS.puzzle.near + " für fast richtig.</p>"),
     sec("streak", FLAME_SVG, "Flamme und Serie",
       "<p>Die Zahl neben der Flamme zeigt, wie viele Tage hintereinander du deine Tagesaufgabe geschafft hast.</p>" +
       "<p>Hast du sie heute geschafft, leuchtet die Flamme. Bis Mitternacht hast du Zeit.</p>" +
@@ -311,6 +315,12 @@ function renderHome(){
     : none ? "Wähle mindestens eine Unit."
     : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
     : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Das ändert deine Stufen nicht, gibt aber für die ersten " + DICT_POINTS_DAY + " Antworten am Tag Punkte.";
+  // Satz-Puzzle (F91b): nur sichtbar, wenn genug Sätze mit deutscher Übersetzung zu eingeführten Wörtern da sind
+  const puzzleN = freePool().filter(puzzleOk).length;
+  $("puzzleFree").hidden = none || puzzleN < PUZZLE_MIN_SENTENCES;
+  $("startPuzzle").disabled = puzzleN < PUZZLE_MIN_SENTENCES;
+  $("puzzleNote").textContent = "Du siehst einen deutschen Satz und legst den Satz auf " + curDeck().lang_name + " aus Wortkarten zusammen. Höchstens " + PUZZLE_ROUND +
+    " Sätze pro Runde. Das ändert deine Stufen nicht, gibt aber für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag Punkte.";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;

@@ -140,6 +140,11 @@
       <button class="btn ghost" id="startDict">Hör-Diktat</button>
       <div class="note" id="dictNote"></div>
     </div>
+    <div class="free" id="puzzleFree" hidden>
+      <div class="label">Satz-Puzzle</div>
+      <button class="btn ghost" id="startPuzzle">Satz-Puzzle</button>
+      <div class="note" id="puzzleNote"></div>
+    </div>
     <div class="free">
       <div class="label">Meine schwierigen Wörter</div>
       <button class="btn ghost" id="startHard">Schwierige Wörter üben</button>
@@ -171,6 +176,15 @@
           <button class="btn ghost" type="button" id="skip">Weiß ich nicht</button>
         </div>
       </form>
+      <div id="puzzleArea" hidden>
+        <div class="puzzleLine" id="puzzleLine" aria-label="Dein Satz" aria-live="polite"></div>
+        <div class="puzzlePool" id="puzzlePool" role="group" aria-label="Wortkarten"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" type="button" id="puzzleCheck" disabled>Prüfen</button>
+          <button class="btn ghost" type="button" id="puzzleReset">Zurücklegen</button>
+          <button class="btn ghost" type="button" id="puzzleSkip">Weiß ich nicht</button>
+        </div>
+      </div>
       <div id="mcBox" hidden>
         <div class="choices" id="choices" role="group" aria-label="Antworten"></div>
         <button class="btn ghost" type="button" id="mcSkip" style="margin-top:10px">Weiß ich nicht</button>

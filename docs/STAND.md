@@ -1221,3 +1221,18 @@ Vorarbeit für das Satz-Puzzle (F91b): Das Kind soll den deutschen Satz sehen un
 - **Kinder-App:** lädt `example_de`; die Wörterliste zeigt die Übersetzung unter dem Satz. Sonst keine Änderung (das Puzzle folgt mit F91b).
 - **Tests:** `tests/werkstatt.test.js` (Übersetzung in `wsCheck`/`wsRows`), `supabase/tests/tarife.test.ts` (Modus „uebersetzen“; Deno ist hier nicht gelaufen).
 
+## F91b: Satz-Puzzle (0.74.0)
+
+Neue freiwillige Übungsrunde auf dem Reiter „Üben“, aufbauend auf F91a (deutsche Übersetzung der Beispielsätze): Das Kind liest den deutschen Satz (`example_de`) und legt den Satz der Fremdsprache (`example`) aus gemischten Wortkarten zusammen.
+
+| Thema | Festlegung |
+|---|---|
+| Sätze | Wörter der gewählten Units, die das Kind schon kennt (`freePool()`), mit Satz **und** Übersetzung, Satz mit 3 bis 9 Wörtern (`puzzleOk`, `puzzleTokens`). Der Knopf erscheint erst ab `PUZZLE_MIN_SENTENCES` = 5 solchen Sätzen, sonst bleibt der Block ganz weg (auch ohne Migration F91a) |
+| Runde | `PUZZLE_ROUND` = 6 Sätze, gewichteter Zufall wie beim Diktat (niedrige Schreib-Stufe öfter) |
+| Karten | Antippen legt die Karte in die Zeile, Antippen einer gelegten Karte nimmt sie zurück, „Zurücklegen“ leert die Zeile, „Prüfen“ erst wenn alle liegen, „Weiß ich nicht“. Satzzeichen am Ende steht fest (`end`), Kommas bleiben am Wort. Kein Ziehen (iPad). Gemischt, nie schon richtig (`puzzleOrder`) |
+| Bewertung | `puzzleJudge`: richtig = genau der Satz (gleiche Wörter sind austauschbar); „fast“ = eine einzige Karte am falschen Platz (LCS = n−1, z. B. zwei Nachbarn vertauscht); sonst falsch. Richtige Karten grün, falsche rot, darunter der Satz. Hinweis bei „fast“ neutral: „Fast! So steht der Satz hier:“ (keine Aussage, ob die eigene Reihenfolge auch möglich wäre). Nach der Antwort „Satz anhören“ |
+| Punkte | 8 / 4 / 0 (`POINTS.puzzle`), nur für die ersten `PUZZLE_POINTS_DAY` = 6 Sätze je Tag und Set (lokal, `u.<uid>.puzzleday`), Wiederholungen am Rundenende (falsch oder fast, wie beim Diktat) geben nichts |
+| Stufen | keine Wirkung auf den Karteikasten, kein Weg (a) oder (b); die Antworten zählen für Weg (c). Punkte und Wörter nur in `deck_days` (`addDeckPoints`), Grenzen von F28 passen |
+| Keine Migration | nutzt nur `example` und `example_de` (F91a) |
+| Tests | `tests/rules.test.js` (6 neue Fälle: Zerlegen, Eignung, Mischen, Bewertung, Punkte/Übung, Kartenauswahl). Durchgeklickt mit Playwright und Fake-Supabase: richtig, fast, falsch, „Weiß ich nicht“, Karte zurücknehmen, Punkte 28 für 3×richtig + 1×fast, Block fehlt ohne Spalte |
+

@@ -18,6 +18,7 @@ function pickRound(kind, dir){
   if (kind === "new") { const pool = newPool();   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde
     return pool.slice(0, newRoundSize(newLeft(), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   if (kind === "dictate") return dictCardsOf(freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "puzzle") return puzzleCardsOf(freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
   const pool = freePool();
@@ -37,21 +38,30 @@ $("startNew").onclick = () => start("new");
 $("startFree").onclick = () => start("free");
 $("startHard").onclick = () => start("hard");
 $("startDict").onclick = () => start("dictate");
+$("startPuzzle").onclick = () => start("puzzle");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "dictate" ? "Hör-Diktat" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("example").hidden = true; $("exampleSpeak").hidden = true;
-  $("writeForm").hidden = true; $("mcBox").hidden = true;
-  S.answered = false;
+  $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
+  S.answered = false; S.puzzle = null;
   $("speakSlow").hidden = true;
-  if (c.dir === "dictate") {
+  if (c.dir === "puzzle") {
+    // Satz-Puzzle (F91b): deutschen Satz lesen, den Satz der Fremdsprache aus Wortkarten legen
+    $("cardLabel").textContent = "Setz den Satz auf " + curDeck().lang_name + " zusammen.";
+    $("prompt").textContent = w.example_de;
+    $("speak").hidden = true;
+    const t = puzzleTokens(w.example);
+    S.puzzle = { tokens: t.tokens, end: t.end, order: puzzleOrder(t.tokens, Math.random), placed: [] };
+    $("puzzleArea").hidden = false; paintPuzzle();
+  } else if (c.dir === "dictate") {
     // Hör-Diktat (F51): Fremdwort hören und tippen, das Deutsche erscheint erst nach der Antwort
     $("cardLabel").textContent = "Hör gut zu und schreib das Wort auf " + curDeck().lang_name + ".";
     $("prompt").textContent = "🔊";
@@ -90,11 +100,46 @@ function renderCard(){
 }
 // F57: Beispielsatz zeigen, wenn exampleVisible (rules.js) es erlaubt; ohne Satz bleibt alles wie vorher
 function showExample(c, answered){
+  if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
   const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
   if (on) $("example").textContent = c.w.example;
   $("exampleSpeak").hidden = !on || !canSpeak;
 }
+// F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
+function paintPuzzle(result){
+  const P = S.puzzle, line = $("puzzleLine"), pool = $("puzzlePool");
+  line.innerHTML = ""; pool.innerHTML = "";
+  P.placed.forEach((slot, pos) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[P.order[slot]];
+    if (result) { b.disabled = true; b.classList.add(result.wrong.includes(pos) ? "wrong" : "right"); }
+    else b.onclick = () => { if (S.answered) return; P.placed.splice(pos, 1); paintPuzzle(); };
+    line.append(b);
+  });
+  if (P.end) { const e = document.createElement("span"); e.className = "puzzleEnd"; e.textContent = P.end; line.append(e); }
+  P.order.forEach((tokenIdx, slot) => {
+    if (P.placed.includes(slot)) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[tokenIdx];
+    b.disabled = !!result;
+    b.onclick = () => { if (S.answered) return; P.placed.push(slot); paintPuzzle(); };
+    pool.append(b);
+  });
+  $("puzzleCheck").disabled = !!result || P.placed.length < P.tokens.length;
+  $("puzzleReset").disabled = !!result || !P.placed.length;
+  $("puzzleSkip").disabled = !!result;
+}
+$("puzzleReset").onclick = () => { if (S.answered || !S.puzzle) return; S.puzzle.placed = []; paintPuzzle(); };
+$("puzzleCheck").onclick = () => {
+  if (S.answered || !S.puzzle || S.puzzle.placed.length < S.puzzle.tokens.length) return;
+  const P = S.puzzle, placedTokens = P.placed.map(slot => P.tokens[P.order[slot]]);
+  const j = puzzleJudge(placedTokens, P.tokens);
+  grade(j.res, j);
+};
+$("puzzleSkip").onclick = () => {
+  if (S.answered || !S.puzzle) return;
+  const P = S.puzzle; P.placed = P.order.map((_, slot) => slot);   // alle Karten in den Platz, die Lösung zeigt der Hinweis
+  grade("no", { res: "no", wrong: P.placed.map((_, i) => i), skipped: true });
+};
 function markChoices(chosen){
   for (const b of $("choices").children) {
     b.disabled = true;
@@ -109,9 +154,21 @@ $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
 $("skip").onclick = () => { if (!S.answered) grade("no"); };
 $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
-function grade(res){
+function grade(res, puz){
   const c = S.round[S.i], w = c.w;
   S.answered = true;
+  if (c.dir === "puzzle") {
+    // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
+    const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
+    paintPuzzle(puz);
+    const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
+    const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! So steht der Satz hier:" : "Nicht ganz. So heißt der Satz:";
+    fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
+    $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
+    showExample(c, true);
+    record(c, res);
+    return;
+  }
   $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
@@ -147,6 +204,7 @@ function record(c, res){
   const r0 = { w, dir, res };
   S.results.push(r0);
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
+  if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
   if (scored) {
     if (S.kind === "new") markIntroduced(w.id);
     const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 };
@@ -187,6 +245,7 @@ function finish(){
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
      S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." :
+     S.kind === "puzzle" ? "<br>Das Satz-Puzzle verändert deine Stufen nicht. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Hör-Diktat verändert deine Stufen nicht. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
@@ -194,7 +253,7 @@ function finish(){
   checkDayAfterRound(S.kind, S.results.length);
   const after = starsByUnit();
   const gained = Object.keys(after).filter(u => after[u] > (S.starsBefore[u] || 0));
-  const newBadges = isPractice(S.kind) && S.kind !== "dictate" ? [] : checkBadges();
+  const newBadges = isPractice(S.kind) && !POINT_PRACTICE.includes(S.kind) ? [] : checkBadges();
   const lvl = levelOf(totalPoints()), lvlUp = lvl > S.levelBefore;
   // Joker für den Levelaufstieg: "+1 Joker", oder der Vorrat war schon voll.
   const jokerGain = Math.max(0, jokers() - S.jokersBefore);

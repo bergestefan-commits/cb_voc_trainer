@@ -72,6 +72,15 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .feedback mark.gap{display:inline-block;width:.5em;height:1em;vertical-align:text-bottom;border-bottom:3px solid var(--bad);background:none;text-decoration:none}
 .feedback .typed{display:block;font-weight:600}
 .feedback .correct{font-family:var(--display);font-size:1.2rem;color:var(--ink);display:block}
+.puzzleLine,.puzzlePool{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.puzzleLine{min-height:64px;border:2px dashed var(--line);border-radius:12px;padding:8px;margin-top:10px}
+.puzzlePool{margin-top:12px;min-height:56px}
+.tile{border:2px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 14px;font-weight:700;font-size:1.05rem;min-height:48px;overflow-wrap:anywhere}
+.tile:not(:disabled):hover{border-color:var(--ink)}
+.tile.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
+.tile.right{border-color:var(--cover);background:color-mix(in srgb,var(--cover) 18%,var(--sheet))}
+.tile:disabled{cursor:default}
+.puzzleEnd{font-weight:700;font-size:1.05rem}
 .card .example{font-size:.95rem;color:var(--muted);font-style:italic;overflow-wrap:anywhere;margin-top:.6rem}
 ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 .card .hint{font-size:1rem;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
