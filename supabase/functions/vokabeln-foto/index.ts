@@ -7,15 +7,11 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { withCors } from "../_shared/cors.ts";
 import { reserveFeature } from "../_shared/tarif.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_B64 = 8_000_000; // ca. 6 MB Bild; admin.html verkleinert vorher
@@ -70,8 +66,7 @@ async function modelFor(sb: any): Promise<string> {
 const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+Deno.serve(withCors(async (req) => {
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
   // Die (kostenpflichtige) Auswertung prüft use_feature (Tarif, Freigabe, Kontingent) weiter unten.
@@ -144,4 +139,4 @@ Deno.serve(async (req) => {
   } finally {
     if (!done) await use.refund();
   }
-});
+}));

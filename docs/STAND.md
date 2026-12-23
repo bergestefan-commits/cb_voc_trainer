@@ -780,7 +780,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 ### Sicherheit und Datenschutz
 
 32. PINs sind kurz (seit F25 6 bis 8 Ziffern, zu leichte werden abgelehnt); Schutz gegen Durchprobieren kommt nur aus dem Standard-Rate-Limit von Supabase Auth. Offen: Der Server nimmt bei Eltern auch 6 statt 8 Zeichen an (vor F46 neu bewerten).
-33. Die Edge Function erlaubt CORS von jedem Ursprung (geschützt ist sie über den Admin-Check).
+33. ~~Die Edge Function erlaubt CORS von jedem Ursprung.~~ **✓ F13:** Die vier Browser-Functions antworten nur auf Anfragen der eigenen Adresse (`_shared/cors.ts`). CORS schützt nur vor fremden Webseiten im Browser; der eigentliche Schutz bleibt Anmeldung, Rollenprüfung, Kontingent und Notbremse.
 
 ### Veraltete Texte und Altlasten
 
@@ -1135,3 +1135,9 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - `store.js` wählt den Schlüssel der Supabase-Sitzung nach `data-bereich` am `<html>`-Element: `index.html` trägt `data-bereich="kinder"` und nutzt `vh.auth`, alle anderen Seiten nutzen `vh.auth.eltern` (in der Testumgebung `vh.test.auth` bzw. `vh.test.auth.eltern`).
 - Folge: Wer sich auf einem gemeinsamen Gerät in der Verwaltung anmeldet, ist nicht in der Kinder-App angemeldet und umgekehrt. Eltern, die selbst üben (F29), melden sich in der App extra an. Abmelden gilt nur für den eigenen Bereich. Bestehende Sitzungen: Die Kinder-App behält ihre, Eltern melden sich in der Verwaltung einmal neu an.
 - Keine Migration. Test: `tests/pages.test.js` (Schlüsselwahl je Seite).
+
+## F13: Functions nur von der eigenen Domain
+
+- `supabase/functions/_shared/cors.ts`: `withCors(handler)` beantwortet OPTIONS und setzt auf jede Antwort die CORS-Header. `Access-Control-Allow-Origin` bekommt nur ein Origin aus der Liste: `https://vokabeltrainer.stefanberge.com`, `http://localhost:8001`, `http://127.0.0.1:8001`, dazu das optionale Secret `ALLOWED_ORIGINS` (kommagetrennt). `github.io` steht nicht drin, weil es nur weiterleitet.
+- Genutzt von `personen`, `vokabeln-foto`, `vokabeln-saetze`, `vokabeln-set`. `konten-aufraeumen` (Cron) braucht kein CORS.
+- Keine Migration, keine Änderung an App-Dateien. Test: `supabase/tests/cors.test.ts`.
