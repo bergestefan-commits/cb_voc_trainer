@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -865,4 +865,12 @@ test("F49b: Kaufoptionen, Preistext und Abo-Stand", () => {
   assert.match(R.billingStatusText({ status: "past_due" }), /Zahlung hat nicht geklappt/);
   assert.match(R.billingStatusText({ status: "trialing" }), /kostenlos/);
   assert.equal(R.billingStatusText({ status: "canceled" }), "Dein Abo ist beendet.");
+});
+
+test("F49b: Kinder-Ansicht nach Rolle, nicht nach Mail-Endung", () => {
+  assert.equal(R.kidView("stefan@vokabelheft.local", { role: "parent" }, "vokabelheft.local"), false);   // Betreiber mit technischer Adresse
+  assert.equal(R.kidView("mia@vokabelheft.local", { role: "kid" }, "vokabelheft.local"), true);
+  assert.equal(R.kidView("mama@example.de", { role: "kid" }, "vokabelheft.local"), true);
+  assert.equal(R.kidView("mia@vokabelheft.local", null, "vokabelheft.local"), true);    // Profil nicht geladen: sicher bleiben
+  assert.equal(R.kidView("mama@example.de", null, "vokabelheft.local"), false);
 });

@@ -2,7 +2,7 @@
 // Aufruf: deno test --allow-env --allow-read supabase/tests/zahlung.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { encodeForm, hmacHex, keyProblem, stripePost, verifySignature } from "../functions/_shared/stripe.ts";
-import { invoicePeriodEnd, planPasst, probeEnde, seitenAdresse, untilFromPeriodEnd, verarbeiteEreignis } from "../functions/_shared/zahlung.ts";
+import { invoicePeriodEnd, planPasst, probeEnde, seitenAdresse, stripeMail, untilFromPeriodEnd, verarbeiteEreignis } from "../functions/_shared/zahlung.ts";
 
 Deno.test("encodeForm: verschachtelte Namen wie Stripe sie erwartet", () => {
   const s = encodeForm({ mode: "subscription", line_items: [{ quantity: 1, price_data: { currency: "eur", recurring: { interval: "year" } } }], metadata: { a: "x y" }, leer: undefined }).join("&");
@@ -130,4 +130,10 @@ Deno.test("Ereignis: Abo geändert, Zahlung fehlgeschlagen, Abo beendet", async 
   assertEquals(db.t.subscriptions[0].status, "canceled");
   assertEquals(db.rpcs.at(-1)!.fn, "revoke_paid_plan");
   assertEquals((await verarbeiteEreignis({ id: "e4", type: "charge.refunded", data: { object: {} } }, db)).status, 200);
+});
+
+Deno.test("stripeMail: technische Kinder-Adressen werden nicht an Stripe gegeben", () => {
+  assertEquals(stripeMail("stefan@vokabelheft.local", "vokabelheft.local"), undefined);
+  assertEquals(stripeMail("Mama@Example.de", "vokabelheft.local"), "Mama@Example.de");
+  assertEquals(stripeMail(null, "vokabelheft.local"), undefined);
 });

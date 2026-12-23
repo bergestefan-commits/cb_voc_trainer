@@ -7,7 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { withCors } from "../_shared/cors.ts";
 import { keyProblem, StripeError, stripePost } from "../_shared/stripe.ts";
-import { BEZAHLT_STATUS, planPasst, probeEnde, seitenAdresse } from "../_shared/zahlung.ts";
+import { BEZAHLT_STATUS, planPasst, probeEnde, seitenAdresse, stripeMail } from "../_shared/zahlung.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -64,7 +64,7 @@ Deno.serve(withCors(async (req) => {
     }],
     metadata: meta,
     subscription_data: { metadata: meta, ...(trial ? { trial_end: trial } : {}) },
-    ...(acc.billing_customer_id ? { customer: acc.billing_customer_id } : { customer_email: u.user.email }),
+    ...(acc.billing_customer_id ? { customer: acc.billing_customer_id } : { customer_email: stripeMail(u.user.email) }),
   };
   try {
     const s = await stripePost(key!, "checkout/sessions", params);

@@ -15,6 +15,13 @@ export function seitenAdresse(req: Request, siteUrl = Deno.env.get("SITE_URL")):
   return (siteUrl ?? "https://vokabeltrainer.stefanberge.com").replace(/\/$/, "");
 }
 
+/** Mail für Stripe: technische Adressen (@vokabelheft.local) gibt es nicht als Postfach, dann fragt Stripe selbst danach. */
+export function stripeMail(email: string | undefined | null, kidDomain = Deno.env.get("KIDS_EMAIL_DOMAIN") ?? "vokabelheft.local"): string | undefined {
+  const m = (email ?? "").trim();
+  if (!m || m.toLowerCase().endsWith("@" + kidDomain.toLowerCase())) return undefined;
+  return m;
+}
+
 type Db = { from: (t: string) => any; rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: any }> };
 
 /** Tarif-Passung: Familienkonten kaufen family*, Einzelkonten single*. */

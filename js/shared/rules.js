@@ -522,6 +522,12 @@ function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim(
 // Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
 const KID_MAIL_DOMAIN = "vokabelheft.local";
 function isKidAddress(mail, domain = KID_MAIL_DOMAIN){ return String(mail || "").trim().toLowerCase().endsWith("@" + String(domain).toLowerCase()); }
+// F49b: Kinder-Ansicht auf konto.html? Entscheidend ist die Rolle im Profil (Elternkonten wie das des Betreibers können eine
+// @vokabelheft.local-Adresse haben). Ist das Profil unbekannt (nicht geladen), bleibt es bei der Adresse: Kinder-Adresse = Kinder-Ansicht.
+function kidView(mail, profile, domain = KID_MAIL_DOMAIN){
+  if (profile && profile.role) return !isParentRole(profile.role);
+  return isKidAddress(mail, domain);
+}
 // Was ein Link aus einer Auth-Mail im Adressteil (#…) mitbringt (F78): "recovery" (Passwort zurücksetzen), "magiclink"
 // (Anmeldung per Link), "error" (abgelaufen oder schon benutzt, expired = true), sonst "none".
 function authLinkState(raw){

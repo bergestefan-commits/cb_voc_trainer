@@ -86,8 +86,8 @@ async function showAccount(note){
   signedKonto = true;
   const { data } = await sb.auth.getUser();
   const u = data && data.user;
-  if (u && isKidAddress(u.email, CFG.emailDomain)) { show("kid"); return; }
   const { data: p } = u ? await sb.from("profiles").select("id,display_name,role,account_id,is_operator").eq("id", u.id).maybeSingle() : { data: null };
+  if (u && kidView(u.email, p, CFG.emailDomain)) { show("kid"); return; }   // nach der Rolle, nicht nach der Mail-Endung
   $("who").textContent = "Angemeldet als " + ((p && p.display_name) || (u && u.email) || "");
   $("magicHint").hidden = linkState.kind !== "magiclink";
   $("oldPwField").hidden = linkState.kind === "magiclink" || justRecovered;   // nach Mail-Link kein altes Passwort

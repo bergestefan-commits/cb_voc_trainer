@@ -1186,3 +1186,5 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - Oberfläche: Karte „Abo“ in konto.html (`loadBilling`, `paintBilling`, `afterCheckout` in js/konto/main.js; Jahresplan vorausgewählt mit „du sparst …“), Regeln `priceText`, `purchaseOptions`, `billingStatusText` in rules.js.
 - Nicht enthalten (F49c bis F49e, nicht freigegeben): AGB, Widerruf, Datenschutz-Absatz zu Stripe, Kündigungsseite, Erinnerungs-Mails, Beta-Stichtag, Preise auf der Startseite.
 - Tests: `supabase/tests/zahlung.sql`, `supabase/tests/zahlung.test.ts`, `tests/rules.test.js`.
+
+- 0.70.1: `konto.html` entscheidet über die Kinder-Ansicht nach der Rolle im Profil (`kidView` in rules.js), nicht mehr nach der Mail-Endung `@vokabelheft.local`; Betreiber-Konten mit technischer Adresse sehen so die Elternansicht samt Abo. `bezahlen` gibt solche Adressen nicht als `customer_email` an Stripe (`stripeMail`), Stripe fragt dann selbst.
