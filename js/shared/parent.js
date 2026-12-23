@@ -97,7 +97,7 @@ function parentInject(){
     '<div class="field"><label class="label" for="pwIn">Passwort</label><input class="textIn" id="pwIn" type="password" autocomplete="current-password" required></div>' +
     '<button class="btn" type="submit" id="loginBtn">Anmelden</button></form>' +
     '<div class="feedback no" id="loginError" hidden></div>' +
-    '<p class="note"><a href="konto.html">Passwort vergessen?</a> · <a href="konto.html">Ohne Passwort anmelden</a> · Noch kein Konto? <a href="registrieren.html">Mit Einladungscode registrieren</a></p>' +
+    '<p class="note"><a href="konto.html">Passwort vergessen?</a> · <a href="konto.html">Ohne Passwort anmelden</a> · Noch kein Konto? <a href="registrieren.html">Registrieren</a></p>' +
     '</section>' +
     '<section id="view-denied" class="sheet" hidden><h2>Kein Zugriff</h2><p class="muted">Dieses Konto ist kein Elternkonto. Die Verwaltung ist nur für Eltern.</p></section>');
 }

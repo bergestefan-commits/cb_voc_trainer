@@ -415,6 +415,29 @@ Test: `psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERRO
 - Tests: `node --test "tests/*.test.js"`, Function: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-importmap.json supabase/tests/personen.test.ts`, SQL: `supabase/tests/registrierung.sql`.
 
 
+## Offene Registrierung (F46b)
+
+Anmeldung ohne Einladungscode, mit Schutz. Der Schalter ist **aus**, bis du ihn auf `betreiber-system.html` einschaltest.
+
+**Einrichten (zuerst lokal, dann live):**
+1. `supabase/migration-offene-registrierung.sql` im SQL Editor ausführen (nach `migration-tarife.sql` und `migration-inaktive-konten.sql`, wiederholbar).
+2. **Danach** `supabase functions deploy vokabeln-foto vokabeln-saetze` (eigene Meldung bei vollem Tagesbudget) und `supabase functions deploy konten-aufraeumen --no-verify-jwt`.
+
+**Vor dem Einschalten:** Impressum mit Anschrift (F88), Datenschutzerklärung prüfen (offene Anmeldung, Löschung nie bestätigter Konten nach 7 Tagen), F45. Außerdem im Supabase-Dashboard:
+- **Authentication → Sign In / Providers → Email:** **Confirm email** muss an bleiben.
+- **Authentication → Rate Limits:** die Grenzen für E-Mails pro Stunde und für Anmeldungen je IP (5 Minuten) niedrig halten, z. B. 30 Mails pro Stunde. Das ist der eigentliche Schutz gegen Massenversand, denn der Anmelde-Endpunkt ist auch ohne die Seite erreichbar.
+
+**Schutz:**
+- Ohne Code gibt es immer nur ein Elternkonto im Tarif Gratis, nie ein Betreiberkonto.
+- Höchstens 30 neue offene Konten pro Tag (Zahl auf `betreiber-system.html`). Einladungscodes gehen auch, wenn die Grenze erreicht ist.
+- Wegwerf-Adressen stehen in `blocked_domains`. Ergänzen im SQL Editor: `insert into blocked_domains values ('beispiel.de');`
+- Alle Gratis-Konten zusammen haben höchstens 50 KI-Versuche pro Tag (auch fehlgeschlagene zählen), Zahl auf `betreiber-system.html`.
+- Nie bestätigte offene Konten löscht die Function `konten-aufraeumen` nach 7 Tagen (nur mit `KONTEN_LIVE=true`, siehe „Inaktive Konten“; Antwortfeld `unbestaetigt`).
+- Kein Captcha; ein unsichtbares Feld im Formular fängt einfache Programme ab.
+
+Wird `migration-konten.sql`, `migration-registrierung.sql` oder `migration-datenschutz.sql` erneut ausgeführt, danach `migration-offene-registrierung.sql` nochmal (sonst geht nur noch die Anmeldung mit Code).
+Test: `supabase/tests/offene-registrierung.sql`.
+
 ## Inaktive Konten (F44b)
 
 Konten, die 24 Monate lang niemand benutzt hat (keine Anmeldung, keine Übung), bekommen eine Erinnerungs-E-Mail an alle Eltern und werden 30 Tage später samt Kindern, Lernstand und eigenen Sets gelöscht (geteilte Sets gehen wie bei „Konto löschen“ an den Betreiber). Wer sich in der Zwischenzeit anmeldet oder übt, bleibt. Betreiber-Konten werden nie angefasst. Je Lauf höchstens 50 Mails und 20 Löschungen.

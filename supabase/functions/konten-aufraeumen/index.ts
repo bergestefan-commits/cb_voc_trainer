@@ -4,6 +4,8 @@
 // Ablauf je Konto (Regeln in _shared/inaktiv.ts): 24 Monate ohne Anmeldung/Übung -> Erinnerungs-E-Mail an alle Eltern,
 // 30 Tage danach Löschung (gleicher Code wie "Konto löschen", _shared/konto.ts). Aktivität nach der Mail setzt zurück.
 // Betreiber-Konten werden nie angefasst (die Datenbankfunktion inactive_accounts() schließt sie aus).
+// F46b: Außerdem werden Konten aus der offenen Registrierung gelöscht, deren E-Mail nach 7 Tagen nicht bestätigt ist
+// (unconfirmed_signups(), migration-offene-registrierung.sql). Ohne die Migration wird dieser Schritt übersprungen.
 // Body (optional): { "dry_run": true } zählt nur, schickt nichts und löscht nichts.
 //                  { "test_mail": "adresse@beispiel.de" } schickt nur eine Probe-Mail (prüft die SMTP-Einstellungen), sonst nichts.
 // Secrets: CRON_SECRET, SMTP_HOST, SMTP_PORT (465), SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL.
@@ -71,7 +73,7 @@ Deno.serve(async (req) => {
   if (error) { console.error("konten_aufraeumen: inactive_accounts", JSON.stringify({ message: error.message })); return json({ error: "Abfrage fehlgeschlagen (Migration migration-inaktive-konten.sql ausgeführt?)." }, 500); }
 
   const jetzt = new Date();
-  const out = { ok: true, dry_run: dry, gemahnt: 0, zurueckgesetzt: 0, geloescht: 0, ohne_adresse: 0, fehler: 0 };
+  const out = { ok: true, dry_run: dry, gemahnt: 0, zurueckgesetzt: 0, geloescht: 0, unbestaetigt: 0, ohne_adresse: 0, fehler: 0 };
   const send = sender();
   for (const z of (zeilen ?? []) as { account_id: string; last_activity: string | null; notice_at: string | null }[]) {
     const aktion = entscheide(z, jetzt);
@@ -107,6 +109,27 @@ Deno.serve(async (req) => {
     } catch (e) {
       out.fehler++;
       console.error("konten_aufraeumen: Fehler", JSON.stringify({ konto: z.account_id, message: String((e as Error).message) }));
+    }
+  }
+
+  // F46b: nie bestätigte offene Anmeldungen
+  const offen = await admin.rpc("unconfirmed_signups");
+  const offenFehler = offen.error as { code?: string; message: string } | null;
+  if (offenFehler) {
+    if (offenFehler.code !== "PGRST202" && offenFehler.code !== "42883") {
+      out.fehler++;
+      console.error("konten_aufraeumen: unconfirmed_signups", JSON.stringify({ message: offenFehler.message }));
+    }
+  } else {
+    for (const z of ((offen.data ?? []) as { account_id: string }[]).slice(0, MAX_LOESCHEN)) {
+      if (dry) { out.unbestaetigt++; continue; }
+      try {
+        const r = await kontoGanzLoeschen(admin, z.account_id, "konten_aufraeumen");
+        if (r.ok) { out.unbestaetigt++; console.log("konten_aufraeumen: unbestätigt gelöscht", JSON.stringify({ konto: z.account_id })); } else out.fehler++;
+      } catch (e) {
+        out.fehler++;
+        console.error("konten_aufraeumen: Fehler", JSON.stringify({ konto: z.account_id, message: String((e as Error).message) }));
+      }
     }
   }
   return json(out);

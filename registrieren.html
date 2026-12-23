@@ -21,11 +21,19 @@
 
   <section id="view-form" class="sheet">
     <h2>Konto anlegen</h2>
-    <p class="note">Du brauchst einen Einladungscode. Den bekommst du vom Vokabelheft oder von deiner Familie. Die Kinder legst du danach in der Verwaltung selbst an, sie brauchen keine E-Mail-Adresse.</p>
+    <p class="note"><span id="introCode">Du brauchst einen Einladungscode. Den bekommst du vom Vokabelheft oder von deiner Familie.</span><span id="introOpen" hidden>Du kannst dich kostenlos anmelden. Hast du einen Einladungscode, trag ihn unten ein.</span> Die Kinder legst du danach in der Verwaltung selbst an, sie brauchen keine E-Mail-Adresse.</p>
     <form id="regForm" autocomplete="on" style="display:flex;flex-direction:column;gap:12px">
-      <div class="field"><label class="label" for="codeIn">Einladungscode</label>
+      <div class="field"><label class="label" for="codeIn" id="codeLabel">Einladungscode</label>
         <input class="textIn" id="codeIn" placeholder="VOKA-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div>
       <div class="note" id="codeMsg" aria-live="polite"></div>
+      <fieldset class="field" id="typeField" hidden style="border:0;padding:0;margin:0">
+        <legend class="label">Für wen ist das Konto?</legend>
+        <label class="check"><input type="radio" name="accountType" value="family" checked> Familie (ich lege Konten für meine Kinder an)</label>
+        <label class="check"><input type="radio" name="accountType" value="single"> Nur für mich</label>
+      </fieldset>
+      <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
+        <label for="extraIn">Bitte leer lassen</label><input id="extraIn" tabindex="-1" autocomplete="off">
+      </div>
       <div class="field"><label class="label" for="nameIn">Dein Name</label>
         <input class="textIn" id="nameIn" maxlength="40" autocomplete="name" required></div>
       <div class="field"><label class="label" for="mailIn">E-Mail-Adresse</label>
@@ -45,6 +53,7 @@
   <section id="view-mail" class="sheet" hidden>
     <h2>Bitte bestätige deine E-Mail</h2>
     <p>Wir haben dir eine E-Mail an <b id="mailTo"></b> geschickt. Klicke auf den Link darin, dann kannst du dich anmelden. Schau auch im Spam-Ordner nach.</p>
+    <p class="note">Hattest du dich mit dieser Adresse schon einmal registriert? Dann gilt weiter dein altes Konto mit dem alten Namen und Passwort, neu angelegt wird nichts. Kommt keine Mail oder weißt du das Passwort nicht mehr, hilft <a href="konto.html">Passwort vergessen</a>.</p>
     <p class="note localMail" hidden></p>
     <p><a class="btn" href="admin.html" style="text-decoration:none">Zur Anmeldung</a></p>
   </section>

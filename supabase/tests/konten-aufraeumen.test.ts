@@ -33,7 +33,7 @@ Deno.test("Regeln: wann mahnen, warten, löschen, zurücksetzen", () => {
 
 const reset = () => {
   mails.length = 0; mailFehler = false;
-  db.users = []; db.seq = 0; db.pending = [];
+  db.users = []; db.seq = 0; db.pending = []; db.unconfirmed = [];
   db.accounts = [{ id: "alt", type: "family" }, { id: "neu", type: "family" }, { id: "gemahnt", type: "family" }, { id: "faellig", type: "family" }, { id: "aktiv-nach-mail", type: "family" }] as never;
   db.profiles = [
     { id: "p-alt", username: "alt", display_name: "Alt", role: "parent", account_id: "alt" },
@@ -113,4 +113,14 @@ Deno.test("Probe-Mail: nur mit Geheimnis, prüft die Adresse, meldet SMTP-Fehler
   mailFehler = true;
   const e = await call("geheim", { test_mail: "ich@example.org" });
   eq(e.status, 500, "SMTP-Fehler wird gemeldet"); eq(String(e.body.error).includes("SMTP_HOST"), true, "Hinweis auf die Einstellungen");
+});
+
+Deno.test("F46b: nie bestätigte offene Anmeldungen werden gelöscht, im Trockenlauf nur gezählt", async () => {
+  reset(); db.unconfirmed = [{ account_id: "neu" }];
+  let r = await call("geheim", { dry_run: true });
+  eq(r.body.unbestaetigt, 1, "würde löschen"); eq(db.accounts.some((a) => a.id === "neu"), true, "Konto bleibt im Trockenlauf");
+  r = await call("geheim");
+  eq(r.body.unbestaetigt, 1, "gelöscht"); eq(r.body.fehler, 0, "keine Fehler");
+  eq(db.accounts.some((a) => a.id === "neu"), false, "Konto weg"); eq(db.profiles.some((p) => p.account_id === "neu"), false, "Person weg");
+  eq(db.accounts.some((a) => a.id === "gemahnt"), true, "andere bleiben");
 });

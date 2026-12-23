@@ -1119,4 +1119,12 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - **Gratis:** 1 Kind, 3 eigene Sets, 3 genutzte geteilte Sets, 1 Rangliste, 3 Foto-Scans einmalig, keine Beispielsätze.
 - **Durchsetzung in der Datenbank:** Sets per Trigger `decks_plan_limit`, Ranglisten in `create_rank_group`, geteilte Sets in `deck_visible`/`share_has_room` (älteste zuerst, der Rest steht in `waiting_shares()`), Kinder in der Function `personen`, KI in `use_feature` (prüft und zählt in einem Schritt in `ai_usage`, fehlgeschlagene Aufrufe erstattet `refund_ai_usage`, nur service_role).
 - **Oberfläche:** „Mein Tarif“ auf konto.html (nicht für den Betreiber), Hinweise bei gesperrten Funktionen (in der Beta bleiben sie verborgen wie bisher), „wartet auf Platz“ auf sets.html, Tarif, „gültig bis“ und Ablaufwarnung auf betreiber.html. Keine Preise.
-- **Offen:** offene Registrierung mit Missbrauchsschutz (F46b), Set-Werkstatt und Buchseite für Eltern bekommen ihre Grenzen, wenn sie gebaut werden.
+- **Offen:** Set-Werkstatt und Buchseite für Eltern bekommen ihre Grenzen, wenn sie gebaut werden.
+
+## F46b: Offene Registrierung mit Schutz (0.64.0)
+
+- **Schalter** `app_settings.open_signup` (Standard aus), auf betreiber-system.html. Eingeschaltet wird der Code im Formular freiwillig, ohne Code wählt man Familie oder Einzelperson. Der Code-Weg bleibt unverändert.
+- **Trigger** `handle_new_user()`: dritter Weg ohne Code (Rolle parent, Tarif free, `accounts.self_signup`). Prüft Schalter, Einwilligung, Adresse, `blocked_domains` und die Tagesgrenze (`daily_counter`, `open_signup_daily_max` 30). `signup_mode()`/`signup_check()` liefern der Seite nur freundliche Meldungen.
+- **KI-Budget:** Trigger `ai_usage_free_budget`, höchstens `free_ai_daily_max` (50) Versuche aller Gratis-Konten pro Tag.
+- **Aufräumen:** `unconfirmed_signups()`, die Function `konten-aufraeumen` löscht nie bestätigte offene Konten nach 7 Tagen.
+- **Vor dem Einschalten offen:** Impressum-Anschrift (F88), Datenschutztext prüfen, F45, Rate Limits in Supabase.
