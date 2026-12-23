@@ -75,4 +75,5 @@ jobs:
           done
       - name: Zusammenfassung
         if: always()
-        run: echo "Modus '$MODUS' beendet (Status ${{ job.status }}). Nach dem Deploy: PR selbst mergen."
+        run: |
+          echo "Modus '$MODUS' beendet (Status ${{ job.status }}). Danach den PR selbst mergen."
