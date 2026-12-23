@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# F91: Migrationsrunner für den Live-Deploy (und für die lokale Testdatenbank).
+# Migrationsrunner für den Live-Deploy (und für die lokale Testdatenbank).
 # Aufruf: DB_URL=postgresql://… ./migrate.sh <pruefen|status|startstand NAME|anwenden>
 #   pruefen      nur lesend: zeigt Ledger und Stichproben (probes.sql), ändert nichts
 #   status       zeigt, welche Migrationen aus manifest.txt noch offen sind

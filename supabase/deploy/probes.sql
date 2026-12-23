@@ -1,4 +1,4 @@
--- F91: nur lesende Stichproben, ob eine Migration in der Datenbank schon wirkt (Name | wahr/falsch).
+-- nur lesende Stichproben, ob eine Migration in der Datenbank schon wirkt (Name | wahr/falsch).
 -- Läuft in einer READ ONLY-Transaktion. Wirkt eine Migration nicht prüfbar (nur Constraints/Daten), fehlt sie hier.
 select 'migration-richtungen.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='progress' and column_name='direction')
 union all select 'migration-belohnungen.sql', to_regclass('public.practice_days') is not null

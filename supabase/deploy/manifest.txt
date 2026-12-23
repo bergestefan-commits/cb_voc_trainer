@@ -1,4 +1,4 @@
-# Reihenfolge der Migrationen für den Live-Deploy (F91). Eine Datei pro Zeile, von oben nach unten.
+# Reihenfolge der Migrationen für den Live-Deploy. Eine Datei pro Zeile, von oben nach unten.
 # Jeder Eintrag läuft live genau einmal; der Stand steht in der Tabelle deploy.migrations.
 # Neue Migration: Zeile am ENDE anfügen. Wiederholung einer Datei: Eintrag mit "#2", "#3" … (z. B. migration-tarife.sql#2,
 # wenn eine ältere Migration danach nochmal laufen musste). Der Teil vor "#" ist der Dateiname.

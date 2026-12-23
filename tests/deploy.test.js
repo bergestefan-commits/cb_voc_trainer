@@ -1,4 +1,4 @@
-// F91: Manifest des Live-Deploys. Jede Migrationsdatei steht genau einmal (oder mit #n wiederholt) im Manifest,
+// Manifest des Live-Deploys. Jede Migrationsdatei steht genau einmal (oder mit #n wiederholt) im Manifest,
 // jeder Eintrag hat eine Datei, und das Workflow-Skript ist ausführbar.
 const test = require("node:test");
 const assert = require("node:assert/strict");

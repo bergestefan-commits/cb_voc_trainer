@@ -454,7 +454,7 @@ Einmal `supabase/migration-tarife.sql` im SQL Editor ausführen (zuerst lokal, d
 - Wird `migration-betreiber.sql`, `migration-sets-eigentuemer.sql` oder `migration-ranglisten-gruppen.sql` erneut ausgeführt, danach `migration-tarife.sql` nochmal.
 - Test: `supabase/tests/tarife.sql` und `deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/tarife.test.ts`.
 
-## Live-Deploy per Knopf (F91)
+## Live-Deploy per Knopf
 
 Statt Migrationen von Hand im SQL Editor auszuführen und Functions im Terminal zu deployen, startest du in GitHub einen Ablauf: **Actions → „Live deployen“ → Run workflow**, links bei „Use workflow from“ den **Branch** wählen (auch einen PR-Branch, so kannst du vor dem Merge live gehen). Vor dem Start musst du den Lauf in GitHub noch einmal freigeben (Environment `live`, du bist Reviewer). Danach läuft alles automatisch: erst die Migrationen, die live noch fehlen (in der Reihenfolge aus `supabase/deploy/manifest.txt`), dann die Functions. Bei einem Fehler stoppt der Ablauf; die gerade laufende Migration wird zurückgerollt, schon erledigte bleiben stehen. **Gemergt wird weiterhin von dir.** Der Knopf funktioniert, sobald die Datei `live-deploy.yml` auf `main` liegt (GitHub zeigt Workflows erst dann an).
 

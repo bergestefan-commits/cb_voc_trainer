@@ -1,4 +1,4 @@
-# F91: Live-Deploy per Knopf. Actions -> "Live deployen" -> Run workflow, links oben den Branch wählen (auch einen PR-Branch).
+# Live-Deploy per Knopf. Actions -> "Live deployen" -> Run workflow, links oben den Branch wählen (auch einen PR-Branch).
 # Ablauf: Freigabe durch dich (Environment "live") -> Migrationen aus supabase/deploy/manifest.txt, die live noch fehlen -> Functions.
 # Einrichtung (Secrets im Environment "live", Reviewer = du): README, Abschnitt "Live-Deploy per Knopf".
 # Das Repo ist öffentlich: Logs enthalten nur Dateinamen und Fehlermeldungen, keine Datenbankinhalte.
