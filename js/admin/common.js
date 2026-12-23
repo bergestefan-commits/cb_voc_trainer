@@ -72,7 +72,7 @@ async function loadAll(table, cols, order){
   if (r.error) throw r.error;
   return r.data;
 }
-const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box,last_seen", ["user_id", "word_id", "direction"]);
+const loadAllProgress = () => loadAll("progress", "user_id,word_id,direction,box,last_seen,wrong_count,right_count", ["user_id", "word_id", "direction"]);
 // Serie, Level, Sterne und Joker kommen aus js/shared/rules.js (dieselben Regeln wie in der App).
 const dayStateIn = x => d => x.done.has(d) ? "done" : x.jokerDays.has(d) ? "joker" : null;
 // Für eine Person und ein Set: Wörter, sicher (Schreiben = 6), Sterne x / y.
