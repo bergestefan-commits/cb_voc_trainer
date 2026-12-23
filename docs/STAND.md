@@ -1208,3 +1208,16 @@ Neue freiwillige Übungsrunde auf dem Reiter „Üben“: Das Gerät spricht ein
 - Bei „Fast!“ (Abrufen und Hör-Diktat) zeigt die Rückmeldung zusätzlich „Du hast geschrieben: …“ mit markierten Abweichungen (falscher oder überzähliger Buchstabe rot unterlegt, fehlender Buchstabe als roter Strich) und darunter die Lösung mit den betroffenen Buchstaben markiert.
 - `diffMark(input, en, english)` in `js/app/check.js` (kein DOM, getestet in `tests/check.test.js`): wählt die ähnlichste Alternative, vergleicht zeichenweise (Groß-/Kleinschreibung egal), liefert Stücke `{t, bad, gap}`.
 - Bewertung, Stufen und Punkte unverändert. Bei „Nicht ganz“ keine Markierung (zu weit weg). Keine Migration.
+
+## F91a: Deutsche Übersetzung der Beispielsätze (0.73.0)
+
+Vorarbeit für das Satz-Puzzle (F91b): Das Kind soll den deutschen Satz sehen und den Satz der Fremdsprache bauen. Dafür hat jedes Wort neben `example` jetzt `example_de`.
+
+- **Datenbank:** `vocab.example_de text null`, Check höchstens 200 Zeichen (`migration-satz-uebersetzung.sql`, wiederholbar, am Ende von `supabase/deploy/manifest.txt`, Probe in `probes.sql`, gleicher Block in `schema.sql`). Keine RLS-Änderung.
+- **Ohne Migration** läuft alles weiter: Kinder-App (`fetchVocab`, `hasExampleDe`) und Verwaltung (`loadVocab`, `hasExampleDe`) laden dann ohne die Spalte, die Spalte „Satz auf Deutsch“ und der Knopf „Sätze übersetzen“ fehlen bzw. melden die fehlende Migration, die Set-Werkstatt schickt `example_de` nur mit, wenn es eine Übersetzung gibt.
+- **Verwaltung (vokabeln.html):** Spalte und Feld „Satz auf Deutsch“, Import-Feld `example_de` (fehlt das Feld, bleibt die vorhandene Übersetzung nur, solange der Satz derselbe ist; `""` löscht sie), Vorschau zeigt sie. Wird der Satz in der Tabelle geleert, verschwindet auch die Übersetzung.
+- **Neue Sätze kommen mit Übersetzung:** Foto-Import (`vokabeln-foto`), „Beispielsätze ergänzen“ (`vokabeln-saetze`) und Set-Werkstatt (`vokabeln-set`, Spalte in betreiber-sets.html, Warnung „Beispielsatz ohne deutsche Übersetzung“, Fehler ab 200 Zeichen).
+- **Vorhandene Sätze nachübersetzen:** Knopf „Sätze übersetzen“ (vokabeln.html) für Wörter mit Satz, aber ohne Übersetzung, pro Set und Unit. Ruft `vokabeln-saetze` mit `mode: "uebersetzen"` (Pakete zu 40). Das Ergebnis geht durch die Import-Vorschau: gespeichert wird nur, was angehakt bleibt. Zählt wie „Beispielsätze ergänzen“ zum Kontingent `example_sentences` und in die Kostenmessung (F49a). Nur eigene, nicht geteilte oder Premium-Sets (RLS und `isEditable`).
+- **Kinder-App:** lädt `example_de`; die Wörterliste zeigt die Übersetzung unter dem Satz. Sonst keine Änderung (das Puzzle folgt mit F91b).
+- **Tests:** `tests/werkstatt.test.js` (Übersetzung in `wsCheck`/`wsRows`), `supabase/tests/tarife.test.ts` (Modus „uebersetzen“; Deno ist hier nicht gelaufen).
+

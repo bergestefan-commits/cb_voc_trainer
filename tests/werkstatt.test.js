@@ -12,7 +12,8 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext("({ wsCheck, wsRows, wsBrief, wsWordCount, wsGroup, WS_MAX_WORDS, WS_LANGS, deckBadge })", ctx);
 const J = x => JSON.parse(JSON.stringify(x));
 
-const word = (en, de, example) => ({ en, de, hint: "", example: example === undefined ? "I like the " + en + "." : example });
+const word = (en, de, example, exampleDe) => ({ en, de, hint: "", example: example === undefined ? "I like the " + en + "." : example,
+  example_de: exampleDe === undefined ? (example === "" ? "" : "Ich mag " + de + ".") : exampleDe });
 const draft = (units, over = {}) => ({ name: "Essen", lang: "en-GB", lang_name: "Englisch", level: "A1", audience: "kinder", topic: "Essen", units, ...over });
 const five = names => names.map(n => word(n, n + " de"));
 const good = () => draft([{ name: "Obst", words: five(["apple", "pear", "plum", "grape", "lemon"]) }]);
@@ -104,4 +105,16 @@ test("wsRows: bestehende Ids anderer Sets desselben Kontos werden nicht doppelt 
   const d = draft([{ name: "Basics", words: [word("ciao", "Hallo"), word("grazie", "Danke")] }]);
   const rows = J(R.wsRows(d, "a7f3-neu", ["a7f3-ubasics-ciao", "a7f3-ubasics-grazie", "a7f3-ubasics-grazie-2"]));
   assert.deepEqual(rows.map(r => r.id), ["a7f3-ubasics-ciao-2", "a7f3-ubasics-grazie-3"]);
+});
+
+test("F91a: Übersetzung des Satzes: Warnung ohne, Fehler bei zu lang, wsRows nimmt sie nur mit Satz mit", () => {
+  const d = draft([{ name: "A", words: [word("apple", "Apfel", "I like the apple.", ""), ...five(["b1", "b2", "b3", "b4"])] }]);
+  const w = R.wsCheck(d).warns.filter(x => /ohne deutsche Übersetzung/.test(x.text));
+  assert.equal(w.length, 1); assert.equal(w[0].en, "apple");
+  const long = draft([{ name: "A", words: [word("apple", "Apfel", "I like the apple.", "x".repeat(201)), ...five(["b1", "b2", "b3", "b4"])] }]);
+  assert.ok(R.wsCheck(long).errors.some(x => /Übersetzung.*zu lang/.test(x.text)));
+  const rows = J(R.wsRows(draft([{ name: "A", words: [word("apple", "Apfel"), word("pear", "Birne", "", "Orphan"), word("plum", "Pflaume", "I like the plum.", "")] }]), "d1", []));
+  assert.equal(rows[0].example_de, "Ich mag Apfel.");
+  assert.ok(!("example_de" in rows[1]), "ohne Satz keine Übersetzung");
+  assert.ok(!("example_de" in rows[2]), "leere Übersetzung wird nicht mitgeschickt (geht auch vor der Migration)");
 });

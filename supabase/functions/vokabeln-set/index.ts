@@ -37,8 +37,9 @@ const DRAFT_SCHEMA = {
                 de: { type: "string", description: "Deutsche Bedeutung" },
                 hint: { type: "string", description: "Kurzer Hinweis nur bei Mehrdeutigkeit, sonst leer" },
                 example: { type: "string", description: "Beispielsatz in der Fremdsprache" },
+                example_de: { type: "string", description: "Der Beispielsatz auf Deutsch" },
               },
-              required: ["en", "de", "hint", "example"],
+              required: ["en", "de", "hint", "example", "example_de"],
               additionalProperties: false,
             },
           },
@@ -73,7 +74,7 @@ const CHECK_SCHEMA = {
 };
 
 type Brief = { topic: string; lang_name: string; level: string; audience: string; words: number; units: number; notes: string };
-type Draft = { name: string; units: { name: string; words: { en: string; de: string; hint: string; example: string }[] }[] };
+type Draft = { name: string; units: { name: string; words: { en: string; de: string; hint: string; example: string; example_de: string }[] }[] };
 
 const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
@@ -93,7 +94,7 @@ function cleanDraft(d: any): Draft | null {
   const units = d.units.slice(0, MAX_UNITS).map((u: any) => ({
     name: str(u?.name, TEXT_MAX),
     words: (Array.isArray(u?.words) ? u.words : []).map((w: any) => ({
-      en: str(w?.en, TEXT_MAX), de: str(w?.de, TEXT_MAX), hint: str(w?.hint, EXAMPLE_MAX), example: str(w?.example, EXAMPLE_MAX),
+      en: str(w?.en, TEXT_MAX), de: str(w?.de, TEXT_MAX), hint: str(w?.hint, EXAMPLE_MAX), example: str(w?.example, EXAMPLE_MAX), example_de: str(w?.example_de, EXAMPLE_MAX),
     })).filter((w: { en: string; de: string }) => w.en && w.de),
   })).filter((u: { name: string; words: unknown[] }) => u.name && u.words.length);
   const n = units.reduce((s: number, u: { words: unknown[] }) => s + u.words.length, 0);
@@ -111,6 +112,7 @@ Regeln:
 - Echte Alternativen in "en" und "de" trennst du mit " / " (zum Beispiel "hello / hi"). Nur, wenn beides gleich gut passt.
 - "hint" bleibt leer, außer das deutsche Wort ist mehrdeutig (zum Beispiel "(Tier)" oder "(Gebäude)").
 - "example": ein kurzer, einfacher Satz in ${b.lang_name}, höchstens 12 Wörter, der das Wort enthält (bei Nomen mit Artikel reicht das Nomen). Ist "en" selbst schon ein ganzer Satz, bleibt "example" leer.
+- "example_de": die natürliche deutsche Übersetzung des Satzes aus "example" (kein Wort-für-Wort, höchstens 200 Zeichen). Ist "example" leer, bleibt "example_de" leer.
 - Jedes Wort kommt im Set nur einmal vor. Keine Wörter aus Schulbuch-Wortlisten abschreiben, formuliere frei.
 - Units sind Teilthemen mit je 5 bis 20 Wörtern, der Name ist kurz und deutsch.
 - Der Name des Sets ist kurz und deutsch und enthält nicht die Sprache.`;

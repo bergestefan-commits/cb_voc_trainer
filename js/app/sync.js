@@ -34,13 +34,18 @@ async function fetchProgress(){
   return q(base);
 }
 // F57: vocab.example kommt mit migration-beispielsatz.sql. Fehlt die Spalte noch (42703), lädt die App ohne Beispielsätze.
-let hasExample = true;
+// F91a: dasselbe für vocab.example_de (deutsche Übersetzung des Satzes, migration-satz-uebersetzung.sql).
+let hasExample = true, hasExampleDe = true;
 async function fetchVocab(){
   const q = cols => fetchAll(() => sb.from("vocab").select(cols).order("sort").order("id"));
   const base = "id,deck,unit,en,de,hint,sort";
-  const r = await q(base + ",example");
-  if (!r.error) { hasExample = true; return r; }
+  let r = await q(base + ",example,example_de");
+  if (!r.error) { hasExample = true; hasExampleDe = true; return r; }
   if (r.error.code !== "42703") return r;   // anderer Fehler (z. B. offline): nichts umstellen
+  hasExampleDe = false;
+  r = await q(base + ",example");
+  if (!r.error) { hasExample = true; return r; }
+  if (r.error.code !== "42703") return r;
   hasExample = false;
   return q(base);
 }

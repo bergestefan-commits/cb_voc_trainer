@@ -36,6 +36,7 @@
           <label class="label" for="unitFilter">Unit</label>
           <select id="unitFilter" class="chip"></select>
           <button class="btn ghost" type="button" id="exampleBtn" data-feature="example_sentences" hidden>Beispielsätze ergänzen</button>
+          <button class="btn ghost" type="button" id="translateBtn" hidden>Sätze übersetzen</button>
         </div>
       </div>
       <div class="row">
@@ -43,7 +44,7 @@
       </div>
       <div class="tablewrap">
         <table class="rt">
-          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th style="width:90px"></th></tr></thead>
+          <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th id="exampleDeHead">Satz auf Deutsch</th><th style="width:90px"></th></tr></thead>
           <tbody id="vocabBody"></tbody>
         </table>
       </div>
@@ -58,13 +59,14 @@
         <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
         <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
         <input class="textIn" id="addExample" style="flex:2;min-width:160px" maxlength="200" placeholder="Beispielsatz (optional)" aria-label="Beispielsatz">
+        <input class="textIn" id="addExampleDe" style="flex:2;min-width:160px" maxlength="200" placeholder="Satz auf Deutsch (optional)" aria-label="Beispielsatz auf Deutsch">
         <button class="btn" type="submit">Hinzufügen</button>
       </form>
       <p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.
         Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.
-        Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort.</p>
+        Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort. Der <b>Satz auf Deutsch</b> ist die Übersetzung dazu (für das geplante Satz-Puzzle).</p>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
-      <p class="note" data-feature="example_sentences" hidden><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert.</p>
+      <p class="note" data-feature="example_sentences" hidden><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert. <b>Sätze übersetzen</b> ergänzt die deutsche Übersetzung für Wörter, die einen Satz, aber noch keine Übersetzung haben; auch das siehst du erst in der Vorschau und speicherst nur, was du angehakt lässt. Beides zählt zum Kontingent „Beispielsätze“.</p>
     </section>
     </div>
     <div id="tabImport" style="display:flex;flex-direction:column;gap:18px" hidden>

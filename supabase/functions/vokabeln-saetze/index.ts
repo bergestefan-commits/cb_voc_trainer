@@ -1,5 +1,6 @@
 // Supabase Edge Function "vokabeln-saetze" (F57)
-// Schreibt zu vorhandenen Vokabeln je einen kurzen Beispielsatz in der Fremdsprache.
+// Schreibt zu vorhandenen Vokabeln je einen kurzen Beispielsatz in der Fremdsprache, mit deutscher Übersetzung (F91a).
+// Zweiter Modus "uebersetzen" (F91a): übersetzt vorhandene Beispielsätze ins Deutsche, ohne neue Sätze zu schreiben.
 // Für den Betreiber, Konten mit Freigabe (F47) und Tarife, die Beispielsätze enthalten (Kontingent, F46a). Die Wörter gehen an die Claude-API von Anthropic, der
 // API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
 // Gespeichert wird hier nichts: admin.html zeigt die Sätze in der Import-Vorschau.
@@ -24,8 +25,29 @@ const SCHEMA = {
         properties: {
           id: { type: "string", description: "id des Worts, unverändert aus der Eingabe" },
           example: { type: "string", description: "Beispielsatz in der Fremdsprache, sonst leer" },
+          example_de: { type: "string", description: "Der Beispielsatz auf Deutsch, sonst leer" },
         },
-        required: ["id", "example"],
+        required: ["id", "example", "example_de"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["words"],
+  additionalProperties: false,
+};
+// F91a: nur übersetzen
+const SCHEMA_DE = {
+  type: "object",
+  properties: {
+    words: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "id des Worts, unverändert aus der Eingabe" },
+          example_de: { type: "string", description: "Der Satz aus der Eingabe auf Deutsch" },
+        },
+        required: ["id", "example_de"],
         additionalProperties: false,
       },
     },
@@ -41,6 +63,15 @@ Regeln:
 - Das Wort kommt genau so im Satz vor, wie es in "en" steht (bei Alternativen mit " / " das erste).
 - "de" und "hint" legen fest, welche Bedeutung gemeint ist.
 - Ist "en" selbst schon ein Satz, lass "example" leer.
+- "example_de": die natürliche deutsche Übersetzung des Satzes (kein Wort-für-Wort), höchstens 200 Zeichen. Mit "example" leer bleibt auch "example_de" leer.
+- Gib zu jeder id aus der Eingabe genau einen Eintrag zurück, die id unverändert.`;
+
+const systemDe = (lang: string) => `Du übersetzt Beispielsätze eines Vokabeltrainings (Sprache der Sätze: ${lang}) ins Deutsche. Die Lernenden sind meist Kinder.
+
+Regeln:
+- Pro Wort genau eine natürliche deutsche Übersetzung des Satzes aus "example", kein Wort-für-Wort, höchstens 200 Zeichen. Schreibe nichts dazu, kürze nichts weg.
+- Nimm die deutsche Bedeutung des Worts aus "de" (und "hint"), wenn der Satz mehrdeutig ist.
+- Der Satz selbst bleibt unverändert, du gibst nur "example_de" zurück.
 - Gib zu jeder id aus der Eingabe genau einen Eintrag zurück, die id unverändert.`;
 
 // Modellwahl, Reihenfolge: Einstellung des Betreibers (betreiber.html, app_settings.model_saetze) > Secret CLAUDE_MODEL_SAETZE
@@ -68,14 +99,16 @@ Deno.serve(withCors(async (req) => {
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
 
-  let body: { lang_name?: unknown; words?: unknown };
+  let body: { lang_name?: unknown; words?: unknown; mode?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  const translate = body.mode === "uebersetzen";   // F91a
   const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
   const input = (Array.isArray(body.words) ? body.words : [])
-    .map((w: { id?: unknown; en?: unknown; de?: unknown; hint?: unknown }) => ({
+    .map((w: { id?: unknown; en?: unknown; de?: unknown; hint?: unknown; example?: unknown }) => ({
       id: String(w?.id ?? ""), en: String(w?.en ?? "").slice(0, 200), de: String(w?.de ?? "").slice(0, 200), hint: String(w?.hint ?? "").slice(0, 200),
+      example: String(w?.example ?? "").slice(0, 200),
     }))
-    .filter((w: { id: string; en: string }) => w.id && w.en);
+    .filter((w: { id: string; en: string; example: string }) => w.id && w.en && (!translate || w.example));
   if (!input.length) return json({ error: "Keine Wörter erhalten." }, 400);
   if (input.length > MAX_WORDS) return json({ error: "Höchstens " + MAX_WORDS + " Wörter pro Aufruf." }, 413);
 
@@ -90,8 +123,8 @@ Deno.serve(withCors(async (req) => {
       max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: outputConfig(model, { type: "json_schema", schema: SCHEMA }),
-      system: system(lang),
+      output_config: outputConfig(model, { type: "json_schema", schema: translate ? SCHEMA_DE : SCHEMA }),
+      system: translate ? systemDe(lang) : system(lang),
       messages: [{ role: "user", content: "Wörter (JSON):\n" + JSON.stringify(input) }],
     } as any);
     await use.record(msg);   // F49a: Kosten messen, auch wenn die Antwort unbrauchbar ist
@@ -103,8 +136,12 @@ Deno.serve(withCors(async (req) => {
     const out = JSON.parse(text.text);
     const ids = new Set(input.map((w: { id: string }) => w.id));
     const words = (Array.isArray(out.words) ? out.words : [])
-      .map((w: { id?: unknown; example?: unknown }) => ({ id: String(w.id ?? ""), example: String(w.example ?? "").trim().slice(0, 200) }))
-      .filter((w: { id: string; example: string }) => ids.has(w.id) && w.example);
+      .map((w: { id?: unknown; example?: unknown; example_de?: unknown }) => ({
+        id: String(w.id ?? ""),
+        example: translate ? "" : String(w.example ?? "").trim().slice(0, 200),
+        example_de: String(w.example_de ?? "").trim().slice(0, 200),
+      }))
+      .filter((w: { id: string; example: string; example_de: string }) => ids.has(w.id) && (translate ? w.example_de : w.example));
     done = true;
     return json({ words });
   } catch (e) {

@@ -51,6 +51,10 @@ alter table public.vocab add column if not exists hint text;
 alter table public.vocab add column if not exists example text;
 alter table public.vocab drop constraint if exists vocab_example_len;
 alter table public.vocab add constraint vocab_example_len check (example is null or char_length(example) <= 200);
+-- F91a: deutsche Übersetzung des Beispielsatzes (optional, höchstens 200 Zeichen).
+alter table public.vocab add column if not exists example_de text;
+alter table public.vocab drop constraint if exists vocab_example_de_len;
+alter table public.vocab add constraint vocab_example_de_len check (example_de is null or char_length(example_de) <= 200);
 
 -- Lernstand: eine Zeile pro Kind, Wort und Richtung.
 -- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).
