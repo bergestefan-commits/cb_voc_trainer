@@ -314,13 +314,13 @@ function renderHome(){
   $("dictNote").textContent = !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
     : none ? "Wähle mindestens eine Unit."
     : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
-    : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Das ändert deine Stufen nicht, gibt aber für die ersten " + DICT_POINTS_DAY + " Antworten am Tag Punkte.";
+    : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag.";
   // Satz-Puzzle (F91b): nur sichtbar, wenn genug Sätze mit deutscher Übersetzung zu eingeführten Wörtern da sind
   const puzzleN = freePool().filter(puzzleOk).length;
   $("puzzleFree").hidden = none || puzzleN < PUZZLE_MIN_SENTENCES;
   $("startPuzzle").disabled = puzzleN < PUZZLE_MIN_SENTENCES;
   $("puzzleNote").textContent = "Du siehst einen deutschen Satz und legst den Satz auf " + curDeck().lang_name + " aus Wortkarten zusammen. Höchstens " + PUZZLE_ROUND +
-    " Sätze pro Runde. Das ändert deine Stufen nicht, gibt aber für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag Punkte.";
+    " Sätze pro Runde. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag.";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
