@@ -22,4 +22,5 @@ union all select 'migration-datenschutz.sql', exists(select 1 from information_s
 union all select 'migration-inaktive-konten.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='accounts' and column_name='inactive_notice_at')
 union all select 'migration-betreiber.sql', to_regclass('public.account_features') is not null and to_regclass('public.ai_usage') is not null
 union all select 'migration-starter-schutz.sql', exists(select 1 from pg_proc where proname='decks_guard' and pronamespace='public'::regnamespace and prosrc like '%Starter-Sets verwaltet%')
-union all select 'migration-tarife.sql', to_regclass('public.plan_limits') is not null;
+union all select 'migration-tarife.sql', to_regclass('public.plan_limits') is not null
+union all select 'migration-offene-registrierung.sql', to_regclass('public.daily_counter') is not null and to_regclass('public.blocked_domains') is not null;

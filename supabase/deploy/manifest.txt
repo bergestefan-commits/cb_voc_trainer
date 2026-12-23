@@ -26,3 +26,4 @@ migration-inaktive-konten.sql
 migration-betreiber.sql
 migration-starter-schutz.sql
 migration-tarife.sql
+migration-offene-registrierung.sql
