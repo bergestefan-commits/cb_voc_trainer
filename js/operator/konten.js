@@ -17,6 +17,9 @@ async function loadOverview(){
   const p = await sb.rpc("plans_overview");
   hasPlans = !p.error;
   for (const x of p.data || []) { const a = overview.find(o => o.id === x.account_id); if (a) Object.assign(a, x); }
+  // F49a: Kosten der letzten 30 Tage je Konto; ohne migration-ki-kosten.sql bleibt die Spalte bei den Aufrufen
+  const c = await sb.rpc("ai_costs_by_account", { p_days: 30 });
+  for (const x of (c.error ? [] : c.data || [])) { const a = overview.find(o => o.id === x.account_id); if (a) a.cost_cents = x.cost_cents; }
   renderOverview();
 }
 function renderOverview(){
@@ -29,7 +32,7 @@ function renderOverview(){
     tr.innerHTML = '<td><b>' + esc(a.name) + "</b><br><span class=\"muted\">" + (a.type === "single" ? "Einzelkonto" : "Familie") + ", seit " + esc(new Date(a.created_at).toLocaleDateString("de-DE")) + "</span></td>" +
       '<td><select class="textIn" style="min-width:110px" data-plan="' + esc(a.id) + '" aria-label="Tarif von ' + esc(a.name) + '">' + plans.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === a.plan ? " selected" : "") + ">" + esc(p[1]) + "</option>").join("") + "</select>" + (hasPlans ? '<br><label class="muted">gültig bis <input class="textIn" type="date" data-until style="max-width:160px" aria-label="Tarif gültig bis für ' + esc(a.name) + '"></label><div class="muted" data-eff></div>' : "") + "</td>" +
       "<td>" + a.parents + " Eltern, " + a.kids + " Kinder</td><td>" + a.decks + " Sets, " + a.words + " Wörter</td>" +
-      "<td>" + esc(agoText(a.last_active)) + "</td><td>" + a.ai_30d + "</td><td></td>";
+      "<td>" + esc(agoText(a.last_active)) + "</td><td>" + a.ai_30d + (a.ai_30d && a.cost_cents !== undefined ? '<br><span class="muted">' + esc(centsText(a.cost_cents)) + "</span>" : "") + "</td><td></td>";
     tr.querySelector("select").onchange = async e => {
       const { error } = await sb.rpc("set_account_plan", { p_account: a.id, p_plan: e.target.value });
       $("accMsg").textContent = error ? "Konnte den Tarif nicht speichern: " + error.message : "Tarif von „" + a.name + "“: " + planLabel(e.target.value) + ".";

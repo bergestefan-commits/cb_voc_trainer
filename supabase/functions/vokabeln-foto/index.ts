@@ -110,6 +110,7 @@ Deno.serve(withCors(async (req) => {
         ],
       }],
     } as any);
+    await use.record(msg);   // F49a: Kosten messen, auch wenn die Antwort unbrauchbar ist
 
     if (msg.stop_reason === "refusal") return json({ error: "Claude hat das Bild nicht ausgewertet." }, 422);
     if (msg.stop_reason === "max_tokens") return json({ error: "Zu viele Wörter auf einmal. Fotografiere weniger pro Bild." }, 422);

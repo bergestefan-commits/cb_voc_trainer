@@ -25,4 +25,5 @@ union all select 'migration-starter-schutz.sql', exists(select 1 from pg_proc wh
 union all select 'migration-tarife.sql', to_regclass('public.plan_limits') is not null
 union all select 'migration-offene-registrierung.sql', to_regclass('public.daily_counter') is not null and to_regclass('public.blocked_domains') is not null
 union all select 'migration-foto-beta.sql', exists(select 1 from public.plan_limits where plan='beta' and key='photo_import' and coalesce(value,1) <> 0)
-union all select 'migration-ranglisten-grenzen.sql', exists(select 1 from pg_trigger where tgname='deck_days_plausibel_trg' and not tgisinternal);
+union all select 'migration-ranglisten-grenzen.sql', exists(select 1 from pg_trigger where tgname='deck_days_plausibel_trg' and not tgisinternal)
+union all select 'migration-ki-kosten.sql', to_regclass('public.ai_model_prices') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='ai_usage' and column_name='input_tokens');

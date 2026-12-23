@@ -477,6 +477,16 @@ Einmal `supabase/migration-tarife.sql` im SQL Editor ausführen (zuerst lokal, d
 - Wird `migration-betreiber.sql`, `migration-sets-eigentuemer.sql` oder `migration-ranglisten-gruppen.sql` erneut ausgeführt, danach `migration-tarife.sql` nochmal.
 - Test: `supabase/tests/tarife.sql` und `deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/tarife.test.ts`.
 
+### KI-Kosten und Jahreskontingente (F49a)
+
+Einmal `supabase/migration-ki-kosten.sql` ausführen (lokal, dann live; per „Live deployen“ automatisch, sie steht im Manifest), **danach** `supabase functions deploy vokabeln-foto vokabeln-saetze`. Ohne den Deploy bleibt die Messung leer, sonst ändert sich nichts.
+
+- **Kosten ansehen:** `betreiber-system.html`, Karte „KI-Kosten“ (je Funktion und Modell, 30 Tage / 90 Tage / 12 Monate), in `betreiber.html` je Konto in der Spalte der KI-Aufrufe. Gespeichert werden nur Tokenzahlen, keine Inhalte. Aufrufe vor dem Deploy stehen als „nicht gemessen“ da.
+- **Preise je Modell:** Tabelle `ai_model_prices` (Cent je Million Tokens, Annahme 1 US-$ = 0,90 €). Ändern im SQL Editor, z. B. `update ai_model_prices set input_cents_per_mtok = 200, output_cents_per_mtok = 1000 where model = 'claude-sonnet-5-6';`, neues Modell mit `insert`. Ein Modell ohne Preis erscheint als „kein Preis hinterlegt“.
+- **Jahreskontingent:** `plan_limits.period = 'year'` zählt die letzten 365 Tage (gleitend). Startwerte Familie 120 Scans und 24 Beispielsatz-Läufe pro Jahr, Einzel 60 und 12; Monatstarife `family_month` (10 und 2 je Monat) und `single_month` (5 und 1) wählst du auf `betreiber.html` je Konto. Ändern wie oben per `update plan_limits`.
+- Wird `migration-tarife.sql` erneut ausgeführt, danach `migration-ki-kosten.sql` nochmal.
+- Test: `supabase/tests/ki-kosten.sql` (psql) und der Deno-Test `tarife.test.ts` (siehe oben).
+
 ## Plausibilitätsgrenzen für Punkte (F28)
 
 Einmal `supabase/migration-ranglisten-grenzen.sql` ausführen (lokal, dann live; per „Live deployen“ geht es automatisch, sie steht im Manifest). Sie legt zwei Trigger an: `deck_days` wird auf höchstens 2000 gewertete Antworten je Tag und Set und 15 Punkte je Antwort gekappt, Tage älter als 60 Tage oder mehr als 1 Tag in der Zukunft werden übersprungen (auch bei `practice_days`). Es wird nie abgelehnt, damit der Upload eines ehrlichen Kindes nie hängen bleibt, und schon gespeicherte Werte werden nie verkleinert. Das ist Schadensbegrenzung, kein Beweis: Wer schummelt, kommt weiter auf höchstens 30 000 Punkte je Tag und Set. Zahlen: `POINTS_MAX_PER_ANSWER`, `DAY_ANSWERS_MAX`, `DAY_WINDOW_PAST` in `rules.js` (ein Test prüft, dass sie zur Migration passen). Vorher (nur lesend) prüfen, ob es schon auffällige Zeilen gibt: `select profile_id, datum, deck_id, words, points from deck_days where words > 2000 or points > words * 15 order by points desc;`. Test: `supabase/tests/ranglisten-grenzen.sql`.
