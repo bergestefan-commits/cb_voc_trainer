@@ -1,0 +1,79 @@
+# Live-Deploy per Knopf. Actions -> "Live deployen" -> Run workflow, links oben den Branch wählen (auch einen PR-Branch).
+# Ablauf: Freigabe durch dich (Environment "live") -> Migrationen aus supabase/deploy/manifest.txt, die live noch fehlen -> Functions.
+# Einrichtung (Secrets im Environment "live", Reviewer = du): README, Abschnitt "Live-Deploy per Knopf".
+# Das Repo ist öffentlich: Logs enthalten nur Dateinamen und Fehlermeldungen, keine Datenbankinhalte.
+name: Live deployen
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: "Was soll passieren?"
+        type: choice
+        options:
+          - nur prüfen (ändert nichts)
+          - deployen (Migrationen und Functions)
+          - Startstand eintragen (einmalig, führt nichts aus)
+        default: "nur prüfen (ändert nichts)"
+      startstand:
+        description: "Nur für Startstand: letzte Migration, die du schon von Hand eingespielt hast (z. B. migration-tarife.sql)"
+        type: string
+        default: ""
+      functions:
+        description: "Functions: alle, keine oder Namen mit Leerzeichen (z. B. personen vokabeln-foto)"
+        type: string
+        default: "alle"
+permissions:
+  contents: read
+concurrency:
+  group: live-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: live
+    timeout-minutes: 20
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      MODUS: ${{ inputs.modus }}
+      STARTSTAND: ${{ inputs.startstand }}
+      FUNCS: ${{ inputs.functions }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets vorhanden?
+        run: |
+          for v in DB_URL SUPABASE_ACCESS_TOKEN PROJECT_REF; do
+            [ -n "${!v}" ] || { echo "::error::Secret für $v fehlt im Environment 'live' (README, Abschnitt Live-Deploy per Knopf)"; exit 1; }
+          done
+          echo "Branch: $GITHUB_REF_NAME  Commit: $GITHUB_SHA"
+      - name: Prüfen (nur lesend)
+        run: supabase/deploy/migrate.sh pruefen && supabase/deploy/migrate.sh status
+      - name: Startstand eintragen
+        if: startsWith(inputs.modus, 'Startstand')
+        run: |
+          [ -n "$STARTSTAND" ] || { echo "::error::Bitte das Feld 'startstand' ausfüllen"; exit 1; }
+          supabase/deploy/migrate.sh startstand "$STARTSTAND"
+      - name: Migrationen anwenden
+        if: startsWith(inputs.modus, 'deployen')
+        run: supabase/deploy/migrate.sh anwenden
+      - uses: supabase/setup-cli@v1
+        if: startsWith(inputs.modus, 'deployen')
+        with:
+          version: latest
+      - name: Functions deployen
+        if: startsWith(inputs.modus, 'deployen')
+        run: |
+          if [ "$FUNCS" = "alle" ] || [ -z "$FUNCS" ]; then
+            LIST=$(cd supabase/functions && ls -d */ | tr -d / | grep -v '^_' | tr '\n' ' ')
+          elif [ "$FUNCS" = "keine" ]; then LIST=""; else LIST="$FUNCS"; fi
+          for f in $LIST; do
+            [[ "$f" =~ ^[a-z0-9-]+$ ]] && [ -f "supabase/functions/$f/index.ts" ] || { echo "::error::Unbekannte Function: $f"; exit 1; }
+            FLAG=""; [ "$f" = "konten-aufraeumen" ] && FLAG="--no-verify-jwt"   # wird per Cron mit x-cron-secret aufgerufen
+            echo "-> $f $FLAG"
+            supabase functions deploy "$f" --project-ref "$PROJECT_REF" $FLAG
+          done
+      - name: Zusammenfassung
+        if: always()
+        run: |
+          echo "Modus '$MODUS' beendet (Status ${{ job.status }}). Danach den PR selbst mergen."

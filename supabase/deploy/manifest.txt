@@ -1,0 +1,29 @@
+# Reihenfolge der Migrationen für den Live-Deploy. Eine Datei pro Zeile, von oben nach unten.
+# Jeder Eintrag läuft live genau einmal; der Stand steht in der Tabelle deploy.migrations.
+# Neue Migration: Zeile am ENDE anfügen. Wiederholung einer Datei: Eintrag mit "#2", "#3" … (z. B. migration-tarife.sql#2,
+# wenn eine ältere Migration danach nochmal laufen musste). Der Teil vor "#" ist der Dateiname.
+migration-karteikasten.sql
+migration-richtungen.sql
+migration-belohnungen.sql
+migration-ebenen.sql
+migration-tagesaufgabe.sql
+migration-neue-pro-tag.sql
+migration-freischaltungen.sql
+migration-langzeit-check.sql
+migration-aufraeumen.sql
+migration-beispielsatz.sql
+migration-konten.sql
+migration-sets-eigentuemer.sql
+migration-registrierung.sql
+migration-person-verschieben.sql
+migration-ranglisten-gruppen.sql
+migration-familienname.sql
+migration-leere-konten.sql
+migration-set-werkstatt.sql
+migration-modell-einstellung.sql
+migration-datenschutz.sql
+migration-inaktive-konten.sql
+migration-betreiber.sql
+migration-starter-schutz.sql
+migration-tarife.sql
+migration-offene-registrierung.sql

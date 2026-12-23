@@ -1,0 +1,26 @@
+-- nur lesende Stichproben, ob eine Migration in der Datenbank schon wirkt (Name | wahr/falsch).
+-- Läuft in einer READ ONLY-Transaktion. Wirkt eine Migration nicht prüfbar (nur Constraints/Daten), fehlt sie hier.
+select 'migration-richtungen.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='progress' and column_name='direction')
+union all select 'migration-belohnungen.sql', to_regclass('public.practice_days') is not null
+union all select 'migration-ebenen.sql', to_regclass('public.deck_days') is not null and to_regclass('public.badges') is not null
+union all select 'migration-tagesaufgabe.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='practice_days' and column_name='joker')
+union all select 'migration-neue-pro-tag.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='deck_access' and column_name='new_per_day' and is_nullable='YES')
+union all select 'migration-freischaltungen.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='avatar')
+union all select 'migration-langzeit-check.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='progress' and column_name='checks')
+union all select 'migration-aufraeumen.sql', to_regclass('public.progress_overview') is null and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='new_per_day')
+union all select 'migration-beispielsatz.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='vocab' and column_name='example')
+union all select 'migration-konten.sql', to_regclass('public.accounts') is not null
+union all select 'migration-sets-eigentuemer.sql', to_regclass('public.deck_shares') is not null
+union all select 'migration-registrierung.sql', to_regclass('public.invites') is not null
+union all select 'migration-person-verschieben.sql', to_regprocedure('public.move_person(uuid,uuid)') is not null
+union all select 'migration-ranglisten-gruppen.sql', to_regclass('public.rank_groups') is not null
+union all select 'migration-familienname.sql', to_regprocedure('public.rename_account(text)') is not null
+union all select 'migration-leere-konten.sql', exists(select 1 from pg_trigger where tgname='profiles_drop_empty_account' and not tgisinternal)
+union all select 'migration-set-werkstatt.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='decks' and column_name='starter')
+union all select 'migration-modell-einstellung.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='app_settings' and column_name='model_foto')
+union all select 'migration-datenschutz.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='consent_version')
+union all select 'migration-inaktive-konten.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='accounts' and column_name='inactive_notice_at')
+union all select 'migration-betreiber.sql', to_regclass('public.account_features') is not null and to_regclass('public.ai_usage') is not null
+union all select 'migration-starter-schutz.sql', exists(select 1 from pg_proc where proname='decks_guard' and pronamespace='public'::regnamespace and prosrc like '%Starter-Sets verwaltet%')
+union all select 'migration-tarife.sql', to_regclass('public.plan_limits') is not null
+union all select 'migration-offene-registrierung.sql', to_regclass('public.daily_counter') is not null and to_regclass('public.blocked_domains') is not null;
