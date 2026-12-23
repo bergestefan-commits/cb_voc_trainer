@@ -41,6 +41,13 @@ Deno.test("Erfolg zählt, Fehler wird erstattet", async () => {
   reply.error = { status: 529, message: "voll" };
   eq((await call(saetze, words)).status, 502, "Claude-Fehler"); eq(refunded[0], 7, "erstattet");
 });
+Deno.test("F91a: Sätze übersetzen zählt wie Beispielsätze, liefert nur example_de, Wörter ohne Satz werden verworfen", async () => {
+  answer({ ok: true, usage_id: 8 });
+  reply.text = '{"words":[{"id":"1","example_de":"Die Katze schläft."},{"id":"9","example_de":"fremd"}]}'; reply.stop = "end_turn";
+  const r = await call(saetze, { mode: "uebersetzen", words: [{ id: "1", en: "cat", de: "Katze", example: "The cat sleeps." }, { id: "2", en: "dog", de: "Hund" }] });
+  eq(r.status, 200, "ok"); eq(r.body.words.length, 1, "nur das bekannte Wort"); eq(r.body.words[0].example_de, "Die Katze schläft.", "Übersetzung"); eq(r.body.words[0].example, "", "kein neuer Satz");
+  eq((await call(saetze, { mode: "uebersetzen", words: [{ id: "2", en: "dog", de: "Hund" }] })).status, 400, "ohne Satz nichts zu übersetzen");
+});
 Deno.test("Ungültige Anfrage zählt nicht", async () => {
   let used = 0; answer(null); rpcs.use_feature = () => { used++; return { ok: true, usage_id: 1 }; };
   eq((await call(saetze, { words: [] })).status, 400, "leer"); eq((await call(foto, {})).status, 400, "ohne Bild"); eq(used, 0, "gezählt");

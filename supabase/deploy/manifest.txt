@@ -31,3 +31,4 @@ migration-ranglisten-grenzen.sql
 migration-foto-beta.sql
 migration-ki-kosten.sql
 migration-zahlung.sql
+migration-satz-uebersetzung.sql

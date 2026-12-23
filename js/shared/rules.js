@@ -604,7 +604,7 @@ const WS_MAX_WORDS = 60;       // so viele Wörter pro Set und pro Claude-Aufruf
 const WS_MAX_UNITS = 8;
 const WS_CHAT_MAX = 10;        // Nachbesserungsrunden pro Entwurf
 const WS_TOPIC_MAX = 60;       // wie die Datenbank (decks_topic_len)
-// Entwurf: { name, lang, lang_name, level, audience, topic, units: [{ name, words: [{ en, de, hint, example }] }] }
+// Entwurf: { name, lang, lang_name, level, audience, topic, units: [{ name, words: [{ en, de, hint, example, example_de }] }] }
 function wsWordCount(draft){ return ((draft && draft.units) || []).reduce((n, u) => n + ((u && u.words) || []).length, 0); }
 const wsNorm = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
 // Automatische Prüfung eines Entwurfs. existing: Map kleingeschriebenes Fremdwort -> Name des Sets, in dem es schon steht.
@@ -634,9 +634,12 @@ function wsCheck(draft, existing){
       if (seen.has(key)) add(errors, un, en, "Doppelt im Set (auch in Unit " + seen.get(key) + ").");
       else seen.set(key, un);
       if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
+      const exDe = String((w && w.example_de) || "").trim();   // F91a
+      if (exDe.length > EXAMPLE_MAX) add(errors, un, en, "Übersetzung des Beispielsatzes zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
       if (ex.length > EXAMPLE_MAX) add(errors, un, en, "Beispielsatz zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
       else if (!ex) add(warns, un, en, "Ohne Beispielsatz.");
       else {
+        if (!exDe) add(warns, un, en, "Beispielsatz ohne deutsche Übersetzung.");
         if (ex.split(/\s+/).length > 12) add(warns, un, en, "Beispielsatz länger als 12 Wörter.");
         // Nomen mit Artikel ("el gato", "l'eau"): im Satz reicht das Nomen ohne Artikel
         const bare = key.replace(/^[a-zà-ÿ]{1,3}'/, "").split(" ").slice(key.includes(" ") ? 1 : 0).join(" ");
@@ -659,7 +662,11 @@ function wsRows(draft, deckId, takenIds){
       let id = base, i = 2;
       while (taken.has(id)) id = base + "-" + i++;
       taken.add(id);
-      rows.push({ id, deck: deckId, unit, en, de: String(w.de).trim(), hint: importText(w.hint, null), example: importText(w.example, null, EXAMPLE_MAX), sort: ++sort });
+      const row = { id, deck: deckId, unit, en, de: String(w.de).trim(), hint: importText(w.hint, null), example: importText(w.example, null, EXAMPLE_MAX), sort: ++sort };
+      // F91a: die Spalte example_de nur mitschicken, wenn es eine Übersetzung gibt (so geht es auch vor der Migration)
+      const exDe = importText(w.example_de, null, EXAMPLE_MAX);
+      if (exDe && row.example) row.example_de = exDe;
+      rows.push(row);
     }
   }
   return rows;

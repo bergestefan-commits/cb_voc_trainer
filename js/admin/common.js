@@ -83,12 +83,18 @@ function deckStats(deckId, box){
   return { words: list.length, secure: list.filter(w => box(w, "recall") >= 6).length, stars, starsMax: units.length * 3 };
 }
 let hasExample = true;   // F57: false, solange migration-beispielsatz.sql fehlt
+let hasExampleDe = true; // F91a: false, solange migration-satz-uebersetzung.sql fehlt
 async function loadVocab(){
   let data;
   try {
     // F57: ohne migration-beispielsatz.sql gibt es die Spalte example noch nicht (42703): dann ohne sie laden
-    try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,sort", ["sort", "id"]); hasExample = true; }
-    catch (error) { if (error.code !== "42703") throw error; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
+    try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,example_de,sort", ["sort", "id"]); hasExample = true; hasExampleDe = true; }
+    catch (error) {
+      if (error.code !== "42703") throw error;
+      hasExampleDe = false;
+      try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,sort", ["sort", "id"]); hasExample = true; }
+      catch (error2) { if (error2.code !== "42703") throw error2; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
+    }
   }
   catch (error) { vocabLoadError(error.message); return; }
   vocab = data; vocabLoaded();

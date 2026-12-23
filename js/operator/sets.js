@@ -94,13 +94,13 @@ function wsRender(){
   const body = $("wsBody"); body.innerHTML = "";
   wsDraft.units.forEach((u, ui) => {
     const h = document.createElement("tr");
-    h.innerHTML = '<th colspan="4" style="text-align:left"></th><th></th>';
+    h.innerHTML = '<th colspan="5" style="text-align:left"></th><th></th>';
     const inp = document.createElement("input"); inp.className = "textIn"; inp.style.fontSize = "1rem"; inp.value = u.name; inp.maxLength = 100; inp.setAttribute("aria-label", "Name der Unit");
     inp.onchange = () => { u.name = inp.value.trim(); };
     h.firstChild.append(inp); body.append(h);
     u.words.forEach((w, wi) => {
       const tr = document.createElement("tr");
-      for (const [f, max] of [["en", 100], ["de", 100], ["hint", 200], ["example", 200]]) {
+      for (const [f, max] of [["en", 100], ["de", 100], ["hint", 200], ["example", 200], ["example_de", 200]]) {
         const td = document.createElement("td"), i = document.createElement("input");
         i.className = "textIn"; i.style.fontSize = "1rem"; i.value = w[f] || ""; i.maxLength = max; i.setAttribute("aria-label", f);
         i.onchange = () => { w[f] = i.value.trim(); };
@@ -188,7 +188,7 @@ $("wsSave").onclick = async () => {
       const v = await sb.from("vocab").insert(rows.slice(i, i + 100));
       if (v.error) {
         await sb.from("decks").delete().eq("id", id);
-        wsMsg("Das Set wurde nicht gespeichert. Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql aus." : ""));
+        wsMsg("Das Set wurde nicht gespeichert. Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql und migration-satz-uebersetzung.sql aus." : ""));
         return;
       }
     }
