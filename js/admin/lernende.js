@@ -36,9 +36,12 @@ async function loadKids(){
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
   const boxes = new Map();   // user_id -> Map("word_id|richtung" -> box)
+  const progOf = new Map();     // F10: user_id -> progress-Zeilen
   const lastSeen = new Map();   // user_id -> letzter Zeitpunkt einer gewerteten Übung
   for (const r of rows) {
     if (!boxes.has(r.user_id)) boxes.set(r.user_id, new Map());
+    if (!progOf.has(r.user_id)) progOf.set(r.user_id, []);
+    progOf.get(r.user_id).push(r);
     boxes.get(r.user_id).set(r.word_id + "|" + r.direction, r.box);
     if (r.last_seen && (!lastSeen.has(r.user_id) || r.last_seen > lastSeen.get(r.user_id))) lastSeen.set(r.user_id, r.last_seen);
   }
@@ -67,7 +70,7 @@ async function loadKids(){
     x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
-  const ctx = { boxes, lastSeen, by, hasRewards: !!deckRows };
+  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
@@ -175,6 +178,35 @@ const openPersons = new Map();
 const wideScreen = () => !window.matchMedia || window.matchMedia("(min-width:721px)").matches;
 
 // Eine Karte für eine Person (Kind oder Elternteil).
+// F10: Problemwörter (meiste Fehler) und Übungskalender der letzten Wochen, aufklappbar.
+function insightBlock(uid, ctx, x, counted){
+  const det = document.createElement("details"); det.className = "personInsight";
+  det.open = openPersons.has("ins-" + uid) ? openPersons.get("ins-" + uid) : false;
+  det.addEventListener("toggle", () => openPersons.set("ins-" + uid, det.open));
+  const sum = document.createElement("summary"); sum.textContent = "Problemwörter und Übungstage"; det.append(sum);
+  const wordById = new Map(vocab.map(v => [v.id, v]));
+  const probs = problemWordsOf(ctx.progOf.get(uid) || [], id => { const w = wordById.get(id); return w && counted(w.deck) ? w : null; });
+  const pw = document.createElement("div");
+  if (!probs.length) pw.innerHTML = '<div class="note">Noch keine Fehler. Prima!</div>';
+  else pw.innerHTML = '<div class="note">Wörter mit den meisten Fehlern</div><ol class="problemList">' + probs.map(e =>
+    "<li><b>" + esc(e.w.en) + "</b> – " + esc(e.w.de) + ' <span class="note">' + e.wrong + (e.wrong === 1 ? " Fehler" : " Fehler") +
+    " · " + e.right + " richtig</span></li>").join("") + "</ol>";
+  det.append(pw);
+  const cal = document.createElement("div");
+  if (!ctx.hasRewards) cal.innerHTML = '<div class="note">Übungstage: erst migration-ebenen.sql ausführen.</div>';
+  else {
+    const cells = calendarOf(isoDay(), CAL_WEEKS, dayStateIn(x), d => (x.perDay[d] || 0) > 0);
+    const names = { done: "Tagesaufgabe geschafft", joker: "Joker", practiced: "geübt" };
+    const n = cells.filter(c => c.state && c.state !== "joker").length;
+    cal.innerHTML = '<div class="note">Übungstage der letzten ' + CAL_WEEKS + ' Wochen: ' + n + '</div><div class="cal" role="img" aria-label="Übungskalender">' +
+      ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(t => '<span class="calHead">' + t + "</span>").join("") +
+      cells.map(c => '<i class="' + (c.state ? "c-" + c.state : "") + (c.future ? " future" : "") + '" title="' +
+        esc(new Date(c.day + "T12:00:00").toLocaleDateString("de-DE") + (c.state ? ": " + names[c.state] : "")) + '"></i>').join("") +
+      '</div><div class="legend"><span><i class="c-done"></i>Tagesaufgabe</span><span><i class="c-practiced"></i>geübt</span><span><i class="c-joker"></i>Joker</span></div>';
+  }
+  det.append(cal);
+  return det;
+}
 function personCard(p, ctx){
   const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
   const isAdult = isParentRole(k.role);
@@ -218,6 +250,7 @@ function personCard(p, ctx){
   }
   chip("Zuletzt geübt: " + last);
   card.append(meta, stageBlock(counts));
+  if (!isAdult) card.append(insightBlock(k.user_id, ctx, x, counted));
 
   // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag" (aufklappbar)
   const det = document.createElement("details"); det.className = "personSets"; det.id = "sets-" + k.user_id;

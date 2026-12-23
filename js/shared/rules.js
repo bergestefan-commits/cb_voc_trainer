@@ -92,6 +92,35 @@ function hardCardsOf(entries, off){
     .map(e => ({ w: e.w, dir: e.rg >= RECALL_FROM ? "recall" : "recognize" }));
 }
 
+/* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
+const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
+// Problemwörter einer Person: Wörter mit den meisten Fehlern (beide Richtungen summiert), nur ab 1 Fehler.
+// rows = progress-Zeilen {word_id, wrong_count, right_count, ...}, wordOf(id) -> Wort oder null (unbekannt/nicht gezählt).
+// Reihenfolge: meiste Fehler, dann höchste Fehlerquote, dann Wort alphabetisch (stabil).
+function problemWordsOf(rows, wordOf, n){
+  const by = new Map();
+  for (const r of rows) {
+    const w = wordOf(r.word_id); if (!w) continue;
+    const e = by.get(r.word_id) || { w, wrong: 0, right: 0 };
+    e.wrong += r.wrong_count || 0; e.right += r.right_count || 0; by.set(r.word_id, e);
+  }
+  const rate = e => e.wrong / (e.wrong + e.right);
+  return [...by.values()].filter(e => e.wrong >= 1)
+    .sort((a, b) => b.wrong - a.wrong || rate(b) - rate(a) || String(a.w.en).localeCompare(String(b.w.en)))
+    .slice(0, n || PROBLEM_WORDS);
+}
+// Übungskalender: weeks Wochen (Mo–So), die letzte endet mit der Woche von today. Zellen {day, state, future}:
+// state "done" (Tagesaufgabe), "joker", "practiced" (geübt, aber nicht qualifiziert), null. addDaysFn = addDays, isoWeekday = 0 (Mo) … 6 (So).
+function calendarOf(today, weeks, stateOf, practicedOn){
+  const wd = (new Date(today + "T12:00:00").getDay() + 6) % 7;
+  const first = addDays(today, -wd - 7 * ((weeks || CAL_WEEKS) - 1)), out = [];
+  for (let i = 0; i < 7 * (weeks || CAL_WEEKS); i++) {
+    const day = addDays(first, i), future = day > today;
+    out.push({ day, future, state: future ? null : (stateOf(day) || (practicedOn(day) ? "practiced" : null)) });
+  }
+  return out;
+}
+
 /* ---------- Belohnungen (drei Ebenen) ---------- */
 // Unit: Sterne. Set: Punkte, Fortschritt, Set-Abzeichen. Gesamt: Serie, Level, Abzeichen, Rangliste.
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.

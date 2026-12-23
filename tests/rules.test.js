@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  hardWordsOf, hardCardsOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
+  hardWordsOf, hardCardsOf, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
@@ -963,4 +963,26 @@ test("F91b: Puzzle-Runde nimmt nur passende Wörter, höchstens PUZZLE_ROUND, be
   assert.equal(cards.length, R.PUZZLE_ROUND);
   assert.ok(cards.every(c => c.dir === "puzzle" && c.rep === 0 && c.w.id !== "w3" && c.w.id !== "short" && box(c.w) === 1));
   assert.equal(R.puzzleCardsOf(pool.slice(0, 2), box, Math.random).length, 2);
+});
+
+test("F10 problemWordsOf: meiste Fehler zuerst, beide Richtungen summiert, nur ab 1 Fehler", () => {
+  const words = { a: { en: "apple" }, b: { en: "bear" }, c: { en: "cat" }, d: { en: "dog" } };
+  const rows = [
+    { word_id: "a", wrong_count: 1, right_count: 1 }, { word_id: "a", wrong_count: 2, right_count: 0 },
+    { word_id: "b", wrong_count: 3, right_count: 9 }, { word_id: "c", wrong_count: 0, right_count: 5 },
+    { word_id: "d", wrong_count: 5, right_count: 5 }, { word_id: "x", wrong_count: 9, right_count: 0 }];
+  const r = R.problemWordsOf(rows, id => words[id] || null, 3);
+  assert.equal(r.map(e => e.w.en).join(","), "dog,apple,bear");
+  assert.equal(R.problemWordsOf(rows, id => words[id] || null, 10).length, 3);   // cat ohne Fehler, x unbekannt
+});
+test("F10 calendarOf: volle Wochen Mo–So, Zustände, Zukunft leer", () => {
+  // 2026-12-23 ist ein Mittwoch
+  const c = R.calendarOf("2026-12-23", 2, d => d === "2026-12-22" ? "done" : d === "2026-12-21" ? "joker" : null, d => d === "2026-12-20");
+  assert.equal(c.length, 14);
+  assert.equal(c[0].day, "2026-12-14");   // Montag der Vorwoche
+  assert.equal(c[7].day, "2026-12-21");
+  assert.equal(c[7].state, "joker"); assert.equal(c[8].state, "done");
+  assert.equal(c[6].state, "practiced");
+  assert.equal(c[10].future, true); assert.equal(c[10].state, null);   // Do 24.12.
+  assert.equal(c[9].future, false);                                    // Mi 23.12.
 });

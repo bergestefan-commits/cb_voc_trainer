@@ -1236,3 +1236,12 @@ Neue freiwillige Übungsrunde auf dem Reiter „Üben“, aufbauend auf F91a (de
 | Keine Migration | nutzt nur `example` und `example_de` (F91a) |
 | Tests | `tests/rules.test.js` (6 neue Fälle: Zerlegen, Eignung, Mischen, Bewertung, Punkte/Übung, Kartenauswahl). Durchgeklickt mit Playwright und Fake-Supabase: richtig, fast, falsch, „Weiß ich nicht“, Karte zurücknehmen, Punkte 28 für 3×richtig + 1×fast, Block fehlt ohne Spalte |
 
+
+## F10: Elternübersicht mit Problemwörtern und Übungskalender (0.75.0)
+
+Auf der Seite „Lernende“ (admin.html) hat jede Kinderkarte einen aufklappbaren Bereich „Problemwörter und Übungstage“ (standardmäßig zu).
+
+- **Problemwörter:** die `PROBLEM_WORDS` = 5 Wörter mit den meisten Fehlern (`wrong_count` beider Richtungen summiert, nur ab 1 Fehler), nur aus Sets, die dem Kind zugewiesen sind. Reihenfolge: meiste Fehler, höhere Fehlerquote, dann alphabetisch (`problemWordsOf` in rules.js). Angezeigt: Wort, Übersetzung, Fehler und richtige Antworten.
+- **Übungskalender:** `CAL_WEEKS` = 5 Wochen, Mo–So (`calendarOf`). Dunkelgrün = Tagesaufgabe geschafft, hellgrün = geübt (Punkte vorhanden), gelb = Joker, grau = nichts, blasse Zellen = Zukunft. Quelle sind `practice_days` und `deck_days`, die die Seite ohnehin lädt.
+- **Keine Migration, keine Function.** `loadAllProgress` lädt zusätzlich `wrong_count`, `right_count`. Für Erwachsene wird der Bereich nicht gezeigt.
+- Tests: `tests/rules.test.js` (`problemWordsOf`, `calendarOf`).
