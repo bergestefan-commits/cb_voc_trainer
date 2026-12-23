@@ -240,6 +240,11 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .lvlBar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:4px}
 .lvlBar i{display:block;height:100%;width:0;background:#f2b01e;transition:width .3s}
 .lvlBig{font-family:var(--display);font-size:3.4rem;font-weight:800;color:#f2b01e}
+.pathCard{border:2px solid var(--cover);background:color-mix(in srgb,var(--cover) 8%,var(--sheet));border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.pathCard[hidden]{display:none}
+.pathHead{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pathNow{margin:0;font-weight:600}
+.pathCard p{margin:0}
 .setCards{display:grid;gap:10px}
 .setCard{width:100%;text-align:left;border:2px solid var(--line);background:var(--paper);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:var(--fg)}
 .setCard[aria-pressed="true"]{border-color:var(--cover);background:color-mix(in srgb,var(--cover) 10%,var(--sheet))}

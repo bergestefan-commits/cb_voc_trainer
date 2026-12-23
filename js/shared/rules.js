@@ -966,3 +966,106 @@ function unitNameProblem(v){
   if (t.length > UNIT_MAX) return "Höchstens " + UNIT_MAX + " Zeichen.";
   return null;
 }
+
+/* ---------- F87: Lernpfad ---------- */
+// Ein Pfad ist eine geordnete Liste von Units (Schritten). Er schaltet sie nacheinander frei und rechnet die Tagesportion.
+// Alle Zahlen stehen hier an einer Stelle, damit sie leicht zu ändern sind. Nur Regeln, kein DOM.
+const PATH_UNLOCK = 0.8;                  // eine Unit gilt als geschafft, wenn so viele Wörter Erkennen >= 2 haben
+const PATH_ERR = 0.35;                    // Fehlerquote der aktuellen Unit, ab der die Portion halbiert wird
+const PATH_ERR_MIN = 10;                  // so viele Antworten müssen vorliegen, bevor die Fehlerquote zählt
+const PATH_TEMPO = { locker: 5, normal: 10, intensiv: 15 };   // neue Wörter pro Tag ohne Zieldatum
+const PATH_TEMPO_NAMES = { locker: "Locker (5 neue Wörter am Tag)", normal: "Normal (10 neue Wörter am Tag)", intensiv: "Intensiv (15 neue Wörter am Tag)" };
+const PATH_PER_DAY_MIN = 3, PATH_PER_DAY_MAX = 15;            // Grenzen der Portion mit Zieldatum
+const PATH_PAUSE_DAYS = 7;                // so viele Tage ohne Üben, dann gibt es zuerst einen Wiederholungstag
+const PATH_BACKLOG = 15;                  // erst unter so vielen Fälligen kommen nach langer Pause wieder neue Wörter
+const PATH_MAX_STEPS = 30;
+const PATH_STATUS = ["active", "paused", "ended"];
+const PATH_GOALS = {
+  reise: "Reise und Urlaub", alltag: "Alltag", beruf: "Beruf", branche: "Beruf in einer Branche", schule: "Klassenarbeit und Schule",
+  zertifikat: "Prüfung oder Zertifikat", niveau: "Niveau erreichen", umzug: "Auswandern und Umzug", familie: "Partner, Familie, Freunde",
+  studium: "Studium und Austausch", medien: "Serien, Filme und Bücher", auffrischen: "Schulwissen auffrischen", hobby: "Hobby"
+};
+const pathGoalName = g => PATH_GOALS[g] || g;
+// Die Datei, die der Betreiber einliest: { id, title, lang, level, goal, steps: [{ deck, unit, typ? }] }.
+// deckIds: Ids der vorhandenen Sets (optional; ohne wird nur die Form geprüft). Rückgabe { ok, problem, value }.
+function pathTemplateCheck(t, deckIds){
+  const bad = problem => ({ ok: false, problem, value: null });
+  if (!t || typeof t !== "object" || Array.isArray(t)) return bad("Das ist keine Pfad-Datei.");
+  const id = String(t.id == null ? "" : t.id).trim(), title = String(t.title == null ? "" : t.title).trim();
+  if (!/^[a-z0-9-]{1,40}$/.test(id)) return bad("Die Id darf nur a-z, 0-9 und - enthalten (höchstens 40 Zeichen).");
+  if (!title || title.length > 60) return bad("Der Titel braucht 1 bis 60 Zeichen.");
+  if (!/^[a-z]{2}$/.test(String(t.lang || ""))) return bad("Die Sprache ist ein Kürzel wie es, en, fr oder it.");
+  if (!WS_LEVELS.includes(t.level)) return bad("Das Niveau ist A1, A2, B1 oder B2.");
+  if (!PATH_GOALS[t.goal]) return bad("Unbekanntes Ziel „" + t.goal + "“.");
+  if (!Array.isArray(t.steps) || !t.steps.length) return bad("Der Pfad braucht mindestens einen Schritt.");
+  if (t.steps.length > PATH_MAX_STEPS) return bad("Höchstens " + PATH_MAX_STEPS + " Schritte.");
+  const known = deckIds ? new Set(deckIds) : null, steps = [], seen = new Set();
+  for (let i = 0; i < t.steps.length; i++) {
+    const s = t.steps[i] || {}, deck = String(s.deck == null ? "" : s.deck).trim(), unit = String(s.unit == null ? "" : s.unit).trim(), typ = s.typ || "vokabeln";
+    if (!deck || !unit) return bad("Schritt " + (i + 1) + ": Set und Unit fehlen.");
+    if (typ !== "vokabeln") return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird noch nicht unterstützt.");
+    if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
+    if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
+    seen.add(deck + "|" + unit);
+    steps.push({ deck, unit, typ });
+  }
+  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level, goal: t.goal, steps } };
+}
+const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
+// Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
+// Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
+const PATH_UNLOCK_BOX = 2;
+const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
+function pathProgress(stats){
+  const n = stats.length;
+  let done = 0;
+  while (done < n && pathRatio(stats[done]) >= PATH_UNLOCK) done++;
+  return { done, open: n ? Math.min(n, done + 1) : 0, finished: n > 0 && done === n };
+}
+// Der Tarif begrenzt, wie viele Schritte der Pfad freischaltet (limit null = unbegrenzt, Schnuppern im Gratis-Tarif).
+function pathCap(open, limit){ return limit == null ? open : Math.min(open, Math.max(0, limit)); }
+// Tage bis zum Zieldatum inklusive heute; null ohne Datum oder wenn es vorbei ist. Beide als "JJJJ-MM-TT".
+function pathDaysLeft(target, today){
+  if (!target) return null;
+  const d = Math.round((new Date(target + "T12:00:00") - new Date(today + "T12:00:00")) / 86400000) + 1;
+  return d >= 1 ? d : null;
+}
+// Neue Wörter heute. remaining = noch nicht eingeführte Wörter im freigegebenen Teil des Pfads (inklusive der heute schon eingeführten),
+// daysLeft = Tage bis zum Datum (null = nach Tempo), errRate/answers = Fehlerquote der aktuellen Unit, absentDays = Tage ohne Üben,
+// due = aktuell fällige Wörter, paused = Pfad pausiert.
+function pathPerDay(o){
+  const remaining = Math.max(0, o.remaining || 0);
+  if (o.paused || !remaining) return 0;
+  if ((o.absentDays || 0) > PATH_PAUSE_DAYS && (o.due || 0) >= PATH_BACKLOG) return 0;
+  let n = PATH_TEMPO[o.tempo] || PATH_TEMPO.normal;
+  if (o.daysLeft != null) n = Math.min(PATH_PER_DAY_MAX, Math.max(PATH_PER_DAY_MIN, Math.ceil(remaining / Math.max(1, o.daysLeft))));
+  if ((o.answers || 0) >= PATH_ERR_MIN && (o.errRate || 0) > PATH_ERR) n = Math.max(1, Math.floor(n / 2));
+  return Math.min(n, remaining);
+}
+// Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
+// bei höchster Portion ganz eingeführt werden können.
+function pathReach(stats, daysLeft){
+  if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
+  let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
+  for (const s of stats) { const need = Math.max(0, s.total - s.intro); if (need > cap) break; cap -= need; steps++; }
+  return { steps, of: stats.length, all: steps === stats.length };
+}
+// Zustand der Pfad-Karte: "fertig" | "pause" | "tarif" (Tarif-Grenze erreicht) | "lern".
+function pathCardState(o){
+  if (o.finished) return "fertig";
+  if (o.paused) return "pause";
+  if (o.blocked) return "tarif";
+  return "lern";
+}
+// Text für die Sperre durch den Tarif. role: "parent" oder "kid"; payments = Kauf ist freigeschaltet.
+function pathBlockedText(role, payments){
+  if (role !== "parent") return "Die nächste Unit schaltet dein Elternteil frei.";
+  return payments ? "Du hast die ersten Units geschafft. Für den ganzen Pfad brauchst du einen Tarif."
+                  : "Du hast die ersten Units geschafft. Der Pfad geht bald weiter.";
+}
+// Warnung zum Zieldatum für Lernende: reicht die Zeit?
+function pathReachText(r, daysLeft){
+  if (daysLeft == null || r.all) return "";
+  if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
+  return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
+}

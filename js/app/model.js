@@ -68,7 +68,8 @@ function keepVisibleDecks(){
 }
 // Limit pro Person und Set (deck_access.new_per_day); leer = kein Limit (Infinity, newLimitOf in rules.js).
 // Gezählt werden die heute eingeführten Wörter dieses Sets.
-function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.new_per_day); }
+// F87: Ist ein Lernpfad aktiv, begrenzt dessen Tagesportion die neuen Wörter zusätzlich (pathNewLimit in pfad.js).
+function newLimit(id){ const a = access[id || deckId]; return Math.min(newLimitOf(a && a.new_per_day), pathNewLimit(id || deckId)); }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).

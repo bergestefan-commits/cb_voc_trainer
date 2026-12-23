@@ -70,7 +70,19 @@ async function loadKids(){
     x.perDay[r.datum] = (x.perDay[r.datum] || 0) + r.points;
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
-  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows };
+  // F87: Lernpfade der Personen und die Vorlagen; fehlt die Migration, entfällt der Block
+  let paths = new Map(), tpls = [], pathLimit = null, hasPaths = true;
+  try {
+    const [a, b, c] = await Promise.all([
+      sb.from("learning_paths").select("id,profile_id,template_id,target_date,tempo,status").neq("status", "ended"),
+      sb.from("path_templates").select("id,title,lang,level,goal,steps").order("title"),
+      sb.rpc("my_path_units")
+    ]);
+    if (a.error || b.error) throw (a.error || b.error);
+    for (const r of a.data) paths.set(r.profile_id, r);
+    tpls = b.data; pathLimit = c.error || !c.data ? null : c.data.value;
+  } catch (e) { hasPaths = false; }
+  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
@@ -207,6 +219,79 @@ function insightBlock(uid, ctx, x, counted){
   det.append(cal);
   return det;
 }
+// F87: Lernpfad einer Person einstellen, pausieren oder beenden. Starten weist die Sets des Pfads zu (bei Eltern ohne Auswahl nicht,
+// sonst würden sie plötzlich nur noch diese Sets sehen).
+function pathBlock(k, isAdult, ctx){
+  const det = document.createElement("details"); det.className = "personSets pathBlock"; det.id = "path-" + k.user_id;
+  const cur = ctx.paths.get(k.user_id), tpl = cur && ctx.tpls.find(t => t.id === cur.template_id);
+  det.open = openPersons.has("path-" + k.user_id) ? openPersons.get("path-" + k.user_id) : !!cur;
+  det.addEventListener("toggle", () => openPersons.set("path-" + k.user_id, det.open));
+  const sum = document.createElement("summary");
+  sum.textContent = "Lernpfad" + (cur ? ": " + (tpl ? tpl.title : "?") + (cur.status === "paused" ? " (Pause)" : "") : "");
+  det.append(sum);
+  const body = document.createElement("div"); body.className = "personSetList"; det.append(body);
+  const msg = document.createElement("div"); msg.className = "note"; msg.setAttribute("role", "status");
+  const say = t => { msg.textContent = t; };
+  const reload = () => { openPersons.set("path-" + k.user_id, true); loadKids(); };
+  const dateIn = (v) => { const d = document.createElement("input"); d.type = "date"; d.value = v || ""; d.min = isoDay(); return d; };
+  const tempoSel = (v) => { const s = document.createElement("select"); for (const [id, name] of Object.entries(PATH_TEMPO_NAMES)) s.add(new Option(name, id)); s.value = v || "normal"; return s; };
+  const row = (label, el) => { const l = document.createElement("label"); l.className = "note perDay"; l.append(label + " ", el); body.append(l); };
+  if (ctx.pathLimit != null) body.insertAdjacentHTML("beforeend", '<div class="note">Dein Tarif schaltet die ersten ' + ctx.pathLimit + " Units jedes Pfads frei.</div>");
+  if (cur) {
+    const steps = pathSteps(tpl);
+    body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathGoalName(tpl.goal) + " · " + tpl.lang.toUpperCase() + " " + tpl.level + " · " + steps.length + " Units" : "Vorlage nicht gefunden") + "</div>");
+    const d = dateIn(cur.target_date), t = tempoSel(cur.tempo);
+    d.onchange = async () => {
+      const { error } = await sb.from("learning_paths").update({ target_date: d.value || null }).eq("id", cur.id);
+      if (error) { say("Konnte nicht speichern: " + error.message); return; } cur.target_date = d.value || null; say("Zieldatum gespeichert.");
+    };
+    t.onchange = async () => {
+      const { error } = await sb.from("learning_paths").update({ tempo: t.value }).eq("id", cur.id);
+      if (error) { say("Konnte nicht speichern: " + error.message); return; } cur.tempo = t.value; say("Tempo gespeichert.");
+    };
+    row("Zieldatum", d); row("Tempo", t);
+    const pause = document.createElement("button"); pause.type = "button"; pause.className = "btn ghost small"; pause.id = "pathPause-" + k.user_id;
+    pause.textContent = cur.status === "paused" ? "Pause beenden" : "Pause (keine neuen Wörter)";
+    pause.onclick = async () => {
+      const { error } = await sb.from("learning_paths").update({ status: cur.status === "paused" ? "active" : "paused" }).eq("id", cur.id);
+      if (error) say("Konnte nicht speichern: " + error.message); else reload();
+    };
+    const end = document.createElement("button"); end.type = "button"; end.className = "btn ghost small"; end.id = "pathEnd-" + k.user_id; end.textContent = "Pfad beenden";
+    let armed = false;
+    end.onclick = async () => {
+      if (!armed) { armed = true; end.textContent = "Wirklich beenden?"; setTimeout(() => { armed = false; end.textContent = "Pfad beenden"; }, 4000); return; }
+      const { error } = await sb.from("learning_paths").update({ status: "ended" }).eq("id", cur.id);
+      if (error) say("Konnte nicht speichern: " + error.message); else reload();
+    };
+    const bar = document.createElement("div"); bar.className = "row"; bar.append(pause, end); body.append(bar);
+  } else if (!ctx.tpls.length) {
+    body.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Pfade vorhanden.</div>');
+  } else {
+    const sel = document.createElement("select"); sel.id = "pathTpl-" + k.user_id;
+    for (const t of ctx.tpls) sel.add(new Option(t.title + " · " + t.lang.toUpperCase() + " " + t.level + " · " + pathGoalName(t.goal), t.id));
+    const d = dateIn(""), tp = tempoSel("normal");
+    row("Pfad", sel); row("Zieldatum (leer = ohne)", d); row("Tempo", tp);
+    const go = document.createElement("button"); go.type = "button"; go.className = "btn green small"; go.id = "pathStart-" + k.user_id; go.textContent = "Pfad starten";
+    go.onclick = async () => {
+      const t = ctx.tpls.find(x => x.id === sel.value); if (!t) return;
+      go.disabled = true;
+      const mineDecks = access.filter(a => a.user_id === k.user_id);
+      const need = [...new Set(pathSteps(t).map(s => s.deck))].filter(id => !mineDecks.some(a => a.deck_id === id));
+      // Zuweisen: Kinder immer; Erwachsene nur, wenn sie schon eine Auswahl haben
+      if (need.length && (!isAdult || mineDecks.length)) {
+        const { error } = await sb.from("deck_access").upsert(need.map(id => ({ user_id: k.user_id, deck_id: id })), { onConflict: "user_id,deck_id", ignoreDuplicates: true });
+        if (error) { go.disabled = false; say("Die Sets konnten nicht zugewiesen werden: " + error.message); return; }
+        for (const id of need) access.push({ user_id: k.user_id, deck_id: id, new_per_day: null });
+      }
+      const { error } = await sb.from("learning_paths").insert({ profile_id: k.user_id, template_id: t.id, target_date: d.value || null, tempo: tp.value });
+      if (error) { go.disabled = false; say("Konnte den Pfad nicht starten: " + error.message); return; }
+      reload();
+    };
+    body.append(go);
+  }
+  body.append(msg);
+  return det;
+}
 function personCard(p, ctx){
   const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
   const isAdult = isParentRole(k.role);
@@ -251,6 +336,7 @@ function personCard(p, ctx){
   chip("Zuletzt geübt: " + last);
   card.append(meta, stageBlock(counts));
   if (!isAdult) card.append(insightBlock(k.user_id, ctx, x, counted));
+  if (ctx.hasPaths) card.append(pathBlock(k, isAdult, ctx));
 
   // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag" (aufklappbar)
   const det = document.createElement("details"); det.className = "personSets"; det.id = "sets-" + k.user_id;

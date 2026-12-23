@@ -83,6 +83,7 @@ async function refreshFromServer(){
       const um = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
       if (!um.error) { unitMeta = um.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "unitmeta", unitMeta); }
     } catch (e) {}
+    await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     await refreshRewards();
     return true;
   } catch (e) { return false; }
