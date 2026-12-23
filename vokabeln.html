@@ -42,6 +42,12 @@
       <div class="row">
         <input class="textIn" id="vocabSearch" type="search" style="flex:1;min-width:160px" placeholder="Suchen (Fremdwort, Deutsch, Hinweis, Satz)" aria-label="Wörter suchen" autocomplete="off">
       </div>
+      <details id="unitsBox" hidden>
+        <summary><b>Units benennen, sortieren und umbenennen</b></summary>
+        <p class="note" id="unitsHint"></p>
+        <div id="unitRows" style="display:flex;flex-direction:column;gap:8px"></div>
+      </details>
+      <datalist id="unitList"></datalist>
       <div class="tablewrap">
         <table class="rt">
           <thead><tr><th style="width:70px">Unit</th><th id="enHead">Englisch</th><th>Deutsch</th><th>Hinweis</th><th id="exampleHead">Beispielsatz</th><th id="exampleDeHead">Satz auf Deutsch</th><th style="width:90px"></th></tr></thead>
@@ -54,7 +60,7 @@
         <button class="btn ghost small" type="button" id="pageNext">Weiter</button>
       </div>
       <form class="row" id="addForm" autocomplete="off">
-        <input class="textIn" id="addUnit" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
+        <input class="textIn" id="addUnit" list="unitList" autocomplete="off" style="max-width:90px" placeholder="Unit" required aria-label="Unit">
         <input class="textIn" id="addEn" style="flex:1;min-width:140px" placeholder="Englisch" required aria-label="Englisch">
         <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
         <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
@@ -77,7 +83,7 @@
         <div class="field" style="max-width:240px"><label class="label" for="importDeck">Set</label>
           <select class="textIn" id="importDeck"></select></div>
         <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
-          <input class="textIn" id="importUnit" inputmode="numeric" placeholder="z. B. 7"></div>
+          <input class="textIn" id="importUnit" list="unitList" inputmode="numeric" placeholder="z. B. 7"></div>
       </div>
       <div class="row" data-feature="photo_import" hidden>
         <label class="btn" for="photoIn" id="photoBtn">Foto auslesen</label>

@@ -28,9 +28,81 @@ $("tabBtnImport").onclick = () => showTab("import");
 function renderFilter(){
   const sel = $("unitFilter"), cur = sel.value;
   const deck = $("deckFilter").value;
-  const units = [...new Set(vocab.filter(v => v.deck === deck).map(v => String(v.unit)))].sort(unitSort);
-  sel.innerHTML = '<option value="">Alle</option>' + units.map(u => '<option value="' + esc(u) + '">Unit ' + esc(u) + "</option>").join("");
+  const meta = unitMetaOf(deck);
+  const units = unitsOrdered(vocab.filter(v => v.deck === deck).map(v => String(v.unit)), meta);
+  sel.innerHTML = '<option value="">Alle</option>' + units.map(u => '<option value="' + esc(u) + '">' + esc(unitText(u, meta)) + "</option>").join("");
   sel.value = units.includes(cur) ? cur : "";
+  // Vorschläge für die Unit-Felder: vorhandene Units, damit ein Tippfehler keine neue Unit anlegt
+  $("unitList").innerHTML = units.map(u => '<option value="' + esc(u) + '"></option>').join("");
+  renderUnits(deck, units, meta);
+}
+
+/* ---------- Units verwalten (F11): Name, Reihenfolge, Umbenennen ---------- */
+let pendingMerge = null;   // { deck, old, neu }: Zusammenlegen wartet auf Bestätigung
+function renderUnits(deck, units, meta){
+  const d = decks.find(x => x.id === deck), canEdit = isEditable(d), box = $("unitRows");
+  $("unitsBox").hidden = !units.length;
+  $("unitsHint").textContent = !hasUnitMeta ? "Führe zuerst supabase/migration-unit-namen.sql im SQL Editor aus, dann kannst du Units benennen und sortieren."
+    : canEdit ? "Die Nummer ist der Schlüssel der Unit. Änderst du sie, ziehen alle Wörter der Unit mit; gibt es die neue Nummer schon, werden beide zusammengelegt (so behebst du Tippfehler). Name und Reihenfolge sieht auch das Kind."
+    : "Dieses Set gehört dir nicht, die Units kannst du nur ansehen.";
+  box.innerHTML = "";
+  if (!hasUnitMeta) return;
+  const m = unitMetaMap(meta);
+  units.forEach((u, i) => {
+    const n = vocab.filter(v => v.deck === deck && String(v.unit) === u).length;
+    const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center";
+    const mk = (txt, label, fn, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = txt; b.setAttribute("aria-label", label); b.disabled = dis; b.onclick = fn; return b; };
+    const num = document.createElement("input"); num.className = "textIn"; num.style.maxWidth = "90px"; num.value = u; num.maxLength = UNIT_MAX; num.setAttribute("aria-label", "Nummer der Unit " + u); num.id = "unitNum-" + u;
+    const name = document.createElement("input"); name.className = "textIn"; name.style.flex = "1"; name.style.minWidth = "140px"; name.maxLength = UNIT_MAX;
+    name.placeholder = "Name (optional)"; name.value = (m[u] || {}).title || ""; name.setAttribute("aria-label", "Name der Unit " + u); name.id = "unitName-" + u;
+    const cnt = document.createElement("span"); cnt.className = "note"; cnt.textContent = n + (n === 1 ? " Wort" : " Wörter");
+    if (!canEdit) { num.disabled = name.disabled = true; row.append(num, name, cnt); box.append(row); return; }
+    num.onchange = () => renameUnit(deck, u, num);
+    name.onchange = () => saveUnitName(deck, u, name);
+    row.append(mk("↑", "Unit " + u + " nach oben", () => moveUnit(deck, units, u, -1), i === 0), mk("↓", "Unit " + u + " nach unten", () => moveUnit(deck, units, u, 1), i === units.length - 1), num, name, cnt);
+    if (pendingMerge && pendingMerge.deck === deck && pendingMerge.old === u) {
+      const q = document.createElement("span"); q.className = "note"; q.textContent = "Unit " + pendingMerge.neu + " gibt es schon. Zusammenlegen?";
+      row.append(q, mk("Ja, zusammenlegen", "Zusammenlegen bestätigen", () => { const p = pendingMerge; pendingMerge = null; doRename(p.deck, p.old, p.neu); }), mk("Nein", "Abbrechen", () => { pendingMerge = null; renderFilter(); }));
+    }
+    box.append(row);
+  });
+}
+function upsertUnits(rows){ return sb.from("deck_units").upsert(rows, { onConflict: "deck_id,unit" }); }
+function setUnitMeta(rows){ for (const r of rows) { const i = unitMeta.findIndex(x => x.deck_id === r.deck_id && x.unit === r.unit); if (i >= 0) unitMeta[i] = { ...unitMeta[i], ...r }; else unitMeta.push({ title: null, sort: null, ...r }); } }
+// Import-Vorschau: Unit, die es im Set noch nicht gibt (Hinweis gegen Tippfehler, F11)
+const isNewUnit = r => vocab.some(v => v.deck === r.deck) && !vocab.some(v => v.deck === r.deck && String(v.unit) === String(r.unit));
+async function saveUnitName(deck, u, inp){
+  const bad = inp.value.trim() ? unitNameProblem(inp.value) : null;
+  if (bad) { inp.value = ((unitMetaMap(unitMetaOf(deck))[u] || {}).title) || ""; alertMsg(bad); return; }
+  const old = unitMetaOf(deck).find(r => r.unit === u);
+  const row = { deck_id: deck, unit: u, title: inp.value.trim() || null, sort: old ? old.sort : null };
+  const { error } = await upsertUnits([row]);
+  if (error) { flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); return; }
+  setUnitMeta([row]); flash(inp, "saved"); alertMsg("Unit " + u + " gespeichert."); renderFilter(); renderVocab();
+}
+async function moveUnit(deck, units, u, dir){
+  const order = unitMove(units, u, dir), meta = unitMetaOf(deck);
+  const rows = order.map(o => { const old = meta.find(r => r.unit === o.unit); return { deck_id: deck, unit: o.unit, title: old ? old.title : null, sort: o.sort }; });
+  const { error } = await upsertUnits(rows);
+  if (error) { alertMsg("Konnte die Reihenfolge nicht speichern: " + error.message); return; }
+  setUnitMeta(rows); alertMsg("Reihenfolge gespeichert."); renderFilter(); renderVocab();
+}
+function renameUnit(deck, old, inp){
+  const neu = inp.value.trim(), bad = unitNameProblem(neu);
+  if (bad) { inp.value = old; alertMsg(bad); return; }
+  if (neu === old) return;
+  const exists = vocab.some(v => v.deck === deck && String(v.unit) === neu) || unitMetaOf(deck).some(r => r.unit === neu);
+  if (exists) { pendingMerge = { deck, old, neu }; renderFilter(); return; }
+  doRename(deck, old, neu);
+}
+async function doRename(deck, old, neu){
+  const { data, error } = await sb.rpc("rename_unit", { p_deck: deck, p_old: old, p_new: neu });
+  if (error) { alertMsg("Konnte nicht umbenennen: " + error.message); renderFilter(); return; }
+  for (const v of vocab) if (v.deck === deck && String(v.unit) === old) v.unit = neu;
+  await loadUnitMeta();
+  if ($("unitFilter").value === old) $("unitFilter").value = neu;
+  alertMsg("Unit " + old + " heißt jetzt " + neu + " (" + data + (data === 1 ? " Wort" : " Wörter") + ").");
+  renderFilter(); renderVocab();
 }
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
@@ -63,6 +135,7 @@ function renderVocab(){
     for (const field of hasExampleDe ? ["unit","en","de","hint","example","example_de"] : hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]) {
       const td = document.createElement("td"); const inp = document.createElement("input");
       inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      if (field === "unit") inp.setAttribute("list", "unitList");
       if (!canEdit) { inp.disabled = true; td.append(inp); tr.append(td); continue; }   // geteilte Sets: nur lesen
       if (field === "hint" || field === "example" || field === "example_de") inp.placeholder = "–";
       if (field === "example" || field === "example_de") inp.maxLength = EXAMPLE_MAX;
@@ -182,7 +255,7 @@ function renderPreview(){
       ? '<div class="note">vorher: ' + esc(p.old.en) + " – " + esc(p.old.de) + (p.old.hint ? " (" + esc(p.old.hint) + ")" : "") +
         (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) + (p.old.example_de ? " – " + esc(p.old.example_de) : "") : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
-    tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) +
+    tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) + (isNewUnit(p.row) ? ' <span class="note">(neue Unit)</span>' : "") +
       "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;

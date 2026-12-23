@@ -10,6 +10,7 @@ let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen we
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
 let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+let unitMeta = [];          // F11: Namen und Reihenfolge der Units (deck_units: deck_id, unit, title, sort); leer ohne Migration
 let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
 
@@ -107,8 +108,8 @@ function daySituation(){
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
 const unitKey = v => String(v.unit || "?");
-function unitsIn(list){ const s = new Set(list.map(unitKey));
-  return [...s].sort((a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || a.localeCompare(b)); }
+const unitMetaOf = id => unitMeta.filter(r => r.deck_id === id);
+function unitsIn(list){ return unitsOrdered(list.map(unitKey), unitMetaOf(deckId)); }
 function unitsOf(){ return unitsIn(words()); }
 
 /* ---------- vocabulary sets ---------- */

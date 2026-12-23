@@ -927,3 +927,42 @@ function startState(open){
     ? { open: true, cta: "Kostenlos starten", ctaHref: "registrieren.html", hint: "Du brauchst nur eine E-Mail-Adresse. Die Kinder legst du danach selbst an.", mail: false }
     : { open: false, cta: "Ich habe einen Einladungscode", ctaHref: "registrieren.html", hint: "Die Beta läuft nur mit Einladung.", mail: true };
 }
+
+// F11: Units mit Namen und Reihenfolge. meta = Zeilen aus deck_units des Sets: [{ unit, title, sort }].
+// Ohne Zeile gilt wie bisher: Zahlenreihenfolge, kein Name. Die Unit selbst (vocab.unit) bleibt der Schlüssel.
+function unitMetaMap(meta){
+  const m = {};
+  for (const r of meta || []) if (r && r.unit != null) m[String(r.unit)] = { title: (r.title || "").trim() || null, sort: Number.isFinite(r.sort) ? r.sort : null };
+  return m;
+}
+// Units in Anzeigereihenfolge: erst die mit gespeicherter Reihenfolge (aufsteigend), dann die übrigen nach Zahl und Text.
+function unitsOrdered(units, meta){
+  const m = unitMetaMap(meta);
+  const key = u => (m[u] && m[u].sort != null ? m[u].sort : Infinity);
+  return [...new Set(units)].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    if (ka !== kb) return ka < kb ? -1 : 1;
+    return (parseFloat(a) || 99) - (parseFloat(b) || 99) || String(a).localeCompare(String(b));
+  });
+}
+// Anzeigetext einer Unit: "Unit 3", mit Name "Unit 3 · Greenwich"; "?" (Wörter ohne Unit) = "Sonstige".
+function unitText(u, meta){
+  if (u === "?") return "Sonstige";
+  const t = (unitMetaMap(meta)[u] || {}).title;
+  return "Unit " + u + (t ? " · " + t : "");
+}
+// Neue Reihenfolge nach Verschieben: units = aktuelle Reihenfolge, dir = -1 (hoch) oder 1 (runter). Liefert [{unit, sort}] für alle.
+function unitMove(units, unit, dir){
+  const a = [...units], i = a.indexOf(unit), j = i + dir;
+  if (i < 0 || j < 0 || j >= a.length) return a.map((unit, n) => ({ unit, sort: n + 1 }));
+  [a[i], a[j]] = [a[j], a[i]];
+  return a.map((unit, n) => ({ unit, sort: n + 1 }));
+}
+// Name oder neue Unit-Nummer prüfen. Liefert null (ok) oder eine kurze Meldung.
+const UNIT_MAX = 40;
+function unitNameProblem(v){
+  const t = String(v == null ? "" : v).trim();
+  if (!t) return "Das Feld ist leer.";
+  if (t.length > UNIT_MAX) return "Höchstens " + UNIT_MAX + " Zeichen.";
+  return null;
+}

@@ -32,3 +32,4 @@ migration-foto-beta.sql
 migration-ki-kosten.sql
 migration-zahlung.sql
 migration-satz-uebersetzung.sql
+migration-unit-namen.sql
