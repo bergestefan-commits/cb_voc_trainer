@@ -659,7 +659,8 @@ In der Testumgebung (F40) ist das Präfix `vh.test.` statt `vh.` (`CFG.storagePr
 
 | Schlüssel | Inhalt |
 |---|---|
-| `vh.auth` | Supabase-Sitzung (von beiden Seiten gemeinsam genutzt) |
+| `vh.auth` | Supabase-Sitzung der Kinder-App (`index.html`) |
+| `vh.auth.eltern` | Supabase-Sitzung der Eltern- und Betreiberseiten, `konto.html`, `registrieren.html` (F12) |
 | `vh.u.<uid>.profile` | eigenes Profil |
 | `vh.u.<uid>.decks` | sichtbare Sets |
 | `vh.u.<uid>.vocab` | alle sichtbaren Vokabeln (alle Sets) |
@@ -759,7 +760,7 @@ Im Code gibt es **keine** TODO/FIXME-Kommentare. Folgendes ist beim Lesen aufgef
 
 17. „Letzter gewinnt“ pro Zeile, keine Zusammenführung von Zählern (siehe Abschnitt 7). Mehrere Geräte pro Kind können Punkte/Zähler verlieren; seit Phase 2 betrifft das auch `deck_days`.
 18. Läuft gerade ein Upload, wird ein weiterer `flush()` übersprungen; Ergebnisse bleiben dann bis zum nächsten Anlass (nächste Antwort, App verlassen, online) in der Warteschlange.
-19. Kinder-App und Verwaltung teilen sich die Sitzung (`vh.auth`). Meldet sich der Admin auf dem Kinder-iPad in der Verwaltung an, ist er auch in der Kinder-App angemeldet (und umgekehrt beim Abmelden).
+19. ~~Kinder-App und Verwaltung teilen sich die Sitzung (`vh.auth`).~~ **✓ F12:** Getrennte Sitzungen: Kinder-App `vh.auth`, Verwaltung `vh.auth.eltern`. Eltern, die selbst in der App üben, melden sich dort extra an; Abmelden in einem Bereich lässt den anderen angemeldet.
 20. (F24, erledigt) Beim Abmelden (Kinder-App und Verwaltung) löscht `LS.purgeUsers(null)` alle `u.<uid>.*`-Schlüssel (außer dem Merkzeichen `migrated`); beim Start löscht `startFor` zusätzlich Reste anderer Personen. Folge: Der nächste Login braucht Internet; lokale Einstellungen (abgewählte Units, Übungsart, `helpseen`, `newday`, `freeday`) beginnen neu. Auswahl der Schlüssel: `userKeysToPurge` in `rules.js`. Reste der alten Lokalversion (`profiles`, `p.<id>`) bleiben.
 
 ### Datenmodell und Admin
@@ -1136,6 +1137,11 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - **Nie ablehnen:** Ein Fehler würde den Upload der ganzen Warteschlange eines ehrlichen Kindes blockieren. Vorhandene Werte werden nie verkleinert (`greatest` mit dem alten Wert). Ohne angemeldete Person (SQL Editor, Migrationen, service_role) wird nichts geprüft.
 - Zahlen in `rules.js` (`POINTS_MAX_PER_ANSWER`, `DAY_ANSWERS_MAX`, `DAY_WINDOW_PAST`) und in der Migration; `tests/rules.test.js` prüft, dass sie übereinstimmen und dass kein Punktwert in `POINTS` die Grenze übersteigt. Test der Datenbank: `supabase/tests/ranglisten-grenzen.sql`.
 - Grenze der Maßnahme: Wer schummelt, kommt auf bis zu 30 000 Punkte je Tag und Set. Eine echte Serverberechnung (Stufe 2) wäre ein Umbau der Offline-Logik und ist nicht geplant.
+## F12: Kinder-App und Verwaltung getrennt anmelden (0.65.0)
+
+- `store.js` wählt den Schlüssel der Supabase-Sitzung nach `data-bereich` am `<html>`-Element: `index.html` trägt `data-bereich="kinder"` und nutzt `vh.auth`, alle anderen Seiten nutzen `vh.auth.eltern` (in der Testumgebung `vh.test.auth` bzw. `vh.test.auth.eltern`).
+- Folge: Wer sich auf einem gemeinsamen Gerät in der Verwaltung anmeldet, ist nicht in der Kinder-App angemeldet und umgekehrt. Eltern, die selbst üben (F29), melden sich in der App extra an. Abmelden gilt nur für den eigenen Bereich. Bestehende Sitzungen: Die Kinder-App behält ihre, Eltern melden sich in der Verwaltung einmal neu an.
+- Keine Migration. Test: `tests/pages.test.js` (Schlüsselwahl je Seite).
 
 ## F13: Functions nur von der eigenen Domain
 
