@@ -18,6 +18,8 @@ function query(rows: Record<string, unknown>[]) {
   return q;
 }
 
+export const rpcs: Record<string, (args: Record<string, unknown>) => unknown> = {};   // F46a: je Test eigene Antworten
+
 export function createClient(_url: string, _key: string, opts: { global?: { headers?: Record<string, string> }; auth?: unknown } = {}) {
   const header = opts.global?.headers?.Authorization;
   return {
@@ -53,7 +55,8 @@ export function createClient(_url: string, _key: string, opts: { global?: { head
       },
     },
     // is_admin() für vokabeln-set/-saetze/-foto: Betreiber ist, wer ein Profil mit is_operator hat
-    rpc: (name: string) => {
+    rpc: (name: string, args: Record<string, unknown> = {}) => {
+      if (rpcs[name]) return Promise.resolve({ data: rpcs[name](args), error: null });
       const m = /^bearer tok-(.+)$/i.exec(header ?? ""); const u = m && db.profiles.find((p) => p.id === m[1]);
       if (name === "inactive_accounts") return Promise.resolve({ data: db.inactive, error: null });   // F44b
       return Promise.resolve(name === "is_admin" ? { data: !!(u && u.is_operator), error: null } : { data: null, error: { message: "unbekannt" } });

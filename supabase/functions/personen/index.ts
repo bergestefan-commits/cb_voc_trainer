@@ -23,9 +23,10 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-// Gleiche Werte wie in js/shared/rules.js (MAX_KINDER, usernameOk, pinOk). Bei Änderungen beide anpassen.
+// MAX_KINDER gilt nur ohne Tarif-Migration; sonst zählt plan_limits. Gleiche Werte wie in js/shared/rules.js (MAX_KINDER, usernameOk, pinOk). Bei Änderungen beide anpassen.
 const MAX_KINDER = 6;
 const EMAIL_DOMAIN = Deno.env.get("KIDS_EMAIL_DOMAIN") ?? "vokabelheft.local";
+const kidLimitText = (n: number) => n === 0 ? "In deinem Tarif sind keine Kinder enthalten." : n === 1 ? "In deinem Tarif ist 1 Kind enthalten." : `In deinem Tarif sind ${n} Kinder enthalten.`;
 const usernameOk = (s: string) => /^[a-z0-9_]{3,20}$/.test(s);
 const pinOk = (s: string) => /^[0-9]{6,8}$/.test(s);
 // F25: wie pinWeak() in rules.js (eine Ziffer, Folgen, Wiederholung von 2 oder 3 Ziffern, kleine Liste)
@@ -78,7 +79,10 @@ Deno.serve(async (req) => {
     const { data: acc } = await admin.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
     if (!acc || acc.type !== "family") return json({ error: "Ein Einzelkonto hat keine Kinder. Dafür brauchst du ein Familienkonto." }, 403);
     const { count } = await admin.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
-    if ((count ?? 0) >= MAX_KINDER) return json({ error: `Du kannst höchstens ${MAX_KINDER} Kinder anlegen.` }, 409);
+    // F46a: Grenze aus dem Tarif (null = unbegrenzt); ohne migration-tarife.sql bleibt es bei MAX_KINDER
+    const lim = await admin.rpc("plan_limit", { p_account: me.account_id, p_key: "kids" });
+    const max = (lim.error ? MAX_KINDER : lim.data) as number | null;
+    if (max !== null && (count ?? 0) >= max) return json({ error: kidLimitText(max), code: "tarif" }, 409);
     const { data: taken } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
     if (taken) return json({ error: "Dieser Benutzername ist schon vergeben.", code: "vergeben" }, 409);
     // F76: Der Auth-Dienst setzt app_metadata erst nach dem Insert in auth.users, der Trigger sieht sie dann noch nicht.

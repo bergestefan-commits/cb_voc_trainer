@@ -36,16 +36,34 @@ function renderParentNav(profile, pageId){
   paintFeatures(profile);
 }
 
-// F47: Elemente mit data-feature="<Schlüssel>" erscheinen für den Betreiber und für Konten, denen der Betreiber die Funktion freigegeben hat.
-// Fehlt die Datenbankfunktion (Migration nicht gelaufen), bleiben sie für Eltern verborgen.
-async function paintFeatures(profile){
+// F47/F46a: Elemente mit data-feature="<Schlüssel>". Betreiber und freigegebene Konten sehen sie immer, sonst entscheidet der Tarif
+// (featureState in rules.js): in der Beta verborgen, sonst sichtbar mit Hinweis und gesperrt, wenn nichts übrig ist.
+// Ohne migration-tarife.sql gelten nur die Freigaben (my_features), ohne migration-betreiber.sql bleibt alles für Eltern verborgen.
+let featureProfile = null;
+async function paintFeatures(profile = featureProfile){
+  featureProfile = profile;
   const els = [...document.querySelectorAll("[data-feature]")];
-  if (!els.length) return;
-  let on = [];
+  if (!els.length || !profile) return;
+  let info = { effective_plan: "beta", limits: {}, used: {}, granted: [] };
   if (!profile.is_operator) {
-    try { const r = await sb.rpc("my_features"); if (!r.error && Array.isArray(r.data)) on = r.data; } catch (_e) { /* ohne Freigaben */ }
+    try {
+      const r = await sb.rpc("my_plan");
+      if (!r.error && r.data) info = r.data;
+      else { const f = await sb.rpc("my_features"); if (!f.error && Array.isArray(f.data)) info.granted = f.data; }
+    } catch (_e) { /* ohne Freigaben */ }
   }
-  for (const el of els) el.hidden = !(profile.is_operator || on.includes(el.dataset.feature));
+  for (const el of els) {
+    const st = featureState(info, el.dataset.feature, profile.is_operator);
+    el.hidden = !st.show;
+    if (el.tagName === "P") continue;   // reine Erklärtexte brauchen keinen Zusatz
+    for (const c of el.matches("button,input") ? [el] : el.querySelectorAll("button,input")) {
+      c.disabled = !st.ok;
+      const lab = c.id && document.querySelector('label.btn[for="' + c.id + '"]'); if (lab) lab.classList.toggle("off", !st.ok);
+    }
+    let note = el.nextElementSibling;
+    if (!note || !note.classList.contains("planNote")) { note = document.createElement("span"); note.className = "note planNote"; el.after(note); }
+    note.textContent = st.note; note.hidden = !st.show || !st.note;
+  }
 }
 
 // Navigation der Betreiber-Seiten: Konten, Einladungen, Sets, System. Sie ersetzt auf diesen Seiten das Menü der Verwaltung

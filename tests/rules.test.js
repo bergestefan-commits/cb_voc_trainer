@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, SHARE_NAMED_MAX, shareNamedAllowed, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_MAX_PER_ACCOUNT, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -522,12 +522,6 @@ test("F42: Id-Präfix aus der Konto-Id, Set-Id mit Kollisionsschutz", () => {
   assert.equal(R.vocabIdPrefix("a7f3-spanisch"), "a7f3-");
   assert.equal(R.vocabIdPrefix("englisch"), "");
 });
-test("F42: Grenze für benannte Konten ist in der Beta unbegrenzt", () => {
-  assert.equal(R.SHARE_NAMED_MAX, null);
-  assert.equal(R.shareNamedAllowed(999), true);
-  assert.equal(R.shareNamedAllowed(2, 3), true);
-  assert.equal(R.shareNamedAllowed(3, 3), false);
-});
 test("F42: deckVisibleTo spiegelt die Datenbankregeln", () => {
   const ctx = { account: "A", named: new Set(["d-named"]), grants: [{ deck_id: "p-ok", valid_until: null }, { deck_id: "p-old", valid_until: "2020-01-01T00:00:00Z" }], now: new Date("2026-12-18") };
   const v = (d) => R.deckVisibleTo(d, ctx);
@@ -606,7 +600,6 @@ test("F43: Zustand eines Einladungscodes", () => {
 /* ---------- Ranglisten-Gruppen (F30) ---------- */
 test("F30: Grenzen der Beta", () => {
   assert.equal(R.GROUP_MAX_MEMBERS, 30);
-  assert.equal(R.GROUP_MAX_PER_ACCOUNT, 5);
   assert.equal(R.GROUP_NAME_MAX, 30);
   assert.equal(R.groupHasRoom(28, 2), true);
   assert.equal(R.groupHasRoom(29, 2), false);
@@ -765,4 +758,45 @@ test("F73: Units einklappen", () => {
   const box = (w, dir) => w.box;
   assert.equal(R.learnedCount([{ box: 6 }, { box: 5 }, { box: 6 }], box), 2);
   assert.equal(R.learnedCount(null, box), 0);
+});
+
+/* ---------- Tarife (F46a) ---------- */
+const PLAN_FREE = { effective_plan: "free", granted: [], used: { kids: 1, decks: 2, photo_import: 3 },
+  limits: { kids: { value: 1 }, decks: { value: 3 }, shared_in: { value: 3 }, rank_groups: { value: 1 },
+    photo_import: { value: 3, period: "total" }, example_sentences: { value: 0, period: "month" } } };
+const PLAN_BETA = { effective_plan: "beta", granted: [], used: {},
+  limits: { kids: { value: 6 }, decks: { value: null }, shared_in: { value: null }, rank_groups: { value: 5 },
+    photo_import: { value: 0, period: "month" }, example_sentences: { value: 0, period: "month" } } };
+test("F46a: Verbrauch als Text", () => {
+  assert.equal(R.usageText(2, { value: 3 }), "2 von 3");
+  assert.equal(R.usageText(9, { value: 3, period: "total" }), "3 von 3 (einmalig)");
+  assert.equal(R.usageText(1, { value: 30, period: "month" }), "1 von 30 in diesem Monat");
+  assert.equal(R.usageText(7, { value: null }), "unbegrenzt");
+  assert.equal(R.usageText(0, { value: 0 }), "nicht enthalten");
+});
+test("F46a: Zeilen für Mein Tarif", () => {
+  const rows = R.planRows(PLAN_FREE, "family");
+  same(rows.map(r => r.label), R.PLAN_KEYS.map(k => k[1]));
+  assert.equal(rows[0].text, "1 von 1");
+  assert.equal(rows[5].text, "nicht enthalten");
+  assert.equal(R.planRows(PLAN_FREE, "single")[0].label, "Eigene Sets");
+  same(R.planRows(PLAN_BETA, "family").map(r => r.label), ["Kinder", "Eigene Sets", "Geteilte Sets von anderen", "Eigene Ranglisten"]);
+  assert.equal(R.planRows({ ...PLAN_BETA, granted: ["photo_import"] }, "family")[4].text, "für dich freigeschaltet");
+});
+test("F46a: Funktionen zeigen oder sperren", () => {
+  same(R.featureState(PLAN_BETA, "photo_import", false).show, false);
+  same(R.featureState(PLAN_BETA, "photo_import", true).ok, true);
+  same(R.featureState({ ...PLAN_BETA, granted: ["photo_import"] }, "photo_import", false).ok, true);
+  const used = R.featureState(PLAN_FREE, "photo_import", false);
+  same([used.show, used.ok], [true, false]);
+  const no = R.featureState(PLAN_FREE, "example_sentences", false);
+  same([no.show, no.ok, no.note], [true, false, "Das ist in deinem Tarif nicht enthalten."]);
+  assert.equal(R.featureState({ ...PLAN_FREE, used: { photo_import: 1 } }, "photo_import", false).note, "In deinem Tarif: 1 von 3 (einmalig) genutzt.");
+});
+test("F46a: Ablauf in der Konten-Liste", () => {
+  const now = new Date("2026-12-23T10:00:00Z");
+  assert.equal(R.planStatusText({ plan_until: null }, now), "");
+  assert.equal(R.planStatusText({ plan_until: "2026-12-22T00:00:00Z" }, now), "abgelaufen, gilt als Gratis");
+  assert.equal(R.planStatusText({ plan_until: "2027-01-02T10:00:00Z" }, now), "läuft in 10 Tagen aus");
+  assert.equal(R.planStatusText({ plan_until: "2027-06-01T00:00:00Z" }, now), "");
 });

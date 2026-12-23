@@ -442,3 +442,14 @@ Einmalig `supabase/migration-betreiber.sql` im SQL Editor ausführen (zuerst lok
 ## Starter-Sets schützen (F90)
 
 Einmal `supabase/migration-starter-schutz.sql` im SQL Editor ausführen (zuerst lokal, dann live), wiederholbar. Danach können nur noch Betreiber Starter-Sets löschen, ändern, zurückziehen oder teilen, auch Eltern aus deiner eigenen Familie nicht mehr. Löschen: Betreiber → Sets, in der Liste „Eigene Sets“, nur wenn das Set leer ist (erst die Wörter auf der Seite Vokabeln löschen). Wurde `migration-sets-eigentuemer.sql` oder `migration-set-werkstatt.sql` danach nochmal ausgeführt, die Starter-Schutz-Migration erneut ausführen. Test: `supabase/tests/starter-schutz.sql`.
+
+## Tarife (F46a)
+
+Einmal `supabase/migration-tarife.sql` im SQL Editor ausführen (zuerst lokal, dann live; nach `migration-betreiber.sql`), **danach** `supabase functions deploy personen vokabeln-foto vokabeln-saetze`. Ohne die Migration lehnen die neuen Foto- und Beispielsatz-Funktionen jeden Aufruf ab. Bestehende Konten (Tarif Beta) verhalten sich wie vorher.
+
+- **Grenzen** stehen in der Tabelle `plan_limits` (leer = unbegrenzt, 0 = nicht enthalten), Änderung im SQL Editor ohne Deploy, z. B. `update plan_limits set value = 40 where plan = 'family' and key = 'photo_import';`.
+- **Tarif und Ablaufdatum** setzt du auf `betreiber.html` je Konto. Nach dem Datum gilt Gratis. Gelöscht wird nichts, nur Neues über der Grenze wird abgelehnt.
+- **Teilen** ist nie begrenzt. Begrenzt ist, wie viele geteilte Sets ein Gratis-Konto nutzt (3), weitere „warten auf Platz“.
+- **Funktionsfreigaben** (Haken auf `betreiber.html`) gehen weiter am Tarif vorbei.
+- Wird `migration-betreiber.sql`, `migration-sets-eigentuemer.sql` oder `migration-ranglisten-gruppen.sql` erneut ausgeführt, danach `migration-tarife.sql` nochmal.
+- Test: `supabase/tests/tarife.sql` und `deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/tarife.test.ts`.

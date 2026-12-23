@@ -114,7 +114,9 @@ $("addKidForm").onsubmit = async e => {
   if (!usernameOk(user)) return kidMsg("Der Benutzername darf 3 bis 20 Zeichen haben: Kleinbuchstaben, Ziffern und _ (keine Umlaute, keine Leerzeichen).");
   const pinErr = pinProblem(pin); if (pinErr) return kidMsg(pinErr);
   const kids = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("account_id", me.account_id).eq("role", "kid");
-  if (kids.count != null && !kidAllowed(kids.count)) return kidMsg("Du kannst höchstens " + MAX_KINDER + " Kinder anlegen.");
+  // F46a: Grenze des Tarifs vorab anzeigen; verbindlich prüft die Edge Function
+  const plan = await sb.rpc("my_plan"), lim = !plan.error && plan.data ? (plan.data.limits.kids || { value: 0 }).value : MAX_KINDER;
+  if (kids.count != null && !kidAllowed(kids.count, lim)) return kidMsg("In deinem Tarif " + (lim === 1 ? "ist 1 Kind" : "sind " + lim + " Kinder") + " enthalten.");
   $("kidAdd").disabled = true;
   const r = await callPersonen({ action: "kind_anlegen", display_name: name, username: user, pin });
   $("kidAdd").disabled = false;

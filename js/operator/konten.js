@@ -6,13 +6,18 @@ function loadError(msg){ $("moveMsg").textContent = msg; }
 async function pageLoaded(){ renderMove(); renderGrants(); await loadOverview(); }
 
 /* ---------- Konten-Liste (F47) ---------- */
-let overview = [];
+let overview = [], hasPlans = false;
 const MIGRATION_HINT = " Führe zuerst migration-betreiber.sql aus.";
 const noFunction = e => e && (e.code === "PGRST202" || e.code === "42883" || e.code === "42P01");
 async function loadOverview(){
   const r = await sb.rpc("accounts_overview");
   if (r.error) { $("accMsg").textContent = "Konten konnten nicht geladen werden: " + r.error.message + (noFunction(r.error) ? MIGRATION_HINT : ""); return; }
-  overview = r.data || []; renderOverview();
+  overview = r.data || [];
+  // F46a: Ablaufdatum und gültiger Tarif; ohne migration-tarife.sql ohne diese Angaben
+  const p = await sb.rpc("plans_overview");
+  hasPlans = !p.error;
+  for (const x of p.data || []) { const a = overview.find(o => o.id === x.account_id); if (a) Object.assign(a, x); }
+  renderOverview();
 }
 function renderOverview(){
   const body = $("accBody"), list = sortAccounts(overview.filter(a => accountMatches(a, $("accSearch").value)), $("accSort").value);
@@ -22,14 +27,26 @@ function renderOverview(){
     const tr = document.createElement("tr");
     const plans = PLANS.some(p => p[0] === a.plan) ? PLANS : PLANS.concat([[a.plan, a.plan]]);
     tr.innerHTML = '<td><b>' + esc(a.name) + "</b><br><span class=\"muted\">" + (a.type === "single" ? "Einzelkonto" : "Familie") + ", seit " + esc(new Date(a.created_at).toLocaleDateString("de-DE")) + "</span></td>" +
-      '<td><select class="textIn" style="min-width:110px" data-plan="' + esc(a.id) + '" aria-label="Tarif von ' + esc(a.name) + '">' + plans.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === a.plan ? " selected" : "") + ">" + esc(p[1]) + "</option>").join("") + "</select></td>" +
+      '<td><select class="textIn" style="min-width:110px" data-plan="' + esc(a.id) + '" aria-label="Tarif von ' + esc(a.name) + '">' + plans.map(p => '<option value="' + esc(p[0]) + '"' + (p[0] === a.plan ? " selected" : "") + ">" + esc(p[1]) + "</option>").join("") + "</select>" + (hasPlans ? '<br><label class="muted">gültig bis <input class="textIn" type="date" data-until style="max-width:160px" aria-label="Tarif gültig bis für ' + esc(a.name) + '"></label><div class="muted" data-eff></div>' : "") + "</td>" +
       "<td>" + a.parents + " Eltern, " + a.kids + " Kinder</td><td>" + a.decks + " Sets, " + a.words + " Wörter</td>" +
       "<td>" + esc(agoText(a.last_active)) + "</td><td>" + a.ai_30d + "</td><td></td>";
     tr.querySelector("select").onchange = async e => {
       const { error } = await sb.rpc("set_account_plan", { p_account: a.id, p_plan: e.target.value });
       $("accMsg").textContent = error ? "Konnte den Tarif nicht speichern: " + error.message : "Tarif von „" + a.name + "“: " + planLabel(e.target.value) + ".";
-      if (error) e.target.value = a.plan; else a.plan = e.target.value;
+      if (error) e.target.value = a.plan; else { a.plan = e.target.value; if (hasPlans) await loadOverview(); }
     };
+    if (hasPlans) {
+      const inp = tr.querySelector("[data-until]"), eff = tr.querySelector("[data-eff]");
+      if (a.plan_until) inp.value = isoDay(new Date(a.plan_until));
+      const paint = () => { eff.textContent = planStatusText(a); };
+      paint();
+      inp.onchange = async () => {
+        const until = inp.value ? new Date(inp.value + "T23:59:59").toISOString() : null;
+        const { error } = await sb.rpc("set_account_plan_until", { p_account: a.id, p_until: until });
+        if (error) { $("accMsg").textContent = "Konnte das Datum nicht speichern: " + error.message; return; }
+        $("accMsg").textContent = "Ablaufdatum von „" + a.name + "“ gespeichert."; await loadOverview();
+      };
+    }
     const td = tr.lastElementChild;
     for (const f of FEATURES) {
       const lab = document.createElement("label"), cb = document.createElement("input");

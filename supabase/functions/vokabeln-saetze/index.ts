@@ -1,11 +1,12 @@
 // Supabase Edge Function "vokabeln-saetze" (F57)
 // Schreibt zu vorhandenen Vokabeln je einen kurzen Beispielsatz in der Fremdsprache.
-// Für den Betreiber und für Konten mit Freigabe (has_feature, F47). Die Wörter gehen an die Claude-API von Anthropic, der
+// Für den Betreiber, Konten mit Freigabe (F47) und Tarife, die Beispielsätze enthalten (Kontingent, F46a). Die Wörter gehen an die Claude-API von Anthropic, der
 // API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
 // Gespeichert wird hier nichts: admin.html zeigt die Sätze in der Import-Vorschau.
 
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { reserveFeature } from "../_shared/tarif.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -59,26 +60,18 @@ async function modelFor(sb: any): Promise<string> {
 }
 // Haiku kennt den Parameter "effort" nicht; für alle anderen Modelle wird er mitgeschickt.
 const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
-// Protokoll der KI-Aufrufe (F47, ai_usage): nur Zähler. Ein Fehler hier darf die Antwort nie verhindern.
-// deno-lint-ignore no-explicit-any
-async function logUsage(sb: any, feature: string, model: string) {
-  try { await sb.rpc("log_ai_usage", { p_feature: feature, p_model: model }); } catch (_e) { /* ignorieren */ }
-}
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
-  // Die (kostenpflichtige) Auswertung darf auslösen, wer die Funktion "example_sentences" hat: der Betreiber immer, Eltern nur mit
-  // Freigabe ihres Kontos (account_features, F47).
+  // Die (kostenpflichtige) Auswertung prüft use_feature (Tarif, Freigabe, Kontingent) weiter unten.
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
     req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
-  const { data: allowed, error: authError } = await sb.rpc("has_feature", { p_feature: "example_sentences" });
-  if (authError || allowed !== true) return json({ error: "Diese Funktion ist für dein Konto nicht freigeschaltet." }, 403);
 
   let body: { lang_name?: unknown; words?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
@@ -92,6 +85,10 @@ Deno.serve(async (req) => {
   if (input.length > MAX_WORDS) return json({ error: "Höchstens " + MAX_WORDS + " Wörter pro Aufruf." }, 413);
 
   const model = await modelFor(sb);
+  // Erst jetzt zählen (Eingaben sind geprüft); ohne Erfolg gibt es den Versuch zurück.
+  const use = await reserveFeature(sb, "example_sentences", model);
+  if (!use.ok) return json(use.body, use.status);
+  let done = false;
   try {
     const msg = await anthropic.beta.messages.create({
       model,
@@ -112,7 +109,7 @@ Deno.serve(async (req) => {
     const words = (Array.isArray(out.words) ? out.words : [])
       .map((w: { id?: unknown; example?: unknown }) => ({ id: String(w.id ?? ""), example: String(w.example ?? "").trim().slice(0, 200) }))
       .filter((w: { id: string; example: string }) => ids.has(w.id) && w.example);
-    await logUsage(sb, "example_sentences", model);
+    done = true;
     return json({ words });
   } catch (e) {
     console.error(e);
@@ -127,5 +124,7 @@ Deno.serve(async (req) => {
       return json({ error: hint }, 502);
     }
     return json({ error: "Auswertung fehlgeschlagen." }, 500);
+  } finally {
+    if (!done) await use.refund();
   }
 });
