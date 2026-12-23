@@ -29,6 +29,11 @@ Deno.test("Tarif ohne Funktion und volles Kontingent: kein Claude-Aufruf", async
   eq(r.status, 429, "quota"); eq(r.body.error, "Alle 3 Versuche deines Tarifs sind aufgebraucht.", "Text");
   eq(calls.length, 0, "Claude");
 });
+Deno.test("F46b: Gratis-Tagesbudget voll: eigene Meldung, kein Claude-Aufruf", async () => {
+  answer(null); rpcs.use_feature = () => { throw Object.assign(new Error("voll"), { code: "VH002" }); };
+  const r = await call(foto, { image: "abc" });
+  eq(r.status, 429, "budget"); eq(r.body.code, "budget", "Code"); eq(calls.length, 0, "Claude");
+});
 Deno.test("Erfolg zählt, Fehler wird erstattet", async () => {
   answer({ ok: true, usage_id: 7 });
   reply.text = '{"words":[{"id":"1","example":"The cat sleeps."}]}'; reply.stop = "end_turn";

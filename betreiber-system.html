@@ -41,6 +41,20 @@
       <div class="note" id="photoMsg" aria-live="polite"></div>
     </section>
 
+    <section class="sheet" id="signupSheet">
+      <h2>Offene Registrierung</h2>
+      <p class="note">Ist der Schalter an, kann sich jede Person ohne Einladungscode anmelden (Gratis-Tarif). Schalte ihn erst ein, wenn Impressum und Datenschutzerklärung fertig sind. Der Code-Weg geht immer, auch bei ausgeschaltetem Schalter.</p>
+      <form id="signupForm" autocomplete="off" style="display:flex;flex-direction:column;gap:12px">
+        <label class="check"><input type="checkbox" id="openSignup"> Anmeldung ohne Einladungscode ist erlaubt</label>
+        <div class="field"><label class="label" for="signupMax">Höchstens neue offene Konten pro Tag</label>
+          <input class="textIn" id="signupMax" type="number" min="0" max="10000" step="1" inputmode="numeric" required></div>
+        <div class="field"><label class="label" for="aiMax">Höchstens KI-Versuche aller Gratis-Konten pro Tag</label>
+          <input class="textIn" id="aiMax" type="number" min="0" max="10000" step="1" inputmode="numeric" required></div>
+        <p class="note" id="signupToday"></p>
+        <div class="row"><button class="btn ghost small" type="submit">Speichern</button> <span class="note" id="signupMsg" aria-live="polite"></span></div>
+      </form>
+    </section>
+
     <section class="sheet" id="groupsSheet">
       <h2>Ranglisten-Moderation</h2>
       <p class="note">Alle Ranglisten aller Konten (ohne Beitrittscode). Ausschalten blendet die Rangliste für alle Mitglieder aus, die Familie kann sie wieder einschalten. Löschen entfernt sie samt Mitgliedschaften (zweimal drücken).</p>
