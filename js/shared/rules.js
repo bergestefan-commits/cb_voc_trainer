@@ -522,6 +522,12 @@ function emailOk(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s).trim(
 // Kinder haben keine echte E-Mail-Adresse (<name>@vokabelheft.local, F43): für sie gibt es weder Reset- noch Magic-Link (F78).
 const KID_MAIL_DOMAIN = "vokabelheft.local";
 function isKidAddress(mail, domain = KID_MAIL_DOMAIN){ return String(mail || "").trim().toLowerCase().endsWith("@" + String(domain).toLowerCase()); }
+// F49b: Kinder-Ansicht auf konto.html? Entscheidend ist die Rolle im Profil (Elternkonten wie das des Betreibers können eine
+// @vokabelheft.local-Adresse haben). Ist das Profil unbekannt (nicht geladen), bleibt es bei der Adresse: Kinder-Adresse = Kinder-Ansicht.
+function kidView(mail, profile, domain = KID_MAIL_DOMAIN){
+  if (profile && profile.role) return !isParentRole(profile.role);
+  return isKidAddress(mail, domain);
+}
 // Was ein Link aus einer Auth-Mail im Adressteil (#…) mitbringt (F78): "recovery" (Passwort zurücksetzen), "magiclink"
 // (Anmeldung per Link), "error" (abgelaufen oder schon benutzt, expired = true), sonst "none".
 function authLinkState(raw){
@@ -738,6 +744,28 @@ function centsText(cents){
   if (!Number.isFinite(c) || c <= 0) return "0,00 €";
   if (c < 1) return "<0,01 €";
   return (Math.round(c) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+}
+// F49b: Kaufkarte auf konto.html. Preise kommen aus my_billing().prices (Tabelle price_list), hier steht keine Zahl.
+function priceText(p){
+  return centsText(p.amount_cents).replace(",00 €", " €") + (p.interval === "year" ? " pro Jahr" : " pro Monat");
+}
+// Jahresplan zuerst; "saving" = Cent, die der Jahresplan gegenüber 12 Monatszahlungen spart (nur wenn der passende Monatsplan existiert)
+function purchaseOptions(prices){
+  const list = (Array.isArray(prices) ? prices : []).filter(p => p && p.plan && Number(p.amount_cents) > 0);
+  const month = list.find(p => p.interval === "month");
+  return list.slice().sort((a, b) => (a.interval === b.interval ? a.amount_cents - b.amount_cents : a.interval === "year" ? -1 : 1))
+    .map(p => ({ ...p, text: priceText(p), saving: p.interval === "year" && month ? Math.max(0, month.amount_cents * 12 - p.amount_cents) : 0 }));
+}
+// Stand des Abos als kurzer Satz (null = kein Abo). sub = my_billing().subscription
+function billingStatusText(sub){
+  if (!sub) return null;
+  const fmt = d => d ? new Date(d).toLocaleDateString("de-DE") : null;
+  const end = fmt(sub.current_period_end), cancelEnd = fmt(sub.cancel_at) || end;
+  if (sub.status === "canceled") return "Dein Abo ist beendet.";
+  if (sub.status === "past_due") return "Die letzte Zahlung hat nicht geklappt. Bitte prüfe deine Zahlungsart unter „Abo verwalten“.";
+  if (sub.status === "trialing") return "Dein Abo startet" + (end ? " am " + end : " bald") + ". Bis dahin ist alles kostenlos.";
+  if (sub.cancel_at_period_end || sub.cancel_at) return "Dein Abo ist gekündigt und läuft" + (cancelEnd ? " bis " + cancelEnd : " bis zum Ende des Zeitraums") + ".";
+  return "Dein Abo ist aktiv" + (end ? " und verlängert sich am " + end : "") + ".";
 }
 // F49a: Durchschnitt je Aufruf in Cent bei bekannter Messung, sonst null ("ohne Messung")
 function avgCents(cents, measured){ return measured > 0 ? Number(cents) / measured : null; }

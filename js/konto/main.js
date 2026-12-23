@@ -86,8 +86,8 @@ async function showAccount(note){
   signedKonto = true;
   const { data } = await sb.auth.getUser();
   const u = data && data.user;
-  if (u && isKidAddress(u.email, CFG.emailDomain)) { show("kid"); return; }
   const { data: p } = u ? await sb.from("profiles").select("id,display_name,role,account_id,is_operator").eq("id", u.id).maybeSingle() : { data: null };
+  if (u && kidView(u.email, p, CFG.emailDomain)) { show("kid"); return; }   // nach der Rolle, nicht nach der Mail-Endung
   $("who").textContent = "Angemeldet als " + ((p && p.display_name) || (u && u.email) || "");
   $("magicHint").hidden = linkState.kind !== "magiclink";
   $("oldPwField").hidden = linkState.kind === "magiclink" || justRecovered;   // nach Mail-Link kein altes Passwort
@@ -105,6 +105,7 @@ async function loadFamily(p){
   if (r.error || !r.data) return;
   familyAcc = r.data;
   if (!p.is_operator) loadPlan();   // der Betreiber hat keine Grenzen
+  loadBilling().then(afterCheckout);
   $("familySection").hidden = false;
   $("familyName").value = familyAcc.name || ""; $("accountCode").textContent = familyAcc.share_code || "";
   $("inviteArea").hidden = familyAcc.type === "single";   // Einzelkonten haben keine weiteren Eltern (F43)
@@ -121,6 +122,69 @@ async function loadPlan(){
     : "(gültig bis " + new Date(info.plan_until).toLocaleDateString("de-DE") + ")";
   $("planList").innerHTML = planRows(info, familyAcc.type).map(x => "<li><span>" + esc(x.label) + "</span><b>" + esc(x.text) + "</b></li>").join("");
   $("planSection").hidden = false;
+}
+
+/* ---------- Abo (F49b) ---------- */
+// Nur sichtbar, wenn my_billing().enabled (Betreiber immer, andere Konten erst nach dem Schalter auf betreiber-system.html).
+// Bezahlt wird auf der Stripe-Seite; der Webhook schaltet den Tarif frei. Ohne migration-zahlung.sql bleibt der Abschnitt aus.
+let billing = null, buyPlan = null;
+const billingSay = (ok, text) => say($("billingMsg"), ok, text);
+async function callBilling(fn, body){
+  const { data, error } = await sb.functions.invoke(fn, { body: body || {} });
+  if (error) {
+    let msg = ""; try { msg = (await error.context.json()).error || ""; } catch (e) {}
+    return { error: msg || "Das hat nicht geklappt. Versuch es später noch einmal." };
+  }
+  return data && data.error ? { error: data.error } : { data };
+}
+function paintBilling(){
+  const b = billing, sub = b.subscription, active = sub && ["active", "trialing", "past_due"].includes(sub.status);
+  $("billingTest").hidden = !b.test_only;
+  const st = billingStatusText(sub);
+  $("billingStatus").hidden = !st; $("billingStatus").textContent = st || "";
+  $("buyArea").hidden = !!active; $("portalGo").hidden = !sub;
+  const opts = purchaseOptions(b.prices);
+  if (!buyPlan || !opts.some(o => o.plan === buyPlan)) buyPlan = opts.length ? opts[0].plan : null;   // Jahresplan vorausgewählt
+  $("buyOptions").innerHTML = opts.map(o => '<li><label class="check"><input type="radio" name="buyPlan" value="' + esc(o.plan) + '"' + (o.plan === buyPlan ? " checked" : "") + '> ' + esc(o.label.replace(/^.*, /, "")) + ": <b>" + esc(o.text) + "</b>" +
+    (o.saving ? ' <span class="muted">(du sparst ' + esc(centsText(o.saving).replace(",00 €", " €")) + " gegenüber monatlicher Zahlung)</span>" : "") + "</label></li>").join("");
+  $("buyGo").disabled = !buyPlan;
+  $("billingSection").hidden = false;
+}
+$("buyOptions").onchange = e => { if (e.target.name === "buyPlan") buyPlan = e.target.value; };
+async function loadBilling(){
+  const r = await sb.rpc("my_billing");
+  if (r.error || !r.data || !r.data.enabled) { $("billingSection").hidden = true; return false; }
+  billing = r.data; paintBilling(); return true;
+}
+$("buyGo").onclick = async () => {
+  if (!buyPlan) return;
+  $("buyGo").disabled = true; billingSay(true, "Einen Moment, du wirst zu Stripe weitergeleitet …");
+  const r = await callBilling("bezahlen", { plan: buyPlan });
+  if (r.error || !r.data.url) { $("buyGo").disabled = false; return billingSay(false, r.error || "Das hat nicht geklappt. Versuch es später noch einmal."); }
+  location.href = r.data.url;
+};
+$("portalGo").onclick = async () => {
+  $("portalGo").disabled = true;
+  const r = await callBilling("portal");
+  $("portalGo").disabled = false;
+  if (r.error || !r.data.url) return billingSay(false, r.error || "Das hat nicht geklappt. Versuch es später noch einmal.");
+  location.href = r.data.url;
+};
+// Zurück von Stripe: der Tarif kommt per Webhook, das kann ein paar Sekunden dauern
+async function afterCheckout(){
+  const k = new URLSearchParams(location.search).get("kauf");
+  if (!k) return;
+  history.replaceState(null, "", location.pathname);
+  if (k === "abgebrochen") return billingSay(false, "Du hast nicht bezahlt. Es wurde nichts abgebucht.");
+  billingSay(true, "Danke! Wir richten dein Abo gerade ein. Das dauert ein paar Sekunden.");
+  for (let i = 0; i < 8; i++) {
+    await new Promise(r => setTimeout(r, 3000));
+    if (await loadBilling() && billing.subscription && billing.subscription.status !== "incomplete") {
+      loadPlan();
+      return billingSay(true, "Fertig, dein Abo ist eingerichtet.");
+    }
+  }
+  billingSay(true, "Das dauert etwas länger. Lade die Seite in einer Minute neu.");
 }
 
 $("saveFamilyName").onclick = async () => {
