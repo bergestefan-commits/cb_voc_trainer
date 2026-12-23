@@ -1159,6 +1159,6 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 
 ## F46c: Foto-Import für alle Beta-Konten (0.68.0)
 
-- Migration `migration-foto-beta.sql` (letzte Zeile in `supabase/deploy/manifest.txt`, Block auch in `schema.sql`): `plan_limits` für `beta` / `photo_import` von 0 auf 30 je Monat, nur wenn noch 0. Ändern ohne Deploy per `update`. Einzelfreigaben (`account_features`) gelten weiter, ohne Kontingent. Die Notbremse `photo_enabled` gilt für alle. Das Tagesbudget `free_ai_daily_max` gilt nur für `free`, nicht für `beta`.
+- Migration `migration-foto-beta.sql` (letzte Zeile in `supabase/deploy/manifest.txt`, Block auch in `schema.sql`): `plan_limits` für `beta` / `photo_import` von 0 auf 10 je Monat, nur wenn noch 0. Ändern ohne Deploy per `update`. Einzelfreigaben (`account_features`) gelten weiter, ohne Kontingent. Die Notbremse `photo_enabled` gilt für alle. Das Tagesbudget `free_ai_daily_max` gilt nur für `free`, nicht für `beta`.
 - Datenschutzerklärung: KI-Absatz nennt jetzt den Tarif (Beta: Foto auslesen) statt nur die Freigabe. `PRIVACY_VERSION` blieb 2026-12-23 (gleicher Tag).
 - Startseite: Zusatz „auf Anfrage frei“ entfällt.

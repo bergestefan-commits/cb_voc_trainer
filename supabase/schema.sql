@@ -2214,7 +2214,7 @@ create trigger practice_days_plausibel_trg before insert or update on public.pra
   for each row execute function public.practice_days_plausibel();
 
 -- ========== Foto-Import für alle Beta-Konten (identisch mit migration-foto-beta.sql, F46c) ==========
-update public.plan_limits set value = 30, period = 'month'
+update public.plan_limits set value = 10, period = 'month'
  where plan = 'beta' and key = 'photo_import' and value = 0;
 
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
