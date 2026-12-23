@@ -487,6 +487,35 @@ Einmal `supabase/migration-ki-kosten.sql` ausführen (lokal, dann live; per „L
 - Wird `migration-tarife.sql` erneut ausgeführt, danach `migration-ki-kosten.sql` nochmal.
 - Test: `supabase/tests/ki-kosten.sql` (psql) und der Deno-Test `tarife.test.ts` (siehe oben).
 
+## Bezahlen mit Stripe (F49b, Testmodus)
+
+Das Bezahlen ist gebaut, aber **ausgeschaltet**: Solange `app_settings.payments_enabled` aus ist (Standard), sehen nur Betreiber die Abo-Karte auf `konto.html`, und die Function `bezahlen` lehnt Käufe anderer Konten mit 403 ab. Kinder sehen nie etwas davon (nur Eltern). Rechtstexte, Kündigungsseite, Erinnerungs-Mails und Preise auf der Startseite fehlen noch (F49c bis F49e); vor dem Einschalten für alle müssen sie da sein.
+
+**Was passiert:** „Weiter zur Bezahlung“ ruft die Function `bezahlen` auf, die bei Stripe eine Checkout-Sitzung anlegt (Preis, Intervall und Name kommen aus der Tabelle `price_list`, im Stripe-Dashboard brauchst du **keine** Produkte oder Preise). Der Browser wird auf die Stripe-Seite weitergeleitet (kein Stripe-Skript in unseren Seiten). Danach ruft Stripe die Function `stripe-webhook` auf; sie prüft die Signatur und setzt per `grant_paid_plan` den Tarif des Kontos bis Periodenende + 3 Tage. Jede Zahlung steht in `payments`, das Abo in `subscriptions`. Endet das Abo, gilt wieder `free`, gelöscht wird nichts. Wer in der Probezeit (Beta) kauft, zahlt erst, wenn die Gratiszeit endet (`trial_end`).
+
+**Einmal einrichten (nur Testmodus, keine Firmen- oder Bankdaten nötig):**
+
+1. Auf https://dashboard.stripe.com ein Konto anlegen, oben den **Testmodus** (Testumgebung) eingeschaltet lassen. Keine Firmendaten, keine Bankverbindung eintragen und nicht „Konto aktivieren“ klicken.
+2. **Entwickler → API-Schlüssel**: den *geheimen Schlüssel* (`sk_test_…`) kopieren. Den Schlüssel nirgends in den Chat oder ins Repo schreiben.
+3. **Einstellungen → Billing → Kundenportal**: Portal aktivieren und einmal speichern (Zahlungsmethode ändern, Rechnungen, Abo kündigen erlauben). Ohne gespeichertes Portal schlägt „Abo verwalten“ fehl.
+4. Die Function braucht zwei Secrets: `STRIPE_SECRET_KEY` (der `sk_test_…`) und `STRIPE_WEBHOOK_SECRET` (`whsec_…`, siehe unten). Ein Live-Schlüssel (`sk_live_…`) wird abgelehnt, solange nicht zusätzlich `STRIPE_ALLOW_LIVE=1` gesetzt ist.
+
+**Lokal testen (iMac):**
+
+1. Migration einspielen: `supabase/migration-zahlung.sql` (psql oder Studio), danach Functions mit einer Datei `supabase/functions/.env` starten (steht in `.gitignore`, wird nie committet). Du trägst sie selbst ein:
+   ```
+   STRIPE_SECRET_KEY=sk_test_…
+   STRIPE_WEBHOOK_SECRET=whsec_…
+   ```
+2. Stripe-CLI: `brew install stripe/stripe-cli/stripe`, dann `stripe login`, dann `stripe listen --forward-to http://127.0.0.1:54321/functions/v1/stripe-webhook`. Die Zeile „Your webhook signing secret is whsec_…“ ist das `STRIPE_WEBHOOK_SECRET` für die `.env`.
+3. `supabase functions serve --env-file supabase/functions/.env --no-verify-jwt` (lokal ohne JWT-Prüfung, damit der Webhook durchkommt). Webserver wie gewohnt auf Port 8001.
+4. Als Betreiber (`stefan`) `http://localhost:8001/konto.html` öffnen: Karte „Abo“ mit Hinweis „Testmodus“. Jahresplan ist vorausgewählt. „Weiter zur Bezahlung“, auf der Stripe-Seite Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft, beliebige CVC. Zurück auf `konto.html` erscheint nach ein paar Sekunden „Dein Abo ist aktiv“, „Mein Tarif“ zeigt den neuen Tarif.
+5. Weitere Fälle: Karte `4000 0000 0000 0341` (Zahlung scheitert beim Verlängern), „Abo verwalten“ (Kundenportal, Abo kündigen), `stripe trigger invoice.payment_failed`. Ein normales Konto (`eltern2`) sieht die Karte **nicht**; erst wenn du auf `betreiber-system.html` „Bezahlen für alle Eltern freischalten“ anhakst.
+
+**Live (später, nicht jetzt):** Webhook im Stripe-Dashboard unter *Entwickler → Webhooks → Endpunkt hinzufügen* mit der Adresse `https://<project-ref>.supabase.co/functions/v1/stripe-webhook` und den Ereignissen `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Secrets in Supabase unter *Edge Functions → Secrets*. „Live deployen“ deployt `stripe-webhook` automatisch mit `--no-verify-jwt`. Echtes Geld erst nach Klärung von Gewerbe und Steuer.
+
+Tests: `supabase/tests/zahlung.sql` (psql) und `deno test --allow-env --allow-read supabase/tests/zahlung.test.ts` (Signatur, Ereignisse, Formularkodierung).
+
 ## Plausibilitätsgrenzen für Punkte (F28)
 
 Einmal `supabase/migration-ranglisten-grenzen.sql` ausführen (lokal, dann live; per „Live deployen“ geht es automatisch, sie steht im Manifest). Sie legt zwei Trigger an: `deck_days` wird auf höchstens 2000 gewertete Antworten je Tag und Set und 15 Punkte je Antwort gekappt, Tage älter als 60 Tage oder mehr als 1 Tag in der Zukunft werden übersprungen (auch bei `practice_days`). Es wird nie abgelehnt, damit der Upload eines ehrlichen Kindes nie hängen bleibt, und schon gespeicherte Werte werden nie verkleinert. Das ist Schadensbegrenzung, kein Beweis: Wer schummelt, kommt weiter auf höchstens 30 000 Punkte je Tag und Set. Zahlen: `POINTS_MAX_PER_ANSWER`, `DAY_ANSWERS_MAX`, `DAY_WINDOW_PAST` in `rules.js` (ein Test prüft, dass sie zur Migration passen). Vorher (nur lesend) prüfen, ob es schon auffällige Zeilen gibt: `select profile_id, datum, deck_id, words, points from deck_days where words > 2000 or points > words * 15 order by points desc;`. Test: `supabase/tests/ranglisten-grenzen.sql`.

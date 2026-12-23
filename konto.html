@@ -96,6 +96,18 @@
       <ul id="planList" class="plainList"></ul>
       <p class="note">Möchtest du mehr? Schreib uns, die Adresse steht im <a href="impressum.html">Impressum</a>.</p>
     </div>
+    <div id="billingSection" hidden>
+      <h2 style="margin-top:24px">Abo</h2>
+      <p class="note" id="billingTest" hidden><b>Testmodus:</b> nur für dich als Betreiber sichtbar. Es wird nur mit Stripe-Testkarten bezahlt, kein echtes Geld.</p>
+      <p id="billingStatus" hidden></p>
+      <div id="buyArea">
+        <p class="muted">Mit einem Abo bekommst du mehr Platz und mehr Foto- und Satz-Aufrufe. Du bezahlst sicher auf der Seite von Stripe. Ein Abo verlängert sich automatisch, vorher bekommst du eine Mail.</p>
+        <div id="buyOptions" class="plainList"></div>
+        <button class="btn green" id="buyGo" type="button">Weiter zur Bezahlung</button>
+      </div>
+      <button class="btn" id="portalGo" type="button" hidden>Abo verwalten</button>
+      <div class="feedback" id="billingMsg" hidden aria-live="polite"></div>
+    </div>
     <div id="familySection" hidden>
       <h2 style="margin-top:24px">Familie</h2>
       <label class="note" for="familyName">Name deiner Familie</label>

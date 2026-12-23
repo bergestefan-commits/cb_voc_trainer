@@ -739,6 +739,27 @@ function centsText(cents){
   if (c < 1) return "<0,01 €";
   return (Math.round(c) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 }
+// F49b: Kaufkarte auf konto.html. Preise kommen aus my_billing().prices (Tabelle price_list), hier steht keine Zahl.
+function priceText(p){
+  return centsText(p.amount_cents).replace(",00 €", " €") + (p.interval === "year" ? " pro Jahr" : " pro Monat");
+}
+// Jahresplan zuerst; "saving" = Cent, die der Jahresplan gegenüber 12 Monatszahlungen spart (nur wenn der passende Monatsplan existiert)
+function purchaseOptions(prices){
+  const list = (Array.isArray(prices) ? prices : []).filter(p => p && p.plan && Number(p.amount_cents) > 0);
+  const month = list.find(p => p.interval === "month");
+  return list.slice().sort((a, b) => (a.interval === b.interval ? a.amount_cents - b.amount_cents : a.interval === "year" ? -1 : 1))
+    .map(p => ({ ...p, text: priceText(p), saving: p.interval === "year" && month ? Math.max(0, month.amount_cents * 12 - p.amount_cents) : 0 }));
+}
+// Stand des Abos als kurzer Satz (null = kein Abo). sub = my_billing().subscription
+function billingStatusText(sub){
+  if (!sub) return null;
+  const end = sub.current_period_end ? new Date(sub.current_period_end).toLocaleDateString("de-DE") : null;
+  if (sub.status === "canceled") return "Dein Abo ist beendet.";
+  if (sub.status === "past_due") return "Die letzte Zahlung hat nicht geklappt. Bitte prüfe deine Zahlungsart unter „Abo verwalten“.";
+  if (sub.status === "trialing") return "Dein Abo startet" + (end ? " am " + end : " bald") + ". Bis dahin ist alles kostenlos.";
+  if (sub.cancel_at_period_end) return "Dein Abo ist gekündigt und läuft" + (end ? " bis " + end : " bis zum Ende des Zeitraums") + ".";
+  return "Dein Abo ist aktiv" + (end ? " und verlängert sich am " + end : "") + ".";
+}
 // F49a: Durchschnitt je Aufruf in Cent bei bekannter Messung, sonst null ("ohne Messung")
 function avgCents(cents, measured){ return measured > 0 ? Number(cents) / measured : null; }
 // Hinweis in der Konten-Liste des Betreibers: abgelaufen oder läuft in höchstens 30 Tagen aus.

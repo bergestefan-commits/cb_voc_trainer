@@ -2,7 +2,7 @@
 // Braucht vorher: js/shared/parent.js und js/operator/common.js.
 
 function loadError(msg){ $("modelMsg").textContent = msg; }
-async function pageLoaded(){ await renderModels(); await renderCosts(); await renderPhoto(); await renderSignup(); await renderGroups(); }
+async function pageLoaded(){ await renderModels(); await renderCosts(); await renderPhoto(); await renderPay(); await renderSignup(); await renderGroups(); }
 
 /* ---------- KI-Kosten (F49a) ---------- */
 const FEATURE_NAMES = { photo_import: "Foto auslesen", example_sentences: "Beispielsätze", set_workshop: "Set-Werkstatt" };
@@ -40,6 +40,19 @@ $("photoOn").onchange = async e => {
   const cb = e.target, { error } = await sb.from("app_settings").update({ photo_enabled: cb.checked }).eq("id", true);
   if (error) { cb.checked = !cb.checked; $("photoMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
   $("photoMsg").textContent = cb.checked ? "Foto auslesen ist wieder erlaubt." : "Foto auslesen ist abgeschaltet.";
+};
+
+/* ---------- Bezahlen-Schalter (F49b) ---------- */
+async function renderPay(){
+  const r = await sb.from("app_settings").select("payments_enabled").eq("id", true).maybeSingle();
+  const cb = $("payOn");
+  if (r.error) { cb.disabled = true; $("payMsg").textContent = "Konnte nicht geladen werden: " + r.error.message + (r.error.code === "42703" ? " Führe zuerst migration-zahlung.sql aus." : ""); return; }
+  cb.checked = !!(r.data && r.data.payments_enabled);
+}
+$("payOn").onchange = async e => {
+  const cb = e.target, { error } = await sb.from("app_settings").update({ payments_enabled: cb.checked }).eq("id", true);
+  if (error) { cb.checked = !cb.checked; $("payMsg").textContent = "Konnte nicht speichern: " + error.message; return; }
+  $("payMsg").textContent = cb.checked ? "Alle Eltern sehen jetzt die Abo-Karte und können kaufen." : "Bezahlen ist wieder nur für dich als Betreiber sichtbar.";
 };
 
 /* ---------- Offene Registrierung (F46b) ---------- */

@@ -69,7 +69,7 @@ jobs:
           elif [ "$FUNCS" = "keine" ]; then LIST=""; else LIST="$FUNCS"; fi
           for f in $LIST; do
             [[ "$f" =~ ^[a-z0-9-]+$ ]] && [ -f "supabase/functions/$f/index.ts" ] || { echo "::error::Unbekannte Function: $f"; exit 1; }
-            FLAG=""; [ "$f" = "konten-aufraeumen" ] && FLAG="--no-verify-jwt"   # wird per Cron mit x-cron-secret aufgerufen
+            FLAG=""; { [ "$f" = "konten-aufraeumen" ] || [ "$f" = "stripe-webhook" ]; } && FLAG="--no-verify-jwt"   # Cron (x-cron-secret) bzw. Stripe (Signatur) rufen ohne Supabase-Login auf
             echo "-> $f $FLAG"
             supabase functions deploy "$f" --remote="$PROJECT_REF" --yes $FLAG   # --yes: die neue CLI fragt sonst nach und bricht ohne Terminal ab
           done
