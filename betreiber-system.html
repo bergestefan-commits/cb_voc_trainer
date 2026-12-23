@@ -34,6 +34,18 @@
       </form>
     </section>
 
+    <section class="sheet" id="costSheet">
+      <h2>KI-Kosten</h2>
+      <p class="note">Was die KI-Aufrufe gekostet haben, aus den Tokenzahlen jedes Aufrufs und den Preisen je Modell (Annahme 1 US-$ = 0,90 €). Es werden nur Zahlen gespeichert, keine Inhalte. Aufrufe vor der Messung oder ohne Preis zählen als „ohne Messung“. Preise ändern: Tabelle <code>ai_model_prices</code> im SQL-Editor.</p>
+      <div class="row"><label>Zeitraum <select class="textIn" id="costDays" style="max-width:180px">
+        <option value="30">letzte 30 Tage</option><option value="90">letzte 90 Tage</option><option value="365">letzte 12 Monate</option></select></label></div>
+      <div class="tablewrap"><table class="rt">
+        <thead><tr><th>Funktion</th><th>Modell</th><th>Aufrufe</th><th>davon gemessen</th><th>Ø Tokens je Aufruf (ein / aus)</th><th>Kosten</th><th>Ø je Aufruf</th></tr></thead>
+        <tbody id="costBody"></tbody>
+      </table></div>
+      <p class="note" id="costMsg" aria-live="polite"></p>
+    </section>
+
     <section class="sheet" id="photoSheet">
       <h2>Foto-Funktion</h2>
       <p class="note">Notbremse bei Kosten: Ist die Foto-Funktion aus, liest niemand mehr Vokabeln aus Fotos, auch du nicht. Beispielsätze und Set-Werkstatt bleiben unberührt. Wirkt beim nächsten Aufruf.</p>

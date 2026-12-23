@@ -53,3 +53,36 @@ Deno.test("Kinder-Grenze kommt aus dem Tarif", async () => {
   const r = await call(personen, { action: "kind_anlegen", display_name: "Mia", username: "mia", pin: "483915" });
   eq(r.status, 409, "Grenze"); eq(r.body.error, "In deinem Tarif ist 1 Kind enthalten.", "Text");
 });
+
+// F49a: Kostenmessung. Die Tokenzahlen der Claude-Antwort gehen in ai_usage, auch bei abgelehnter Antwort; Jahrestext bei vollem Jahresvorrat.
+Deno.test("F49a: Tokens werden eingetragen (mit Zwischenspeicher und benutztem Modell)", async () => {
+  answer({ ok: true, usage_id: 11 });
+  const got: Record<string, unknown>[] = []; rpcs.record_ai_tokens = (a) => { got.push(a); return null; };
+  reply.text = '{"words":[{"id":"1","example":"The cat sleeps."}]}'; reply.stop = "end_turn";
+  reply.usage = { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 50 }; reply.model = "claude-sonnet-5-6";
+  eq((await call(saetze, words)).status, 200, "ok");
+  eq(got.length, 1, "eingetragen"); eq(got[0].p_id, 11, "Id"); eq(got[0].p_in, 1050, "Eingabe"); eq(got[0].p_out, 200, "Ausgabe"); eq(got[0].p_model, "claude-sonnet-5-6", "Modell");
+  eq(refunded.length, 0, "nicht erstattet");
+});
+Deno.test("F49a: abgelehnte Antwort kostet Geld: erst eintragen, dann erstatten", async () => {
+  answer({ ok: true, usage_id: 12 });
+  const order: string[] = [];
+  rpcs.record_ai_tokens = () => { order.push("record"); return null; };
+  rpcs.refund_ai_usage = () => { order.push("refund"); return null; };
+  reply.text = null; reply.stop = "refusal"; reply.usage = { input_tokens: 4000, output_tokens: 10 }; reply.model = undefined;
+  eq((await call(foto, { image: "abc" })).status, 422, "abgelehnt");
+  eq(order.join(","), "record,refund", "Reihenfolge");
+});
+Deno.test("F49a: ohne usage oder bei Fehler der Messung läuft der Aufruf trotzdem", async () => {
+  answer({ ok: true, usage_id: 13 });
+  rpcs.record_ai_tokens = () => { throw new Error("kaputt"); };
+  reply.text = '{"words":[{"id":"1","example":"The cat sleeps."}]}'; reply.stop = "end_turn"; reply.usage = { input_tokens: 5, output_tokens: 5 };
+  eq((await call(saetze, words)).status, 200, "Messung kaputt");
+  reply.usage = undefined; delete rpcs.record_ai_tokens;
+  eq((await call(saetze, words)).status, 200, "ohne usage");
+});
+Deno.test("F49a: Jahresvorrat voll: eigener Text", async () => {
+  answer({ ok: false, reason: "quota", limit: 120, period: "year" });
+  const r = await call(foto, { image: "abc" });
+  eq(r.status, 429, "quota"); eq(r.body.error.startsWith("Du hast in den letzten 12 Monaten alle 120 Versuche genutzt."), true, "Text");
+});

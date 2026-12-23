@@ -29,3 +29,4 @@ migration-tarife.sql
 migration-offene-registrierung.sql
 migration-ranglisten-grenzen.sql
 migration-foto-beta.sql
+migration-ki-kosten.sql

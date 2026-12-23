@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, isPractice, HARD_ROUND,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -773,6 +773,28 @@ test("F46a: Verbrauch als Text", () => {
   assert.equal(R.usageText(1, { value: 30, period: "month" }), "1 von 30 in diesem Monat");
   assert.equal(R.usageText(7, { value: null }), "unbegrenzt");
   assert.equal(R.usageText(0, { value: 0 }), "nicht enthalten");
+});
+test("F49a: Jahres- und Monatskontingent als Text und als Sperre", () => {
+  assert.equal(R.usageText(5, { value: 120, period: "year" }), "5 von 120 in den letzten 12 Monaten");
+  assert.equal(R.usageText(130, { value: 120, period: "year" }), "120 von 120 in den letzten 12 Monaten");
+  const full = R.featureState({ ...PLAN_FREE, effective_plan: "family", used: { photo_import: 120 }, limits: { photo_import: { value: 120, period: "year" } } }, "photo_import", false);
+  same([full.show, full.ok], [true, false]);
+  assert.ok(full.note.startsWith("Du hast in den letzten 12 Monaten alle 120 Versuche genutzt."));
+  const part = R.featureState({ ...PLAN_FREE, effective_plan: "family_month", used: { photo_import: 4 }, limits: { photo_import: { value: 10, period: "month" } } }, "photo_import", false);
+  same([part.ok, part.note], [true, "In deinem Tarif: 4 von 10 in diesem Monat genutzt."]);
+  assert.equal(R.planLabel("family_month"), "Familie (monatlich)");
+  assert.equal(R.planLabel("single_month"), "Einzel (monatlich)");
+});
+test("F49a: Kosten in Cent als Euro-Text", () => {
+  assert.equal(R.centsText(0), "0,00 €");
+  assert.equal(R.centsText(null), "0,00 €");
+  assert.equal(R.centsText(0.2), "<0,01 €");
+  assert.equal(R.centsText(3.15), "0,03 €");
+  assert.equal(R.centsText(189.45), "1,89 €");
+  assert.equal(R.centsText(1240), "12,40 €");
+  assert.equal(R.centsText("6.3"), "0,06 €");
+  assert.equal(R.avgCents(630, 2), 315);
+  assert.equal(R.avgCents(5, 0), null);
 });
 test("F46a: Zeilen für Mein Tarif", () => {
   const rows = R.planRows(PLAN_FREE, "family");

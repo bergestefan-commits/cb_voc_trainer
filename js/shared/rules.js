@@ -695,7 +695,7 @@ const FEATURES = [
 ];
 const featureLabel = id => (FEATURES.find(f => f.id === id) || { label: id }).label;
 // Tarife (F46a). Die Grenzen selbst stehen nur in der Datenbank (plan_limits) und kommen über my_plan(); hier nur Anzeige.
-const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"]];
+const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"], ["family_month", "Familie (monatlich)"], ["single_month", "Einzel (monatlich)"]];
 const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];
 const PLAN_KEYS = [["kids", "Kinder"], ["decks", "Eigene Sets"], ["shared_in", "Geteilte Sets von anderen"], ["rank_groups", "Eigene Ranglisten"],
   ["photo_import", "Foto auslesen"], ["example_sentences", "Beispielsätze ergänzen"]];
@@ -706,7 +706,7 @@ function usageText(used, limit){
   if (limit.value === null) return "unbegrenzt";
   if (limit.value === 0) return "nicht enthalten";
   const t = Math.min(used || 0, limit.value) + " von " + limit.value;
-  return limit.period === "month" ? t + " in diesem Monat" : limit.period === "total" ? t + " (einmalig)" : t;
+  return limit.period === "month" ? t + " in diesem Monat" : limit.period === "year" ? t + " in den letzten 12 Monaten" : limit.period === "total" ? t + " (einmalig)" : t;
 }
 // Zeilen für "Mein Tarif" aus der Antwort von my_plan(). Freigaben des Betreibers gehen vor; Einzelkonten haben keine Kinder.
 function planRows(info, accountType){
@@ -728,9 +728,19 @@ function featureState(info, key, operator){
   if (!limit || limit.value === 0) return { show: info.effective_plan !== "beta", ok: false, note: "Das ist in deinem Tarif nicht enthalten." };
   if (limit.value === null) return { show: true, ok: true, note: "" };
   if (used >= limit.value) return { show: true, ok: false, note: limit.period === "total" ? "Alle " + limit.value + " Versuche deines Tarifs sind aufgebraucht."
+    : limit.period === "year" ? "Du hast in den letzten 12 Monaten alle " + limit.value + " Versuche genutzt. Sobald ältere Versuche ein Jahr zurückliegen, werden wieder welche frei."
     : "Für diesen Monat sind alle " + limit.value + " Versuche aufgebraucht." };
   return { show: true, ok: true, note: "In deinem Tarif: " + usageText(used, limit) + " genutzt." };
 }
+// F49a: Kosten in Cent (auch mit Nachkommastellen, z. B. 3.15) als Euro-Text: 0,03 €, 12,40 €. Unter einem Cent bleibt die Rundung ehrlich: 0,00 € nur bei 0.
+function centsText(cents){
+  const c = Number(cents);
+  if (!Number.isFinite(c) || c <= 0) return "0,00 €";
+  if (c < 1) return "<0,01 €";
+  return (Math.round(c) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+}
+// F49a: Durchschnitt je Aufruf in Cent bei bekannter Messung, sonst null ("ohne Messung")
+function avgCents(cents, measured){ return measured > 0 ? Number(cents) / measured : null; }
 // Hinweis in der Konten-Liste des Betreibers: abgelaufen oder läuft in höchstens 30 Tagen aus.
 function planStatusText(a, now = new Date()){
   if (!a.plan_until) return "";

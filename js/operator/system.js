@@ -2,7 +2,32 @@
 // Braucht vorher: js/shared/parent.js und js/operator/common.js.
 
 function loadError(msg){ $("modelMsg").textContent = msg; }
-async function pageLoaded(){ await renderModels(); await renderPhoto(); await renderSignup(); await renderGroups(); }
+async function pageLoaded(){ await renderModels(); await renderCosts(); await renderPhoto(); await renderSignup(); await renderGroups(); }
+
+/* ---------- KI-Kosten (F49a) ---------- */
+const FEATURE_NAMES = { photo_import: "Foto auslesen", example_sentences: "Beispielsätze", set_workshop: "Set-Werkstatt" };
+const num1 = x => Number(x).toLocaleString("de-DE", { maximumFractionDigits: 0 });
+async function renderCosts(){
+  const body = $("costBody"), days = Number($("costDays").value) || 30;
+  const r = await sb.rpc("ai_costs_by_feature", { p_days: days });
+  if (r.error) { body.innerHTML = ""; $("costMsg").textContent = "Konnte nicht geladen werden: " + r.error.message + (r.error.code === "PGRST202" || r.error.code === "42883" ? " Führe zuerst migration-ki-kosten.sql aus." : ""); return; }
+  const rows = r.data || [];
+  body.innerHTML = "";
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Noch keine KI-Aufrufe in diesem Zeitraum.</td></tr>'; $("costMsg").textContent = ""; return; }
+  let sum = 0, calls = 0, measured = 0, unpriced = 0;
+  for (const x of rows) {
+    sum += Number(x.cost_cents); calls += x.calls; measured += x.measured; unpriced += x.unpriced;
+    const avg = avgCents(x.cost_cents, x.measured - x.unpriced), m = x.measured;
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(FEATURE_NAMES[x.feature] || x.feature) + "</td><td>" + esc(x.model) + (x.unpriced ? ' <span class="muted">(kein Preis hinterlegt)</span>' : "") + "</td><td>" + x.calls + "</td><td>" + m + "</td>" +
+      "<td>" + (m ? num1(x.input_tokens / m) + " / " + num1(x.output_tokens / m) : "–") + "</td><td>" + esc(centsText(x.cost_cents)) + "</td>" +
+      "<td>" + (avg === null ? "–" : esc(avg.toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " ct")) + "</td>";
+    body.append(tr);
+  }
+  $("costMsg").textContent = "Summe: " + centsText(sum) + " für " + calls + " Aufrufe (" + measured + " gemessen" + (unpriced ? ", " + unpriced + " ohne Preis" : "") + ")." +
+    (measured < calls ? " Die Kosten der nicht gemessenen Aufrufe fehlen darin." : "");
+}
+$("costDays").onchange = renderCosts;
 
 /* ---------- Foto-Schalter (F47) ---------- */
 async function renderPhoto(){
