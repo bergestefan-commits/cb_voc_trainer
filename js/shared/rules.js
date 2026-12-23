@@ -371,8 +371,8 @@ function rankingInfo(rows){
   return { places, me: { place, total: pts.length, gap, target } };
 }
 
-// F30: Ranglisten-Gruppen. Grenzen der Beta (später pro Tarif, F46); die Datenbank prüft dieselben Zahlen.
-const GROUP_MAX_MEMBERS = 30, GROUP_MAX_PER_ACCOUNT = 5, GROUP_NAME_MAX = 30;
+// F30: Ranglisten-Gruppen. Wie viele Gruppen ein Konto hat, begrenzt der Tarif (plan_limits, F46a).
+const GROUP_MAX_MEMBERS = 30, GROUP_NAME_MAX = 30;
 // Gruppen-Code: 8 Zeichen, Großbuchstaben und Ziffern ohne I, L, O, 0, 1 (wie der Konto-Code).
 const GROUP_CODE_RE = /^[A-HJKMNP-Z2-9]{8}$/;
 function normGroupCode(raw){ return String(raw == null ? "" : raw).replace(/[\s-]+/g, "").toUpperCase(); }
@@ -436,9 +436,6 @@ function emptyHomeKind(role, deckCount, wordCount){
 
 // F42: Sets mit Eigentümer und Freigabe. Spiegel der Datenbankregeln für die Oberfläche (die Datenbank entscheidet, das hier
 // erklärt nur und sortiert). Kein DOM, kein Zustand.
-// Grenze für Familien, mit denen ein Set benannt geteilt wird. null = unbegrenzt (Beta). Die Tarife kommen mit F46.
-const SHARE_NAMED_MAX = null;
-function shareNamedAllowed(count, max = SHARE_NAMED_MAX){ return max === null || count < max; }
 // Kurze Kennung eines Kontos für Set-Ids: die ersten 4 Zeichen der Konto-Id (ohne Bindestriche, kleingeschrieben)
 function idPrefix(accountId){ return String(accountId || "").toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 4); }
 function idSlug(s){ return String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "set"; }
@@ -474,7 +471,7 @@ function deckBadge(deck, mine, named, publisher){
 }
 
 /* ---------- Registrierung und Personen (F43) ---------- */
-const MAX_KINDER = 6;              // Beta: höchstens so viele Kinder pro Konto (später pro Tarif, F46); die Edge Function prüft dasselbe
+const MAX_KINDER = 6;              // nur Rückfall ohne migration-tarife.sql; sonst gilt die Grenze des Tarifs (F46a)
 const PASSWORD_MIN = 8;            // Elternpasswort (Kinder-PIN: 6 bis 8 Ziffern)
 const PIN_MIN = 6, PIN_MAX = 8;    // F25; gleiche Werte in supabase/functions/personen/index.ts
 function usernameOk(s){ return /^[a-z0-9_]{3,20}$/.test(String(s)); }
@@ -691,9 +688,49 @@ const FEATURES = [
   { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
 ];
 const featureLabel = id => (FEATURES.find(f => f.id === id) || { label: id }).label;
-// Tarife: wirken erst mit F46, bis dahin nur Anzeige und Sortierung.
+// Tarife (F46a). Die Grenzen selbst stehen nur in der Datenbank (plan_limits) und kommen über my_plan(); hier nur Anzeige.
 const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"]];
 const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];
+const PLAN_KEYS = [["kids", "Kinder"], ["decks", "Eigene Sets"], ["shared_in", "Geteilte Sets von anderen"], ["rank_groups", "Eigene Ranglisten"],
+  ["photo_import", "Foto auslesen"], ["example_sentences", "Beispielsätze ergänzen"]];
+const planFeature = key => FEATURES.some(f => f.id === key);
+// "2 von 3", "unbegrenzt", "1 von 30 in diesem Monat", "nicht enthalten". limit = { value, period } oder undefined.
+function usageText(used, limit){
+  if (!limit) return "nicht enthalten";
+  if (limit.value === null) return "unbegrenzt";
+  if (limit.value === 0) return "nicht enthalten";
+  const t = Math.min(used || 0, limit.value) + " von " + limit.value;
+  return limit.period === "month" ? t + " in diesem Monat" : limit.period === "total" ? t + " (einmalig)" : t;
+}
+// Zeilen für "Mein Tarif" aus der Antwort von my_plan(). Freigaben des Betreibers gehen vor; Einzelkonten haben keine Kinder.
+function planRows(info, accountType){
+  const out = [];
+  for (const [key, label] of PLAN_KEYS) {
+    if (key === "kids" && accountType === "single") continue;
+    const limit = (info.limits || {})[key], granted = (info.granted || []).includes(key);
+    if (granted) { out.push({ label, text: "für dich freigeschaltet" }); continue; }
+    if (info.effective_plan === "beta" && planFeature(key) && !(limit && limit.value !== 0)) continue;   // in der Beta nur mit Freigabe
+    out.push({ label, text: usageText((info.used || {})[key], limit) });
+  }
+  return out;
+}
+// Soll ein Element mit data-feature erscheinen, und darf man die Funktion gerade benutzen? Betreiber und Freigabe immer;
+// in der Beta sonst verborgen (wie bisher), in den anderen Tarifen sichtbar mit Hinweis.
+function featureState(info, key, operator){
+  if (operator || (info.granted || []).includes(key)) return { show: true, ok: true, note: "" };
+  const limit = (info.limits || {})[key], used = (info.used || {})[key] || 0;
+  if (!limit || limit.value === 0) return { show: info.effective_plan !== "beta", ok: false, note: "Das ist in deinem Tarif nicht enthalten." };
+  if (limit.value === null) return { show: true, ok: true, note: "" };
+  if (used >= limit.value) return { show: true, ok: false, note: limit.period === "total" ? "Alle " + limit.value + " Versuche deines Tarifs sind aufgebraucht."
+    : "Für diesen Monat sind alle " + limit.value + " Versuche aufgebraucht." };
+  return { show: true, ok: true, note: "In deinem Tarif: " + usageText(used, limit) + " genutzt." };
+}
+// Hinweis in der Konten-Liste des Betreibers: abgelaufen oder läuft in höchstens 30 Tagen aus.
+function planStatusText(a, now = new Date()){
+  if (!a.plan_until) return "";
+  const days = Math.ceil((new Date(a.plan_until) - now) / 86400000);
+  return days <= 0 ? "abgelaufen, gilt als Gratis" : days <= 30 ? "läuft in " + days + (days === 1 ? " Tag" : " Tagen") + " aus" : "";
+}
 // Suche in der Konten-Liste: Name, Tarif oder Typ enthalten den Suchtext (ohne Groß-/Kleinschreibung).
 function accountMatches(a, q){
   const t = String(q || "").trim().toLowerCase();

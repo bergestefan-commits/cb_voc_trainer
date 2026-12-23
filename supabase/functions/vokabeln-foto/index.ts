@@ -1,12 +1,13 @@
 // Supabase Edge Function "vokabeln-foto"
 // Liest Vokabeln aus einem Foto einer Schulbuch- oder Heftseite.
-// Für den Betreiber und für Konten mit Freigabe photo_import (has_feature, F47). Das Bild geht an die Claude-API von Anthropic, der
+// Für den Betreiber, Konten mit Freigabe photo_import (F47) und Tarife, die den Foto-Import enthalten (Kontingent, F46a). Das Bild geht an die Claude-API von Anthropic, der
 // API-Schlüssel liegt als Secret ANTHROPIC_API_KEY in Supabase.
 // Gespeichert wird hier nichts: Die Funktion gibt nur die erkannten Wörter
 // zurück, den Abgleich und Import macht admin.html.
 
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { reserveFeature } from "../_shared/tarif.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -67,26 +68,18 @@ async function modelFor(sb: any): Promise<string> {
 }
 // Haiku kennt den Parameter "effort" nicht; für alle anderen Modelle wird er mitgeschickt.
 const outputConfig = (model: string, format: unknown) => /haiku/i.test(model) ? { format } : { effort: "medium", format };
-// Protokoll der KI-Aufrufe (F47, ai_usage): nur Zähler. Ein Fehler hier darf die Antwort nie verhindern.
-// deno-lint-ignore no-explicit-any
-async function logUsage(sb: any, feature: string, model: string) {
-  try { await sb.rpc("log_ai_usage", { p_feature: feature, p_model: model }); } catch (_e) { /* ignorieren */ }
-}
 const anthropic = new Anthropic(); // liest ANTHROPIC_API_KEY aus der Umgebung
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
-  // Die (kostenpflichtige) Auswertung darf auslösen, wer die Funktion "photo_import" hat: der Betreiber immer, Eltern nur mit
-  // Freigabe ihres Kontos (account_features, F47).
+  // Die (kostenpflichtige) Auswertung prüft use_feature (Tarif, Freigabe, Kontingent) weiter unten.
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
     req.headers.get("apikey") ?? Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
-  const { data: allowed, error: authError } = await sb.rpc("has_feature", { p_feature: "photo_import" });
-  if (authError || allowed !== true) return json({ error: "Diese Funktion ist für dein Konto nicht freigeschaltet." }, 403);
   // Notbremse des Betreibers (app_settings.photo_enabled); fehlt die Spalte (Migration nicht gelaufen), ist die Funktion an.
   try {
     const { data: st } = await sb.from("app_settings").select("photo_enabled").eq("id", true).maybeSingle();
@@ -102,6 +95,10 @@ Deno.serve(async (req) => {
   if (image.length > MAX_B64) return json({ error: "Das Bild ist zu groß." }, 413);
 
   const model = await modelFor(sb);
+  // Erst jetzt zählen (Eingaben sind geprüft); ohne Erfolg gibt es den Versuch zurück.
+  const use = await reserveFeature(sb, "photo_import", model);
+  if (!use.ok) return json(use.body, use.status);
+  let done = false;
   try {
     const msg = await anthropic.beta.messages.create({
       model,
@@ -129,7 +126,7 @@ Deno.serve(async (req) => {
         en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim(), example: String(w.example ?? "").trim().slice(0, 200),
       }))
       .filter((w: { en: string; de: string }) => w.en && w.de);
-    await logUsage(sb, "photo_import", model);
+    done = true;
     return json({ unit: String(out.unit ?? "").trim(), words });
   } catch (e) {
     console.error(e);
@@ -144,5 +141,7 @@ Deno.serve(async (req) => {
       return json({ error: hint }, 502);
     }
     return json({ error: "Auswertung fehlgeschlagen." }, 500);
+  } finally {
+    if (!done) await use.refund();
   }
 });

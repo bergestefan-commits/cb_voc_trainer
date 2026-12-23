@@ -104,7 +104,6 @@ function renderGroups(){
 $("reloadGroups").onclick = async () => { await loadDecks(); loadGroups(); };
 $("addGroupForm").onsubmit = async e => {
   e.preventDefault();
-  if (groups.filter(g => g.is_owner).length >= GROUP_MAX_PER_ACCOUNT) { gmsg("Ein Konto kann höchstens " + GROUP_MAX_PER_ACCOUNT + " Ranglisten haben."); return; }
   const { error } = await sb.rpc("create_rank_group", { p_name: $("groupName").value.trim(), p_deck: $("groupDeck").value || null, p_profiles: [] });
   if (error) { gmsg(GROUP_ERR(error)); return; }
   $("groupName").value = ""; gmsg("Rangliste angelegt. Hake unten die Personen an, die mitmachen sollen."); await loadGroups();

@@ -104,11 +104,25 @@ async function loadFamily(p){
   const r = await sb.from("accounts").select("id,name,type,share_code").eq("id", p.account_id).maybeSingle();
   if (r.error || !r.data) return;
   familyAcc = r.data;
+  if (!p.is_operator) loadPlan();   // der Betreiber hat keine Grenzen
   $("familySection").hidden = false;
   $("familyName").value = familyAcc.name || ""; $("accountCode").textContent = familyAcc.share_code || "";
   $("inviteArea").hidden = familyAcc.type === "single";   // Einzelkonten haben keine weiteren Eltern (F43)
   loadInvites(p);
 }
+/* ---------- Mein Tarif (F46a) ---------- */
+// Ohne migration-tarife.sql (my_plan fehlt) bleibt der Abschnitt aus.
+async function loadPlan(){
+  const r = await sb.rpc("my_plan");
+  if (r.error || !r.data) return;
+  const info = r.data, over = info.plan !== info.effective_plan;
+  $("planName").textContent = planLabel(info.effective_plan);
+  $("planUntil").textContent = !info.plan_until ? "" : over ? "(" + planLabel(info.plan) + " ist am " + new Date(info.plan_until).toLocaleDateString("de-DE") + " ausgelaufen)"
+    : "(gültig bis " + new Date(info.plan_until).toLocaleDateString("de-DE") + ")";
+  $("planList").innerHTML = planRows(info, familyAcc.type).map(x => "<li><span>" + esc(x.label) + "</span><b>" + esc(x.text) + "</b></li>").join("");
+  $("planSection").hidden = false;
+}
+
 $("saveFamilyName").onclick = async () => {
   const name = $("familyName").value.trim(), msg = $("familyNameMsg");
   if (!name) { msg.textContent = "Bitte einen Namen eingeben."; return; }

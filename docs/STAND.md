@@ -1112,3 +1112,11 @@ Was die Live-Datenbank tatsächlich enthält (weitere Sets, über die Verwaltung
 ## F73: Units in der Wörterliste ein- und ausklappen (0.62.0)
 
 Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), eingeklappt bleiben Name, Sterne, Wortzahl und „· N gelernt“ (Schreiben-Stufe 6) sichtbar. „Alle einklappen“ / „Alle ausklappen“ neben dem Unit-Filter wirken auf die angezeigten Units. Standard: alles offen. Gemerkt werden die zugeklappten Units pro Person und Set (`u.<uid>.listclosed.<deckId>`), nach dem Abmelden ist alles wieder offen (F24). Regeln `closedUnits`, `toggleClosed`, `setAllClosed`, `learnedCount` in `rules.js` (Tests in `tests/rules.test.js`). Keine Migration. Der Unit-Filter und die Unit-Auswahl auf der Startseite sind unverändert.
+
+## F46a: Tarife mit Grenzen und Kontingenten (0.63.0)
+
+- **Zahlen** nur in der Tabelle `plan_limits` (Tarife `beta`, `free`, `family`, `single`). `beta` bildet das bisherige Verhalten ab (6 Kinder, 5 Ranglisten, Sets und geteilte Sets unbegrenzt, KI nur per Freigabe). `accounts.plan_until`: danach gilt `free` (`effective_plan`).
+- **Gratis:** 1 Kind, 3 eigene Sets, 3 genutzte geteilte Sets, 1 Rangliste, 3 Foto-Scans einmalig, keine Beispielsätze.
+- **Durchsetzung in der Datenbank:** Sets per Trigger `decks_plan_limit`, Ranglisten in `create_rank_group`, geteilte Sets in `deck_visible`/`share_has_room` (älteste zuerst, der Rest steht in `waiting_shares()`), Kinder in der Function `personen`, KI in `use_feature` (prüft und zählt in einem Schritt in `ai_usage`, fehlgeschlagene Aufrufe erstattet `refund_ai_usage`, nur service_role).
+- **Oberfläche:** „Mein Tarif“ auf konto.html (nicht für den Betreiber), Hinweise bei gesperrten Funktionen (in der Beta bleiben sie verborgen wie bisher), „wartet auf Platz“ auf sets.html, Tarif, „gültig bis“ und Ablaufwarnung auf betreiber.html. Keine Preise.
+- **Offen:** offene Registrierung mit Missbrauchsschutz (F46b), Set-Werkstatt und Buchseite für Eltern bekommen ihre Grenzen, wenn sie gebaut werden.

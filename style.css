@@ -23,6 +23,7 @@ h2{font-size:1.3rem;font-weight:800}
 p{margin:0}
 .muted{color:var(--muted)}
 .note{font-size:.88rem;color:var(--muted)}
+label.btn.off{opacity:.45;pointer-events:none}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}

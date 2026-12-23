@@ -261,6 +261,7 @@ $("photoIn").onchange = async () => {
     } catch (e) { problems.push("Foto " + (i + 1) + ": " + (e.message || e)); }
   }
   $("photoBtn").classList.remove("busy"); $("previewBtn").disabled = false;
+  paintFeatures();   // F46a: Verbrauch im Tarif neu anzeigen
   if (!words.length) { msg.className = "feedback no"; msg.textContent = problems.join(" ") || "Auf dem Foto habe ich keine Vokabeln gefunden."; return; }
   $("importText").value = JSON.stringify(words, null, 1);
   $("previewBtn").click();
@@ -302,6 +303,7 @@ $("exampleBtn").onclick = async () => {
     } catch (e) { problem = e.message || String(e); break; }   // fertige Pakete bleiben erhalten
   }
   $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
+  paintFeatures();
   if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Sätze geliefert."; return; }
   $("importDeck").value = deckId;
   $("importText").value = JSON.stringify(done, null, 1);

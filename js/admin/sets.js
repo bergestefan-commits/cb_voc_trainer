@@ -3,6 +3,7 @@
 
 function deckLoadError(msg){ $("decksBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 function decksLoaded(){
+  loadWaiting();
   $("accountCodeLine").hidden = !myAccount; if (myAccount) { $("accountCode").textContent = myAccount.share_code; $("familyName").value = myAccount.name || ""; }
   renderDecks();
 }
@@ -67,7 +68,7 @@ function renderDecks(){
     tr.append(td); body.append(tr);
   }
   // Von anderen geteilt (nur lesen, ohne Namen der anderen Familie)
-  $("othersWrap").hidden = !others.length;
+  $("othersWrap").hidden = !others.length && !waiting.length;
   const ob = $("othersBody"); ob.innerHTML = "";
   const named = new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id));
   for (const d of others) {
@@ -77,15 +78,31 @@ function renderDecks(){
     const td = document.createElement("td");
     if (named.has(d.id)) {
       const b = document.createElement("button"); b.className = "btn ghost small"; b.id = "deck-hide-" + d.id; b.textContent = "Nicht mehr anzeigen";
-      b.onclick = async () => {
-        const { error } = await sb.from("deck_shares").delete().eq("deck_id", d.id).eq("account_id", me.account_id);
-        if (error) { deckMsg("Konnte nicht ausblenden: " + error.message); return; }
-        deckMsg("Set „" + d.name + "“ ausgeblendet. Die Lernstände bleiben erhalten."); await loadDecks(); loadVocab();
-      };
+      b.onclick = () => hideShared(d.id, d.name);
       td.append(b);
     }
     tr.append(td); ob.append(tr);
   }
+  // F46a: geteilte Sets, für die im Tarif gerade kein Platz ist (ohne Wörter)
+  for (const w of waiting) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(w.name) + "</td><td>" + esc(w.lang_name) + '</td><td class="num">–</td><td><span class="tag antrag">wartet auf Platz</span></td>';
+    const td = document.createElement("td"), b = document.createElement("button");
+    b.className = "btn ghost small"; b.id = "deck-hide-" + w.deck_id; b.textContent = "Nicht mehr anzeigen"; b.onclick = () => hideShared(w.deck_id, w.name);
+    td.append(b); tr.append(td); ob.append(tr);
+  }
+  $("waitingNote").hidden = !waiting.length;
+}
+async function hideShared(id, name){
+  const { error } = await sb.from("deck_shares").delete().eq("deck_id", id).eq("account_id", me.account_id);
+  if (error) { deckMsg("Konnte nicht ausblenden: " + error.message); return; }
+  deckMsg("Set „" + name + "“ ausgeblendet. Die Lernstände bleiben erhalten."); await loadDecks(); loadVocab();
+}
+let waiting = [];
+async function loadWaiting(){
+  const r = await sb.rpc("waiting_shares");   // fehlt die Funktion (Migration nicht gelaufen), bleibt die Liste leer
+  waiting = r.error ? [] : r.data || [];
+  renderDecks();
 }
 function deckMsg(t){ $("deckMsg").textContent = t; }
 $("addDeckForm").onsubmit = async e => {
@@ -97,7 +114,7 @@ $("addDeckForm").onsubmit = async e => {
   const row = { id, name, lang, lang_name, sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1 };
   if (hasSharing) row.owner_account = me.account_id;
   const { error } = await sb.from("decks").insert(row);
-  if (error) { deckMsg(error.code === "23505" ? "Diesen Namen gibt es schon. Nimm einen anderen." : "Konnte nicht anlegen: " + error.message); return; }
+  if (error) { deckMsg(error.code === "23505" ? "Diesen Namen gibt es schon. Nimm einen anderen." : error.code === "VH001" ? error.message + " Möchtest du mehr, schau unter „Mein Konto“." : "Konnte nicht anlegen: " + error.message); return; }
   $("deckName").value = ""; $("deckLangName").value = ""; $("deckLang").value = "";
   deckMsg("Set „" + name + "“ angelegt (privat)."); await loadDecks(); loadKids();
 };
@@ -161,7 +178,6 @@ $("shareForm").onsubmit = async e => {
   e.preventDefault();
   const code = $("shareCode").value.trim().toUpperCase(), msg = $("shareMsg");
   if (!code) return;
-  if (!shareNamedAllowed(namedCount(shareDeck))) { msg.textContent = "Mit mehr Familien kannst du dieses Set in deinem Tarif nicht teilen."; return; }
   const { data, error } = await sb.rpc("share_deck_with_code", { p_deck: shareDeck.id, p_code: code });
   if (error) { msg.textContent = "Konnte nicht teilen: " + error.message; return; }
   msg.textContent = { ok: "Geteilt mit der Familie mit Code " + code + ". Sie sieht das Set jetzt unter „Von anderen geteilt“.",
