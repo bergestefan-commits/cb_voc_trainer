@@ -1148,3 +1148,11 @@ Reiter „Wörter“: Die Kopfzeile jeder Unit ist ein Knopf (`aria-expanded`), 
 - `supabase/functions/_shared/cors.ts`: `withCors(handler)` beantwortet OPTIONS und setzt auf jede Antwort die CORS-Header. `Access-Control-Allow-Origin` bekommt nur ein Origin aus der Liste: `https://vokabeltrainer.stefanberge.com`, `http://localhost:8001`, `http://127.0.0.1:8001`, dazu das optionale Secret `ALLOWED_ORIGINS` (kommagetrennt). `github.io` steht nicht drin, weil es nur weiterleitet.
 - Genutzt von `personen`, `vokabeln-foto`, `vokabeln-saetze`, `vokabeln-set`. `konten-aufraeumen` (Cron) braucht kein CORS.
 - Keine Migration, keine Änderung an App-Dateien. Test: `supabase/tests/cors.test.ts`.
+
+## F48: Startseite für Besucher (0.67.0)
+
+- Neue Seite `start.html` mit `start.css`, `js/start/main.js` und `js/shared/brand.js` (`BRAND`, `PRICES`). Root, Manifest (`start_url "./"`) und Service-Worker-Start bleiben unverändert, die App ist weiter die Hauptadresse. Auf der Anmeldung der App steht „Neu hier? Mehr erfahren“ (nicht im Startbildschirm-Modus).
+- Zwei Zustände über `signup_mode()` und `startState(open)` (rules.js): Beta nur mit Einladung (Knopf „Ich habe einen Einladungscode“, `mailto:` für Anfragen, keine Warteliste) oder offen („Kostenlos starten“). Fehler/offline = nur Einladung.
+- Keine Preise: Abschnitt `#preise` bleibt versteckt, solange `PRICES` `null` ist. FAQ: „In der Beta kostet die App nichts, und in die Beta kommst du nur mit Einladung. Bevor etwas Geld kostet, sagen wir es hier und per Mail an alle Konten.“
+- `noindex`. Foto-Import steht ohne Mengenangabe und mit „in der Beta schalten wir das auf Anfrage frei“, weil Konten mit Tarif `beta` ihn nur per Freigabe nutzen können (`plan_limits`: beta photo_import 0).
+- Keine Migration, keine Function. Tests: `startState`, Abgleich `start.html`/`brand.js`, Root und Manifest unverändert.

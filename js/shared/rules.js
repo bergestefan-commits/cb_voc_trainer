@@ -783,3 +783,11 @@ function setAllClosed(closed, shown, closedNow){
 function learnedCount(list, boxOf){
   return (list || []).filter(w => boxOf(w, "recall") >= LEARNED).length;
 }
+
+// F48: Texte und Ziele der Startseite (start.html) je nach Zustand der Registrierung.
+// open = Schalter "offene Registrierung" (signup_mode); alles andere (Fehler, offline, Beta) gilt als "nur mit Einladung".
+function startState(open){
+  return open
+    ? { open: true, cta: "Kostenlos starten", ctaHref: "registrieren.html", hint: "Du brauchst nur eine E-Mail-Adresse. Die Kinder legst du danach selbst an.", mail: false }
+    : { open: false, cta: "Ich habe einen Einladungscode", ctaHref: "registrieren.html", hint: "Die Beta läuft nur mit Einladung.", mail: true };
+}

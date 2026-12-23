@@ -1,0 +1,24 @@
+/* F48: Startseite für Besucher. Farben und Schriften kommen aus style.css (Variablen), keine eigenen Farbwerte. */
+.start{gap:22px;padding-bottom:12px}
+.startTop{align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:1.25rem;color:var(--ink);text-decoration:none}
+.brand img{border-radius:10px}
+.hero{display:flex;flex-direction:column;gap:12px;padding:8px 0}
+.hero h1{font-size:clamp(1.6rem,5vw,2.4rem)}
+.hero .lead{font-size:1.1rem;margin:0}
+.hero.end{align-items:flex-start}
+.btn.big{padding:16px 24px;font-size:1.1rem;text-decoration:none;display:inline-block}
+.steps{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:10px}
+.ticks{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.ticks li{padding-left:1.6em;position:relative}
+.ticks li::before{content:"✓";position:absolute;left:0;color:var(--cover);font-weight:800}
+.demoCard{align-self:center;width:min(100%,360px);background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.cardTag{font-size:.75rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.cardQ{font-family:var(--display);font-size:1.2rem;color:var(--ink);font-weight:800}
+.cardIn{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--sheet)}
+.caret{display:inline-block;width:2px;height:1.1em;background:var(--fg);vertical-align:text-bottom;margin-left:2px}
+.cardOk{color:var(--warn)}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:700}
+details p{margin:8px 0 0}
+@media (prefers-reduced-motion:no-preference){.caret{animation:blink 1s steps(2,start) infinite}@keyframes blink{to{visibility:hidden}}}

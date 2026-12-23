@@ -5,6 +5,8 @@
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 
 /* ---------- login ---------- */
+// F48: Link zur Startseite nur im Browser, nie in der installierten App auf dem Startbildschirm.
+try { if (window.navigator.standalone || matchMedia("(display-mode: standalone)").matches) $("newHere").hidden = true; } catch (e) {}
 // Bei einer E-Mail-Adresse ein normales Tastaturfeld statt der Zahlentastatur für das Passwort.
 $("userIn").oninput = () => { $("pinIn").inputMode = $("userIn").value.includes("@") ? "text" : "numeric"; };
 $("loginForm").onsubmit = async e => {

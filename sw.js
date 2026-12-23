@@ -4,10 +4,10 @@
 importScripts("js/shared/version.js"); // setzt APP_VERSION
 const CACHE = "vokabelheft-db-v" + APP_VERSION;
 // Jede neue Datei der App muss hier stehen, sonst fehlt sie offline. Danach APP_VERSION in js/shared/version.js hochzählen.
-const APP = ["./", "index.html", "admin.html", "sets.html", "vokabeln.html", "ranglisten.html", "betreiber.html", "betreiber-einladungen.html", "betreiber-sets.html", "betreiber-system.html", "registrieren.html", "konto.html", "impressum.html", "datenschutz.html", "style.css", "config.js", "lib/supabase.js", "js/shared/version.js",
+const APP = ["./", "index.html", "admin.html", "sets.html", "vokabeln.html", "ranglisten.html", "betreiber.html", "betreiber-einladungen.html", "betreiber-sets.html", "betreiber-system.html", "registrieren.html", "konto.html", "impressum.html", "datenschutz.html", "start.html", "start.css", "style.css", "config.js", "lib/supabase.js", "js/shared/version.js", "js/shared/brand.js",
              "js/shared/store.js", "js/shared/dates.js", "js/shared/rules.js", "js/shared/parent.js",
              "js/app/synonyms.js", "js/app/check.js", "js/app/model.js", "js/app/rewards.js", "js/app/sync.js",
-             "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/common.js", "js/admin/lernende.js", "js/admin/sets.js", "js/admin/vokabeln.js", "js/admin/ranglisten.js", "js/operator/common.js", "js/operator/konten.js", "js/operator/einladungen.js", "js/operator/sets.js", "js/operator/system.js", "js/register/main.js", "js/konto/main.js",
+             "js/app/views.js", "js/app/session.js", "js/app/main.js", "js/admin/common.js", "js/admin/lernende.js", "js/admin/sets.js", "js/admin/vokabeln.js", "js/admin/ranglisten.js", "js/operator/common.js", "js/operator/konten.js", "js/operator/einladungen.js", "js/operator/sets.js", "js/operator/system.js", "js/register/main.js", "js/start/main.js", "js/konto/main.js",
              "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
