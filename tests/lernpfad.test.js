@@ -90,3 +90,27 @@ test("Kaufhinweis: Kinder sehen keinen Tarif", () => {
   assert.equal(R.pathCardState({ blocked: true }), "tarif");
   assert.equal(R.pathCardState({}), "lern");
 });
+
+// F87c: Diktat und Puzzle als Schritte
+const R2 = vm.runInContext(`({ pathStage, PATH_STAGE_NAMES, pathProgress })`, ctx);
+test("Unit-Teile: Wörter, dann Diktat, dann Puzzle", () => {
+  const s = (o = {}) => ({ total: 10, ok: 10, dictNeeded: true, dictDone: false, puzzleNeeded: true, puzzleDone: false, ...o });
+  assert.equal(R2.pathStage(s({ ok: 7 })), "words");
+  assert.equal(R2.pathStage(s({ ok: 8 })), "dictate");
+  assert.equal(R2.pathStage(s({ dictDone: true })), "puzzle");
+  assert.equal(R2.pathStage(s({ dictDone: true, puzzleDone: true })), "done");
+  // Puzzle ohne Diktat gibt es nicht: erst das Diktat
+  assert.equal(R2.pathStage(s({ puzzleDone: true })), "dictate");
+});
+test("Unit-Teile: nicht mögliche Teile entfallen, nichts bleibt hängen", () => {
+  const base = { total: 10, ok: 10, dictDone: false, puzzleDone: false };
+  assert.equal(R2.pathStage({ ...base, dictNeeded: false, puzzleNeeded: false }), "done");   // keine Sprachausgabe, keine Sätze
+  assert.equal(R2.pathStage({ ...base, dictNeeded: false, puzzleNeeded: true }), "puzzle");
+  assert.equal(R2.pathStage({ ...base, dictNeeded: true, dictDone: true, puzzleNeeded: false }), "done");
+  assert.equal(R2.pathStage({ total: 0, ok: 0, dictNeeded: true, puzzleNeeded: true }), "dictate");   // leere Unit zählt als Wörter geschafft, die Teile prüft pfad.js über dictNeeded
+});
+test("Fortschritt nutzt die Teile, sonst wie vorher", () => {
+  same(R2.pathProgress([{ total: 10, ok: 10, stage: "dictate" }, { total: 10, ok: 0, stage: "words" }]), { done: 0, open: 1, finished: false });
+  same(R2.pathProgress([{ total: 10, ok: 10, stage: "done" }, { total: 10, ok: 0, stage: "words" }]), { done: 1, open: 2, finished: false });
+  same(R2.pathProgress([{ total: 10, ok: 10, stage: "done" }, { total: 10, ok: 10, stage: "done" }]), { done: 2, open: 2, finished: true });
+});

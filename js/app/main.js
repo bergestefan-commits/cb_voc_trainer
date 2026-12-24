@@ -59,7 +59,7 @@ $("logoutGo").onclick = async () => {
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   LS.purgeUsers(null);   // F24: nichts von den Kindern bleibt auf dem Gerät (Queues, Cache, Einstellungen)
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; unitMeta = []; dueDir = "mixed"; access = {};
-  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; rewardsFresh = false;
+  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; pathData = null; pathQueue = {}; rewardsFresh = false;
   look = { ...LOOK_DEFAULT }; lookDirty = false; applyLook();
   $("hello").textContent = "Vokabelheft"; $("subline").textContent = "Vokabeln üben, Wort für Wort"; $("sync").hidden = true;
   show("login");
@@ -81,7 +81,7 @@ async function startFor(uid){
   progress = LS.get(k + "progress", {});
   queue = LS.get(k + "queue", {});
   if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
-  access = LS.get(k + "access", {}); unitMeta = LS.get(k + "unitmeta", []); pathData = LS.get(k + "path", null);
+  access = LS.get(k + "access", {}); unitMeta = LS.get(k + "unitmeta", []); pathData = LS.get(k + "path", null); pathQueue = LS.get(k + "pathq", {});
   keepVisibleDecks();   // auch offline: gespeicherte Zuweisung gilt (ältere Caches enthielten bei Admins alle Sets)
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
   deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});

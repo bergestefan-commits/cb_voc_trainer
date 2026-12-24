@@ -1016,10 +1016,22 @@ const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ 
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
 const PATH_UNLOCK_BOX = 2;
 const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
+// F87c: Jede Unit hat drei Teile in fester Reihenfolge: Wörter (ab PATH_UNLOCK), Hör-Diktat, Satz-Puzzle. Ein Teil entfällt (gilt als
+// erledigt), wenn er nicht möglich ist: dictNeeded/puzzleNeeded false (keine Sprachausgabe, zu wenige Wörter oder Sätze), damit keine Unit hängen bleibt.
+// Erledigt ist ein Teil, sobald die Runde zu Ende gespielt wurde, unabhängig von der Zahl der richtigen Antworten.
+// s: { total, ok, dictNeeded, dictDone, puzzleNeeded, puzzleDone } -> "words" | "dictate" | "puzzle" | "done"
+function pathStage(s){
+  if (pathRatio(s) < PATH_UNLOCK) return "words";
+  if (s.dictNeeded && !s.dictDone) return "dictate";
+  if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";
+  return "done";
+}
+const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", puzzle: "Satz-Puzzle", done: "geschafft" };
 function pathProgress(stats){
   const n = stats.length;
   let done = 0;
-  while (done < n && pathRatio(stats[done]) >= PATH_UNLOCK) done++;
+  const isDone = s => s.stage ? s.stage === "done" : pathRatio(s) >= PATH_UNLOCK;
+  while (done < n && isDone(stats[done])) done++;
   return { done, open: n ? Math.min(n, done + 1) : 0, finished: n > 0 && done === n };
 }
 // Der Tarif begrenzt, wie viele Schritte der Pfad freischaltet (limit null = unbegrenzt, Schnuppern im Gratis-Tarif).

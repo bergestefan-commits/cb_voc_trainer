@@ -188,7 +188,8 @@ function helpHtml(inOverlay){
       "<p>Deine Stufen ändern sich nicht. Für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag gibt es Punkte: " + POINTS.puzzle.ok + " für richtig, " + POINTS.puzzle.near + " für fast richtig.</p>"),
     sec("path", "🧭", "Dein Lernpfad",
       "<p>Ein Lernpfad führt dich Unit für Unit durch ein Thema. Du musst nichts auswählen: Tippe auf „Heute lernen“.</p>" +
-      "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Die nächste Unit geht auf, wenn du etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit sicher erkennst.</p>" +
+      "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Kennst du etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit sicher, folgen noch zwei Übungen zu dieser Unit: ein <b>Hör-Diktat</b> und ein <b>Satz-Puzzle</b>. Danach geht die nächste Unit auf.</p>" +
+      "<p>Die Übungen sind zu Ende, wenn du die Runde gespielt hast, auch wenn du dich vertan hast. Geht ein Teil auf deinem Gerät nicht (zum Beispiel ohne Sprachausgabe), überspringt ihn der Pfad.</p>" +
       "<p>Gibt es ein Zieldatum, rechnet die App die neuen Wörter pro Tag aus. Übst du mal ein paar Tage nicht, rechnet sie neu und du musst nichts nachholen. " +
       "Machst du viele Fehler, gibt es weniger neue Wörter, bis es besser klappt.</p>"),
     sec("streak", FLAME_SVG, "Flamme und Serie",

@@ -2,7 +2,11 @@
 // Der Pfad steuert nur vorhandene Bausteine: die Unit-Auswahl (unitsOff) und das Tageslimit für neue Wörter.
 // Die Regeln stehen in js/shared/rules.js (path*). Braucht vorher: model.js, rewards.js, sync.js, views.js.
 
-let pathData = null;   // { path: Zeile aus learning_paths | null, tpl: Vorlage | null, limit: Schritte laut Tarif | null, payments: Kauf frei }
+let pathData = null;   // { path: Zeile aus learning_paths | null, tpl: Vorlage | null, limit: Schritte laut Tarif | null, payments: Kauf frei,
+                       //   parts: false ohne migration-pfad-schritte.sql (dann gibt es nur Wörter), done: { "Set|Unit|diktat" -> Zeitpunkt } }
+let pathQueue = {};    // F87c: erledigte Übungsschritte, die noch hochgeladen werden müssen: Schlüssel -> { path_id, deck_id, unit, kind, done_at }
+const pathPartKey = (deck, unit, kind) => deck + "|" + unit + "|" + kind;
+function savePathQueue(){ if (user) LS.set("u." + user.id + ".pathq", pathQueue); }
 
 // Pfad vom Server holen. Fehler (z. B. Migration fehlt noch) lassen den Zwischenspeicher stehen.
 async function loadPath(){
@@ -20,7 +24,15 @@ async function loadPath(){
     const limit = lim.error ? (pathData ? pathData.limit : null) : (lim.data && lim.data.value != null ? lim.data.value : null);
     let payments = false;
     if (isParentRole(user.role)) { const b = await sb.rpc("my_billing"); payments = !b.error && !!(b.data && b.data.enabled); }
-    pathData = { path: r.data || null, tpl, limit, payments };
+    // F87c: erledigte Übungsschritte des Pfads; fehlt die Tabelle noch, gibt es nur den Wörter-Teil
+    let parts = true; const done = {};
+    if (r.data) {
+      const pd = await sb.from("path_done").select("deck_id,unit,kind,done_at").eq("path_id", r.data.id);
+      if (pd.error) parts = false; else for (const x of pd.data) done[pathPartKey(x.deck_id, x.unit, x.kind)] = x.done_at;
+      for (const [k, q] of Object.entries(pathQueue)) { if (q.path_id === r.data.id) done[k] = q.done_at; else delete pathQueue[k]; }
+      savePathQueue();
+    }
+    pathData = { path: r.data || null, tpl, limit, payments, parts, done };
     LS.set("u." + user.id + ".path", pathData);
   } catch (e) {}
 }
@@ -30,9 +42,18 @@ function pathInfo(){
   if (!user || !pathData || !pathData.path || !pathData.tpl) return null;
   const p = pathData.path, steps = pathSteps(pathData.tpl), limit = pathData.limit, today = isoDay();
   if (!steps.length) return null;
+  const done = pathData.done || {}, parts = pathData.parts !== false;
   const stats = steps.map(s => {
     const ws = vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit);
-    return { ...s, ws, total: ws.length, intro: ws.filter(w => boxOf(w, "recognize") >= 1).length, ok: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
+    const seen = ws.filter(w => boxOf(w, "recognize") >= 1);
+    const st = { ...s, ws, total: ws.length, intro: seen.length, ok: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
+    // F87c: Diktat braucht Sprachausgabe und genug eingeführte Wörter, Puzzle genug eingeführte Sätze; sonst entfällt der Teil
+    st.dictPool = seen; st.puzzlePool = seen.filter(puzzleOk);
+    st.dictNeeded = parts && canSpeak && seen.length >= DICT_MIN_WORDS;
+    st.puzzleNeeded = parts && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
+    st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
+    st.stage = pathStage(st);
+    return st;
   });
   const ready = stats.some(s => s.total > 0);   // sonst sind die Sets noch nicht freigeschaltet
   const prog = pathProgress(stats), cap = pathCap(prog.open, limit);
@@ -123,11 +144,13 @@ function renderPath(){
   } else {
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
-      : '<p class="pathNow">Jetzt: ' + esc(label) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+      : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage] + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+    const part = !i.blocked && !i.paused && (c.stage === "dictate" || c.stage === "puzzle") ? c.stage : null;
+    if (part) h += '<p class="note">' + (part === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
     const left = Math.min(newCountFor(c.deck), i.perDay);
     h += '<p class="note">Heute: ' + (i.due ? i.due + (i.due === 1 ? " Wort wiederholen" : " Wörter wiederholen") : "nichts zu wiederholen") +
       (state === "pause" ? ", Pause: keine neuen Wörter" : ", " + (left ? left + (left === 1 ? " neues Wort" : " neue Wörter") : "keine neuen Wörter mehr")) + ".</p>";
-    if (!i.due && !left && state !== "pause") h += '<p class="note">Für heute bist du fertig. Morgen geht es weiter!</p>';
+    if (!i.due && !left && !part && state !== "pause") h += '<p class="note">Für heute bist du fertig. Morgen geht es weiter!</p>';
     if (i.daysLeft != null) {
       h += '<p class="note">Noch ' + i.daysLeft + (i.daysLeft === 1 ? " Tag" : " Tage") + " bis " + new Date(i.p.target_date + "T12:00:00").toLocaleDateString("de-DE") + ".</p>";
       const warn = pathReachText(i.reach, i.daysLeft);
@@ -139,8 +162,9 @@ function renderPath(){
       h += '<p class="feedback info">' + esc(pathBlockedText(parent ? "parent" : "kid", pathData.payments)) + "</p>";
       if (parent && pathData.payments) h += '<a class="btn ghost" href="konto.html" style="text-decoration:none">Tarif ansehen</a>';
     }
-    const canStart = i.due > 0 || left > 0;
-    h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">Heute lernen</button>";
+    const canStart = i.due > 0 || left > 0 || !!part;
+    h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
+      (!i.due && part ? (part === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : "Heute lernen") + "</button>";
   }
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
@@ -157,6 +181,30 @@ function startPathToday(){
   if (deckId !== target) selectDeck(target);
   const due = dueFor("mixed", null, unitsOff).length;
   if (due) return start("due", "mixed");
+  // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
+  const cur = i.stats[i.curIdx];
+  if (!i.paused && !i.blocked && (cur.stage === "dictate" || cur.stage === "puzzle")) {
+    const kind = cur.stage, pool = kind === "dictate" ? cur.dictPool : cur.puzzlePool;
+    return start(kind, null, { deck: cur.deck, unit: cur.unit, kind, pool, pathId: i.p.id });
+  }
   if (i.perDay && newLeft() && newPool().length) return start("new");
   renderHome();
+}
+
+// Übungsschritt (Diktat oder Puzzle) einer Unit ist zu Ende gespielt: merken und hochladen (offline-fähig wie die Abzeichen).
+function pathMarkDone(ctx){
+  if (!user || !pathData || !pathData.path || pathData.path.id !== ctx.pathId) return;
+  const k = pathPartKey(ctx.deck, ctx.unit, ctx.kind), now = new Date().toISOString();
+  pathData.done = { ...(pathData.done || {}), [k]: now };
+  pathQueue[k] = { path_id: ctx.pathId, deck_id: ctx.deck, unit: ctx.unit, kind: ctx.kind, done_at: now };
+  LS.set("u." + user.id + ".path", pathData); savePathQueue();
+  updateSync(); scheduleFlush();
+}
+async function pushPathDone(){
+  const keys = Object.keys(pathQueue); if (!keys.length || !user) return;
+  const sent = { ...pathQueue };
+  try {
+    const { error } = await sb.from("path_done").upsert(keys.map(k => sent[k]), { onConflict: "path_id,deck_id,unit,kind", ignoreDuplicates: true });
+    if (!error) { for (const k of keys) if (pathQueue[k] === sent[k]) delete pathQueue[k]; savePathQueue(); }
+  } catch (e) {}
 }
