@@ -245,8 +245,8 @@ function finish(){
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
      S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." :
-     S.kind === "puzzle" ? "<br>Das Satz-Puzzle verändert deine Stufen nicht. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
-     S.kind === "dictate" ? "<br>Hör-Diktat verändert deine Stufen nicht. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
+     S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
+     S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
