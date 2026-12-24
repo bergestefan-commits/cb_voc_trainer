@@ -4,7 +4,7 @@
 
 // Sets, Units (mit Anzahl Wörter) und Unit-Namen laden, soweit die angemeldete Person sie sehen darf (RLS).
 async function peLoadData(){
-  const d = await sb.from("decks").select("id,name,lang,lang_name").order("sort").order("name");
+  const d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");
   if (d.error) throw d.error;
   const v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
   if (v.error) throw v.error;

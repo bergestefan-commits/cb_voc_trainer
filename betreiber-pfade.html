@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Betreiber Lernpfade</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>Lernpfade (Betreiber)</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small" href="admin.html" style="text-decoration:none">Verwaltung</a>
+      <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet" id="centralPaths">
+      <div class="row" style="justify-content:space-between">
+        <h2>Zentrale Lernpfade</h2>
+        <button class="btn" type="button" id="newCentral" disabled>Neuer Pfad</button>
+      </div>
+      <p class="note">Diese Pfade sehen alle Familien und können sie bei ihren Lernenden starten. Sie nutzen nur Sets, die alle sehen können (Starter-Sets, freigegebene Sets) oder Premium-Sets. Die Reihenfolge hier ist die Reihenfolge in der Auswahl der Eltern. Ein Pfad, der noch läuft, lässt sich ändern (gilt sofort, der Lernstand der Wörter bleibt), aber erst löschen, wenn er überall beendet ist.</p>
+      <div id="centralBody"></div>
+      <div id="editorHost"></div>
+      <div id="pathMsg" class="note" aria-live="polite"></div>
+    </section>
+
+    <section class="sheet" id="pathImport">
+      <details class="pick" id="pathFileBox">
+        <summary class="textIn">Pfad-Datei einlesen (JSON)</summary>
+        <p class="note">Zusätzlicher Weg neben dem Editor, zum Beispiel für Pfade, die im Chat entstanden sind. Gleiche Id = Pfad wird ersetzt. Bei „deck“ darf die Set-Id oder der genaue Name des Sets stehen.</p>
+        <details class="pick" id="pathExample"><summary class="textIn">Beispiel für die Datei</summary>
+          <pre class="note" style="white-space:pre-wrap;margin:8px 0 0">{
+  "id": "es-a1-reise",
+  "title": "Spanisch für die Reise",
+  "lang": "es",
+  "level": "A1",
+  "goal": "reise",
+  "steps": [ { "deck": "set-id", "unit": "1" }, { "deck": "set-id", "unit": "2" } ]
+}</pre></details>
+        <label class="note" for="pathJson">Pfad-Datei</label>
+        <textarea id="pathJson" spellcheck="false" placeholder='{ "id": "…", "title": "…", … }'></textarea>
+        <div class="row"><button class="btn green small" type="button" id="pathSave">Prüfen und speichern</button><span class="note" id="pathFileMsg" aria-live="polite"></span></div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/shared/pfad-editor.js"></script>
+<script src="js/operator/common.js"></script>
+<script src="js/operator/pfade.js"></script>
+</body>
+</html>

@@ -78,29 +78,6 @@
       <div id="wsDecksMsg" class="note" aria-live="polite"></div>
     </section>
 
-    <section class="sheet" id="pathSheet">
-      <h2>Lernpfade</h2>
-      <p class="note">Ein Pfad ist eine Reihenfolge von Units aus Starter-Sets. Lies hier die Pfad-Datei ein (JSON). Eltern wählen den Pfad dann bei ihren Lernenden. Gleiche Id = Pfad wird ersetzt. Bei „deck“ darf die Set-Id oder der genaue Name des Sets stehen.</p>
-      <details class="pick" id="pathExample"><summary class="textIn">Beispiel für die Datei</summary>
-        <pre class="note" style="white-space:pre-wrap;margin:8px 0 0">{
-  "id": "es-a1-reise",
-  "title": "Spanisch für die Reise",
-  "lang": "es",
-  "level": "A1",
-  "goal": "reise",
-  "steps": [ { "deck": "set-id", "unit": "1" }, { "deck": "set-id", "unit": "2" } ]
-}</pre></details>
-      <label class="note" for="pathJson">Pfad-Datei</label>
-      <textarea id="pathJson" spellcheck="false" placeholder='{ "id": "…", "title": "…", … }'></textarea>
-      <div class="row"><button class="btn green small" type="button" id="pathSave">Prüfen und speichern</button><span class="note" id="pathMsg" aria-live="polite"></span></div>
-      <div class="tablewrap">
-        <table class="rt">
-          <thead><tr><th>Pfad</th><th>Sprache</th><th>Ziel</th><th class="num">Units</th><th style="width:120px"></th></tr></thead>
-          <tbody id="pathBody"></tbody>
-        </table>
-      </div>
-    </section>
-
     <section class="sheet" id="requestsSheet">
       <h2>Anträge auf Freigabe für alle</h2>
       <label class="check" for="shareAllToggle">

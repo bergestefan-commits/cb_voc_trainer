@@ -1,0 +1,109 @@
+// Vokabelheft – Betreiber, Seite "Lernpfade" (betreiber-pfade.html): zentrale Pfade anlegen, bearbeiten, sortieren, löschen,
+// dazu die Pfad-Datei einlesen (F87a). Den Editor liefert js/shared/pfad-editor.js. Eigene Pfade der Familien sieht der Betreiber nicht.
+// Braucht vorher: js/shared/parent.js, pfad-editor.js und js/operator/common.js.
+
+let peD = null, centralRows = [], usage = new Map();
+const pmsg = t => { $("pathMsg").textContent = t; };
+
+function loadError(msg){ pmsg(msg); }
+async function pageLoaded(){ await loadPaths(); }
+
+async function loadPaths(){
+  const t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,owner_account,sort").is("owner_account", null).order("sort").order("title");
+  if (t.error) {
+    pmsg("Pfade konnten nicht geladen werden: " + t.error.message + (t.error.code === "42P01" || t.error.code === "42703" ? " Führe zuerst migration-lernpfad.sql und migration-eigene-pfade.sql aus." : ""));
+    return;
+  }
+  centralRows = t.data;
+  try {
+    peD = await peLoadData();
+    // zentrale Pfade nur mit Sets, die alle sehen können oder die Premium sind
+    peD = { ...peD, decks: peD.decks.filter(d => d.visibility === "shared" || d.visibility === "premium") };
+  } catch (e) { pmsg("Sets konnten nicht geladen werden: " + e.message); return; }
+  const u = await sb.rpc("path_usage");   // ohne migration-zentrale-pfade.sql fehlt die Zahl nur
+  usage = new Map(u.error ? [] : u.data.map(r => [r.template_id, r]));
+  $("newCentral").disabled = false;
+  renderCentral();
+}
+
+function usageText(t){
+  const u = usage.get(t.id);
+  return u ? "läuft bei " + u.persons + (u.persons === 1 ? " Person" : " Personen") + " (" + u.families + (u.families === 1 ? " Familie" : " Familien") + ")" : "läuft bei niemandem";
+}
+function renderCentral(){
+  const box = $("centralBody"); box.innerHTML = "";
+  if (!centralRows.length) box.innerHTML = '<p class="muted">Noch keine zentralen Pfade.</p>';
+  centralRows.forEach((t, i) => {
+    const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "central-" + t.id;
+    const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
+    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + "</span>" +
+      (hidden ? '<div class="feedback no">' + hidden + (hidden === 1 ? " Unit liegt" : " Units liegen") + " in einem Set, das nicht für alle sichtbar ist.</div>" : "");
+    const bar = document.createElement("div"); bar.className = "row";
+    const btn = (label, id, fn, cls, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.id = id; b.textContent = label; b.disabled = !!dis; b.onclick = fn; bar.append(b); return b; };
+    btn("↑", "centralUp-" + t.id, () => moveCentral(i, -1), "ghost", i === 0);
+    btn("↓", "centralDown-" + t.id, () => moveCentral(i, 1), "ghost", i === centralRows.length - 1);
+    btn("Bearbeiten", "centralEdit-" + t.id, () => openEditor(t));
+    const del = btn("Löschen", "centralDel-" + t.id, async () => {
+      if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "Löschen"; }, 4000); return; }
+      const { error } = await sb.from("path_templates").delete().eq("id", t.id);
+      if (error) { pmsg("„" + t.title + "“ konnte nicht gelöscht werden: " + error.message); del.dataset.armed = ""; del.textContent = "Löschen"; return; }
+      pmsg("„" + t.title + "“ gelöscht."); await loadPaths();
+    }, "danger");
+    card.append(bar); box.append(card);
+  });
+}
+// Reihenfolge tauschen: sort wird für alle neu durchnummeriert (1, 2, 3 …)
+async function moveCentral(i, dir){
+  const j = i + dir; if (j < 0 || j >= centralRows.length) return;
+  const order = centralRows.slice(); [order[i], order[j]] = [order[j], order[i]];
+  const changed = order.map((t, k) => ({ t, sort: k + 1 })).filter(x => x.t.sort !== x.sort);
+  const results = await Promise.all(changed.map(x => sb.from("path_templates").update({ sort: x.sort }).eq("id", x.t.id)));
+  const bad = results.find(r => r.error);
+  pmsg(bad ? "Konnte die Reihenfolge nicht speichern: " + bad.error.message : "");
+  await loadPaths();
+}
+
+function openEditor(tpl){
+  peOpen({
+    host: $("editorHost"), data: peD, tpl, central: true,
+    sort: centralRows.reduce((m, t) => Math.max(m, t.sort || 0), 0) + 1,
+    running: [],
+    onCancel: () => { $("editorHost").innerHTML = ""; },
+    onSave: async (row, isNew) => {
+      const { error } = isNew ? await sb.from("path_templates").insert(row)
+        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps }).eq("id", row.id);
+      if (error) return error.code === "23505" ? "Diese Id gibt es schon." : "Konnte nicht speichern: " + error.message;
+      $("editorHost").innerHTML = ""; await loadPaths();
+      pmsg("„" + row.title + "“ gespeichert (" + row.steps.length + " Units).");
+      return null;
+    }
+  });
+  $("editorHost").scrollIntoView({ block: "nearest" });
+}
+$("newCentral").onclick = () => openEditor(null);
+
+/* ---------- Pfad-Datei einlesen (F87a) ---------- */
+$("pathSave").onclick = async () => {
+  const msg = $("pathFileMsg");
+  let raw = $("pathJson").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  let obj; try { obj = JSON.parse(raw); } catch (e) { msg.textContent = "Das ist kein gültiges JSON."; return; }
+  // Statt der Set-Id darf der genaue Name des Sets stehen (ohne Groß-/Kleinschreibung), wenn er eindeutig ist.
+  if (obj && Array.isArray(obj.steps)) for (const st of obj.steps) {
+    if (!st || typeof st.deck !== "string" || decks.some(d => d.id === st.deck)) continue;
+    const hit = decks.filter(d => d.name.trim().toLowerCase() === st.deck.trim().toLowerCase());
+    if (hit.length === 1) st.deck = hit[0].id;
+  }
+  const r = pathTemplateCheck(obj, decks.map(d => d.id));
+  if (!r.ok) { msg.textContent = r.problem; return; }
+  const t = r.value, shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
+  const hidden = [...new Set(t.steps.map(s => s.deck))].filter(id => !shared.has(id));
+  $("pathSave").disabled = true;
+  const old = centralRows.find(x => x.id === t.id);
+  const { error } = await sb.from("path_templates").upsert({ ...t, owner_account: null, sort: old ? old.sort : centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
+  $("pathSave").disabled = false;
+  if (error) { msg.textContent = "Konnte nicht speichern: " + error.message + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
+  msg.textContent = "„" + t.title + "“ gespeichert (" + t.steps.length + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
+  await loadPaths();
+};
+
+parentBoot({ page: "", operatorPage: "pfade", operatorOnly: true, onReady: async profile => { me = profile; await load(); } });

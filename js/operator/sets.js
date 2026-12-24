@@ -4,56 +4,8 @@
 function loadError(msg){ $("requestsMsg").textContent = msg; }
 async function pageLoaded(){
   $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = false;
-  renderRequests(); renderPremium(); await renderWsDecks(); await loadPaths();
+  renderRequests(); renderPremium(); await renderWsDecks();
 }
-
-/* ---------- Lernpfade (F87a): Pfad-Datei einlesen, Liste, Löschen ---------- */
-let pathTpls = [];
-async function loadPaths(){
-  const { data, error } = await sb.from("path_templates").select("id,title,lang,level,goal,steps").order("title");
-  if (error) { $("pathMsg").textContent = "Pfade konnten nicht geladen werden: " + error.message + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
-  pathTpls = data; renderPaths();
-}
-function renderPaths(){
-  const body = $("pathBody"); body.innerHTML = "";
-  if (!pathTpls.length) { body.innerHTML = '<tr><td colspan="5" class="muted">Noch keine Pfade.</td></tr>'; return; }
-  for (const t of pathTpls) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(t.title) + '<br><span class="note">' + esc(t.id) + " · " + esc(t.level) + "</span></td><td>" + esc(t.lang.toUpperCase()) + "</td><td>" + esc(pathGoalName(t.goal)) + '</td><td class="num">' + pathSteps(t).length + "</td>";
-    const td = document.createElement("td");
-    const load = document.createElement("button"); load.className = "btn ghost small"; load.textContent = "Bearbeiten";
-    load.onclick = () => { $("pathJson").value = JSON.stringify({ id: t.id, title: t.title, lang: t.lang, level: t.level, goal: t.goal, steps: t.steps }, null, 2); $("pathJson").scrollIntoView({ block: "center" }); };
-    const del = document.createElement("button"); del.className = "btn danger small"; del.id = "pathDel-" + t.id; del.textContent = "Löschen";
-    del.onclick = async () => {
-      if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Wirklich? Pfade der Lernenden enden."; return; }
-      const { error } = await sb.from("path_templates").delete().eq("id", t.id);
-      $("pathMsg").textContent = error ? "Konnte nicht löschen: " + error.message : "„" + t.title + "“ gelöscht.";
-      await loadPaths();
-    };
-    td.append(load, " ", del); tr.append(td); body.append(tr);
-  }
-}
-$("pathSave").onclick = async () => {
-  const msg = $("pathMsg");
-  let raw = $("pathJson").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  let obj; try { obj = JSON.parse(raw); } catch (e) { msg.textContent = "Das ist kein gültiges JSON."; return; }
-  // Statt der Set-Id darf der genaue Name des Sets stehen (ohne Groß-/Kleinschreibung), wenn er eindeutig ist.
-  if (obj && Array.isArray(obj.steps)) for (const st of obj.steps) {
-    if (!st || typeof st.deck !== "string" || decks.some(d => d.id === st.deck)) continue;
-    const hit = decks.filter(d => d.name.trim().toLowerCase() === st.deck.trim().toLowerCase());
-    if (hit.length === 1) st.deck = hit[0].id;
-  }
-  const r = pathTemplateCheck(obj, decks.map(d => d.id));
-  if (!r.ok) { msg.textContent = r.problem; return; }
-  const t = r.value, shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
-  const hidden = [...new Set(t.steps.map(s => s.deck))].filter(id => !shared.has(id));
-  $("pathSave").disabled = true;
-  const { error } = await sb.from("path_templates").upsert(t, { onConflict: "id" });
-  $("pathSave").disabled = false;
-  if (error) { msg.textContent = "Konnte nicht speichern: " + error.message + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
-  msg.textContent = "„" + t.title + "“ gespeichert (" + t.steps.length + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle Familien sichtbar (kein Starter-Set)." : "");
-  await loadPaths();
-};
 
 /* ---------- Anträge auf Freigabe für alle (F42) ---------- */
 $("shareAllToggle").onchange = async () => {

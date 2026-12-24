@@ -538,6 +538,7 @@ const OPERATOR_NAV = [
   { id: "konten", href: "betreiber.html", label: "Konten", icon: "🏢" },
   { id: "einladungen", href: "betreiber-einladungen.html", label: "Einladungen", icon: "✉️" },
   { id: "sets", href: "betreiber-sets.html", label: "Sets", icon: "📚" },
+  { id: "pfade", href: "betreiber-pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "system", href: "betreiber-system.html", label: "System", icon: "🛠️" }
 ];
 function operatorNavFor(profile){ return profile && isParentRole(profile.role) && profile.is_operator ? OPERATOR_NAV.map(x => ({ ...x })) : []; }

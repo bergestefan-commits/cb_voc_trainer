@@ -701,7 +701,7 @@ test("F69: Navigation der Eltern-Seiten", () => {
 });
 
 test("F69c: Navigation der Betreiber-Seiten nur für den Betreiber", () => {
-  same(R.operatorNavFor({ role: "parent", is_operator: true }).map(x => x.id), ["konten", "einladungen", "sets", "system"]);
+  same(R.operatorNavFor({ role: "parent", is_operator: true }).map(x => x.id), ["konten", "einladungen", "sets", "pfade", "system"]);
   same(R.operatorNavFor({ role: "parent", is_operator: false }), []);
   same(R.operatorNavFor({ role: "kid", is_operator: true }), []);
   same(R.operatorNavFor(null), []);
