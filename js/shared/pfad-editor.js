@@ -179,6 +179,8 @@ function peOpen(o){
   const tagged = new Set(sugUnits.filter(unitTagged).map(u => u.lang));
   langs.sort((a, b) => (tagged.has(b) ? 1 : 0) - (tagged.has(a) ? 1 : 0));
   for (const l of langs) { const d = data.decks.find(x => pathLangOf([{ deck: x.id }], data.decks) === l); sugLang.add(new Option((d && d.lang_name ? d.lang_name : l.toUpperCase()) + (tagged.has(l) ? "" : " (noch keine Themen)"), l)); }
+  // Betreiber: auch Sprachen der Set-Werkstatt ohne Inhalte, damit dort für eine neue Sprache ein Entwurf angestoßen werden kann (alle Themen des Ziels gelten dann als fehlend)
+  if (o.central) for (const w of WS_LANGS) { const l = w.lang.slice(0, 2); if (!langs.includes(l)) { langs.push(l); sugLang.add(new Option(w.lang_name + " (noch keine Inhalte)", l)); } }
   const pathLang = () => (steps.length && pathLangOf(steps, data.decks)) || (o.tpl && o.tpl.lang) || "";
   syncSugLang = () => { const l = pathLang(); if (l && langs.includes(l)) sugLang.value = l; };
   sugLang.value = langs[0] || ""; syncSugLang();
