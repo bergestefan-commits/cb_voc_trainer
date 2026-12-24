@@ -10,13 +10,14 @@ function pickRound(kind, dir, path){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed", null, path && path.off ? path.off : unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
   }
-  if (kind === "new") { const pool = newPool();   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde
-    return pool.slice(0, newRoundSize(newLeft(), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
+  if (kind === "new") {   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde; im Pfad aus den freigegebenen Units, höchstens path.max
+    const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
+    return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
   if (kind === "dictate") return dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
@@ -280,8 +281,8 @@ function finish(){
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  if (S.path) pathMarkDone(S.path);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt
-  const more = S.path ? 0 : pickRound(S.kind, S.dir).length;
+  if (S.path && S.path.kind) pathMarkDone(S.path);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt
+  const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");

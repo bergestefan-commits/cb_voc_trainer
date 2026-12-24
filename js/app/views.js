@@ -190,6 +190,8 @@ function helpHtml(inOverlay){
       "<p>Ein Lernpfad führt dich Unit für Unit durch ein Thema. Du musst nichts auswählen: Tippe auf „Heute lernen“.</p>" +
       "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Kennst du etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit sicher, folgen noch zwei Übungen zu dieser Unit: ein <b>Hör-Diktat</b> und ein <b>Satz-Puzzle</b>. Danach geht die nächste Unit auf.</p>" +
       "<p>Die Übungen sind zu Ende, wenn du die Runde gespielt hast, auch wenn du dich vertan hast. Geht ein Teil auf deinem Gerät nicht (zum Beispiel ohne Sprachausgabe), überspringt ihn der Pfad.</p>" +
+      "<p>Die neuen Wörter pro Tag sind eine Empfehlung. Hast du sie geschafft und magst weiterlernen, tippe auf „Noch mehr lernen“. Das, was du mehr lernst, musst du an den nächsten Tagen nicht mehr lernen.</p>" +
+      "<p>Daneben kannst du jedes Set ganz normal lernen („Wiederholen“ und „Neue Wörter“ weiter unten). Das zählt für Stufen und Punkte, auch für Wörter aus dem Pfad.</p>" +
       "<p>Gibt es ein Zieldatum, rechnet die App die neuen Wörter pro Tag aus. Übst du mal ein paar Tage nicht, rechnet sie neu und du musst nichts nachholen. " +
       "Machst du viele Fehler, gibt es weniger neue Wörter, bis es besser klappt.</p>"),
     sec("streak", FLAME_SVG, "Flamme und Serie",
@@ -280,7 +282,7 @@ function renderHome(){
   // Beim Start und nach einem Tageswechsel: Lücken in der Serie mit Jokern überbrücken.
   const used = useJokers();
   if (used) setTimeout(() => celebrate(JOKER_ICON, used === 1 ? "Ein Joker hat deine Serie gerettet!" : used + " Joker haben deine Serie gerettet!"), 300);
-  applyPath();    // F87: ein aktiver Lernpfad wählt die Units seiner Sets
+  applyPath();    // F87: räumt nur eine alte Unit-Auswahl des Pfads weg (bis 0.78)
   renderSets();   // Set-Karten: Überblick über ALLE Units
   renderPath();   // F87: Karte „Dein Pfad“
   renderUnits();  // Unit-Auswahl; alles darunter gilt nur für die gewählten Units
@@ -360,15 +362,12 @@ function renderUnits(){
   const allOn = units.every(unitOn);
   const allBox = document.createElement("label"); allBox.className = "check all";
   const allCb = document.createElement("input"); allCb.type = "checkbox"; allCb.id = "unit-alle"; allCb.checked = allOn;
-  const byPath = pathControls(deckId);   // F87: der Pfad wählt die Units, Häkchen sind gesperrt
-  allCb.disabled = byPath;
   allCb.onchange = () => { unitsOff = new Set(allCb.checked ? [] : units); changed(); };
   allBox.append(allCb, " Alle Units"); box.append(allBox);
   for (const u of units){
     const inUnit = all.filter(v => unitKey(v) === u);
     const lab = document.createElement("label"); lab.className = "check";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "unit-" + u; cb.checked = unitOn(u);
-    cb.disabled = byPath;
     cb.onchange = () => { cb.checked ? unitsOff.delete(u) : unitsOff.add(u); changed(); };
     lab.append(cb, " " + unitLabel(u) + " · " + inUnit.length + " ");
     lab.insertAdjacentHTML("beforeend", starsHtml(starsFor(inUnit)));
@@ -379,7 +378,6 @@ function renderUnits(){
   $("unitSummary").textContent = !chosen.length ? "Keine Unit gewählt"
     : (allOn ? "Alle Units" : chosen.length > 5 ? chosen.length + " Units" : (chosen.length === 1 ? "Unit " : "Units ") + names.join(", ")) + " · " + pool.length + " Wörter";
   $("unitWarn").hidden = !noUnitSelected(units, unitsOff);
-  $("unitPathNote").hidden = !byPath;
 }
 // Nur echtes Auf-/Zuklappen durch das Kind speichern (nicht das Setzen beim Start).
 $("unitSummary").addEventListener("click", () => setTimeout(() => { if (user) LS.set("u." + user.id + ".unitsopen", $("unitPick").open); }, 0));

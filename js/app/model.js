@@ -68,8 +68,8 @@ function keepVisibleDecks(){
 }
 // Limit pro Person und Set (deck_access.new_per_day); leer = kein Limit (Infinity, newLimitOf in rules.js).
 // Gezählt werden die heute eingeführten Wörter dieses Sets.
-// F87: Ist ein Lernpfad aktiv, begrenzt dessen Tagesportion die neuen Wörter zusätzlich (pathNewLimit in pfad.js).
-function newLimit(id){ const a = access[id || deckId]; return Math.min(newLimitOf(a && a.new_per_day), pathNewLimit(id || deckId)); }
+// F87: Die Tagesportion eines Lernpfads ist nur eine Empfehlung und begrenzt hier nichts (pathInfo().recLeft in pfad.js).
+function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.new_per_day); }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
@@ -105,7 +105,7 @@ function newCountFor(id){
 // Lage in den sichtbaren Sets für die Tagesaufgabe (siehe dayTaskAfterRound in js/shared/rules.js).
 // Fälliges zählt in allen Units der sichtbaren Sets, neue Wörter nur in den gewählten (situationOf in rules.js).
 function daySituation(){
-  return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: newCountFor(d.id) })));
+  return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: pathHasDeck(d.id) ? pathNewLeft(d.id) : newCountFor(d.id) })));
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
 const unitKey = v => String(v.unit || "?");

@@ -1,5 +1,6 @@
 // Vokabelheft – Lernpfad (F87a): Pfad der Person laden, Units freischalten, Tagesportion, Karte auf der Startseite.
-// Der Pfad steuert nur vorhandene Bausteine: die Unit-Auswahl (unitsOff) und das Tageslimit für neue Wörter.
+// Der Pfad ist ein eigener Weg durch das Karteikasten-System: er wählt die Units und empfiehlt eine Tagesportion neuer Wörter.
+// Beides ist nur für Pfad-Runden gültig; freies Lernen (eigene Unit-Auswahl, eigenes Limit der Eltern) läuft daneben, Stufen und Punkte sind dieselben.
 // Die Regeln stehen in js/shared/rules.js (path*). Braucht vorher: model.js, rewards.js, sync.js, views.js.
 
 let pathData = null;   // { path: Zeile aus learning_paths | null, tpl: Vorlage | null, limit: Schritte laut Tarif | null, payments: Kauf frei,
@@ -77,7 +78,11 @@ function pathInfo(){
   const perDay = pathPerDay({ remaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
   const reach = pathReach(within, daysLeft);
   const decks = [...new Set(steps.map(s => s.deck))];
-  return { p, steps, stats, ready, prog, cap, blocked, curIdx, cur, perDay, daysLeft, reach, decks, due, finished: prog.finished, paused: p.status === "paused",
+  // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
+  const recLeft = Math.max(0, perDay - introducedToday);
+  const openOff = {};   // pro Set: Units, die der Pfad (noch) nicht freigegeben hat; nur für Pfad-Runden, die eigene Auswahl bleibt unberührt
+  for (const d of decks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
+  return { p, steps, stats, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -101,29 +106,22 @@ function pathRestoreUnits(keep){
     }
   } catch (e) {}
 }
-// Der Pfad wählt die Units: in jedem Set des Pfads sind nur die freigegebenen Units an.
-function applyPath(){
-  if (!user) return;
-  const info = pathInfo(), ctl = new Set(info && info.ready ? info.decks : []);
-  pathRestoreUnits(ctl);
-  if (!ctl.size) return;
-  const openUnits = new Set(info.stats.slice(0, info.cap).map(s => s.deck + "|" + s.unit));
-  for (const d of info.decks) {
-    const units = [...new Set(wordsOf(d).map(unitKey))];
-    if (!units.length) continue;
-    const off = units.filter(u => !openUnits.has(d + "|" + u)), preKey = "u." + user.id + ".unitsoff_pre." + d;
-    if (LS.get(preKey, null) == null) LS.set(preKey, pathOffOf(d));   // Auswahl von vor dem Pfad merken (nur einmal)
-    if (JSON.stringify(pathOffOf(d).slice().sort()) !== JSON.stringify(off.slice().sort())) pathSetOff(d, off);
-  }
+// Der Pfad ändert die Unit-Auswahl der Person nicht mehr (bis 0.78 schon): Pfad-Runden nehmen die freigegebenen Units
+// (pathInfo().openOff), freies Lernen nimmt die eigene Auswahl. Hier wird nur noch eine alte Pfad-Auswahl zurückgesetzt.
+function applyPath(){ if (user) pathRestoreUnits(new Set()); }
+// Neue Wörter eines Sets, die der Pfad heute anbietet: freigegebene Units in Buchreihenfolge, heute noch nicht eingeführt.
+function pathNewPool(id){
+  const i = pathInfo(); if (!i || !i.ready || i.paused) return [];
+  const seen = new Set(newLog().ids);
+  return i.openSteps.filter(s => s.deck === id).flatMap(s => s.ws).filter(w => boxOf(w, "recognize") === 0 && !seen.has(w.id));
 }
-// Gehört dieses Set zum Pfad (dann bestimmt der Pfad die Units)?
-function pathControls(id){ const i = pathInfo(); return !!(i && i.ready && i.decks.includes(id)); }
-// Tageslimit für neue Wörter durch den Pfad (Infinity = kein Pfad in diesem Set). Wird in newLimit() mit dem Limit der Eltern verrechnet.
-function pathNewLimit(id){
-  const i = pathInfo();
-  if (!i || !i.ready || !i.decks.includes(id)) return Infinity;
-  return i.perDay;
+// Wie viele neue Wörter der Pfad in diesem Set heute noch empfiehlt (für die Tagesaufgabe), mit dem Limit der Eltern als Obergrenze.
+function pathNewLeft(id){
+  const i = pathInfo(); if (!i || !i.ready) return 0;
+  return Math.min(i.recLeft, newLeftOf(newLimit(id), newToday(id)), pathNewPool(id).length);
 }
+// Gehört dieses Set zum Pfad?
+function pathHasDeck(id){ const i = pathInfo(); return !!(i && i.ready && i.decks.includes(id)); }
 
 function renderPath(){
   const box = $("pathCard"), i = pathInfo();
@@ -147,10 +145,12 @@ function renderPath(){
       : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage] + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
     const part = !i.blocked && !i.paused && (c.stage === "dictate" || c.stage === "puzzle") ? c.stage : null;
     if (part) h += '<p class="note">' + (part === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
-    const left = Math.min(newCountFor(c.deck), i.perDay);
+    // Die Tagesportion ist eine Empfehlung: ist sie geschafft, geht "Noch mehr lernen" trotzdem (Obergrenze: Limit der Eltern und freigegebene Units)
+    const pool = pathNewPool(c.deck).length, parentLeft = newLeftOf(newLimit(c.deck), newToday(c.deck));
+    const left = Math.min(i.recLeft, parentLeft, pool), more = state !== "pause" && i.perDay > 0 && !left ? Math.min(parentLeft, pool) : 0;
     h += '<p class="note">Heute: ' + (i.due ? i.due + (i.due === 1 ? " Wort wiederholen" : " Wörter wiederholen") : "nichts zu wiederholen") +
-      (state === "pause" ? ", Pause: keine neuen Wörter" : ", " + (left ? left + (left === 1 ? " neues Wort" : " neue Wörter") : "keine neuen Wörter mehr")) + ".</p>";
-    if (!i.due && !left && !part && state !== "pause") h += '<p class="note">Für heute bist du fertig. Morgen geht es weiter!</p>';
+      (state === "pause" ? ", Pause: keine neuen Wörter" : ", " + (left ? left + (left === 1 ? " neues Wort" : " neue Wörter") + " empfohlen" : "empfohlene neue Wörter geschafft")) + ".</p>";
+    if (!i.due && !left && !part && state !== "pause") h += '<p class="note">Du hast dein Ziel für heute erreicht. ' + (more ? "Wenn du magst, lernst du einfach weiter." : "Morgen geht es weiter!") + "</p>";
     if (i.daysLeft != null) {
       h += '<p class="note">Noch ' + i.daysLeft + (i.daysLeft === 1 ? " Tag" : " Tage") + " bis " + new Date(i.p.target_date + "T12:00:00").toLocaleDateString("de-DE") + ".</p>";
       const warn = pathReachText(i.reach, i.daysLeft);
@@ -162,9 +162,9 @@ function renderPath(){
       h += '<p class="feedback info">' + esc(pathBlockedText(parent ? "parent" : "kid", pathData.payments)) + "</p>";
       if (parent && pathData.payments) h += '<a class="btn ghost" href="konto.html" style="text-decoration:none">Tarif ansehen</a>';
     }
-    const canStart = i.due > 0 || left > 0 || !!part;
+    const canStart = i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (!i.due && part ? (part === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : "Heute lernen") + "</button>";
+      (!i.due && part ? (part === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
@@ -179,15 +179,17 @@ function startPathToday(){
   const withDue = i.stats.slice(0, i.cap).find(s => dueCardsOf(dueEntries(s.ws), "mixed").length);
   const target = withDue ? withDue.deck : i.cur.deck;
   if (deckId !== target) selectDeck(target);
-  const due = dueFor("mixed", null, unitsOff).length;
-  if (due) return start("due", "mixed");
+  // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl
+  const pr = { deck: target, off: i.openOff[target], newPath: true };
+  if (dueFor("mixed", null, pr.off).length) return start("due", "mixed", pr);
   // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
   const cur = i.stats[i.curIdx];
   if (!i.paused && !i.blocked && (cur.stage === "dictate" || cur.stage === "puzzle")) {
     const kind = cur.stage, pool = kind === "dictate" ? cur.dictPool : cur.puzzlePool;
     return start(kind, null, { deck: cur.deck, unit: cur.unit, kind, pool, pathId: i.p.id });
   }
-  if (i.perDay && newLeft() && newPool().length) return start("new");
+  // erst die Empfehlung, danach auf Wunsch beliebig viel mehr (Obergrenze: Limit der Eltern, freigegebene Units)
+  if (!i.paused && i.perDay && newLeft() && pathNewPool(target).length) return start("new", null, { ...pr, max: i.recLeft > 0 ? i.recLeft : Infinity });
   renderHome();
 }
 
