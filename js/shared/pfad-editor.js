@@ -103,6 +103,13 @@ function peOpen(o){
   const sugBtn = document.createElement("button"); sugBtn.type = "button"; sugBtn.className = "btn ghost small"; sugBtn.id = "peSugGo"; sugBtn.textContent = "Vorschlag machen";
   const sugMsg = document.createElement("p"); sugMsg.className = "note"; sugMsg.id = "peSugMsg"; sugMsg.setAttribute("role", "status");
   sugRow.append(sugLang, sugSize, sugBtn); sug.append(sugNote, sugRow, sugMsg); box.append(sug);
+  // F108 (nur Betreiber): fehlende Themen als Entwurf in der Set-Werkstatt anlegen. Das Formular dort wird nur vorbelegt, der KI-Aufruf läuft erst, wenn der Betreiber ihn dort startet.
+  const gapBox = document.createElement("div"); gapBox.className = "row"; gapBox.id = "peGapBox"; gapBox.hidden = true; gapBox.style.alignItems = "center";
+  const gapAud = document.createElement("select"); gapAud.id = "peGapAud"; gapAud.setAttribute("aria-label", "Zielgruppe");
+  gapAud.add(new Option("Erwachsene", "erwachsene")); gapAud.add(new Option("Kinder", "kinder"));
+  const gapBtn = document.createElement("button"); gapBtn.type = "button"; gapBtn.className = "btn ghost small"; gapBtn.id = "peGapGo"; gapBtn.textContent = "Fehlende Themen mit KI in der Set-Werkstatt vorbereiten";
+  const gapNote = document.createElement("span"); gapNote.className = "note"; gapNote.textContent = "Öffnet die Werkstatt mit ausgefülltem Formular. Der KI-Aufruf (kostet etwas) startet erst dort.";
+  gapBox.append(gapAud, gapBtn, gapNote); if (o.central) sug.append(gapBox);
   const add = document.createElement("div"); add.className = "row";
   const setSel = document.createElement("select"); setSel.id = "peSet"; setSel.setAttribute("aria-label", "Set");
   const unitSel = document.createElement("select"); unitSel.id = "peUnit"; unitSel.setAttribute("aria-label", "Unit");
@@ -178,6 +185,12 @@ function peOpen(o){
     sugArmed = false; sugBtn.textContent = "Vorschlag machen";
     if (r.steps.length) { steps = r.steps; paintAll(); }
     sugMsg.textContent = pathSuggestText(r) + (r.steps.length ? " Du kannst die Units oben noch ändern." : "");
+    gapMissing = r.missing; gapBox.hidden = !(o.central && r.missing.length);
+  };
+  let gapMissing = [];
+  gapBtn.onclick = () => {
+    LS.set("ws.prefill", { gap_topics: gapMissing, lang: sugLang.value, level: level.value, audience: gapAud.value });
+    location.href = "betreiber-sets.html";
   };
   cancel.onclick = () => o.onCancel && o.onCancel();
   save.onclick = async () => {

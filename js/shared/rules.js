@@ -788,8 +788,33 @@ function wsBrief(f){
   return {
     topic: String(f.topic || "").trim().slice(0, WS_TOPIC_MAX), lang: lang.lang, lang_name: lang.lang_name,
     level: WS_LEVELS.includes(f.level) ? f.level : "A1", audience: WS_AUDIENCES.includes(f.audience) ? f.audience : "kinder",
-    words, units, notes: String(f.notes || "").trim().slice(0, 400)
+    words, units, notes: String(f.notes || "").trim().slice(0, 400),
+    gap_topics: wsGapTopics(f.gap_topics)
   };
+}
+// F108: Themen-Ids, die ein Entwurf füllen soll (aus dem Pfad-Vorschlag); nur bekannte Ids, ohne Doppelte, höchstens WS_MAX_UNITS
+const wsGapTopics = list => [...new Set(Array.isArray(list) ? list.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, WS_MAX_UNITS);
+// Vorbelegung des Werkstatt-Formulars aus den fehlenden Themen eines Pfad-Vorschlags. o = { missing: [Themen-Ids], lang: "es", level, audience }.
+// Es gehen nur Themen, Sprache, Niveau und Zielgruppe an Claude, nie Namen oder Lerndaten.
+function wsGapPrefill(o){
+  const ids = wsGapTopics(o && o.missing), lang = WS_LANGS.find(l => l.lang.slice(0, 2) === String((o && o.lang) || "").toLowerCase());
+  if (!ids.length || !lang) return null;
+  const names = ids.map(topicName), units = ids.length;
+  let topic = "Lücken im Pfad: " + names.join(", ");
+  if (topic.length > WS_TOPIC_MAX) topic = topic.slice(0, WS_TOPIC_MAX - 1).replace(/[,\s]+\S*$/, "") + "…";
+  return {
+    topic, lang: lang.lang, level: WS_LEVELS.includes(o.level) ? o.level : "A1", audience: WS_AUDIENCES.includes(o.audience) ? o.audience : "erwachsene",
+    units, words: Math.max(10, Math.min(WS_MAX_WORDS, units * 10)), gap_topics: ids,
+    notes: ("Jede Unit deckt genau eines dieser Themen ab: " + names.join(", ") + ".").slice(0, 400)
+  };
+}
+// Zeilen für deck_units aus einem gespeicherten Entwurf: Unit = Name der Unit (wie in wsRows), Reihenfolge wie im Entwurf, Niveau und Themen von Claude (geprüft).
+function wsUnitRows(draft, deckId, level){
+  const seen = new Set();
+  return ((draft && draft.units) || []).map((u, i) => ({ u, i })).filter(x => String((x.u && x.u.name) || "").trim()).map(({ u, i }) => ({
+    deck_id: deckId, unit: String(u.name).trim(), sort: i + 1, level: WS_LEVELS.includes(level) ? level : null,
+    topics: [...new Set(Array.isArray(u.topics) ? u.topics.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, UNIT_TOPICS_MAX)
+  })).filter(r => !seen.has(r.unit) && seen.add(r.unit));
 }
 
 // F24: Welche lokalen Schlüssel gehören zu Personen und müssen beim Abmelden weg?
@@ -817,7 +842,9 @@ const FEATURES = [
   { id: "photo_import", label: "Foto auslesen", hint: "Vokabeln aus einem Foto der Buchseite (vokabeln.html, Reiter Import)" },
   { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
 ];
-const featureLabel = id => (FEATURES.find(f => f.id === id) || { label: id }).label;
+// KI-Aufrufe, die nur der Betreiber auslöst (kein Kontingent, aber in der Kostenübersicht)
+const AI_OPERATOR_FEATURES = [{ id: "set_workshop", label: "Set-Werkstatt" }, { id: "path_gaps", label: "Lernpfad: Lücken füllen" }];
+const featureLabel = id => (FEATURES.concat(AI_OPERATOR_FEATURES).find(f => f.id === id) || { label: id }).label;
 // Tarife (F46a). Die Grenzen selbst stehen nur in der Datenbank (plan_limits) und kommen über my_plan(); hier nur Anzeige.
 const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"], ["family_month", "Familie (monatlich)"], ["single_month", "Einzel (monatlich)"]];
 const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];

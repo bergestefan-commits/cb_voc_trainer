@@ -118,3 +118,55 @@ test("F91a: Übersetzung des Satzes: Warnung ohne, Fehler bei zu lang, wsRows ni
   assert.ok(!("example_de" in rows[1]), "ohne Satz keine Übersetzung");
   assert.ok(!("example_de" in rows[2]), "leere Übersetzung wird nicht mitgeschickt (geht auch vor der Migration)");
 });
+
+// F108: Lücken im Lernpfad per KI-Entwurf füllen (Set-Werkstatt, nur Betreiber)
+const G = vm.runInContext("({ wsGapPrefill, wsGapTopics, wsUnitRows, wsBrief, PATH_TOPICS, featureLabel, AI_OPERATOR_FEATURES, FEATURES })", ctx);
+test("F108: Vorbelegung aus fehlenden Themen", () => {
+  const f = J(G.wsGapPrefill({ missing: ["hotel", "notfall", "gibt-es-nicht", "hotel"], lang: "es", level: "A1", audience: "kinder" }));
+  assert.deepEqual(f.gap_topics, ["hotel", "notfall"]);
+  assert.equal(f.lang, "es-ES"); assert.equal(f.level, "A1"); assert.equal(f.audience, "kinder");
+  assert.equal(f.units, 2); assert.equal(f.words, 20);
+  assert.match(f.topic, /^Lücken im Pfad: Hotel und Unterkunft, Notfall/);
+  assert.ok(f.topic.length <= 60, "wie die Datenbank (decks_topic_len)");
+  assert.match(f.notes, /genau eines dieser Themen/);
+  assert.equal(G.wsGapPrefill({ missing: [], lang: "es" }), null);
+  assert.equal(G.wsGapPrefill({ missing: ["hotel"], lang: "xx" }), null);
+  assert.equal(G.wsGapPrefill({ missing: ["hotel"], lang: "fr", level: "C9", audience: "x" }).level, "A1");
+  assert.equal(G.wsGapPrefill({ missing: ["hotel"], lang: "fr", audience: "x" }).audience, "erwachsene");
+});
+test("F108: Grenzen bei vielen Themen", () => {
+  const all = Object.keys(G.PATH_TOPICS);
+  const f = G.wsGapPrefill({ missing: all, lang: "en", level: "B1" });
+  assert.equal(f.gap_topics.length, 8); assert.equal(f.units, 8); assert.equal(f.words, 60);
+  assert.ok(f.notes.length <= 400 && f.topic.length <= 60);
+});
+test("F108: Brief an Claude enthält nur Themen, Sprache, Niveau, Zielgruppe und Mengen", () => {
+  const b = J(G.wsBrief({ topic: "Hotel", lang: "es-ES", level: "A1", audience: "kinder", words: 20, units: 2, notes: "x", gap_topics: ["hotel", "boese"], name: "Anna", email: "a@b.de", user: "kid1" }));
+  assert.deepEqual(Object.keys(b).sort(), ["audience", "gap_topics", "lang", "lang_name", "level", "notes", "topic", "units", "words"]);
+  assert.deepEqual(b.gap_topics, ["hotel"]);
+  assert.deepEqual(J(G.wsBrief({ topic: "x" }).gap_topics), []);
+});
+test("F108: Zeilen für deck_units aus dem Entwurf", () => {
+  const d = { units: [{ name: "Hotel", topics: ["hotel", "hotel", "xx", "essen"] }, { name: " ", topics: ["essen"] }, { name: "Hotel", topics: ["essen"] }, { name: "Notfall", topics: [] }, { name: "Alt" }] };
+  const rows = J(G.wsUnitRows(d, "d1", "A2"));
+  assert.deepEqual(rows.map(r => r.unit), ["Hotel", "Notfall", "Alt"]);
+  assert.deepEqual(rows[0].topics, ["hotel", "essen"]);
+  assert.deepEqual(rows.map(r => r.sort), [1, 4, 5]);
+  assert.ok(rows.every(r => r.deck_id === "d1" && r.level === "A2"));
+  assert.equal(G.wsUnitRows(d, "d1", "C9")[0].level, null);
+  assert.deepEqual(J(G.wsUnitRows(null, "d1", "A1")), []);
+});
+test("F108: KI-Kosten bekommen lesbare Namen für Werkstatt und Lücken", () => {
+  assert.equal(G.featureLabel("path_gaps"), "Lernpfad: Lücken füllen");
+  assert.equal(G.featureLabel("set_workshop"), "Set-Werkstatt");
+  assert.equal(G.featureLabel("photo_import"), "Foto auslesen");
+  for (const f of G.AI_OPERATOR_FEATURES) assert.match(f.id, /^[a-z_]{1,30}$/, "wie die Datenbank (ai_usage.feature)");
+});
+test("F108: die Function kennt dieselben Themen wie die App", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "vokabeln-set", "index.ts"), "utf8");
+  const block = src.slice(src.indexOf("const TOPICS"), src.indexOf("const TOPIC_IDS"));
+  const fn = {}; for (const m of block.matchAll(/(\w+): "([^"]+)"/g)) fn[m[1]] = m[2];
+  assert.deepEqual(fn, J(G.PATH_TOPICS));
+  assert.ok(src.includes("reserveFeature(sb,") && src.includes('"path_gaps"') && src.includes('"set_workshop"'), "Aufrufe werden protokolliert");
+  assert.ok(src.includes("use.record(msg)") && src.includes("use.refund()"), "Tokens werden gemessen, Fehler erstattet");
+});

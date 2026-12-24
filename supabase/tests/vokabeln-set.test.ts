@@ -1,6 +1,6 @@
 // Test der Edge Function "vokabeln-set" (F70) mit Ersatz für supabase-js und die Claude-API, ohne Netz.
 // Aufruf:  deno test --allow-env --allow-read --import-map=supabase/tests/vokabeln-set-importmap.json supabase/tests/vokabeln-set.test.ts
-import { db } from "./fake-supabase.ts";
+import { db, rpcs } from "./fake-supabase.ts";
 import { calls, reply } from "./fake-anthropic.ts";
 
 let handler: (r: Request) => Promise<Response> | Response = () => new Response("nicht gestartet");
@@ -13,8 +13,14 @@ const reset = () => {
     { id: "op", username: "op", display_name: "Op", role: "parent", account_id: "a", is_operator: true },
     { id: "eltern", username: "e", display_name: "E", role: "parent", account_id: "b" },
   ];
-  calls.length = 0; reply.text = "{}"; reply.stop = "end_turn"; reply.error = null;
+  calls.length = 0; reply.text = "{}"; reply.stop = "end_turn"; reply.error = null; reply.usage = { input_tokens: 900, output_tokens: 2700 }; reply.model = "claude-sonnet-5-6";
+  // F108: jeder Aufruf wird über use_feature protokolliert (migration-tarife.sql); hier der Ersatz
+  used.length = 0; refunds.length = 0; tokens.length = 0;
+  rpcs.use_feature = (a) => { used.push(String(a.p_feature)); return { ok: true, usage_id: 5 }; };
+  rpcs.refund_ai_usage = (a) => { refunds.push(a.p_id); return null; };
+  rpcs.record_ai_tokens = (a) => { tokens.push(a); return null; };
 };
+const used: string[] = [], refunds: unknown[] = [], tokens: Record<string, unknown>[] = [];
 const call = async (who: string | null, body: unknown) => {
   const res = await handler(new Request("http://f/vokabeln-set", { method: "POST", headers: who ? { Authorization: "Bearer tok-" + who } : {}, body: JSON.stringify(body) }));
   return { status: res.status, body: await res.json() };
@@ -92,4 +98,52 @@ Deno.test("Einstellung des Betreibers (app_settings.model_set) schlägt das Stan
   await call("op", { mode: "entwurf", brief });
   eq(calls[1].model, "claude-sonnet-5-6", "ungültiger Name wird ignoriert");
   db.settings = {};
+});
+
+// F108: Lücken im Lernpfad füllen, Protokoll der Aufrufe
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service");
+Deno.test("F108: Aufrufe werden unter set_workshop protokolliert, mit Tokens, ohne Erstattung bei Erfolg", async () => {
+  reset();
+  reply.text = JSON.stringify({ name: "Obst", units: [{ name: "Früchte", topics: [], words: [w("la manzana")] }] });
+  eq((await call("op", { mode: "entwurf", brief })).status, 200, "Status");
+  eq(used.join(","), "set_workshop", "Name im Protokoll"); eq(refunds.length, 0, "keine Erstattung");
+  eq(tokens.length, 1, "Tokens gemessen");
+});
+Deno.test("F108: mit Themen im Brief läuft der Aufruf als path_gaps, Prompt nennt die Themen, Unit-Themen werden bereinigt", async () => {
+  reset();
+  reply.text = JSON.stringify({ name: "Reise", units: [{ name: "Hotel", topics: ["hotel", "hotel", "unsinn", "essen", "zeit", "wetter", "natur"], words: [w("la habitación")] }] });
+  const r = await call("op", { mode: "entwurf", brief: { ...brief, gap_topics: ["hotel", "notfall", "unsinn"] } });
+  eq(r.status, 200, "Status"); eq(used.join(","), "path_gaps", "eigener Name");
+  if (!calls[0].system.includes("Hotel und Unterkunft") || !calls[0].system.includes("Notfall und Gesundheit")) throw new Error("fehlende Themen stehen nicht im Prompt");
+  if (calls[0].system.includes("unsinn = ")) throw new Error("unbekanntes Thema im Prompt");
+  eq(r.body.draft.units[0].topics.join(","), "hotel,essen,zeit,wetter", "doppelte und unbekannte Themen raus, höchstens 4");
+});
+Deno.test("F108: Schema verlangt Themen je Unit aus der festen Liste", async () => {
+  reset(); reply.text = JSON.stringify(draft);
+  await call("op", { mode: "entwurf", brief });
+  const sch = JSON.stringify(calls[0].output_config);
+  if (!sch.includes('"topics"') || !sch.includes('"hotel"') || !sch.includes('"enum"')) throw new Error("Themen fehlen im Schema");
+});
+Deno.test("F108: falsche Eingaben kosten nichts, Fehler von Claude werden erstattet, Ablehnung auch", async () => {
+  reset();
+  await call("op", { mode: "aendern", brief, draft, instruction: "" }); await call("op", { mode: "pruefen", brief }); await call("op", { mode: "boese", brief });
+  await call("eltern", { mode: "entwurf", brief });
+  eq(used.length, 0, "nichts protokolliert");
+  reply.error = { status: 529, message: "voll" };
+  eq((await call("op", { mode: "entwurf", brief })).status, 502, "Claude-Fehler"); eq(refunds.length, 1, "erstattet");
+  reply.error = null; reply.stop = "refusal";
+  eq((await call("op", { mode: "entwurf", brief })).status, 422, "Ablehnung"); eq(refunds.length, 2, "auch erstattet");
+  eq(tokens.length, 1, "Tokens der abgelehnten Antwort trotzdem gemessen");
+});
+Deno.test("F108: Änderung und Prüfung werden ebenfalls protokolliert", async () => {
+  reset(); reply.text = JSON.stringify(draft);
+  await call("op", { mode: "aendern", brief, draft, instruction: "mehr Verben" });
+  reply.text = JSON.stringify({ findings: [] });
+  await call("op", { mode: "pruefen", brief: { ...brief, gap_topics: ["hotel"] }, draft });
+  eq(used.join(","), "set_workshop,path_gaps", "beide gezählt");
+});
+Deno.test("F108: ohne Freigabe (use_feature sagt nein) gibt es keinen Claude-Aufruf", async () => {
+  reset(); rpcs.use_feature = () => ({ ok: false, reason: "plan" });
+  const r = await call("op", { mode: "entwurf", brief });
+  eq(r.status, 403, "Status"); eq(calls.length, 0, "kein Aufruf");
 });

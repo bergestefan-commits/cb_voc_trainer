@@ -3,6 +3,7 @@
 
 function loadError(msg){ $("requestsMsg").textContent = msg; }
 async function pageLoaded(){
+  wsApplyPrefill();
   $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = false;
   renderRequests(); renderPremium(); await renderWsDecks();
 }
@@ -60,7 +61,7 @@ $("premiumForm").onsubmit = async e => {
 };
 
 /* ---------- Set-Werkstatt (F70) ---------- */
-let wsDraft = null, wsBriefData = null, wsRounds = 0, wsBusy = false;
+let wsDraft = null, wsBriefData = null, wsRounds = 0, wsBusy = false, wsGap = [];
 $("wsLang").innerHTML = WS_LANGS.map(l => '<option value="' + esc(l.lang) + '">' + esc(l.lang_name) + "</option>").join("");
 // Meldung oben (beim Formular) und unten (bei den Knöpfen), damit sie nach dem Scrollen nicht übersehen wird
 const wsMsg = t => { $("wsMsg").textContent = t || ""; $("wsMsg2").textContent = t || ""; };
@@ -97,7 +98,9 @@ function wsRender(){
     h.innerHTML = '<th colspan="5" style="text-align:left"></th><th></th>';
     const inp = document.createElement("input"); inp.className = "textIn"; inp.style.fontSize = "1rem"; inp.value = u.name; inp.maxLength = 100; inp.setAttribute("aria-label", "Name der Unit");
     inp.onchange = () => { u.name = inp.value.trim(); };
-    h.firstChild.append(inp); body.append(h);
+    h.firstChild.append(inp);
+    if (u.topics && u.topics.length) { const t = document.createElement("span"); t.className = "note"; t.style.marginLeft = "8px"; t.textContent = "Themen: " + u.topics.map(topicName).join(", "); h.firstChild.append(t); }
+    body.append(h);
     u.words.forEach((w, wi) => {
       const tr = document.createElement("tr");
       for (const [f, max] of [["en", 100], ["de", 100], ["hint", 200], ["example", 200], ["example_de", 200]]) {
@@ -125,9 +128,21 @@ function wsFindings(errors, warns, extra){
   wsGroup(errors).forEach(g => add("err", "Fehler: ", g)); wsGroup(warns).forEach(g => add("warn", "Hinweis: ", g)); wsGroup(extra).forEach(g => add("ai", "Claude: ", g));
   if (!errors.length && !warns.length && !(extra || []).length) { const li = document.createElement("li"); li.textContent = "Keine Auffälligkeiten."; ul.append(li); }
 }
+// F108: Vom Pfad-Editor (betreiber-pfade.html) kommen die fehlenden Themen eines Vorschlags als Vorbelegung. Es wird nichts
+// automatisch gestartet: Der Betreiber prüft das Formular und löst den Entwurf selbst aus (das kostet einen KI-Aufruf).
+function wsApplyPrefill(){
+  const p = LS.get("ws.prefill", null); LS.del("ws.prefill");
+  const f = p && wsGapPrefill({ missing: p.gap_topics, lang: String(p.lang || "").slice(0, 2), level: p.level, audience: p.audience });
+  if (!f) return;
+  $("wsTopic").value = f.topic; $("wsLang").value = f.lang; $("wsLevel").value = f.level; $("wsAudience").value = f.audience;
+  $("wsWords").value = f.words; $("wsUnits").value = f.units; $("wsNotes").value = f.notes; wsGap = f.gap_topics;
+  $("wsGapNote").hidden = false; $("wsGapNote").textContent = "Aus dem Pfad-Vorschlag: Es fehlen " + f.gap_topics.map(topicName).join(", ") + ". Prüfe das Formular und starte den Entwurf. Gespeichert wird erst, wenn du ihn geprüft hast.";
+  $("wsTopic").scrollIntoView({ block: "center" });
+}
+$("wsTopic").oninput = () => { if (wsGap.length && (g => !g || $("wsTopic").value !== g.topic)(wsGapPrefill({ missing: wsGap, lang: $("wsLang").value.slice(0, 2), level: $("wsLevel").value, audience: $("wsAudience").value }))) { wsGap = []; $("wsGapNote").hidden = true; } };
 $("wsForm").onsubmit = async e => {
   e.preventDefault(); if (wsBusy) return;
-  wsBriefData = wsBrief({ topic: $("wsTopic").value, lang: $("wsLang").value, level: $("wsLevel").value, audience: $("wsAudience").value, words: $("wsWords").value, units: $("wsUnits").value, notes: $("wsNotes").value });
+  wsBriefData = wsBrief({ gap_topics: wsGap,  topic: $("wsTopic").value, lang: $("wsLang").value, level: $("wsLevel").value, audience: $("wsAudience").value, words: $("wsWords").value, units: $("wsUnits").value, notes: $("wsNotes").value });
   if (!wsBriefData.topic) return;
   wsMsg("Claude schreibt den Entwurf … das dauert etwa eine halbe Minute."); wsBusySet(true);
   try {
@@ -192,8 +207,12 @@ $("wsSave").onclick = async () => {
         return;
       }
     }
-    wsMsg("Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei.");
-    wsDraft = null; wsRender(); $("wsFindings").innerHTML = "";
+    // F107/F108: Niveau und Themen der Units für den Pfad-Vorschlag; ohne migration-unit-themen.sql (42703) oder -namen (42P01) bleibt das Set trotzdem gespeichert
+    let tagNote = "";
+    const tags = await sb.from("deck_units").upsert(wsUnitRows(wsDraft, id, wsBriefData.level), { onConflict: "deck_id,unit" });
+    if (tags.error) tagNote = " Themen und Niveau der Units wurden nicht gespeichert (" + (tags.error.code === "42703" ? "migration-unit-themen.sql fehlt" : tags.error.code === "42P01" ? "migration-unit-namen.sql fehlt" : tags.error.message) + "), trag sie bei den Vokabeln nach.";
+    wsMsg("Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei." + tagNote);
+    wsDraft = null; wsGap = []; $("wsGapNote").hidden = true; wsRender(); $("wsFindings").innerHTML = "";
     await load();
   } catch (err) { wsMsg("Das Set wurde nicht gespeichert. Fehler: " + err.message); }
   finally { wsBusySet(false); }
