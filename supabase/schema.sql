@@ -2691,6 +2691,25 @@ $$;
 revoke all on function public.path_usage() from public, anon;
 grant execute on function public.path_usage() to authenticated;
 
+-- ========== Lernpfad-Gewichtung (identisch mit migration-pfad-gewichtung.sql, F106) ==========
+create or replace function public.path_focus_ok(f jsonb) returns boolean
+language sql immutable as $$
+  select f is null or (
+    jsonb_typeof(f) = 'object'
+    and (select count(*) from jsonb_object_keys(f)) = 3
+    and f ?& array['lesen','hoeren','schreiben']
+    and jsonb_typeof(f->'lesen') = 'number' and jsonb_typeof(f->'hoeren') = 'number' and jsonb_typeof(f->'schreiben') = 'number'
+    and (f->>'lesen') in ('0','1','2') and (f->>'hoeren') in ('0','1','2') and (f->>'schreiben') in ('0','1','2')
+  )
+$$;
+
+alter table public.path_templates add column if not exists focus jsonb;
+alter table public.path_templates drop constraint if exists path_templates_focus_check;
+alter table public.path_templates add constraint path_templates_focus_check check (public.path_focus_ok(focus));
+
+alter table public.path_done drop constraint if exists path_done_kind_check;
+alter table public.path_done add constraint path_done_kind_check check (kind in ('dictate','puzzle','dictate2','puzzle2'));
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;

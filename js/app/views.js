@@ -193,6 +193,7 @@ function helpHtml(inOverlay){
       "<p>Ein Lernpfad führt dich Unit für Unit durch ein Thema. Du musst nichts auswählen: Tippe auf „Heute lernen“.</p>" +
       "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Kennst du etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit sicher, folgen noch zwei Übungen zu dieser Unit: ein <b>Hör-Diktat</b> und ein <b>Satz-Puzzle</b>. Danach geht die nächste Unit auf.</p>" +
       "<p>Die Übungen sind zu Ende, wenn du die Runde gespielt hast, auch wenn du dich vertan hast. Geht ein Teil auf deinem Gerät nicht (zum Beispiel ohne Sprachausgabe), überspringt ihn der Pfad.</p>" +
+      "<p>Manche Pfade setzen Schwerpunkte. Steht auf der Pfad-Karte zum Beispiel „Hören viel“, gibt es das Hör-Diktat zweimal je Unit, bei „aus“ entfällt es. Das Gleiche gilt für das Satz-Puzzle („Lesen“). „Schreiben“ bestimmt, ob beim Wiederholen mehr getippt oder nur ausgewählt wird.</p>" +
       "<p>Die neuen Wörter pro Tag sind eine Empfehlung. Hast du sie geschafft und magst weiterlernen, tippe auf „Noch mehr lernen“. Das, was du mehr lernst, musst du an den nächsten Tagen nicht mehr lernen.</p>" +
       "<p>Daneben kannst du jedes Set ganz normal lernen („Wiederholen“ und „Neue Wörter“ weiter unten). Das zählt für Stufen und Punkte, auch für Wörter aus dem Pfad.</p>" +
       "<p>Gibt es ein Zieldatum, rechnet die App die neuen Wörter pro Tag aus. Übst du mal ein paar Tage nicht, rechnet sie neu und du musst nichts nachholen. " +

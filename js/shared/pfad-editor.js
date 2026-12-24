@@ -58,6 +58,23 @@ function peOpen(o){
   for (const [id, name] of Object.entries(PATH_GOALS)) goal.add(new Option(name, id));
   goal.value = (o.tpl && o.tpl.goal) || "";
   field("Ziel", goal);
+  // F106: Gewichtung von Lesen, Hören und Schreiben; ein neues Ziel setzt die Voreinstellung, solange nichts von Hand verstellt wurde
+  const fHead = document.createElement("h4"); fHead.className = "smallH"; fHead.textContent = "Schwerpunkte";
+  const fNote = document.createElement("p"); fNote.className = "note";
+  fNote.textContent = "Wie oft kommt was in jeder Unit dran? Die Wörter selbst lernt man immer. Lesen = Satz-Puzzle, Hören = Hör-Diktat (aus = entfällt, viel = zwei Runden je Unit). Schreiben = Tippen in den Wiederholrunden (aus = nur Auswählen, viel = zuerst alles Fällige zum Tippen).";
+  box.append(fHead, fNote);
+  const focusSel = {}, focusNow = pathFocusOf(o.tpl);
+  let touched = !!(o.tpl && pathFocusCheck(o.tpl.focus));
+  for (const k of PATH_FOCUS_KEYS) {
+    const s = document.createElement("select"); s.id = "peFocus-" + k;
+    PATH_FOCUS_LEVELS.forEach((n, v) => s.add(new Option(n, String(v))));
+    s.value = String(focusNow[k]); s.onchange = () => { touched = true; };
+    focusSel[k] = field(PATH_FOCUS_LABELS[k], s);
+  }
+  goal.addEventListener("change", () => {
+    if (touched || !goal.value) return;
+    const f = pathFocusDefault(goal.value); for (const k of PATH_FOCUS_KEYS) focusSel[k].value = String(f[k]);
+  });
 
   const list = document.createElement("ol"); list.className = "pathSteps"; list.id = "peSteps";
   const lh = document.createElement("h4"); lh.className = "smallH"; lh.textContent = "Units in dieser Reihenfolge";
@@ -129,7 +146,7 @@ function peOpen(o){
   save.onclick = async () => {
     const lang = pathLangOf(steps, data.decks) || (o.tpl && o.tpl.lang) || "";
     const id = central ? (idIn.value || "").trim() : (isNew ? pathOwnId(o.accountId) : o.tpl.id);
-    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps }, data.decks.map(d => d.id), { own: !central });
+    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps, focus: Object.fromEntries(PATH_FOCUS_KEYS.map(k => [k, Number(focusSel[k].value)])) }, data.decks.map(d => d.id), { own: !central });
     if (!check.ok) { msg.textContent = check.problem; return; }
     save.disabled = true; msg.textContent = "Speichert …";
     const row = { ...check.value, owner_account: central ? null : o.accountId, sort: o.tpl && !o.copy ? (o.tpl.sort || 0) : (o.sort || 0) };

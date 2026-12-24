@@ -9,7 +9,7 @@ function loadError(msg){ pmsg(msg); }
 async function pageLoaded(){ await loadPaths(); }
 
 async function loadPaths(){
-  const t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,owner_account,sort").is("owner_account", null).order("sort").order("title");
+  const t = await selectTemplates(cols => sb.from("path_templates").select(cols).is("owner_account", null).order("sort").order("title"));
   if (t.error) {
     pmsg("Pfade konnten nicht geladen werden: " + t.error.message + (t.error.code === "42P01" || t.error.code === "42703" ? " Führe zuerst migration-lernpfad.sql und migration-eigene-pfade.sql aus." : ""));
     return;
@@ -36,7 +36,7 @@ function renderCentral(){
   centralRows.forEach((t, i) => {
     const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "central-" + t.id;
     const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
-    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + "</span>" +
+    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) + "</span>" +
       (hidden ? '<div class="feedback no">' + hidden + (hidden === 1 ? " Unit liegt" : " Units liegen") + " in einem Set, das nicht für alle sichtbar ist.</div>" : "");
     const bar = document.createElement("div"); bar.className = "row";
     const btn = (label, id, fn, cls, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.id = id; b.textContent = label; b.disabled = !!dis; b.onclick = fn; bar.append(b); return b; };
@@ -71,7 +71,7 @@ function openEditor(tpl){
     onCancel: () => { $("editorHost").innerHTML = ""; },
     onSave: async (row, isNew) => {
       const { error } = isNew ? await sb.from("path_templates").insert(row)
-        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps }).eq("id", row.id);
+        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus }).eq("id", row.id);
       if (error) return error.code === "23505" ? "Diese Id gibt es schon." : "Konnte nicht speichern: " + error.message;
       $("editorHost").innerHTML = ""; await loadPaths();
       pmsg("„" + row.title + "“ gespeichert (" + row.steps.length + " Units).");

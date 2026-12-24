@@ -17,7 +17,8 @@ async function loadPath(){
     if (r.error) throw r.error;
     let tpl = null;
     if (r.data) {
-      const t = await sb.from("path_templates").select("id,title,lang,level,goal,steps").eq("id", r.data.template_id).maybeSingle();
+      let t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,focus").eq("id", r.data.template_id).maybeSingle();
+      if (t.error && t.error.code === "42703") t = await sb.from("path_templates").select("id,title,lang,level,goal,steps").eq("id", r.data.template_id).maybeSingle();   // ohne F106-Migration
       if (t.error) throw t.error;
       tpl = t.data;
     }
@@ -43,16 +44,19 @@ function pathInfo(){
   if (!user || !pathData || !pathData.path || !pathData.tpl) return null;
   const p = pathData.path, steps = pathSteps(pathData.tpl), limit = pathData.limit, today = isoDay();
   if (!steps.length) return null;
-  const done = pathData.done || {}, parts = pathData.parts !== false;
+  const done = pathData.done || {}, parts = pathData.parts !== false, focus = pathFocusOf(pathData.tpl);
   const stats = steps.map(s => {
     const ws = vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit);
     const seen = ws.filter(w => boxOf(w, "recognize") >= 1);
     const st = { ...s, ws, total: ws.length, intro: seen.length, ok: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
     // F87c: Diktat braucht Sprachausgabe und genug eingeführte Wörter, Puzzle genug eingeführte Sätze; sonst entfällt der Teil
     st.dictPool = seen; st.puzzlePool = seen.filter(puzzleOk);
-    st.dictNeeded = parts && canSpeak && seen.length >= DICT_MIN_WORDS;
-    st.puzzleNeeded = parts && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
+    // F106: Hören/Lesen "aus" lässt den Teil weg, "viel" verlangt eine zweite Runde
+    st.dictRounds = focus.hoeren; st.puzzleRounds = focus.lesen;
+    st.dictNeeded = parts && focus.hoeren > 0 && canSpeak && seen.length >= DICT_MIN_WORDS;
+    st.puzzleNeeded = parts && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
+    st.dictDone2 = !!done[pathPartKey(s.deck, s.unit, "dictate2")]; st.puzzleDone2 = !!done[pathPartKey(s.deck, s.unit, "puzzle2")];
     // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
     st.hidden = !decks.some(d => d.id === s.deck);
     st.stage = st.hidden ? "hidden" : pathStage(st);
@@ -71,7 +75,7 @@ function pathInfo(){
   const last = Object.keys(days).filter(d => (days[d].words || 0) > 0).sort().pop();
   const absentDays = last ? Math.max(0, Math.round((new Date(today + "T12:00:00") - new Date(last + "T12:00:00")) / 86400000)) : 0;
   const openWords = openSteps.flatMap(s => s.ws);
-  const due = dueCardsOf(dueEntries(openWords), "mixed").length;
+  const due = dueCardsOf(dueEntries(openWords), focus.schreiben === 0 ? "recognize" : "mixed").length;
   // noch nicht eingeführte Wörter im freigegebenen Teil, die heute schon eingeführten zählen mit (die Portion bleibt über den Tag gleich)
   const seenToday = new Set(newLog().ids), withinIds = new Set(within.flatMap(s => s.ws.map(w => w.id)));
   const introducedToday = [...seenToday].filter(id => withinIds.has(id)).length;
@@ -84,7 +88,7 @@ function pathInfo(){
   const recLeft = Math.max(0, perDay - introducedToday);
   const openOff = {};   // pro Set: Units, die der Pfad (noch) nicht freigegeben hat; nur für Pfad-Runden, die eigene Auswahl bleibt unberührt
   for (const d of pdecks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
-  return { p, steps, stats, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
+  return { p, steps, stats, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -145,9 +149,10 @@ function renderPath(){
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
       : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + (c.hidden ? "Set nicht freigeschaltet" : PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage]) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+    if (!pathFocusIsNormal(i.focus)) h += '<p class="note">Schwerpunkte: ' + esc(pathFocusText(i.focus)) + "</p>";
     if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
-    const part = !i.blocked && !i.paused && (c.stage === "dictate" || c.stage === "puzzle") ? c.stage : null;
-    if (part) h += '<p class="note">' + (part === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
+    const part = !i.blocked && !i.paused && pathStageKind(c.stage) ? c.stage : null;
+    if (part) h += '<p class="note">' + (pathStageKind(part) === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
     // Die Tagesportion ist eine Empfehlung: ist sie geschafft, geht "Noch mehr lernen" trotzdem (Obergrenze: Limit der Eltern und freigegebene Units)
     const pool = pathNewPool(c.deck).length, parentLeft = newLeftOf(newLimit(c.deck), newToday(c.deck));
     const left = Math.min(i.recLeft, parentLeft, pool), more = state !== "pause" && i.perDay > 0 && !left ? Math.min(parentLeft, pool) : 0;
@@ -167,7 +172,7 @@ function renderPath(){
     }
     const canStart = i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (!i.due && part ? (part === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
+      (!i.due && part ? (pathStageKind(part) === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
@@ -179,17 +184,18 @@ function startPathToday(){
   const i = pathInfo(); if (!i || !i.ready) return;
   applyPath();
   // Set mit Fälligem zuerst, sonst das Set der aktuellen Unit
-  const withDue = i.stats.slice(0, i.cap).find(s => dueCardsOf(dueEntries(s.ws), "mixed").length);
+  const variants = pathDueVariants(i.focus);   // F106: Schreiben aus/normal/viel
+  const withDue = i.stats.slice(0, i.cap).find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
   const target = withDue ? withDue.deck : i.cur.deck;
   if (deckId !== target) selectDeck(target);
   // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl
   const pr = { deck: target, off: i.openOff[target], newPath: true };
-  if (dueFor("mixed", null, pr.off).length) return start("due", "mixed", pr);
+  for (const v of variants) if (dueFor(v, null, pr.off).length) return start("due", v, pr);
   // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
   const cur = i.stats[i.curIdx];
-  if (!i.paused && !i.blocked && (cur.stage === "dictate" || cur.stage === "puzzle")) {
-    const kind = cur.stage, pool = kind === "dictate" ? cur.dictPool : cur.puzzlePool;
-    return start(kind, null, { deck: cur.deck, unit: cur.unit, kind, pool, pathId: i.p.id });
+  if (!i.paused && !i.blocked && pathStageKind(cur.stage)) {
+    const kind = pathStageKind(cur.stage), pool = kind === "dictate" ? cur.dictPool : cur.puzzlePool;
+    return start(kind, null, { deck: cur.deck, unit: cur.unit, kind, part: cur.stage, pool, pathId: i.p.id });
   }
   // erst die Empfehlung, danach auf Wunsch beliebig viel mehr (Obergrenze: Limit der Eltern, freigegebene Units)
   if (!i.paused && i.perDay && newLeft() && pathNewPool(target).length) return start("new", null, { ...pr, max: i.recLeft > 0 ? i.recLeft : Infinity });
@@ -199,9 +205,9 @@ function startPathToday(){
 // Übungsschritt (Diktat oder Puzzle) einer Unit ist zu Ende gespielt: merken und hochladen (offline-fähig wie die Abzeichen).
 function pathMarkDone(ctx){
   if (!user || !pathData || !pathData.path || pathData.path.id !== ctx.pathId) return;
-  const k = pathPartKey(ctx.deck, ctx.unit, ctx.kind), now = new Date().toISOString();
+  const part = ctx.part || ctx.kind, k = pathPartKey(ctx.deck, ctx.unit, part), now = new Date().toISOString();
   pathData.done = { ...(pathData.done || {}), [k]: now };
-  pathQueue[k] = { path_id: ctx.pathId, deck_id: ctx.deck, unit: ctx.unit, kind: ctx.kind, done_at: now };
+  pathQueue[k] = { path_id: ctx.pathId, deck_id: ctx.deck, unit: ctx.unit, kind: part, done_at: now };
   LS.set("u." + user.id + ".path", pathData); savePathQueue();
   updateSync(); scheduleFlush();
 }

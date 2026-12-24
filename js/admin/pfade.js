@@ -7,7 +7,7 @@ const pfadeSay = t => { $("pfadeMsg").textContent = t; };
 
 async function loadPfade(){
   pfadeSay("");
-  const t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,owner_account,sort").order("sort").order("title");
+  const t = await selectTemplates(cols => sb.from("path_templates").select(cols).order("sort").order("title"));
   if (t.error) {
     pfadeSay(t.error.code === "42703" || t.error.code === "42P01" ? "Lernpfade sind noch nicht eingerichtet. Der Betreiber muss zuerst migration-eigene-pfade.sql ausführen." : "Pfade konnten nicht geladen werden: " + t.error.message);
     $("ownList").innerHTML = ""; $("centralList").innerHTML = ""; $("newPath").disabled = true; return;
@@ -35,7 +35,7 @@ async function loadPfade(){
 function pfadeCard(t, own){
   const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "pfad-" + t.id;
   const run = pfadeRunning.get(t.id) || [];
-  const head = document.createElement("div"); head.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(pathSummary(t)) +
+  const head = document.createElement("div"); head.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(pathSummary(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) +
     (run.length ? " · läuft bei " + esc(run.map(r => r.name).join(", ")) : "") + "</span>";
   card.append(head);
   const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
@@ -75,7 +75,7 @@ function openPfadEditor(tpl, copy){
     onSave: async (row, isNew) => {
       if (isNew && pfadeRows.filter(t => t.owner_account).length >= PATH_OWN_MAX) return "Du kannst höchstens " + PATH_OWN_MAX + " eigene Pfade haben.";
       const { error } = isNew ? await sb.from("path_templates").insert(row)
-        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps }).eq("id", row.id);
+        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus }).eq("id", row.id);
       if (error) return "Konnte nicht speichern: " + error.message;
       // läuft der Pfad schon, bekommen die Personen die neuen Sets gleich zugewiesen
       let warn = "";

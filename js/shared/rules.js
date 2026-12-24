@@ -1005,6 +1005,36 @@ const PATH_GOALS = {
   zertifikat: "Prüfung oder Zertifikat", niveau: "Niveau erreichen", umzug: "Auswandern und Umzug", familie: "Partner, Familie, Freunde",
   studium: "Studium und Austausch", medien: "Serien, Filme und Bücher", auffrischen: "Schulwissen auffrischen", hobby: "Hobby"
 };
+// F106: Wie stark Lesen, Hören und Schreiben im Pfad vorkommen: 0 aus, 1 normal, 2 viel. Die Wörter bleiben immer die Grundlage.
+//  Lesen = Satz-Puzzle (aus: entfällt, viel: zwei Runden je Unit), Hören = Hör-Diktat (genauso),
+//  Schreiben = Tippen in den Wiederholrunden des Pfads (aus: nur Auswählen, viel: erst alles Fällige zum Tippen).
+const PATH_FOCUS_KEYS = ["lesen", "hoeren", "schreiben"];
+const PATH_FOCUS_LABELS = { lesen: "Lesen", hoeren: "Hören", schreiben: "Schreiben" };
+const PATH_FOCUS_LEVELS = ["aus", "normal", "viel"];
+const PATH_FOCUS_NORMAL = { lesen: 1, hoeren: 1, schreiben: 1 };
+// Voreinstellung je Ziel (nur für neue Pfade im Editor; bestehende Pfade ohne Wert bleiben "überall normal")
+const PATH_FOCUS_BY_GOAL = {
+  reise: { lesen: 1, hoeren: 2, schreiben: 1 }, alltag: { lesen: 1, hoeren: 1, schreiben: 1 }, beruf: { lesen: 1, hoeren: 1, schreiben: 2 },
+  branche: { lesen: 1, hoeren: 1, schreiben: 2 }, schule: { lesen: 1, hoeren: 1, schreiben: 2 }, zertifikat: { lesen: 2, hoeren: 2, schreiben: 2 },
+  niveau: { lesen: 1, hoeren: 1, schreiben: 1 }, umzug: { lesen: 1, hoeren: 2, schreiben: 1 }, familie: { lesen: 1, hoeren: 2, schreiben: 1 },
+  studium: { lesen: 2, hoeren: 1, schreiben: 2 }, medien: { lesen: 2, hoeren: 2, schreiben: 0 }, auffrischen: { lesen: 1, hoeren: 1, schreiben: 1 },
+  hobby: { lesen: 1, hoeren: 1, schreiben: 1 }
+};
+const pathFocusDefault = goal => ({ ...(PATH_FOCUS_BY_GOAL[goal] || PATH_FOCUS_NORMAL) });
+// Prüft und normalisiert { lesen, hoeren, schreiben }; null, wenn es keine gültige Gewichtung ist. (Die Datenbank prüft dasselbe.)
+function pathFocusCheck(f){
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  if (Object.keys(f).length !== PATH_FOCUS_KEYS.length) return null;
+  const out = {};
+  for (const k of PATH_FOCUS_KEYS) { const v = f[k]; if (typeof v !== "number" || ![0, 1, 2].includes(v)) return null; out[k] = v; }
+  return out;
+}
+// Gewichtung eines Pfads; ohne gültigen Wert überall "normal" (= Verhalten vor Version 0.83.0)
+const pathFocusOf = tpl => (tpl && pathFocusCheck(tpl.focus)) || { ...PATH_FOCUS_NORMAL };
+const pathFocusIsNormal = f => PATH_FOCUS_KEYS.every(k => f[k] === 1);
+const pathFocusText = f => PATH_FOCUS_KEYS.map(k => PATH_FOCUS_LABELS[k] + " " + PATH_FOCUS_LEVELS[f[k]]).join(" · ");
+// In welcher Reihenfolge der Pfad Fälliges abfragt: Schreiben aus = nur Auswählen, normal = gemischt, viel = erst Tippen, dann gemischt
+const pathDueVariants = f => f.schreiben === 0 ? ["recognize"] : f.schreiben === 2 ? ["recall", "mixed"] : ["mixed"];
 const pathGoalName = g => g ? (PATH_GOALS[g] || g) : "";
 // Kurzbeschreibung eines Pfads für Listen: "Reise und Urlaub · ES A1 · 8 Units" (Ziel und Niveau sind bei eigenen Pfaden freiwillig).
 function pathSummary(t){
@@ -1036,6 +1066,8 @@ function pathTemplateCheck(t, deckIds, opts){
   if (!(own && !t.goal) && !PATH_GOALS[t.goal]) return bad("Unbekanntes Ziel „" + t.goal + "“.");
   if (!Array.isArray(t.steps) || !t.steps.length) return bad("Der Pfad braucht mindestens einen Schritt.");
   if (t.steps.length > PATH_MAX_STEPS) return bad("Höchstens " + PATH_MAX_STEPS + " Schritte.");
+  let focus = null;
+  if (t.focus != null) { focus = pathFocusCheck(t.focus); if (!focus) return bad("Die Gewichtung von Lesen, Hören und Schreiben ist ungültig."); }
   const known = deckIds ? new Set(deckIds) : null, steps = [], seen = new Set();
   for (let i = 0; i < t.steps.length; i++) {
     const s = t.steps[i] || {}, deck = String(s.deck == null ? "" : s.deck).trim(), unit = String(s.unit == null ? "" : s.unit).trim(), typ = s.typ || "vokabeln";
@@ -1046,7 +1078,7 @@ function pathTemplateCheck(t, deckIds, opts){
     seen.add(deck + "|" + unit);
     steps.push({ deck, unit, typ });
   }
-  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps } };
+  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus } };
 }
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
@@ -1056,14 +1088,18 @@ const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
 // F87c: Jede Unit hat drei Teile in fester Reihenfolge: Wörter (ab PATH_UNLOCK), Hör-Diktat, Satz-Puzzle. Ein Teil entfällt (gilt als
 // erledigt), wenn er nicht möglich ist: dictNeeded/puzzleNeeded false (keine Sprachausgabe, zu wenige Wörter oder Sätze), damit keine Unit hängen bleibt.
 // Erledigt ist ein Teil, sobald die Runde zu Ende gespielt wurde, unabhängig von der Zahl der richtigen Antworten.
-// s: { total, ok, dictNeeded, dictDone, puzzleNeeded, puzzleDone } -> "words" | "dictate" | "puzzle" | "done"
+// s: { total, ok, dictNeeded, dictDone, dictRounds, dictDone2, puzzleNeeded, puzzleDone, puzzleRounds, puzzleDone2 } -> "words" | "dictate" | "dictate2" | "puzzle" | "puzzle2" | "done"
+// (Runden: 1 = wie bisher, 2 = F106 "viel"; 0 = aus gibt der Aufrufer als dictNeeded/puzzleNeeded = false weiter)
 function pathStage(s){
   if (pathRatio(s) < PATH_UNLOCK) return "words";
   if (s.dictNeeded && !s.dictDone) return "dictate";
+  if (s.dictNeeded && s.dictRounds >= 2 && !s.dictDone2) return "dictate2";    // F106: Hören "viel" = zweite Runde
   if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";
+  if (s.puzzleNeeded && s.puzzleRounds >= 2 && !s.puzzleDone2) return "puzzle2";
   return "done";
 }
-const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", puzzle: "Satz-Puzzle", done: "geschafft" };
+const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
+const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
 function pathProgress(stats){
   const n = stats.length;
   let done = 0;

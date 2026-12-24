@@ -75,7 +75,7 @@ async function loadKids(){
   try {
     const [a, b, c] = await Promise.all([
       sb.from("learning_paths").select("id,profile_id,template_id,target_date,tempo,status").neq("status", "ended"),
-      sb.from("path_templates").select("id,title,lang,level,goal,steps,owner_account,sort").order("sort").order("title"),
+      selectTemplates(cols => sb.from("path_templates").select(cols).order("sort").order("title")),
       sb.rpc("my_path_units")
     ]);
     if (a.error || b.error) throw (a.error || b.error);
@@ -240,7 +240,7 @@ function pathBlock(k, isAdult, ctx){
   if (ctx.pathLimit != null) body.insertAdjacentHTML("beforeend", '<div class="note">Dein Tarif schaltet die ersten ' + ctx.pathLimit + " Units jedes Pfads frei.</div>");
   if (cur) {
     const steps = pathSteps(tpl);
-    body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") : "Vorlage nicht gefunden") + "</div>");
+    body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") + (pathFocusIsNormal(pathFocusOf(tpl)) ? "" : " · " + pathFocusText(pathFocusOf(tpl))) : "Vorlage nicht gefunden") + "</div>");
     const d = dateIn(cur.target_date), t = tempoSel(cur.tempo);
     d.onchange = async () => {
       const { error } = await sb.from("learning_paths").update({ target_date: d.value || null }).eq("id", cur.id);

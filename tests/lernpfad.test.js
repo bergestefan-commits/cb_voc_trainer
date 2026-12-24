@@ -145,3 +145,57 @@ test("die Datenbank erzwingt dieselbe Höchstzahl eigener Pfade wie rules.js", (
   const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migration-eigene-pfade.sql"), "utf8");
   assert.ok(sql.includes(">= " + R.PATH_OWN_MAX), "20 eigene Pfade je Konto");
 });
+
+// F106: Gewichtung von Lesen, Hören und Schreiben
+const R3 = vm.runInContext(`({ pathFocusCheck, pathFocusOf, pathFocusDefault, pathFocusText, pathFocusIsNormal, pathDueVariants, PATH_FOCUS_BY_GOAL, PATH_GOALS, pathStage, pathStageKind, PATH_STAGE_NAMES, pathTemplateCheck })`, ctx);
+test("F106: Gewichtung prüfen und ohne Wert wie bisher (überall normal)", () => {
+  same(R3.pathFocusOf(null), { lesen: 1, hoeren: 1, schreiben: 1 });
+  same(R3.pathFocusOf({ focus: null }), { lesen: 1, hoeren: 1, schreiben: 1 });
+  same(R3.pathFocusOf({ focus: { lesen: 2, hoeren: 0, schreiben: 1 } }), { lesen: 2, hoeren: 0, schreiben: 1 });
+  assert.equal(R3.pathFocusCheck({ lesen: 3, hoeren: 1, schreiben: 1 }), null);
+  assert.equal(R3.pathFocusCheck({ lesen: "1", hoeren: 1, schreiben: 1 }), null);
+  assert.equal(R3.pathFocusCheck({ lesen: 1, hoeren: 1 }), null);
+  assert.equal(R3.pathFocusCheck({ lesen: 1, hoeren: 1, schreiben: 1, x: 1 }), null);
+  assert.equal(R3.pathFocusCheck([1, 1, 1]), null);
+  same(R3.pathFocusOf({ focus: { lesen: 9, hoeren: 1, schreiben: 1 } }), { lesen: 1, hoeren: 1, schreiben: 1 });
+  assert.ok(R3.pathFocusIsNormal(R3.pathFocusOf(null)));
+  assert.equal(R3.pathFocusText({ lesen: 1, hoeren: 2, schreiben: 0 }), "Lesen normal · Hören viel · Schreiben aus");
+});
+test("F106: jedes Ziel hat eine gültige Voreinstellung, unbekannte Ziele bleiben normal", () => {
+  for (const g of Object.keys(R3.PATH_GOALS)) assert.ok(R3.pathFocusCheck(R3.pathFocusDefault(g)), g);
+  same(R3.pathFocusDefault("gibt-es-nicht"), { lesen: 1, hoeren: 1, schreiben: 1 });
+  assert.equal(R3.pathFocusDefault("reise").hoeren, 2);        // Reise: viel Hören
+  assert.equal(R3.pathFocusDefault("schule").schreiben, 2);    // Klassenarbeit: viel Schreiben
+  const a = R3.pathFocusDefault("reise"); a.hoeren = 0; assert.equal(R3.pathFocusDefault("reise").hoeren, 2, "Kopie, nicht die Tabelle");
+});
+test("F106: Reihenfolge der Wiederholrunden nach Schreiben", () => {
+  same(R3.pathDueVariants({ lesen: 1, hoeren: 1, schreiben: 0 }), ["recognize"]);
+  same(R3.pathDueVariants({ lesen: 1, hoeren: 1, schreiben: 1 }), ["mixed"]);
+  same(R3.pathDueVariants({ lesen: 1, hoeren: 1, schreiben: 2 }), ["recall", "mixed"]);
+});
+test("F106: zweite Runde bei viel, ohne Wert genau wie bisher", () => {
+  const base = { total: 10, ok: 9, dictNeeded: true, puzzleNeeded: true, dictDone: true, puzzleDone: true };
+  assert.equal(R3.pathStage(base), "done");                                   // alte Aufrufer ohne Runden: unverändert
+  assert.equal(R3.pathStage({ ...base, dictRounds: 1, puzzleRounds: 1 }), "done");
+  assert.equal(R3.pathStage({ ...base, dictRounds: 2 }), "dictate2");
+  assert.equal(R3.pathStage({ ...base, dictRounds: 2, dictDone2: true, puzzleRounds: 2 }), "puzzle2");
+  assert.equal(R3.pathStage({ ...base, dictRounds: 2, dictDone2: true, puzzleRounds: 2, puzzleDone2: true }), "done");
+  assert.equal(R3.pathStage({ ...base, dictNeeded: false, puzzleNeeded: false, dictRounds: 0, puzzleRounds: 0 }), "done");   // aus: Teil entfällt
+  assert.equal(R3.pathStage({ total: 10, ok: 5, dictNeeded: true, dictRounds: 2 }), "words");
+  assert.equal(R3.pathStageKind("dictate2"), "dictate");
+  assert.equal(R3.pathStageKind("puzzle2"), "puzzle");
+  assert.equal(R3.pathStageKind("words"), null);
+  assert.ok(R3.PATH_STAGE_NAMES.dictate2 && R3.PATH_STAGE_NAMES.puzzle2);
+});
+test("F106: Pfad-Datei mit Gewichtung", () => {
+  const t = { id: "es-a1", title: "T", lang: "es", level: "A1", goal: "reise", steps: [{ deck: "d", unit: "1" }] };
+  assert.equal(R3.pathTemplateCheck(t, ["d"]).value.focus, null);
+  same(R3.pathTemplateCheck({ ...t, focus: { lesen: 1, hoeren: 2, schreiben: 0 } }, ["d"]).value.focus, { lesen: 1, hoeren: 2, schreiben: 0 });
+  assert.equal(R3.pathTemplateCheck({ ...t, focus: { lesen: 7, hoeren: 1, schreiben: 1 } }, ["d"]).ok, false);
+});
+test("F106: SQL prüft dieselbe Form und beide Runden-Arten", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migration-pfad-gewichtung.sql"), "utf8");
+  for (const k of ["lesen", "hoeren", "schreiben"]) assert.ok(sql.includes("'" + k + "'"), k);
+  assert.ok(sql.includes("'dictate2'") && sql.includes("'puzzle2'"));
+  assert.ok(fs.readFileSync(path.join(__dirname, "..", "supabase", "deploy", "manifest.txt"), "utf8").includes("migration-pfad-gewichtung.sql"));
+});
