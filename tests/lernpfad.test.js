@@ -199,3 +199,73 @@ test("F106: SQL prüft dieselbe Form und beide Runden-Arten", () => {
   assert.ok(sql.includes("'dictate2'") && sql.includes("'puzzle2'"));
   assert.ok(fs.readFileSync(path.join(__dirname, "..", "supabase", "deploy", "manifest.txt"), "utf8").includes("migration-pfad-gewichtung.sql"));
 });
+
+// F107: Pfad-Vorschlag ohne KI
+const R4 = vm.runInContext(`({ PATH_TOPICS, PATH_GOAL_TOPICS, PATH_GOALS, UNIT_TOPICS_MAX, unitTagMap, unitTagged, topicsFromTitle, pathSuggest, pathSuggestText, TOPIC_WORDS })`, ctx);
+const U = (unit, topics, level = "A1", extra = {}) => ({ deck: "d", unit, lang: "es", level, topics, words: 24, rank: Number(unit), ...extra });
+test("F107: jedes Ziel hat Themen, alle Themen-Ids gibt es", () => {
+  for (const g of Object.keys(R4.PATH_GOALS)) assert.ok((R4.PATH_GOAL_TOPICS[g] || []).length >= 4, g);
+  for (const [g, list] of Object.entries(R4.PATH_GOAL_TOPICS)) { assert.ok(R4.PATH_GOALS[g], g); for (const t of list) assert.ok(R4.PATH_TOPICS[t], g + ":" + t); assert.equal(new Set(list).size, list.length, g); }
+  for (const t of Object.keys(R4.TOPIC_WORDS)) assert.ok(R4.PATH_TOPICS[t], t);
+  for (const t of Object.keys(R4.PATH_TOPICS)) assert.match(t, /^[a-z0-9_]{1,24}$/);
+});
+test("F107: Themen und Niveau aus deck_units lesen, Ungültiges fällt weg", () => {
+  const m = R4.unitTagMap([{ unit: "1", topics: ["essen", "essen", "Gro ß", "hotel"], level: "A1" }, { unit: "2", level: "C2" }, { unit: "3", topics: ["a", "b", "c", "d", "e"] }, { unit: "4" }, null]);
+  same(m["1"], { topics: ["essen", "hotel"], level: "A1" });
+  same(m["2"], { topics: [], level: null });
+  assert.equal(m["3"].topics.length, 4);
+  assert.ok(R4.unitTagged(m["1"])); assert.ok(!R4.unitTagged(m["2"])); assert.ok(!R4.unitTagged(m["3"])); assert.ok(!R4.unitTagged(undefined));
+});
+test("F107: Themen aus dem Unit-Namen raten", () => {
+  same(R4.topicsFromTitle("Essen und Trinken"), ["essen"]);
+  same(R4.topicsFromTitle("Hotel und Unterkunft"), ["hotel"]);
+  assert.ok(R4.topicsFromTitle("Orientierung und Notfall").includes("orientierung") && R4.topicsFromTitle("Orientierung und Notfall").includes("notfall"));
+  same(R4.topicsFromTitle("Unit 7"), []);
+  same(R4.topicsFromTitle(null), []);
+});
+test("F107: Vorschlag deckt die Ziel-Themen in ihrer Reihenfolge ab", () => {
+  const units = [U("1", ["begruessung"]), U("2", ["vorstellen"]), U("3", ["zahlen"]), U("4", ["essen", "restaurant"]), U("5", ["unterwegs"]), U("6", ["hotel"]), U("7", ["einkaufen", "zeit"]), U("8", ["orientierung", "notfall"])];
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
+  same(r.steps.map(s => s.unit), ["1", "2", "4", "5", "6", "3", "8", "7"]);   // Reise: Begrüßen, Vorstellen, Essen, Unterwegs, Hotel, Zahlen, Orientierung, Einkaufen
+  same(r.missing, []);
+  assert.equal(r.untagged, 0);
+  assert.ok(r.steps.every(s => s.typ === "vokabeln" && s.deck === "d"));
+});
+test("F107: fehlende Themen werden gemeldet, Umfang begrenzt", () => {
+  const units = [U("1", ["begruessung"]), U("4", ["essen"])];
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 4, lang: "es", units });
+  same(r.wanted, ["begruessung", "vorstellen", "essen", "unterwegs"]);
+  same(r.missing, ["vorstellen", "unterwegs"]);
+  assert.match(R4.pathSuggestText(r), /Es fehlen noch: Sich vorstellen, Unterwegs und Verkehr\./);
+  const big = Array.from({ length: 10 }, (_, i) => U(String(i + 1), ["essen"]));
+  assert.equal(R4.pathSuggest({ goal: "reise", level: "A1", size: 4, lang: "es", units: big }).steps.length, 4);
+  assert.equal(R4.pathSuggest({ goal: "reise", level: "A1", size: 4, lang: "es", units: big.slice(0, 2) }).steps.length, 2);
+});
+test("F107: Niveau, Sprache und Angaben müssen passen", () => {
+  const units = [U("1", ["essen"], "A2"), U("2", ["essen"], "A1", { lang: "fr" }), U("3", [], "A1"), U("4", ["essen"], null), U("5", ["essen"], "A1", { words: 0 }), U("6", ["essen"])];
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
+  same(r.steps.map(s => s.unit), ["6"]);
+  assert.equal(r.untagged, 2);                    // 3 (ohne Themen) und 4 (ohne Niveau); die leere Unit 5 und die französische zählen nicht
+  assert.match(R4.pathSuggestText(r), /2 Units ohne Themen oder Niveau wurden nicht berücksichtigt/);
+  assert.equal(R4.pathSuggest({ goal: "reise", level: "A2", size: 8, lang: "es", units }).steps[0].unit, "1");
+  assert.equal(R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "de", units }).steps.length, 0);
+});
+test("F107: ohne Ziel kein Vorschlag, Units ohne Ziel-Thema kommen nicht hinein", () => {
+  const r0 = R4.pathSuggest({ goal: null, level: "A1", size: 8, lang: "es", units: [U("1", ["essen"])] });
+  same(r0.steps, []); assert.equal(R4.pathSuggestText(r0), "Wähle zuerst ein Ziel.");
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units: [U("1", ["essen"]), U("2", ["technik"])] });
+  same(r.steps.map(s => s.unit), ["1"]);
+  assert.equal(R4.pathSuggest({ goal: "reise", level: "A1", size: 99, lang: "es", units: [] }).steps.length, 0);
+});
+test("F107: zwei Sets, gleiche Unit-Nummer, Reihenfolge nach Rang", () => {
+  const units = [{ ...U("1", ["essen", "restaurant"]), deck: "b", rank: 2 }, { ...U("1", ["essen"]), deck: "a", rank: 1 }];
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
+  assert.equal(r.steps.length, 2);
+  assert.ok(r.steps.some(s => s.deck === "a") && r.steps.some(s => s.deck === "b"));
+});
+test("F107: SQL und Rules nennen dieselben Grenzen", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migration-unit-themen.sql"), "utf8");
+  assert.ok(sql.includes("<= " + R4.UNIT_TOPICS_MAX));
+  for (const l of ["A1", "A2", "B1", "B2"]) assert.ok(sql.includes("'" + l + "'"));
+  assert.ok(fs.readFileSync(path.join(__dirname, "..", "supabase", "deploy", "manifest.txt"), "utf8").trim().split("\n").includes("migration-unit-themen.sql"));
+});

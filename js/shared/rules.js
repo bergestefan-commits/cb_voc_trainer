@@ -987,6 +987,101 @@ function unitNameProblem(v){
   return null;
 }
 
+/* ---------- F107: Themen und Niveau der Units, Pfad-Vorschlag ohne KI ---------- */
+
+// Feste Themenliste (Ids stehen in deck_units.topics; neue Themen brauchen keine Migration, nur einen Eintrag hier)
+const PATH_TOPICS = {
+  begruessung: "Begrüßen und Höflichkeit", vorstellen: "Sich vorstellen", zahlen: "Zahlen und Geld", zeit: "Zeit und Datum", essen: "Essen und Trinken",
+  restaurant: "Restaurant und Café", einkaufen: "Einkaufen", unterwegs: "Unterwegs und Verkehr", orientierung: "Orientierung und Wegbeschreibung",
+  hotel: "Hotel und Unterkunft", notfall: "Notfall und Gesundheit", wetter: "Wetter", familie: "Familie und Freunde", wohnen: "Wohnen und Haushalt",
+  freizeit: "Freizeit und Hobbys", arbeit: "Arbeit und Beruf", schule: "Schule und Lernen", technik: "Technik und Medien", natur: "Tiere und Natur",
+  kleidung: "Kleidung", koerper: "Körper", gefuehle: "Gefühle und Meinung"
+};
+const UNIT_TOPICS_MAX = 4;                // so viele Themen je Unit (auch in der Datenbank)
+const topicName = id => PATH_TOPICS[id] || id;
+// Welche Themen ein Ziel braucht, das wichtigste zuerst
+const PATH_GOAL_TOPICS = {
+  reise: ["begruessung", "vorstellen", "essen", "unterwegs", "hotel", "zahlen", "orientierung", "restaurant", "einkaufen", "notfall", "zeit"],
+  alltag: ["begruessung", "vorstellen", "einkaufen", "essen", "wohnen", "zeit", "familie", "unterwegs", "zahlen", "freizeit"],
+  beruf: ["vorstellen", "arbeit", "zeit", "technik", "zahlen", "begruessung", "unterwegs", "gefuehle"],
+  branche: ["arbeit", "technik", "zahlen", "zeit", "vorstellen"],
+  schule: ["schule", "vorstellen", "familie", "freizeit", "wohnen", "essen", "zeit", "natur", "kleidung", "koerper"],
+  zertifikat: ["vorstellen", "familie", "arbeit", "freizeit", "wohnen", "einkaufen", "unterwegs", "notfall", "gefuehle", "schule"],
+  niveau: ["vorstellen", "familie", "wohnen", "essen", "freizeit", "arbeit", "einkaufen", "zeit", "unterwegs", "gefuehle"],
+  umzug: ["wohnen", "arbeit", "einkaufen", "notfall", "unterwegs", "zahlen", "vorstellen", "zeit"],
+  familie: ["familie", "vorstellen", "freizeit", "essen", "gefuehle", "wohnen"],
+  studium: ["schule", "vorstellen", "technik", "zeit", "unterwegs", "wohnen", "arbeit"],
+  medien: ["freizeit", "technik", "gefuehle", "familie", "natur"],
+  auffrischen: ["begruessung", "vorstellen", "zahlen", "zeit", "essen", "familie", "wohnen", "einkaufen"],
+  hobby: ["freizeit", "natur", "technik", "gefuehle", "familie"]
+};
+const PATH_SIZES = { 4: "Kurz (4 Units)", 8: "Mittel (8 Units)", 12: "Lang (12 Units)" };
+// Themen und Niveau einer Unit aus den Zeilen von deck_units: { "<unit>": { topics: [...], level: "A1"|null } }. Ungültiges wird ignoriert.
+function unitTagMap(meta){
+  const m = {};
+  for (const r of meta || []) {
+    if (!r || r.unit == null) continue;
+    const topics = [...new Set(Array.isArray(r.topics) ? r.topics.filter(t => typeof t === "string" && /^[a-z0-9_]{1,24}$/.test(t)) : [])].slice(0, UNIT_TOPICS_MAX);
+    m[String(r.unit)] = { topics, level: WS_LEVELS.includes(r.level) ? r.level : null };
+  }
+  return m;
+}
+// Eine Unit zählt für den Vorschlag nur mit Niveau UND mindestens einem Thema
+const unitTagged = t => !!(t && t.level && t.topics && t.topics.length);
+// Themen aus dem Namen einer Unit raten ("Essen und Trinken" -> essen). Nur ein Vorschlag fürs Ausfüllen, nichts wird automatisch gespeichert.
+const TOPIC_WORDS = {
+  begruessung: ["begrüß", "höflich", "gruß", "grüße"], vorstellen: ["vorstell", "kennenlern", "über mich"], zahlen: ["zahl", "geld", "preis"],
+  zeit: ["zeit", "datum", "uhr", "wochentag", "monat"], essen: ["essen", "trinken", "speise", "getränk", "lebensmittel"], restaurant: ["restaurant", "café", "bestell"],
+  einkaufen: ["einkauf", "kaufen", "laden", "geschäft", "markt"], unterwegs: ["unterwegs", "verkehr", "bahn", "bus", "flug", "reisen"],
+  orientierung: ["orientier", "weg", "stadt"], hotel: ["hotel", "unterkunft", "zimmer", "übernacht"], notfall: ["notfall", "arzt", "gesund", "krank", "hilfe"],
+  wetter: ["wetter", "jahreszeit"], familie: ["familie", "freund", "verwandt"], wohnen: ["wohn", "haus", "haushalt", "möbel"], freizeit: ["freizeit", "hobby", "sport", "musik"],
+  arbeit: ["arbeit", "beruf", "büro", "job"], schule: ["schul", "lernen", "unterricht", "klasse"], technik: ["technik", "medien", "computer", "handy", "internet"],
+  natur: ["tier", "natur", "pflanze"], kleidung: ["kleid", "mode"], koerper: ["körper", "kopf"], gefuehle: ["gefühl", "meinung", "stimmung"]
+};
+function topicsFromTitle(title){
+  const t = String(title || "").toLowerCase(), out = [];
+  for (const [id, words] of Object.entries(TOPIC_WORDS)) if (words.some(w => t.includes(w))) out.push(id);
+  return out.slice(0, UNIT_TOPICS_MAX);
+}
+// Pfad ohne KI zusammenstellen. o = { goal, level, size, lang, units }
+//   units: [{ deck, unit, lang ("es"), level, topics: [...], words, rank }]  (rank = Reihenfolge im Buch: Set, dann Unit)
+// Rückgabe { steps: [{deck, unit, typ}], wanted: [Themen-Ids], covered: [...], missing: [...], untagged: Anzahl Units ohne Angaben, pool: Anzahl passender Units }.
+// Verfahren: Für jedes Thema des Ziels (wichtigstes zuerst) die beste noch freie Unit mit passendem Niveau nehmen, danach mit weiteren Units
+// auffüllen, die mindestens ein Thema des Ziels haben. Sortiert wird nach dem wichtigsten Thema der Unit, dann nach Buchreihenfolge.
+function pathSuggest(o){
+  const size = Math.max(1, Math.min(PATH_MAX_STEPS, Math.floor(Number(o && o.size) || 8)));
+  const all = PATH_GOAL_TOPICS[o && o.goal] || [], wanted = all.slice(0, size);   // wanted = Themen, die der Umfang abdecken soll; all dient der Rangfolge beim Auffüllen
+  const lang = o && o.lang ? String(o.lang).toLowerCase() : null;
+  const inLang = ((o && o.units) || []).filter(u => u && u.words > 0 && (!lang || String(u.lang || "").toLowerCase() === lang));
+  const untagged = inLang.filter(u => !unitTagged(u)).length;
+  const pool = inLang.filter(u => unitTagged(u) && u.level === (o && o.level));
+  const prio = u => { let b = Infinity; for (const t of u.topics) { const i = all.indexOf(t); if (i >= 0 && i < b) b = i; } return b; };
+  const hits = u => u.topics.filter(t => all.includes(t)).length;
+  const key = u => u.deck + "|" + u.unit;
+  const chosen = new Map();
+  const better = (a, b) => hits(b) - hits(a) || (a.rank || 0) - (b.rank || 0);
+  for (const t of wanted) {
+    if (chosen.size >= size) break;
+    if ([...chosen.values()].some(u => u.topics.includes(t))) continue;   // schon durch eine gewählte Unit abgedeckt
+    const c = pool.filter(u => u.topics.includes(t) && !chosen.has(key(u))).sort(better)[0];
+    if (c) chosen.set(key(c), c);
+  }
+  const rest = pool.filter(u => !chosen.has(key(u)) && prio(u) < Infinity).sort((a, b) => prio(a) - prio(b) || (a.rank || 0) - (b.rank || 0));
+  for (const u of rest) { if (chosen.size >= size) break; chosen.set(key(u), u); }
+  const picked = [...chosen.values()].sort((a, b) => prio(a) - prio(b) || (a.rank || 0) - (b.rank || 0));
+  const covered = wanted.filter(t => picked.some(u => u.topics.includes(t)));
+  return { steps: picked.map(u => ({ deck: u.deck, unit: u.unit, typ: "vokabeln" })), wanted, covered, missing: wanted.filter(t => !covered.includes(t)), untagged, pool: pool.length };
+}
+// Kurztext zum Ergebnis, z. B. "6 Units vorgeschlagen. Es fehlen noch: Hotel, Notfall. 3 Units ohne Themen wurden nicht berücksichtigt."
+function pathSuggestText(r){
+  if (!r.wanted.length) return "Wähle zuerst ein Ziel.";
+  const parts = [];
+  parts.push(r.steps.length ? r.steps.length + (r.steps.length === 1 ? " Unit" : " Units") + " vorgeschlagen." : "Es gibt noch keine passenden Units.");
+  if (r.missing.length) parts.push("Es fehlen noch: " + r.missing.map(topicName).join(", ") + ".");
+  if (r.untagged) parts.push(r.untagged + (r.untagged === 1 ? " Unit ohne Themen oder Niveau wurde" : " Units ohne Themen oder Niveau wurden") + " nicht berücksichtigt.");
+  return parts.join(" ");
+}
+
 /* ---------- F87: Lernpfad ---------- */
 // Ein Pfad ist eine geordnete Liste von Units (Schritten). Er schaltet sie nacheinander frei und rechnet die Tagesportion.
 // Alle Zahlen stehen hier an einer Stelle, damit sie leicht zu ändern sind. Nur Regeln, kein DOM.

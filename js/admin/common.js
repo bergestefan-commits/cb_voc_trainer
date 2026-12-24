@@ -9,9 +9,12 @@
 let me = null, decks = [], access = [], vocab = [], pendingImport = [];
 const slug = s => String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60) || "wort";
 // F11: Namen und Reihenfolge der Units (Tabelle deck_units). Fehlt sie noch (migration-unit-namen.sql), bleibt alles wie vorher.
-let unitMeta = [], hasUnitMeta = true;
+let unitMeta = [], hasUnitMeta = true, hasUnitTags = true;
 async function loadUnitMeta(){
-  const r = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
+  // F107: Themen und Niveau liegen in denselben Zeilen; ohne migration-unit-themen.sql (Fehler 42703) fehlen nur diese Spalten
+  let r = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort,topics,level").order("deck_id").order("unit"));
+  hasUnitTags = !(r.error && r.error.code === "42703");
+  if (!hasUnitTags) r = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
   if (r.error) { hasUnitMeta = false; unitMeta = []; return; }
   hasUnitMeta = true; unitMeta = r.data;
 }

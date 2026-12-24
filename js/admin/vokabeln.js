@@ -45,9 +45,10 @@ function renderUnits(deck, units, meta){
   $("unitsHint").textContent = !hasUnitMeta ? "Führe zuerst supabase/migration-unit-namen.sql im SQL Editor aus, dann kannst du Units benennen und sortieren."
     : canEdit ? "Die Nummer ist der Schlüssel der Unit. Änderst du sie, ziehen alle Wörter der Unit mit; gibt es die neue Nummer schon, werden beide zusammengelegt (so behebst du Tippfehler). Name und Reihenfolge sieht auch das Kind."
     : "Dieses Set gehört dir nicht, die Units kannst du nur ansehen.";
+  if (hasUnitMeta && canEdit) $("unitsHint").textContent += hasUnitTags ? " Niveau und Themen helfen auf der Seite „Lernpfade“, einen Pfad zum Ziel vorzuschlagen." : " Für Niveau und Themen führe supabase/migration-unit-themen.sql im SQL Editor aus.";
   box.innerHTML = "";
   if (!hasUnitMeta) return;
-  const m = unitMetaMap(meta);
+  const m = unitMetaMap(meta), tags = unitTagMap(meta);
   units.forEach((u, i) => {
     const n = vocab.filter(v => v.deck === deck && String(v.unit) === u).length;
     const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center";
@@ -56,7 +57,7 @@ function renderUnits(deck, units, meta){
     const name = document.createElement("input"); name.className = "textIn"; name.style.flex = "1"; name.style.minWidth = "140px"; name.maxLength = UNIT_MAX;
     name.placeholder = "Name (optional)"; name.value = (m[u] || {}).title || ""; name.setAttribute("aria-label", "Name der Unit " + u); name.id = "unitName-" + u;
     const cnt = document.createElement("span"); cnt.className = "note"; cnt.textContent = n + (n === 1 ? " Wort" : " Wörter");
-    if (!canEdit) { num.disabled = name.disabled = true; row.append(num, name, cnt); box.append(row); return; }
+    if (!canEdit) { num.disabled = name.disabled = true; row.append(num, name, cnt); box.append(row); box.append(tagRow(deck, u, tags[u], false)); return; }
     num.onchange = () => renameUnit(deck, u, num);
     name.onchange = () => saveUnitName(deck, u, name);
     row.append(mk("↑", "Unit " + u + " nach oben", () => moveUnit(deck, units, u, -1), i === 0), mk("↓", "Unit " + u + " nach unten", () => moveUnit(deck, units, u, 1), i === units.length - 1), num, name, cnt);
@@ -65,7 +66,51 @@ function renderUnits(deck, units, meta){
       row.append(q, mk("Ja, zusammenlegen", "Zusammenlegen bestätigen", () => { const p = pendingMerge; pendingMerge = null; doRename(p.deck, p.old, p.neu); }), mk("Nein", "Abbrechen", () => { pendingMerge = null; renderFilter(); }));
     }
     box.append(row);
+    box.append(tagRow(deck, u, tags[u], true));
   });
+}
+// F107: Niveau und Themen einer Unit (Grundlage für den Pfad-Vorschlag auf der Seite Lernpfade)
+function tagRow(deck, u, tag, canEdit){
+  const wrap = document.createElement("div"); wrap.className = "unitTags"; wrap.id = "unitTags-" + u;
+  if (!hasUnitTags) { wrap.hidden = true; return wrap; }
+  tag = tag || { topics: [], level: null };
+  const level = document.createElement("select"); level.id = "unitLevel-" + u; level.setAttribute("aria-label", "Niveau der Unit " + u); level.disabled = !canEdit;
+  level.add(new Option("Niveau", "")); for (const l of WS_LEVELS) level.add(new Option(l, l)); level.value = tag.level || "";
+  const det = document.createElement("details"); det.className = "pick";
+  const sum = document.createElement("summary"); sum.className = "textIn"; sum.id = "unitTopicsSum-" + u;
+  const paint = () => { sum.textContent = tag.topics.length ? "Themen: " + tag.topics.map(topicName).join(", ") : "Themen wählen (für den Pfad-Vorschlag)"; };
+  paint();
+  det.append(sum);
+  const chips = document.createElement("div"); chips.className = "row"; chips.style.flexWrap = "wrap";
+  const boxes = {};
+  for (const [id, name] of Object.entries(PATH_TOPICS)) {
+    const l = document.createElement("label"); l.className = "note"; l.style.whiteSpace = "nowrap";
+    const c = document.createElement("input"); c.type = "checkbox"; c.id = "unitTopic-" + u + "-" + id; c.checked = tag.topics.includes(id); c.disabled = !canEdit; boxes[id] = c;
+    l.append(c, " " + name); chips.append(l);
+  }
+  const msg = document.createElement("span"); msg.className = "note"; msg.setAttribute("role", "status");
+  const save = async () => {
+    const topics = Object.keys(boxes).filter(id => boxes[id].checked);
+    if (topics.length > UNIT_TOPICS_MAX) { msg.textContent = "Höchstens " + UNIT_TOPICS_MAX + " Themen je Unit."; return false; }
+    const row = { deck_id: deck, unit: u, topics, level: level.value || null };
+    const { error } = await upsertUnits([row]);
+    if (error) { msg.textContent = "Konnte nicht speichern: " + error.message; return false; }
+    tag = { topics, level: row.level }; setUnitMeta([row]); paint(); msg.textContent = "Gespeichert."; return true;
+  };
+  level.onchange = save;
+  for (const c of Object.values(boxes)) c.onchange = async () => { if (!(await save())) c.checked = !c.checked; };
+  chips.append(msg);
+  const guess = document.createElement("button"); guess.type = "button"; guess.className = "btn ghost small"; guess.id = "unitGuess-" + u; guess.textContent = "Themen aus dem Namen ableiten"; guess.hidden = !canEdit;
+  guess.onclick = async () => {
+    const t = (unitMetaMap(unitMetaOf(deck))[u] || {}).title, g = topicsFromTitle(t);
+    if (!g.length) { msg.textContent = t ? "Aus dem Namen lässt sich nichts ableiten." : "Die Unit hat noch keinen Namen."; return; }
+    for (const id of Object.keys(boxes)) boxes[id].checked = g.includes(id);
+    await save();
+  };
+  det.append(chips, guess);
+  const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center"; row.style.marginLeft = "12px";
+  row.append(level, det); wrap.append(row);
+  return wrap;
 }
 function upsertUnits(rows){ return sb.from("deck_units").upsert(rows, { onConflict: "deck_id,unit" }); }
 function setUnitMeta(rows){ for (const r of rows) { const i = unitMeta.findIndex(x => x.deck_id === r.deck_id && x.unit === r.unit); if (i >= 0) unitMeta[i] = { ...unitMeta[i], ...r }; else unitMeta.push({ title: null, sort: null, ...r }); } }

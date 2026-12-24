@@ -8,7 +8,9 @@ async function peLoadData(){
   if (d.error) throw d.error;
   const v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
   if (v.error) throw v.error;
-  const m = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));   // ohne F11 leer
+  // ohne F11 (deck_units) leer, ohne F107 (migration-unit-themen.sql) fehlen nur Themen und Niveau
+  let m = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort,topics,level").order("deck_id").order("unit"));
+  if (m.error && m.error.code === "42703") m = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
   const units = {};
   for (const w of v.data) {
     const u = String(w.unit == null || w.unit === "" ? "?" : w.unit);
@@ -19,6 +21,15 @@ async function peLoadData(){
 }
 const peDeckName = (data, id) => { const d = data.decks.find(x => x.id === id); return d ? d.name : null; };
 const peUnitList = (data, deck) => unitsOrdered(Object.keys(data.units[deck] || {}), data.meta.filter(r => r.deck_id === deck));
+// F107: alle Units der sichtbaren Sets mit Sprache, Niveau und Themen, in Buchreihenfolge (für pathSuggest)
+function peSuggestUnits(data){
+  const out = []; let r = 0;
+  for (const d of data.decks) {
+    const lang = pathLangOf([{ deck: d.id }], data.decks), meta = data.meta.filter(x => x.deck_id === d.id), tags = unitTagMap(meta);
+    for (const u of peUnitList(data, d.id)) { const t = tags[u] || { topics: [], level: null }; out.push({ deck: d.id, unit: u, lang, level: t.level, topics: t.topics, words: data.units[d.id][u] || 0, rank: r++ }); }
+  }
+  return out;
+}
 const peUnitLabel = (data, deck, unit) => unitText(unit, data.meta.filter(r => r.deck_id === deck));
 
 // Editor öffnen. o = {
@@ -80,6 +91,18 @@ function peOpen(o){
   const lh = document.createElement("h4"); lh.className = "smallH"; lh.textContent = "Units in dieser Reihenfolge";
   box.append(lh, list);
   const info = document.createElement("p"); info.className = "note"; box.append(info);
+  // F107: Vorschlag ohne KI aus Ziel, Niveau und Themen der Units; landet hier im Editor und wird erst mit "Speichern" gespeichert
+  const sug = document.createElement("details"); sug.className = "pick"; sug.id = "peSuggest";
+  const sugSum = document.createElement("summary"); sugSum.className = "textIn"; sugSum.textContent = "Pfad vorschlagen lassen"; sug.append(sugSum);
+  const sugNote = document.createElement("p"); sugNote.className = "note";
+  sugNote.textContent = "Die App stellt aus den Units mit Themen und Niveau einen Pfad zusammen. Es braucht oben Ziel und Niveau. Der Vorschlag ersetzt die Units und wird erst mit „Speichern“ gespeichert. Themen und Niveau trägst du bei den Vokabeln ein.";
+  const sugRow = document.createElement("div"); sugRow.className = "row"; sugRow.style.alignItems = "center";
+  const sugLang = document.createElement("select"); sugLang.id = "peSugLang"; sugLang.setAttribute("aria-label", "Sprache");
+  const sugSize = document.createElement("select"); sugSize.id = "peSugSize"; sugSize.setAttribute("aria-label", "Umfang");
+  for (const [n, name] of Object.entries(PATH_SIZES)) sugSize.add(new Option(name, n)); sugSize.value = "8";
+  const sugBtn = document.createElement("button"); sugBtn.type = "button"; sugBtn.className = "btn ghost small"; sugBtn.id = "peSugGo"; sugBtn.textContent = "Vorschlag machen";
+  const sugMsg = document.createElement("p"); sugMsg.className = "note"; sugMsg.id = "peSugMsg"; sugMsg.setAttribute("role", "status");
+  sugRow.append(sugLang, sugSize, sugBtn); sug.append(sugNote, sugRow, sugMsg); box.append(sug);
   const add = document.createElement("div"); add.className = "row";
   const setSel = document.createElement("select"); setSel.id = "peSet"; setSel.setAttribute("aria-label", "Set");
   const unitSel = document.createElement("select"); unitSel.id = "peUnit"; unitSel.setAttribute("aria-label", "Unit");
@@ -141,6 +164,20 @@ function peOpen(o){
     const deck = setSel.value; if (!deck) return;
     for (const u of free(deck)) if (steps.length < PATH_MAX_STEPS) steps.push({ deck, unit: u, typ: "vokabeln" });
     msg.textContent = ""; paintAll();
+  };
+  const sugUnits = peSuggestUnits(data);
+  const langs = [...new Set(sugUnits.map(u => u.lang).filter(Boolean))];
+  for (const l of langs) { const d = data.decks.find(x => pathLangOf([{ deck: x.id }], data.decks) === l); sugLang.add(new Option(d && d.lang_name ? d.lang_name : l.toUpperCase(), l)); }
+  sugLang.value = (o.tpl && o.tpl.lang && langs.includes(o.tpl.lang)) ? o.tpl.lang : (langs[0] || "");
+  let sugArmed = false;
+  sugBtn.onclick = () => {
+    if (!goal.value) { sugMsg.textContent = "Wähle oben zuerst ein Ziel."; return; }
+    if (!level.value) { sugMsg.textContent = "Wähle oben zuerst ein Niveau."; return; }
+    const r = pathSuggest({ goal: goal.value, level: level.value, size: Number(sugSize.value), lang: sugLang.value || null, units: sugUnits });
+    if (steps.length && !sugArmed) { sugArmed = true; sugBtn.textContent = "Units ersetzen?"; sugMsg.textContent = "Der Vorschlag ersetzt die " + steps.length + " Units oben. Tippe noch einmal."; setTimeout(() => { sugArmed = false; sugBtn.textContent = "Vorschlag machen"; }, 4000); return; }
+    sugArmed = false; sugBtn.textContent = "Vorschlag machen";
+    if (r.steps.length) { steps = r.steps; paintAll(); }
+    sugMsg.textContent = pathSuggestText(r) + (r.steps.length ? " Du kannst die Units oben noch ändern." : "");
   };
   cancel.onclick = () => o.onCancel && o.onCancel();
   save.onclick = async () => {
