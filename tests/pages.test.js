@@ -34,7 +34,7 @@ test("Eltern-Seiten laden parent.js und eine Seitendatei, Navigationsziele gibt 
   const rules = fs.readFileSync(path.join(root, "js/shared/rules.js"), "utf8");
   const block = rules.slice(rules.indexOf("const PARENT_NAV"), rules.indexOf("];", rules.indexOf("const PARENT_NAV")));
   const hrefs = [...block.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
-  assert.equal(hrefs.length, 5);
+  assert.equal(hrefs.length, 6);
   for (const h of hrefs) assert.ok(fs.existsSync(path.join(root, h)), h);
   for (const h of hrefs.filter(x => x !== "konto.html")) {
     const html = fs.readFileSync(path.join(root, h), "utf8");

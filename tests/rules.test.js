@@ -692,8 +692,8 @@ test("F24: userKeysToPurge wählt nur personenbezogene Schlüssel der eigenen Um
 });
 
 test("F69: Navigation der Eltern-Seiten", () => {
-  same(R.navItemsFor({ role: "parent" }).map(x => x.id), ["lernende", "sets", "vokabeln", "ranglisten", "konto"]);
-  same(R.navItemsFor({ role: "admin", is_operator: true }).length, 5);
+  same(R.navItemsFor({ role: "parent" }).map(x => x.id), ["lernende", "sets", "vokabeln", "pfade", "ranglisten", "konto"]);
+  same(R.navItemsFor({ role: "admin", is_operator: true }).length, 6);
   same(R.navItemsFor({ role: "kid" }), []);
   same(R.navItemsFor(null), []);
   assert.ok(R.PARENT_NAV.every(x => x.href.endsWith(".html") && x.label && x.icon));

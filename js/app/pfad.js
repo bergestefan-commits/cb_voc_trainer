@@ -53,7 +53,9 @@ function pathInfo(){
     st.dictNeeded = parts && canSpeak && seen.length >= DICT_MIN_WORDS;
     st.puzzleNeeded = parts && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
-    st.stage = pathStage(st);
+    // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
+    st.hidden = !decks.some(d => d.id === s.deck);
+    st.stage = st.hidden ? "hidden" : pathStage(st);
     return st;
   });
   const ready = stats.some(s => s.total > 0);   // sonst sind die Sets noch nicht freigeschaltet
@@ -77,12 +79,12 @@ function pathInfo(){
   const daysLeft = pathDaysLeft(p.target_date, today);
   const perDay = pathPerDay({ remaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
   const reach = pathReach(within, daysLeft);
-  const decks = [...new Set(steps.map(s => s.deck))];
+  const pdecks = [...new Set(steps.map(s => s.deck))];   // (nicht "decks": so heißen die sichtbaren Sets in model.js)
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
   const openOff = {};   // pro Set: Units, die der Pfad (noch) nicht freigegeben hat; nur für Pfad-Runden, die eigene Auswahl bleibt unberührt
-  for (const d of decks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
-  return { p, steps, stats, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks, due, finished: prog.finished, paused: p.status === "paused",
+  for (const d of pdecks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
+  return { p, steps, stats, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -142,7 +144,8 @@ function renderPath(){
   } else {
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
-      : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage] + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+      : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + (c.hidden ? "Set nicht freigeschaltet" : PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage]) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+    if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
     const part = !i.blocked && !i.paused && (c.stage === "dictate" || c.stage === "puzzle") ? c.stage : null;
     if (part) h += '<p class="note">' + (part === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
     // Die Tagesportion ist eine Empfehlung: ist sie geschafft, geht "Noch mehr lernen" trotzdem (Obergrenze: Limit der Eltern und freigegebene Units)
@@ -150,7 +153,7 @@ function renderPath(){
     const left = Math.min(i.recLeft, parentLeft, pool), more = state !== "pause" && i.perDay > 0 && !left ? Math.min(parentLeft, pool) : 0;
     h += '<p class="note">Heute: ' + (i.due ? i.due + (i.due === 1 ? " Wort wiederholen" : " Wörter wiederholen") : "nichts zu wiederholen") +
       (state === "pause" ? ", Pause: keine neuen Wörter" : ", " + (left ? left + (left === 1 ? " neues Wort" : " neue Wörter") + " empfohlen" : "empfohlene neue Wörter geschafft")) + ".</p>";
-    if (!i.due && !left && !part && state !== "pause") h += '<p class="note">Du hast dein Ziel für heute erreicht. ' + (more ? "Wenn du magst, lernst du einfach weiter." : "Morgen geht es weiter!") + "</p>";
+    if (!i.due && !left && !part && !c.hidden && state !== "pause") h += '<p class="note">Du hast dein Ziel für heute erreicht. ' + (more ? "Wenn du magst, lernst du einfach weiter." : "Morgen geht es weiter!") + "</p>";
     if (i.daysLeft != null) {
       h += '<p class="note">Noch ' + i.daysLeft + (i.daysLeft === 1 ? " Tag" : " Tage") + " bis " + new Date(i.p.target_date + "T12:00:00").toLocaleDateString("de-DE") + ".</p>";
       const warn = pathReachText(i.reach, i.daysLeft);

@@ -1,0 +1,141 @@
+// Vokabelheft – Editor für Lernpfade: Eltern stellen eigene Pfade zusammen (pfade.html), der Betreiber zentrale (betreiber-pfade.html).
+// Ein Pfad ist eine Reihenfolge von Units aus Sets. Die Regeln (Prüfung, Sprache, Id) stehen in rules.js (pathTemplateCheck, pathLangOf, pathOwnId).
+// Braucht vorher: lib/supabase.js, js/shared/store.js ($, sb, esc, fetchAll), dates.js, rules.js. Gespeichert wird von der Seite (onSave).
+
+// Sets, Units (mit Anzahl Wörter) und Unit-Namen laden, soweit die angemeldete Person sie sehen darf (RLS).
+async function peLoadData(){
+  const d = await sb.from("decks").select("id,name,lang,lang_name").order("sort").order("name");
+  if (d.error) throw d.error;
+  const v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
+  if (v.error) throw v.error;
+  const m = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));   // ohne F11 leer
+  const units = {};
+  for (const w of v.data) {
+    const u = String(w.unit == null || w.unit === "" ? "?" : w.unit);
+    if (!units[w.deck]) units[w.deck] = {};
+    units[w.deck][u] = (units[w.deck][u] || 0) + 1;
+  }
+  return { decks: d.data, units, meta: m.error ? [] : m.data };
+}
+const peDeckName = (data, id) => { const d = data.decks.find(x => x.id === id); return d ? d.name : null; };
+const peUnitList = (data, deck) => unitsOrdered(Object.keys(data.units[deck] || {}), data.meta.filter(r => r.deck_id === deck));
+const peUnitLabel = (data, deck, unit) => unitText(unit, data.meta.filter(r => r.deck_id === deck));
+
+// Editor öffnen. o = {
+//   host: Element, data: peLoadData(), tpl: vorhandener Pfad oder null (neu) oder Vorlage zum Kopieren mit o.copy = true,
+//   central: true für zentrale Pfade (Betreiber, mit Id, Niveau und Ziel Pflicht), accountId: Konto für eigene Pfade,
+//   running: ["Anna", …] Personen, bei denen der Pfad gerade läuft (Hinweis), sort: Reihenfolge für neue zentrale Pfade,
+//   onSave(row, isNew) -> Promise<string|null> (Fehlertext oder null), onCancel() }
+function peOpen(o){
+  const host = o.host, data = o.data, central = !!o.central, isNew = !o.tpl || !!o.copy;
+  let steps = o.tpl ? pathSteps(o.tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: "vokabeln" })) : [];
+  host.innerHTML = "";
+  const box = document.createElement("div"); box.className = "sheet pathEditor";
+  const h = document.createElement("h3"); h.textContent = isNew ? (o.copy ? "Kopie als eigener Pfad" : "Neuer Pfad") : "Pfad bearbeiten";
+  box.append(h);
+  if (o.running && o.running.length && !isNew) {
+    const n = document.createElement("p"); n.className = "note";
+    n.textContent = "Dieser Pfad läuft gerade bei " + o.running.join(", ") + ". Änderungen gelten sofort. Der Lernstand der Wörter bleibt, nur die Reihenfolge und die Units ändern sich.";
+    box.append(n);
+  }
+  const field = (label, el) => { const l = document.createElement("label"); l.className = "note perDay"; l.append(label + " ", el); box.append(l); return el; };
+  const title = document.createElement("input"); title.className = "textIn"; title.id = "peTitle"; title.maxLength = 60; title.value = o.tpl ? (o.copy ? o.tpl.title + " (Kopie)" : o.tpl.title) : "";
+  title.placeholder = "z. B. Spanisch 7. Klasse";
+  field("Name", title);
+  let idIn = null;
+  if (central) {
+    idIn = document.createElement("input"); idIn.className = "textIn"; idIn.id = "peId"; idIn.maxLength = 40; idIn.value = o.tpl && !o.copy ? o.tpl.id : "";
+    idIn.disabled = !isNew; idIn.placeholder = "z. B. es-a1-reise";
+    field("Id (nur a-z, 0-9 und -)", idIn);
+  }
+  const level = document.createElement("select"); level.id = "peLevel";
+  level.add(new Option(central ? "Niveau wählen" : "ohne Niveau", ""));
+  for (const l of WS_LEVELS) level.add(new Option(l, l));
+  level.value = (o.tpl && o.tpl.level) || "";
+  field("Niveau", level);
+  const goal = document.createElement("select"); goal.id = "peGoal";
+  goal.add(new Option(central ? "Ziel wählen" : "ohne Ziel", ""));
+  for (const [id, name] of Object.entries(PATH_GOALS)) goal.add(new Option(name, id));
+  goal.value = (o.tpl && o.tpl.goal) || "";
+  field("Ziel", goal);
+
+  const list = document.createElement("ol"); list.className = "pathSteps"; list.id = "peSteps";
+  const lh = document.createElement("h4"); lh.className = "smallH"; lh.textContent = "Units in dieser Reihenfolge";
+  box.append(lh, list);
+  const info = document.createElement("p"); info.className = "note"; box.append(info);
+  const add = document.createElement("div"); add.className = "row";
+  const setSel = document.createElement("select"); setSel.id = "peSet"; setSel.setAttribute("aria-label", "Set");
+  const unitSel = document.createElement("select"); unitSel.id = "peUnit"; unitSel.setAttribute("aria-label", "Unit");
+  const addBtn = document.createElement("button"); addBtn.type = "button"; addBtn.className = "btn ghost small"; addBtn.id = "peAdd"; addBtn.textContent = "Unit hinzufügen";
+  const allBtn = document.createElement("button"); allBtn.type = "button"; allBtn.className = "btn ghost small"; allBtn.id = "peAddAll"; allBtn.textContent = "Alle Units des Sets";
+  add.append(setSel, unitSel, addBtn, allBtn); box.append(add);
+  const msg = document.createElement("div"); msg.className = "note"; msg.setAttribute("role", "status"); msg.id = "peMsg";
+  const save = document.createElement("button"); save.type = "button"; save.className = "btn green"; save.id = "peSave"; save.textContent = "Speichern";
+  const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "btn ghost"; cancel.id = "peCancel"; cancel.textContent = "Abbrechen";
+  const bar = document.createElement("div"); bar.className = "row"; bar.append(save, cancel); box.append(bar, msg);
+  host.append(box);
+
+  const has = (deck, unit) => steps.some(s => s.deck === deck && s.unit === unit);
+  const free = deck => peUnitList(data, deck).filter(u => !has(deck, u));
+  function paintSets(){
+    // nach dem ersten Schritt nur noch Sets derselben Sprache, damit der Pfad eine Sprache hat
+    const lang = steps.length ? pathLangOf(steps, data.decks) : null, keep = setSel.value;
+    setSel.innerHTML = "";
+    for (const d of data.decks) {
+      if (lang && pathLangOf([{ deck: d.id }], data.decks) !== lang) continue;
+      if (!free(d.id).length) continue;
+      setSel.add(new Option(d.name + (d.lang_name ? " (" + d.lang_name + ")" : ""), d.id));
+    }
+    if ([...setSel.options].some(x => x.value === keep)) setSel.value = keep;
+    paintUnits();
+  }
+  function paintUnits(){
+    unitSel.innerHTML = "";
+    const deck = setSel.value;
+    for (const u of deck ? free(deck) : []) unitSel.add(new Option(peUnitLabel(data, deck, u) + " · " + (data.units[deck][u] || 0) + " Wörter", u));
+    const none = !setSel.options.length;
+    addBtn.disabled = allBtn.disabled = none || steps.length >= PATH_MAX_STEPS;
+    setSel.hidden = unitSel.hidden = none;
+    info.textContent = steps.length >= PATH_MAX_STEPS ? "Mehr als " + PATH_MAX_STEPS + " Units gehen nicht." :
+      none ? (steps.length ? "Alle Units dieser Sprache sind schon im Pfad." : "Es gibt noch keine Sets mit Wörtern.") :
+      steps.length ? "Weitere Sets haben dieselbe Sprache wie das erste Set." : "Wähle zuerst ein Set. Danach passen nur noch Sets derselben Sprache.";
+  }
+  function paintSteps(){
+    list.innerHTML = "";
+    if (!steps.length) { const li = document.createElement("li"); li.className = "muted"; li.textContent = "Noch keine Units."; list.append(li); }
+    steps.forEach((s, i) => {
+      const li = document.createElement("li"); li.className = "pathStep";
+      const name = peDeckName(data, s.deck);
+      const t = document.createElement("span");
+      t.textContent = (name || "Set nicht sichtbar") + " · " + peUnitLabel(data, s.deck, s.unit);
+      if (!name) t.className = "feedback no";
+      li.append(t);
+      const btn = (label, aria, fn, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = label; b.setAttribute("aria-label", aria); b.disabled = !!dis; b.onclick = fn; li.append(" ", b); };
+      btn("↑", "Nach oben", () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; paintAll(); }, i === 0);
+      btn("↓", "Nach unten", () => { [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; paintAll(); }, i === steps.length - 1);
+      btn("✕", "Entfernen", () => { steps.splice(i, 1); paintAll(); });
+      list.append(li);
+    });
+  }
+  function paintAll(){ paintSteps(); paintSets(); }
+  setSel.onchange = paintUnits;
+  addBtn.onclick = () => { if (setSel.value && unitSel.value && steps.length < PATH_MAX_STEPS) { steps.push({ deck: setSel.value, unit: unitSel.value, typ: "vokabeln" }); msg.textContent = ""; paintAll(); } };
+  allBtn.onclick = () => {
+    const deck = setSel.value; if (!deck) return;
+    for (const u of free(deck)) if (steps.length < PATH_MAX_STEPS) steps.push({ deck, unit: u, typ: "vokabeln" });
+    msg.textContent = ""; paintAll();
+  };
+  cancel.onclick = () => o.onCancel && o.onCancel();
+  save.onclick = async () => {
+    const lang = pathLangOf(steps, data.decks) || (o.tpl && o.tpl.lang) || "";
+    const id = central ? (idIn.value || "").trim() : (isNew ? pathOwnId(o.accountId) : o.tpl.id);
+    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps }, data.decks.map(d => d.id), { own: !central });
+    if (!check.ok) { msg.textContent = check.problem; return; }
+    save.disabled = true; msg.textContent = "Speichert …";
+    const row = { ...check.value, owner_account: central ? null : o.accountId, sort: o.tpl && !o.copy ? (o.tpl.sort || 0) : (o.sort || 0) };
+    const err = await o.onSave(row, isNew);
+    save.disabled = false;
+    msg.textContent = err || "";
+  };
+  paintAll();
+}

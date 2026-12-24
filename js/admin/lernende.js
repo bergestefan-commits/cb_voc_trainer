@@ -75,12 +75,13 @@ async function loadKids(){
   try {
     const [a, b, c] = await Promise.all([
       sb.from("learning_paths").select("id,profile_id,template_id,target_date,tempo,status").neq("status", "ended"),
-      sb.from("path_templates").select("id,title,lang,level,goal,steps").order("title"),
+      sb.from("path_templates").select("id,title,lang,level,goal,steps,owner_account,sort").order("sort").order("title"),
       sb.rpc("my_path_units")
     ]);
     if (a.error || b.error) throw (a.error || b.error);
     for (const r of a.data) paths.set(r.profile_id, r);
-    tpls = b.data; pathLimit = c.error || !c.data ? null : c.data.value;
+    tpls = b.data.slice().sort((x, y) => (x.owner_account ? 1 : 0) - (y.owner_account ? 1 : 0) || (x.sort || 0) - (y.sort || 0) || x.title.localeCompare(y.title));
+    pathLimit = c.error || !c.data ? null : c.data.value;
   } catch (e) { hasPaths = false; }
   const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
@@ -239,7 +240,7 @@ function pathBlock(k, isAdult, ctx){
   if (ctx.pathLimit != null) body.insertAdjacentHTML("beforeend", '<div class="note">Dein Tarif schaltet die ersten ' + ctx.pathLimit + " Units jedes Pfads frei.</div>");
   if (cur) {
     const steps = pathSteps(tpl);
-    body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathGoalName(tpl.goal) + " · " + tpl.lang.toUpperCase() + " " + tpl.level + " · " + steps.length + " Units" : "Vorlage nicht gefunden") + "</div>");
+    body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") : "Vorlage nicht gefunden") + "</div>");
     const d = dateIn(cur.target_date), t = tempoSel(cur.tempo);
     d.onchange = async () => {
       const { error } = await sb.from("learning_paths").update({ target_date: d.value || null }).eq("id", cur.id);
@@ -264,25 +265,34 @@ function pathBlock(k, isAdult, ctx){
       if (error) say("Konnte nicht speichern: " + error.message); else reload();
     };
     const bar = document.createElement("div"); bar.className = "row"; bar.append(pause, end); body.append(bar);
+    // Sets des Pfads prüfen: nicht zugewiesen (kann das Elternteil beheben) oder gar nicht mehr sichtbar (der Pfad wartet dort)
+    const deckIds = [...new Set(steps.map(s => s.deck))], mineNow = access.filter(a => a.user_id === k.user_id);
+    const gone = deckIds.filter(id => !decks.some(d => d.id === id));
+    const unassigned = deckIds.filter(id => decks.some(d => d.id === id) && !mineNow.some(a => a.deck_id === id));
+    if (gone.length) body.insertAdjacentHTML("beforeend", '<div class="feedback no" id="pathGone-' + k.user_id + '">Ein Set dieses Pfads ist nicht mehr sichtbar (zum Beispiel nicht mehr geteilt). Der Pfad wartet bei dieser Unit, bis das Set wieder da ist oder du den Pfad änderst.</div>');
+    if (unassigned.length && (!isAdult || mineNow.length)) {
+      const fix = document.createElement("button"); fix.type = "button"; fix.className = "btn small"; fix.id = "pathAssign-" + k.user_id; fix.textContent = "Sets des Pfads zuweisen";
+      fix.onclick = async () => {
+        const e = await assignPathDecks([{ id: k.user_id, isAdult }], unassigned);
+        if (e) say("Konnte nicht zuweisen: " + e.message); else reload();
+      };
+      body.insertAdjacentHTML("beforeend", '<div class="feedback no">Nicht alle Sets des Pfads sind zugewiesen. ' + unassigned.length + (unassigned.length === 1 ? " Set fehlt." : " Sets fehlen.") + "</div>");
+      body.append(fix);
+    }
   } else if (!ctx.tpls.length) {
     body.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Pfade vorhanden.</div>');
   } else {
     const sel = document.createElement("select"); sel.id = "pathTpl-" + k.user_id;
-    for (const t of ctx.tpls) sel.add(new Option(t.title + " · " + t.lang.toUpperCase() + " " + t.level + " · " + pathGoalName(t.goal), t.id));
+    for (const t of ctx.tpls) sel.add(new Option(t.title + " · " + pathSummary(t) + (t.owner_account ? " · eigener Pfad" : ""), t.id));
     const d = dateIn(""), tp = tempoSel("normal");
     row("Pfad", sel); row("Zieldatum (leer = ohne)", d); row("Tempo", tp);
     const go = document.createElement("button"); go.type = "button"; go.className = "btn green small"; go.id = "pathStart-" + k.user_id; go.textContent = "Pfad starten";
     go.onclick = async () => {
       const t = ctx.tpls.find(x => x.id === sel.value); if (!t) return;
       go.disabled = true;
-      const mineDecks = access.filter(a => a.user_id === k.user_id);
-      const need = [...new Set(pathSteps(t).map(s => s.deck))].filter(id => !mineDecks.some(a => a.deck_id === id));
-      // Zuweisen: Kinder immer; Erwachsene nur, wenn sie schon eine Auswahl haben
-      if (need.length && (!isAdult || mineDecks.length)) {
-        const { error } = await sb.from("deck_access").upsert(need.map(id => ({ user_id: k.user_id, deck_id: id })), { onConflict: "user_id,deck_id", ignoreDuplicates: true });
-        if (error) { go.disabled = false; say("Die Sets konnten nicht zugewiesen werden: " + error.message); return; }
-        for (const id of need) access.push({ user_id: k.user_id, deck_id: id, new_per_day: null });
-      }
+      // Die Sets des Pfads werden automatisch zugewiesen: Kinder immer; Erwachsene nur, wenn sie schon eine Auswahl haben
+      const aerr = await assignPathDecks([{ id: k.user_id, isAdult }], [...new Set(pathSteps(t).map(s => s.deck))]);
+      if (aerr) { go.disabled = false; say("Die Sets konnten nicht zugewiesen werden: " + aerr.message); return; }
       const { error } = await sb.from("learning_paths").insert({ profile_id: k.user_id, template_id: t.id, target_date: d.value || null, tempo: tp.value });
       if (error) { go.disabled = false; say("Konnte den Pfad nicht starten: " + error.message); return; }
       reload();

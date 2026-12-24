@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `ranglisten.html`, `konto.html` |
+| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -158,6 +158,7 @@ Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** de
 **Einmalig einrichten für F87a (Lernpfad):** `supabase/migration-lernpfad.sql` ausführen (läuft auch über „Live deployen“). Keine Function nötig. Danach auf betreiber-sets.html unter „Lernpfade“ eine Pfad-Datei einlesen (Beispiel: `docs/lernpfad-beispiel.json`), die Sets des Pfads sollten Starter-Sets sein. Eltern starten den Pfad auf „Lernende“. Im Gratis-Tarif schaltet der Pfad die ersten 2 Units frei (`plan_limits.path_units`, im SQL Editor änderbar). Ohne die Migration sieht niemand etwas vom Pfad. Test: `supabase/tests/lernpfad.sql`.
 
 **Einmalig einrichten für F87c (Diktat und Puzzle im Lernpfad):** `supabase/migration-pfad-schritte.sql` ausführen (nach `migration-lernpfad.sql`, läuft auch über „Live deployen“). Keine Function. Ohne sie gibt es im Pfad nur den Wörter-Teil. Test: `supabase/tests/pfad-schritte.sql`.
+**Einmalig einrichten für eigene Lernpfade (Version 0.81.0):** `supabase/migration-eigene-pfade.sql` ausführen (nach `migration-lernpfad.sql` und `migration-pfad-schritte.sql`, läuft auch über „Live deployen“, wiederholbar). Keine Function. Eltern legen auf `pfade.html` eigene Pfade aus Sets an, die sie sehen dürfen (Sets und Units wählen, Reihenfolge, Name; bis zu 20 je Familie); nur die eigene Familie sieht sie. Zentrale Pfade des Betreibers sehen alle und können als Vorlage kopiert werden. Beim Start eines Pfads bei einer Person werden dessen Sets automatisch zugewiesen. Ein Pfad, der bei jemandem läuft, lässt sich ändern (gilt sofort, der Lernstand der Wörter bleibt), aber erst löschen, wenn er überall beendet ist. Verschwindet ein Set aus der Sicht der Person, wartet der Pfad an dieser Unit. Der Tarif begrenzt auch eigene Pfade (Gratis: die ersten 2 Units). Test: `supabase/tests/eigene-pfade.sql`.
 
 **Einmalig einrichten für F91a (Übersetzung der Sätze):** `supabase/migration-satz-uebersetzung.sql` ausführen (läuft auch über „Live deployen“) und die Funktionen neu deployen: `supabase functions deploy vokabeln-foto vokabeln-saetze vokabeln-set`. Danach auf der Seite Vokabeln mit „Sätze übersetzen“ die vorhandenen Sätze eines Sets übersetzen lassen und in der Vorschau prüfen.
 

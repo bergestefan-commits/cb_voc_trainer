@@ -527,6 +527,7 @@ const PARENT_NAV = [
   { id: "lernende", href: "admin.html", label: "Lernende", icon: "🧒" },
   { id: "sets", href: "sets.html", label: "Sets", icon: "📚" },
   { id: "vokabeln", href: "vokabeln.html", label: "Vokabeln", icon: "✏️" },
+  { id: "pfade", href: "pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "ranglisten", href: "ranglisten.html", label: "Ranglisten", icon: "🏆" },
   { id: "konto", href: "konto.html", label: "Konto", icon: "⚙️" }
 ];
@@ -1003,18 +1004,35 @@ const PATH_GOALS = {
   zertifikat: "Prüfung oder Zertifikat", niveau: "Niveau erreichen", umzug: "Auswandern und Umzug", familie: "Partner, Familie, Freunde",
   studium: "Studium und Austausch", medien: "Serien, Filme und Bücher", auffrischen: "Schulwissen auffrischen", hobby: "Hobby"
 };
-const pathGoalName = g => PATH_GOALS[g] || g;
+const pathGoalName = g => g ? (PATH_GOALS[g] || g) : "";
+// Kurzbeschreibung eines Pfads für Listen: "Reise und Urlaub · ES A1 · 8 Units" (Ziel und Niveau sind bei eigenen Pfaden freiwillig).
+function pathSummary(t){
+  if (!t) return "";
+  const n = pathSteps(t).length;
+  return [pathGoalName(t.goal), [t.lang ? String(t.lang).toUpperCase() : "", t.level || ""].filter(Boolean).join(" "), n + (n === 1 ? " Unit" : " Units")].filter(Boolean).join(" · ");
+}
+// Eigene Pfade einer Familie: Id = "e" + erste 4 Zeichen der Konto-Id (ohne Striche) + "-" + Zufall. Das Präfix prüft auch die Datenbank.
+const pathOwnPrefix = accountId => "e" + String(accountId || "").replace(/-/g, "").slice(0, 4).toLowerCase() + "-";
+const pathOwnId = (accountId, rnd) => pathOwnPrefix(accountId) + String(rnd == null ? Math.floor(Math.random() * 0xffffffff).toString(16) : rnd).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+const PATH_OWN_MAX = 20;                  // so viele eigene Pfade je Konto (auch in der Datenbank)
+// Sprachkürzel eines Pfads aus dem Set des ersten Schritts (decks.lang, z. B. "es-ES" -> "es"); null, wenn es keins gibt.
+function pathLangOf(steps, decks){
+  const d = (decks || []).find(x => steps && steps[0] && x.id === steps[0].deck);
+  const m = d && /^([a-z]{2})(?:-|$)/i.exec(d.lang || "");
+  return m ? m[1].toLowerCase() : null;
+}
 // Die Datei, die der Betreiber einliest: { id, title, lang, level, goal, steps: [{ deck, unit, typ? }] }.
 // deckIds: Ids der vorhandenen Sets (optional; ohne wird nur die Form geprüft). Rückgabe { ok, problem, value }.
-function pathTemplateCheck(t, deckIds){
+function pathTemplateCheck(t, deckIds, opts){
   const bad = problem => ({ ok: false, problem, value: null });
   if (!t || typeof t !== "object" || Array.isArray(t)) return bad("Das ist keine Pfad-Datei.");
   const id = String(t.id == null ? "" : t.id).trim(), title = String(t.title == null ? "" : t.title).trim();
+  const own = !!(opts && opts.own);   // eigener Pfad einer Familie: Niveau und Ziel sind freiwillig
   if (!/^[a-z0-9-]{1,40}$/.test(id)) return bad("Die Id darf nur a-z, 0-9 und - enthalten (höchstens 40 Zeichen).");
   if (!title || title.length > 60) return bad("Der Titel braucht 1 bis 60 Zeichen.");
   if (!/^[a-z]{2}$/.test(String(t.lang || ""))) return bad("Die Sprache ist ein Kürzel wie es, en, fr oder it.");
-  if (!WS_LEVELS.includes(t.level)) return bad("Das Niveau ist A1, A2, B1 oder B2.");
-  if (!PATH_GOALS[t.goal]) return bad("Unbekanntes Ziel „" + t.goal + "“.");
+  if (!(own && !t.level) && !WS_LEVELS.includes(t.level)) return bad("Das Niveau ist A1, A2, B1 oder B2.");
+  if (!(own && !t.goal) && !PATH_GOALS[t.goal]) return bad("Unbekanntes Ziel „" + t.goal + "“.");
   if (!Array.isArray(t.steps) || !t.steps.length) return bad("Der Pfad braucht mindestens einen Schritt.");
   if (t.steps.length > PATH_MAX_STEPS) return bad("Höchstens " + PATH_MAX_STEPS + " Schritte.");
   const known = deckIds ? new Set(deckIds) : null, steps = [], seen = new Set();
@@ -1027,7 +1045,7 @@ function pathTemplateCheck(t, deckIds){
     seen.add(deck + "|" + unit);
     steps.push({ deck, unit, typ });
   }
-  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level, goal: t.goal, steps } };
+  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps } };
 }
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).

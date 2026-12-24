@@ -18,6 +18,24 @@ async function loadUnitMeta(){
 const unitMetaOf = id => unitMeta.filter(r => r.deck_id === id);
 const unitSort = (a,b) => (parseFloat(a)||99) - (parseFloat(b)||99) || String(a).localeCompare(String(b));
 
+/* ---------- Lernpfade: Sets zuweisen ---------- */
+// Die Sets eines Pfads den Personen zuweisen (deck_access): Kinder immer; Erwachsene nur, wenn sie schon eine Auswahl haben
+// (ohne Auswahl sehen sie ohnehin alle Sets, eine Zuweisung würde die anderen verstecken). persons: [{id, isAdult}]. Rückgabe: Fehler oder null.
+async function assignPathDecks(persons, deckIds){
+  if (!persons.length || !deckIds.length) return null;
+  const cur = await sb.from("deck_access").select("user_id,deck_id").in("user_id", persons.map(p => p.id));
+  if (cur.error) return cur.error;
+  const rows = [];
+  for (const p of persons) {
+    const mine = cur.data.filter(a => a.user_id === p.id);
+    if (p.isAdult && !mine.length) continue;
+    for (const d of deckIds) if (!mine.some(a => a.deck_id === d)) rows.push({ user_id: p.id, deck_id: d });
+  }
+  if (!rows.length) return null;
+  const { error } = await sb.from("deck_access").upsert(rows, { onConflict: "user_id,deck_id", ignoreDuplicates: true });
+  return error || null;
+}
+
 /* ---------- Haken (Standard: nichts tun) ---------- */
 function decksLoaded(){}            // nach loadDecks()
 function deckLoadError(msg){ alertMsg("Konnte nicht geladen werden: " + msg); }

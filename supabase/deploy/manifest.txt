@@ -35,3 +35,4 @@ migration-satz-uebersetzung.sql
 migration-unit-namen.sql
 migration-lernpfad.sql
 migration-pfad-schritte.sql
+migration-eigene-pfade.sql

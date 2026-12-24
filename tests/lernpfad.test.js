@@ -8,7 +8,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ pathTemplateCheck, pathSteps, pathProgress, pathCap, pathDaysLeft, pathPerDay, pathReach, pathBlockedText, pathReachText, pathCardState,
+const R = vm.runInContext(`({ pathOwnPrefix, pathOwnId, pathLangOf, pathSummary, PATH_OWN_MAX, pathGoalName, pathTemplateCheck, pathSteps, pathProgress, pathCap, pathDaysLeft, pathPerDay, pathReach, pathBlockedText, pathReachText, pathCardState,
   PATH_UNLOCK, PATH_ERR, PATH_GOALS, PATH_TEMPO, PATH_PER_DAY_MIN, PATH_PER_DAY_MAX, PATH_BACKLOG })`, ctx);
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const good = () => ({ id: "es-a1-reise", title: "Spanisch für die Reise", lang: "es", level: "A1", goal: "reise", steps: [{ deck: "d1", unit: "1" }, { deck: "d1", unit: "2" }] });
@@ -113,4 +113,35 @@ test("Fortschritt nutzt die Teile, sonst wie vorher", () => {
   same(R2.pathProgress([{ total: 10, ok: 10, stage: "dictate" }, { total: 10, ok: 0, stage: "words" }]), { done: 0, open: 1, finished: false });
   same(R2.pathProgress([{ total: 10, ok: 10, stage: "done" }, { total: 10, ok: 0, stage: "words" }]), { done: 1, open: 2, finished: false });
   same(R2.pathProgress([{ total: 10, ok: 10, stage: "done" }, { total: 10, ok: 10, stage: "done" }]), { done: 2, open: 2, finished: true });
+});
+
+/* ---------- Eigene Pfade der Eltern ---------- */
+test("eigene Pfade: Id-Präfix aus dem Konto, Sprache aus dem Set des ersten Schritts", () => {
+  assert.equal(R.pathOwnPrefix("ABCD1234-0000-0000-0000-000000000000"), "eabcd-");
+  assert.match(R.pathOwnId("abcd1234-0000-0000-0000-000000000000"), /^eabcd-[a-z0-9]{1,12}$/);
+  assert.equal(R.pathOwnId("abcd1234-0000", "XY z!9"), "eabcd-xyz9");
+  const decks = [{ id: "a", lang: "es-ES" }, { id: "b", lang: "en-GB" }, { id: "c", lang: "fr" }];
+  assert.equal(R.pathLangOf([{ deck: "b" }, { deck: "a" }], decks), "en");
+  assert.equal(R.pathLangOf([{ deck: "c" }], decks), "fr");
+  assert.equal(R.pathLangOf([{ deck: "zz" }], decks), null);
+  assert.equal(R.pathLangOf([], decks), null);
+});
+test("eigene Pfade: Niveau und Ziel sind freiwillig, zentrale Pfade brauchen sie", () => {
+  const t = { id: "eabcd-x1", title: "Schule", lang: "es", steps: [{ deck: "d1", unit: "1" }] };
+  assert.equal(R.pathTemplateCheck(t, ["d1"]).ok, false);                       // zentral: Niveau fehlt
+  const own = R.pathTemplateCheck(t, ["d1"], { own: true });
+  assert.equal(own.ok, true); assert.equal(own.value.level, null); assert.equal(own.value.goal, null);
+  assert.equal(R.pathTemplateCheck({ ...t, level: "C9" }, ["d1"], { own: true }).ok, false);   // wenn angegeben, dann gültig
+  assert.equal(R.pathTemplateCheck({ ...t, goal: "quatsch" }, ["d1"], { own: true }).ok, false);
+  assert.equal(R.pathTemplateCheck({ ...t, level: "A2", goal: "schule" }, ["d1"], { own: true }).ok, true);
+});
+test("Kurzbeschreibung eines Pfads mit und ohne Ziel und Niveau", () => {
+  assert.equal(R.pathSummary({ goal: "reise", lang: "es", level: "A1", steps: [{ deck: "d", unit: "1" }, { deck: "d", unit: "2" }] }), "Reise und Urlaub · ES A1 · 2 Units");
+  assert.equal(R.pathSummary({ goal: null, lang: "es", level: null, steps: [{ deck: "d", unit: "1" }] }), "ES · 1 Unit");
+  assert.equal(R.pathGoalName(null), "");
+  assert.equal(R.PATH_OWN_MAX, 20);
+});
+test("die Datenbank erzwingt dieselbe Höchstzahl eigener Pfade wie rules.js", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migration-eigene-pfade.sql"), "utf8");
+  assert.ok(sql.includes(">= " + R.PATH_OWN_MAX), "20 eigene Pfade je Konto");
 });
