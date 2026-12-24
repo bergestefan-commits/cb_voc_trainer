@@ -55,7 +55,7 @@ function renderRewards(){
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
-  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter frei oder deine schwierigen Wörter, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle oder bei deinen schwierigen Wörtern, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
   if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
@@ -202,7 +202,7 @@ function helpHtml(inOverlay){
       "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
       "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
       "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
-      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Frei üben“ oder „Meine schwierigen Wörter“.</li></ul>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“ oder im „Satz-Puzzle“.</li></ul>" +
       "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
     sec("joker", JOKER_ICON, "Schilde (Joker)",
       "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
@@ -316,8 +316,6 @@ function renderHome(){
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
   const free = freePool().length;
-  $("startFree").disabled = !free;
-  $("freeHint").hidden = none || !chosenWords.length || !!free;   // Wörter da, aber noch keins eingeführt
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
   const dictOk = canSpeak && free >= DICT_MIN_WORDS;
   $("startDict").disabled = !dictOk;

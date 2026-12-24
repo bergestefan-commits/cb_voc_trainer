@@ -3,7 +3,7 @@
 // Bugfix = Fehlerbehebung oder kleine Korrektur. Bei jeder Änderung an App-Dateien hochzählen (dabei rechts davon auf 0 zurücksetzen):
 // der Cache-Name in sw.js leitet sich daraus ab.
 // Klassisches Skript, ohne Abhängigkeiten (läuft auch im Service Worker per importScripts).
-var APP_VERSION = "0.78.1";
+var APP_VERSION = "0.79.0";
 
 (function versionFooter(){
   if (typeof document === "undefined") return;

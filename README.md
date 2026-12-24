@@ -206,8 +206,8 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
 - In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
-  **Neue Wörter lernen** (10 pro Runde; pro Tag standardmäßig ohne Limit, in `admin.html` pro Kind und Set unter „Neue pro Tag“ begrenzbar) und **Frei üben** (Schreiben). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
-  Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
+  **Neue Wörter lernen** (10 pro Runde; pro Tag standardmäßig ohne Limit, in `admin.html` pro Kind und Set unter „Neue pro Tag“ begrenzbar). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
+  Die Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle) verändern die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert. „Frei üben“ gibt es seit 0.79.0 nicht mehr.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` in `js/shared/rules.js`.
 
@@ -231,13 +231,13 @@ Belohnungen gibt es auf drei Ebenen:
 | **Set** | Punkte, Fortschrittsbalken „x von y Wörtern sicher“, Set-Abzeichen |
 | **Gesamt** | Tagesserie, Level, übergreifende Abzeichen, Rangliste |
 
-- **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht beim freien Üben):
+- **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht bei den Übungsrunden):
   Erkennen richtig +10; Schreiben richtig +15, fast richtig +7. Punkte werden pro Set gesammelt.
   Dazu +50 Bonus für die Tagesaufgabe. Gesamtpunkte = alle Sets + Boni.
 - **Tagesaufgabe** (Flamme mit Zahl), einer von drei Wegen:
   **(a)** mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“, davon 5 beim Schreiben (die 5 entfallen, wenn nichts zum Schreiben fällig ist);
   **(b)** nach einer solchen Runde ist nichts mehr fällig und es gibt heute keine neuen Wörter mehr (Tageslimit erreicht oder keine übrig);
-  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten beim freien Üben.
+  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten in den Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle).
   Die Startseite zeigt immer den Weg, der gerade am nächsten liegt. Ist heute noch offen, zählt die Serie bis gestern.
 - **Serien-Joker** (🛡️ neben der Flamme): Für jedes neue Level gibt es einen Joker, höchstens 3; am Einführungstag bekommt jedes Kind einen.
   Verpasst ein Kind Tage, überbrücken Joker die Lücke automatisch, wenn sie für alle verpassten Tage reichen. Die Serie läuft dann weiter, wird durch die Joker-Tage aber nicht länger.

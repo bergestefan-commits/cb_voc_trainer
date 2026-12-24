@@ -15,7 +15,6 @@ const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
 const NEW_ROUND = 10;             // höchstens so viele neue Wörter pro Runde (danach einfach weitermachen)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
-const FREE_ROUND = 10;
 const DICT_ROUND = 10;            // Hör-Diktat (F51): Wörter pro Runde
 const DICT_MIN_WORDS = 5;         // … und so viele eingeführte Wörter braucht der Start
 const HARD_ROUND = 10;            // höchstens so viele Wörter in "Meine schwierigen Wörter" (F08)
@@ -68,8 +67,8 @@ function newLeftOf(limit, introducedToday){ return Math.max(0, newLimitOf(limit)
 function newRoundSize(left, available){ return Math.max(0, Math.min(left, available, NEW_ROUND)); }
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
-// Übungsrunden ohne Wirkung auf Stufen und Punkte: "free" (Frei üben) und "hard" (schwierige Wörter).
-const PRACTICE_KINDS = ["free", "hard", "dictate", "puzzle"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+// Übungsrunden ohne Wirkung auf Stufen: "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -192,14 +191,14 @@ const DAY_WINDOW_PAST = 60;
 const DAY_BONUS = 50;                        // Tagesaufgabe geschafft (steht in practice_days.points)
 const DAY_MIN_WORDS = 10;                    // Weg (a): so viele gewertete Antworten an einem Tag …
 const DAY_MIN_RECALL = 5;                    // … davon so viele beim Schreiben (entfällt, wenn nichts zum Schreiben fällig ist)
-const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten beim freien Üben, wenn sonst nichts zu tun ist
+const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten in Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle), wenn sonst nichts zu tun ist
 const JOKER_MAX = 3;                         // Höchstbestand an Serien-Jokern
 const JOKER_START_DATE = "2026-12-06";       // Einführungstag der Joker (= Deploy). Davor wird nichts überbrückt.
 const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
 const LEVEL_BADGES = [5, 10, 20];             // Level mit eigenem Abzeichen (F33)
 const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
 // Punkte einer Runde für die Ergebnisseite: Wortpunkte (Summe über die ersten Versuche, also genau der
-// Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
+// Zuwachs in deck_days; schwierige Wörter geben keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
 // in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
 function roundSummary(kind, results, dayDone){
   const words = POINT_PRACTICE.includes(kind) ? results.reduce((a, r) => a + (r.pts || 0), 0)
@@ -260,7 +259,7 @@ function situationOf(perDeck){
 
 /* ---------- Tagesaufgabe (drei Wege) ---------- */
 // d = Tageszähler { words, recallWords, freeWords }: gewertete Antworten, davon beim Schreiben,
-//     und Antworten beim freien Üben (alles an diesem Tag).
+//     und Antworten in Übungsrunden (alles an diesem Tag).
 // s = Lage in den sichtbaren Sets (situationOf) { recallDueSelected, anyDue, newAvailable, dueCount, newCount, … }:
 //     Schreiben-Karte in gewählten Units fällig? irgendeine Karte fällig (alle Units)? neue Wörter verfügbar
 //     (Tageslimit nicht erreicht und in den gewählten Units noch welche)? dazu die Anzahlen für die Anzeige.
@@ -277,7 +276,7 @@ function dayTaskByPractice(d, s){
 function nothingLeft(s){ return !s.anyDue && !s.newAvailable; }
 // Am Ende einer Runde: welcher Weg ist erfüllt? "a", "b", "c" oder null.
 // (b) Alles erledigt: gewertete Runde mit mindestens einer Antwort, danach nichts mehr zu tun.
-// (c) Nichts zu tun: Übungsrunde (Frei üben oder schwierige Wörter), nichts mehr zu tun,
+// (c) Nichts zu tun: Übungsrunde (schwierige Wörter, Hör-Diktat, Satz-Puzzle), nichts mehr zu tun,
 //     heute ≥ 10 Antworten in Übungsrunden.
 function dayTaskAfterRound(kind, answered, d, s){
   if (dayTaskByPractice(d, s)) return "a";
