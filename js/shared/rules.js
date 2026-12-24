@@ -1074,7 +1074,7 @@ function topicsFromTitle(title){
 //   units: [{ deck, unit, lang ("es"), level, topics: [...], words, rank }]  (rank = Reihenfolge im Buch: Set, dann Unit)
 // Rückgabe { steps: [{deck, unit, typ}], wanted: [Themen-Ids], covered: [...], missing: [...], untagged: Anzahl Units ohne Angaben, pool: Anzahl passender Units }.
 // Verfahren: Für jedes Thema des Ziels (wichtigstes zuerst) die beste noch freie Unit mit passendem Niveau nehmen, danach mit weiteren Units
-// auffüllen, die mindestens ein Thema des Ziels haben. Sortiert wird nach dem wichtigsten Thema der Unit, dann nach Buchreihenfolge.
+// auffüllen, die mindestens ein Thema des Ziels haben. Sortiert wird nach Set (das Set mit der wichtigsten Unit zuerst), darin bleibt die Reihenfolge des Sets.
 function pathSuggest(o){
   const size = Math.max(1, Math.min(PATH_MAX_STEPS, Math.floor(Number(o && o.size) || 8)));
   const all = PATH_GOAL_TOPICS[o && o.goal] || [], wanted = all.slice(0, size);   // wanted = Themen, die der Umfang abdecken soll; all dient der Rangfolge beim Auffüllen
@@ -1095,7 +1095,9 @@ function pathSuggest(o){
   }
   const rest = pool.filter(u => !chosen.has(key(u)) && prio(u) < Infinity).sort((a, b) => prio(a) - prio(b) || (a.rank || 0) - (b.rank || 0));
   for (const u of rest) { if (chosen.size >= size) break; chosen.set(key(u), u); }
-  const picked = [...chosen.values()].sort((a, b) => prio(a) - prio(b) || (a.rank || 0) - (b.rank || 0));
+  // Reihenfolge: Units eines Sets bleiben in der Reihenfolge des Sets (sie bauen aufeinander auf); die Sets selbst stehen nach ihrer wichtigsten Unit
+  const deckPrio = {}; for (const u of chosen.values()) deckPrio[u.deck] = Math.min(deckPrio[u.deck] === undefined ? Infinity : deckPrio[u.deck], prio(u));
+  const picked = [...chosen.values()].sort((a, b) => deckPrio[a.deck] - deckPrio[b.deck] || (a.deck < b.deck ? -1 : a.deck > b.deck ? 1 : 0) || (a.rank || 0) - (b.rank || 0));
   const covered = wanted.filter(t => picked.some(u => u.topics.includes(t)));
   return { steps: picked.map(u => ({ deck: u.deck, unit: u.unit, typ: "vokabeln" })), wanted, covered, missing: wanted.filter(t => !covered.includes(t)), untagged, pool: pool.length };
 }

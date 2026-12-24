@@ -226,7 +226,7 @@ test("F107: Themen aus dem Unit-Namen raten", () => {
 test("F107: Vorschlag deckt die Ziel-Themen in ihrer Reihenfolge ab", () => {
   const units = [U("1", ["begruessung"]), U("2", ["vorstellen"]), U("3", ["zahlen"]), U("4", ["essen", "restaurant"]), U("5", ["unterwegs"]), U("6", ["hotel"]), U("7", ["einkaufen", "zeit"]), U("8", ["orientierung", "notfall"])];
   const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
-  same(r.steps.map(s => s.unit), ["1", "2", "4", "5", "6", "3", "8", "7"]);   // Reise: Begrüßen, Vorstellen, Essen, Unterwegs, Hotel, Zahlen, Orientierung, Einkaufen
+  same(r.steps.map(s => s.unit), ["1", "2", "3", "4", "5", "6", "7", "8"]);   // alle aus einem Set: dessen Reihenfolge bleibt (die Units bauen aufeinander auf)
   same(r.missing, []);
   assert.equal(r.untagged, 0);
   assert.ok(r.steps.every(s => s.typ === "vokabeln" && s.deck === "d"));
@@ -268,4 +268,14 @@ test("F107: SQL und Rules nennen dieselben Grenzen", () => {
   assert.ok(sql.includes("<= " + R4.UNIT_TOPICS_MAX));
   for (const l of ["A1", "A2", "B1", "B2"]) assert.ok(sql.includes("'" + l + "'"));
   assert.ok(fs.readFileSync(path.join(__dirname, "..", "supabase", "deploy", "manifest.txt"), "utf8").trim().split("\n").includes("migration-unit-themen.sql"));
+});
+
+test("F107: Units eines Sets behalten die Reihenfolge des Sets, Sets stehen nach ihrer wichtigsten Unit", () => {
+  const units = [
+    { ...U("1", ["hotel"]), deck: "a", rank: 1 }, { ...U("2", ["begruessung"]), deck: "a", rank: 2 }, { ...U("3", ["essen"]), deck: "a", rank: 3 },
+    { ...U("1", ["unterwegs"]), deck: "b", rank: 11 }, { ...U("2", ["zahlen"]), deck: "b", rank: 12 }
+  ];
+  const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
+  // a enthält "begruessung" (wichtigstes Thema der Reise) und steht deshalb vor b; innerhalb jedes Sets gilt die Set-Reihenfolge
+  assert.equal(JSON.stringify(r.steps.map(s => s.deck + s.unit)), JSON.stringify(["a1", "a2", "a3", "b1", "b2"]));
 });

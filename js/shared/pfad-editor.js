@@ -164,7 +164,8 @@ function peOpen(o){
       list.append(li);
     });
   }
-  function paintAll(){ paintSteps(); paintSets(); }
+  let syncSugLang = () => {};
+  function paintAll(){ paintSteps(); paintSets(); syncSugLang(); }
   setSel.onchange = paintUnits;
   addBtn.onclick = () => { if (setSel.value && unitSel.value && steps.length < PATH_MAX_STEPS) { steps.push({ deck: setSel.value, unit: unitSel.value, typ: "vokabeln" }); msg.textContent = ""; paintAll(); } };
   allBtn.onclick = () => {
@@ -173,9 +174,14 @@ function peOpen(o){
     msg.textContent = ""; paintAll();
   };
   const sugUnits = peSuggestUnits(data);
+  // Sprachen mit Units, die Themen und Niveau haben, stehen vorn; vorgewählt wird die Sprache des Pfads (Sets im Editor, sonst die des Pfads), sonst die erste davon
   const langs = [...new Set(sugUnits.map(u => u.lang).filter(Boolean))];
-  for (const l of langs) { const d = data.decks.find(x => pathLangOf([{ deck: x.id }], data.decks) === l); sugLang.add(new Option(d && d.lang_name ? d.lang_name : l.toUpperCase(), l)); }
-  sugLang.value = (o.tpl && o.tpl.lang && langs.includes(o.tpl.lang)) ? o.tpl.lang : (langs[0] || "");
+  const tagged = new Set(sugUnits.filter(unitTagged).map(u => u.lang));
+  langs.sort((a, b) => (tagged.has(b) ? 1 : 0) - (tagged.has(a) ? 1 : 0));
+  for (const l of langs) { const d = data.decks.find(x => pathLangOf([{ deck: x.id }], data.decks) === l); sugLang.add(new Option((d && d.lang_name ? d.lang_name : l.toUpperCase()) + (tagged.has(l) ? "" : " (noch keine Themen)"), l)); }
+  const pathLang = () => (steps.length && pathLangOf(steps, data.decks)) || (o.tpl && o.tpl.lang) || "";
+  syncSugLang = () => { const l = pathLang(); if (l && langs.includes(l)) sugLang.value = l; };
+  sugLang.value = langs[0] || ""; syncSugLang();
   let sugArmed = false;
   sugBtn.onclick = () => {
     if (!goal.value) { sugMsg.textContent = "Wähle oben zuerst ein Ziel."; return; }
