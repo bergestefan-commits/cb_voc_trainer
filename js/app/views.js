@@ -55,7 +55,7 @@ function renderRewards(){
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
-  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle oder bei deinen schwierigen Wörtern, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle, bei deinen schwierigen Wörtern oder bei „Wörter vorziehen“, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
   if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
@@ -178,6 +178,9 @@ function helpHtml(inOverlay){
       "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +
       "<p>Kannst du ein Wort schon schreiben, schreibst du es. Sonst wählst du die richtige Antwort aus.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Hast du ein Wort gelernt, ist es nicht mehr schwierig.</p>"),
+    sec("ahead", "⏩", "Wörter vorziehen",
+      "<p>Ist heute nichts fällig und kannst du weder schwierige Wörter noch Hör-Diktat oder Satz-Puzzle üben, erscheint „Wörter vorziehen“. Du übst Wörter, die bald wieder dran wären.</p>" +
+      "<p>Das ist nur zum Üben: Deine Stufen und Termine ändern sich nicht und es gibt keine Punkte. Hast du " + FREE_MIN_WORDS + " Wörter geübt, ist die Tagesaufgabe geschafft. Mehr als ein Mal am Tag bringt das nichts extra.</p>"),
     sec("dict", "🔊", "Hör-Diktat",
       "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
       "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
@@ -202,7 +205,7 @@ function helpHtml(inOverlay){
       "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
       "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
       "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
-      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“ oder im „Satz-Puzzle“.</li></ul>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“, im „Satz-Puzzle“ oder bei „Wörter vorziehen“.</li></ul>" +
       "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
     sec("joker", JOKER_ICON, "Schilde (Joker)",
       "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
@@ -337,6 +340,12 @@ function renderHome(){
     : (hard === 1 ? "1 Wort mit Fehlern" : hard + " Wörter mit Fehlern") +
       (hard > HARD_ROUND ? ", du übst die " + HARD_ROUND + " schwierigsten" : "") + ". Das verändert deine Stufen nicht.";
   const left = newLeft(), fresh = newPool().length;
+  // Ersatzrunde für die Flamme: nur, wenn sonst nichts fällig, nichts Neues da und weder Schwierige Wörter noch Diktat noch Puzzle gehen
+  const ahead = aheadCards().length;
+  const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, pool: ahead });
+  $("aheadFree").hidden = !offer;
+  $("aheadNote").textContent = "Heute ist nichts fällig. Du übst Wörter, die bald wieder dran wären (" + Math.min(ahead, AHEAD_ROUND) + " pro Runde). " +
+    "Deine Stufen und Termine ändern sich nicht, Punkte gibt es nicht. Dafür hältst du deine Flamme.";
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
     : left === Infinity ? "Noch " + fresh + (fresh === 1 ? " neues Wort" : " neue Wörter") + " · " + Math.min(fresh, NEW_ROUND) + " pro Runde"

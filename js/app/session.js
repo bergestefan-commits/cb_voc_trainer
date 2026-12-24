@@ -21,6 +21,7 @@ function pickRound(kind, dir, path){
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
   if (kind === "dictate") return dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
@@ -35,13 +36,14 @@ for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
 };
 $("startNew").onclick = () => start("new");
 $("startHard").onclick = () => start("hard");
+$("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
@@ -244,6 +246,7 @@ function finish(){
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
      S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
+     S.kind === "ahead" ? "<br>Vorgezogene Wörter ändern deine Stufen und Termine nicht und geben keine Punkte. Heute hältst du so deine Flamme." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).

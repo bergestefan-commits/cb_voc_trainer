@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  hardWordsOf, hardCardsOf, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
+  hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
@@ -1008,4 +1008,32 @@ test("F11 unitNameProblem", () => {
   assert.equal(R.unitNameProblem("  "), "Das Feld ist leer.");
   assert.equal(R.unitNameProblem("x".repeat(41)).startsWith("Höchstens"), true);
   assert.equal(R.unitNameProblem("Greenwich"), null);
+});
+
+/* ---------- Ersatzrunde: Wörter vorziehen ---------- */
+const AH = (id, o = {}) => ({ w: { id }, unit: o.unit || "1", rgBox: 3, rcBox: 0, rgDay: 100, rcDay: -Infinity, rcOpen: false, ...o });
+test("vorziehen: nur Karten, die noch nicht fällig sind, früheste zuerst, höchstens AHEAD_ROUND", () => {
+  const e = [AH("a", { rgDay: 105 }), AH("b", { rgDay: 101 }), AH("c", { rgDay: 99 }), AH("d", { rgDay: 103 })];
+  same(R.aheadCardsOf(e, null, 100).map(c => c.w.id), ["b", "d", "a"]);   // c ist schon fällig
+  const many = Array.from({ length: 30 }, (_, i) => AH("w" + i, { rgDay: 101 + i }));
+  assert.equal(R.aheadCardsOf(many, null, 100).length, R.AHEAD_ROUND);
+});
+test("vorziehen: Schreiben, sobald freigeschaltet; Stufe 6 beim Erkennen und neue Wörter nie; abgewählte Units nicht", () => {
+  const e = [AH("r", { rcOpen: true, rcBox: 2, rcDay: 110 }), AH("l", { rgBox: 6, rgDay: 500 }), AH("n", { rgBox: 0 }), AH("x", { unit: "2", rgDay: 102 })];
+  const out = R.aheadCardsOf(e, new Set(["2"]), 100);
+  same(out.map(c => c.w.id + ":" + c.dir), ["r:recall"]);
+});
+test("vorziehen: angeboten nur, wenn sonst nichts zum Halten der Flamme bleibt", () => {
+  const base = { dueAny: false, fresh: false, hard: 0, dictOk: false, puzzleOk: false, pool: 3 };
+  assert.equal(R.aheadOffered(base), true);
+  for (const k of ["dueAny", "fresh", "dictOk", "puzzleOk"]) assert.equal(R.aheadOffered({ ...base, [k]: true }), false);
+  assert.equal(R.aheadOffered({ ...base, hard: 2 }), false);
+  assert.equal(R.aheadOffered({ ...base, pool: 0 }), false);
+  assert.equal(R.aheadOffered({ ...base, noUnits: true }), false);
+});
+test("vorziehen ist eine Übungsrunde: zählt für Weg (c), nie für (b), keine Punkte", () => {
+  assert.equal(R.isPractice("ahead"), true);
+  assert.equal(R.dayTaskAfterRound("ahead", 10, { words: 0, recallWords: 0, freeWords: 10 }, { anyDue: false, newAvailable: false }), "c");
+  assert.equal(R.dayTaskAfterRound("ahead", 9, { words: 0, recallWords: 0, freeWords: 9 }, { anyDue: false, newAvailable: false }), null);
+  assert.equal(R.roundSummary("ahead", [{ dir: "recall", res: "ok" }], true).words, 0);
 });

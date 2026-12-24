@@ -237,7 +237,7 @@ Belohnungen gibt es auf drei Ebenen:
 - **Tagesaufgabe** (Flamme mit Zahl), einer von drei Wegen:
   **(a)** mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“, davon 5 beim Schreiben (die 5 entfallen, wenn nichts zum Schreiben fällig ist);
   **(b)** nach einer solchen Runde ist nichts mehr fällig und es gibt heute keine neuen Wörter mehr (Tageslimit erreicht oder keine übrig);
-  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten in den Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle).
+  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten in den Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle, notfalls „Wörter vorziehen“).
   Die Startseite zeigt immer den Weg, der gerade am nächsten liegt. Ist heute noch offen, zählt die Serie bis gestern.
 - **Serien-Joker** (🛡️ neben der Flamme): Für jedes neue Level gibt es einen Joker, höchstens 3; am Einführungstag bekommt jedes Kind einen.
   Verpasst ein Kind Tage, überbrücken Joker die Lücke automatisch, wenn sie für alle verpassten Tage reichen. Die Serie läuft dann weiter, wird durch die Joker-Tage aber nicht länger.

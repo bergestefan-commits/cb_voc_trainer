@@ -82,6 +82,12 @@ function hardEntries(list){
       wrong: (g.wrong_count || 0) + (c.wrong_count || 0), right: (g.right_count || 0) + (c.right_count || 0) };
   });
 }
+// Ersatzrunde (aheadCardsOf in rules.js): Wörter der gewählten Units mit Terminen für die Sortierung.
+function aheadEntries(){
+  return words().map(w => ({ w, unit: unitKey(w), rgBox: boxOf(w, "recognize"), rcBox: boxOf(w, "recall"), rcOpen: recallOpen(w),
+    rgDay: dueDayOf(row(w, "recognize")), rcDay: dueDayOf(row(w, "recall")) }));
+}
+function aheadCards(){ return aheadCardsOf(aheadEntries(), unitsOff, dayNum(Date.now())); }
 function hardCount(){ return hardWordsOf(hardEntries(), unitsOff).length; }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){

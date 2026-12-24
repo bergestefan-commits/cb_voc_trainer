@@ -67,8 +67,8 @@ function newLeftOf(limit, introducedToday){ return Math.max(0, newLimitOf(limit)
 function newRoundSize(left, available){ return Math.max(0, Math.min(left, available, NEW_ROUND)); }
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
-// Übungsrunden ohne Wirkung auf Stufen: "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+// Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -90,6 +90,25 @@ function hardCardsOf(entries, off){
   return hardWordsOf(entries, off).slice(0, HARD_ROUND)
     .map(e => ({ w: e.w, dir: e.rg >= RECALL_FROM ? "recall" : "recognize" }));
 }
+
+/* ---------- Ersatzrunde für die Flamme: bald fällige Wörter vorziehen ---------- */
+// Ist heute nichts fällig und gibt es nichts Neues, hielt ein Kind die Flamme über schwierige Wörter, Hör-Diktat oder Satz-Puzzle.
+// Bietet das Set davon nichts, gibt es die Runde "ahead": bald fällige Wörter noch einmal üben. Reine Übung: keine Stufen,
+// keine Termine, keine Punkte (kein Punkte-Sammeln), sie zählt nur für Weg (c) wie die anderen Übungsrunden.
+const AHEAD_ROUND = 10;
+// entries: {w, unit, rgBox, rcBox, rgDay, rcDay, rcOpen} (Tage = dueDayOf). Schreiben, sobald freigeschaltet, sonst Erkennen.
+// Nur Karten, die noch nicht fällig sind (today = dayNum); die am frühesten fälligen zuerst.
+function aheadCardsOf(entries, off, today){
+  const out = [];
+  for (const e of entries) {
+    if (off && off.has(e.unit)) continue;
+    if (e.rcOpen && e.rcBox >= 1) { if (e.rcDay > today) out.push({ w: e.w, dir: "recall", day: e.rcDay }); }
+    else if (e.rgBox >= 1 && e.rgBox < LEARNED && e.rgDay > today) out.push({ w: e.w, dir: "recognize", day: e.rgDay });
+  }
+  return out.sort((a, b) => a.day - b.day).slice(0, AHEAD_ROUND).map(c => ({ w: c.w, dir: c.dir }));
+}
+// Wird die Ersatzrunde angeboten? Nur, wenn nichts anderes zum Halten der Flamme bleibt.
+function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && o.pool > 0; }
 
 /* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
 const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
