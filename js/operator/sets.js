@@ -37,6 +37,12 @@ $("pathSave").onclick = async () => {
   const msg = $("pathMsg");
   let raw = $("pathJson").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   let obj; try { obj = JSON.parse(raw); } catch (e) { msg.textContent = "Das ist kein gültiges JSON."; return; }
+  // Statt der Set-Id darf der genaue Name des Sets stehen (ohne Groß-/Kleinschreibung), wenn er eindeutig ist.
+  if (obj && Array.isArray(obj.steps)) for (const st of obj.steps) {
+    if (!st || typeof st.deck !== "string" || decks.some(d => d.id === st.deck)) continue;
+    const hit = decks.filter(d => d.name.trim().toLowerCase() === st.deck.trim().toLowerCase());
+    if (hit.length === 1) st.deck = hit[0].id;
+  }
   const r = pathTemplateCheck(obj, decks.map(d => d.id));
   if (!r.ok) { msg.textContent = r.problem; return; }
   const t = r.value, shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
