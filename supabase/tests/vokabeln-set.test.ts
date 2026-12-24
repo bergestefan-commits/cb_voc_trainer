@@ -118,6 +118,20 @@ Deno.test("F108: mit Themen im Brief läuft der Aufruf als path_gaps, Prompt nen
   if (calls[0].system.includes("unsinn = ")) throw new Error("unbekanntes Thema im Prompt");
   eq(r.body.draft.units[0].topics.join(","), "hotel,essen,zeit,wetter", "doppelte und unbekannte Themen raus, höchstens 4");
 });
+Deno.test("F109: weitere Teile eines Sets: schon vorhandene Wörter und Units stehen im Prompt, Eingaben werden begrenzt", async () => {
+  reset();
+  reply.text = JSON.stringify({ name: "Reise", units: [{ name: "Notfall", topics: ["notfall"], words: [w("la ayuda")] }] });
+  const many = Array.from({ length: 300 }, (_, i) => "palabra" + i);
+  const r = await call("op", { mode: "entwurf", brief: { ...brief, gap_topics: ["notfall"], avoid_words: ["la habitación", "la cama", "la cama", 5, "", ...many], avoid_units: ["Hotel", "Essen", 7] } });
+  eq(r.status, 200, "Status");
+  const sys = calls[0].system as string;
+  if (!sys.includes("la habitación; la cama; palabra0")) throw new Error("vorhandene Wörter fehlen im Prompt");
+  if (sys.includes("palabra199") || !sys.includes("palabra197")) throw new Error("Liste ist nicht auf 200 begrenzt");
+  if (!sys.includes("Hotel; Essen")) throw new Error("vergebene Units fehlen");
+  reset();
+  await call("op", { mode: "entwurf", brief: { ...brief, gap_topics: ["notfall"] } });
+  if ((calls[0].system as string).includes("weiterer Teil")) throw new Error("ohne Liste kein Hinweis auf einen weiteren Teil");
+});
 Deno.test("F108: Schema verlangt Themen je Unit aus der festen Liste", async () => {
   reset(); reply.text = JSON.stringify(draft);
   await call("op", { mode: "entwurf", brief });

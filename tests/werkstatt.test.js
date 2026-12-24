@@ -120,12 +120,12 @@ test("F91a: Übersetzung des Satzes: Warnung ohne, Fehler bei zu lang, wsRows ni
 });
 
 // F108: Lücken im Lernpfad per KI-Entwurf füllen (Set-Werkstatt, nur Betreiber)
-const G = vm.runInContext("({ wsGapPrefill, wsGapTopics, wsUnitRows, wsBrief, PATH_TOPICS, featureLabel, AI_OPERATOR_FEATURES, FEATURES })", ctx);
+const G = vm.runInContext("({ wsGapPlan, wsPartBrief, wsPlanText, wsCostCents, wsCheck, wsRows, WS_MAX_WORDS, wsGapPrefill, wsGapTopics, wsUnitRows, wsBrief, PATH_TOPICS, featureLabel, AI_OPERATOR_FEATURES, FEATURES })", ctx);
 test("F108: Vorbelegung aus fehlenden Themen", () => {
   const f = J(G.wsGapPrefill({ missing: ["hotel", "notfall", "gibt-es-nicht", "hotel"], lang: "es", level: "A1", audience: "kinder" }));
   assert.deepEqual(f.gap_topics, ["hotel", "notfall"]);
   assert.equal(f.lang, "es-ES"); assert.equal(f.level, "A1"); assert.equal(f.audience, "kinder");
-  assert.equal(f.units, 2); assert.equal(f.words, 20);
+  assert.equal(f.units, 2); assert.equal(f.words, 40);   // 20 Wörter je Unit, ein Teil
   assert.match(f.topic, /^Lücken im Pfad: Hotel und Unterkunft, Notfall/);
   assert.ok(f.topic.length <= 60, "wie die Datenbank (decks_topic_len)");
   assert.match(f.notes, /genau eines dieser Themen/);
@@ -137,12 +137,13 @@ test("F108: Vorbelegung aus fehlenden Themen", () => {
 test("F108: Grenzen bei vielen Themen", () => {
   const all = Object.keys(G.PATH_TOPICS);
   const f = G.wsGapPrefill({ missing: all, lang: "en", level: "B1" });
-  assert.equal(f.gap_topics.length, 8); assert.equal(f.units, 8); assert.equal(f.words, 60);
+  assert.equal(f.gap_topics.length, 8); assert.equal(f.units, 8); assert.equal(f.words, 160);
+  assert.deepEqual(J(f.plan.parts).map(p => p.topics.length), [3, 3, 2]);
   assert.ok(f.notes.length <= 400 && f.topic.length <= 60);
 });
 test("F108: Brief an Claude enthält nur Themen, Sprache, Niveau, Zielgruppe und Mengen", () => {
   const b = J(G.wsBrief({ topic: "Hotel", lang: "es-ES", level: "A1", audience: "kinder", words: 20, units: 2, notes: "x", gap_topics: ["hotel", "boese"], name: "Anna", email: "a@b.de", user: "kid1" }));
-  assert.deepEqual(Object.keys(b).sort(), ["audience", "gap_topics", "lang", "lang_name", "level", "notes", "topic", "units", "words"]);
+  assert.deepEqual(Object.keys(b).sort(), ["audience", "avoid_units", "avoid_words", "gap_topics", "lang", "lang_name", "level", "notes", "topic", "units", "words"]);
   assert.deepEqual(b.gap_topics, ["hotel"]);
   assert.deepEqual(J(G.wsBrief({ topic: "x" }).gap_topics), []);
 });
@@ -169,4 +170,58 @@ test("F108: die Function kennt dieselben Themen wie die App", () => {
   assert.deepEqual(fn, J(G.PATH_TOPICS));
   assert.ok(src.includes("reserveFeature(sb,") && src.includes('"path_gaps"') && src.includes('"set_workshop"'), "Aufrufe werden protokolliert");
   assert.ok(src.includes("use.record(msg)") && src.includes("use.refund()"), "Tokens werden gemessen, Fehler erstattet");
+});
+
+// F109: Lücken in Teilen füllen (realistische Wortzahl, mehrere Aufrufe)
+test("F109: Plan teilt die Units so, dass jeder Teil in einen Aufruf passt", () => {
+  const ids = Object.keys(G.PATH_TOPICS);
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const p = J(G.wsGapPlan(ids.slice(0, n)));
+    assert.equal(p.units, n); assert.equal(p.perUnit, 20); assert.equal(p.words, n * 20);
+    assert.equal(p.parts.reduce((a, x) => a + x.topics.length, 0), n);
+    for (const part of p.parts) assert.ok(part.topics.length * p.perUnit <= G.WS_MAX_WORDS, "Teil ≤ Obergrenze je Aufruf");
+    assert.deepEqual(p.parts.flatMap(x => x.topics), ids.slice(0, n), "Reihenfolge bleibt, nichts doppelt");
+    assert.equal(p.parts.length, Math.ceil(n / 3));
+  }
+  assert.deepEqual(J(G.wsGapPlan(ids.slice(0, 8))).parts.map(x => x.topics.length), [3, 3, 2]);
+  assert.equal(J(G.wsGapPlan([])).parts.length, 0);
+  // gewünschte Gesamtzahl: je Unit zwischen 10 und 20
+  assert.equal(J(G.wsGapPlan(ids.slice(0, 4), 100)).perUnit, 20);
+  assert.equal(J(G.wsGapPlan(ids.slice(0, 4), 20)).perUnit, 10);
+  assert.equal(J(G.wsGapPlan(ids.slice(0, 4), 40)).perUnit, 10);
+  assert.equal(J(G.wsGapPlan(ids.slice(0, 4), 60)).perUnit, 15);
+  assert.deepEqual(J(G.wsGapPlan(ids.slice(0, 4), 60)).parts.map(x => x.topics.length), [4]);
+});
+test("F109: Brief je Teil enthält nur dessen Themen und die Liste des Vorhandenen", () => {
+  const job = { topic: "Lücken im Pfad: x", lang: "en-GB", level: "A2", audience: "erwachsene", perUnit: 20, parts: [{ topics: ["hotel", "essen", "zahlen"] }, { topics: ["notfall"] }] };
+  const b1 = J(G.wsPartBrief(job, 0, [], [])); assert.equal(b1.units, 3); assert.equal(b1.words, 60); assert.deepEqual(b1.gap_topics, ["hotel", "essen", "zahlen"]);
+  const b2 = J(G.wsPartBrief(job, 1, ["hotel", "bed", "bed", 7, ""], ["Hotel"]));
+  assert.equal(b2.units, 1); assert.equal(b2.words, 20); assert.deepEqual(b2.gap_topics, ["notfall"]);
+  assert.deepEqual(b2.avoid_words, ["hotel", "bed"]); assert.deepEqual(b2.avoid_units, ["Hotel"]);
+  assert.match(b2.notes, /Notfall/); assert.ok(!/Hotel/.test(b2.notes), "Hinweise nennen nur die Themen dieses Teils");
+  assert.equal(J(G.wsBrief({ topic: "x", avoid_words: Array.from({ length: 500 }, (_, i) => "w" + i) })).avoid_words.length, 200);
+});
+test("F109: Prüfung erkennt Wörter und Units, die ein früherer Teil schon gespeichert hat", () => {
+  const w = (en) => ({ en, de: "x", hint: "", example: "I see " + en + ".", example_de: "Ich sehe." });
+  const draft = { name: "S", lang: "en-GB", units: [{ name: "Hotel", words: ["a1", "a2", "a3", "a4", "Bed"].map(w) }, { name: "Neu", words: ["b1", "b2", "b3", "b4", "b5"].map(w) }] };
+  const same = { words: new Set(["bed"]), units: new Set(["hotel"]) };
+  const r = J(G.wsCheck(draft, new Map(), same));
+  assert.ok(r.errors.some(e => e.en === "Bed" && /früherer Teil/.test(e.text)));
+  assert.ok(r.errors.some(e => e.unit === "Hotel" && /Unit gibt es im Set schon/.test(e.text)));
+  assert.ok(!r.errors.some(e => e.unit === "Neu"));
+  assert.equal(J(G.wsCheck(draft, new Map())).errors.length, 0, "ohne früheren Teil keine Fehler");
+});
+test("F109: Zeilen eines späteren Teils schließen an Sortierung und Units an", () => {
+  const d = { units: [{ name: "Notfall", topics: ["notfall"], words: [{ en: "help", de: "Hilfe" }, { en: "police", de: "Polizei" }] }] };
+  const rows = J(G.wsRows(d, "e1a2-set", [], 7)); assert.deepEqual(rows.map(r => r.sort), [8, 9]);
+  assert.equal(J(G.wsRows(d, "e1a2-set", [])).at(0).sort, 1);
+  assert.equal(J(G.wsUnitRows(d, "e1a2-set", "A2", 5))[0].sort, 6);
+  assert.equal(J(G.wsUnitRows(d, "e1a2-set", "A2"))[0].sort, 1);
+});
+test("F109: Kostenschätzung vor dem Start", () => {
+  const p = J(G.wsGapPlan(Object.keys(G.PATH_TOPICS).slice(0, 8)));
+  const c = G.wsCostCents(p.words, p.parts.length, 0);
+  assert.ok(c > 5 && c < 9, "8 Units, 160 Wörter, 3 Teile: rund 7 Cent mit Sonnet, war " + c);
+  const t = G.wsPlanText(p, 0); assert.match(t, /8 Units, rund 160 Wörter, in 3 Teilen \(3 \+ 3 \+ 2 Units/); assert.match(t, /etwa 7 Cent/);
+  assert.ok(G.wsCostCents(120, 2, 40) < G.wsCostCents(160, 3, 0));
 });

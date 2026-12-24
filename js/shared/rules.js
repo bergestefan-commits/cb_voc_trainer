@@ -706,7 +706,7 @@ function wsWordCount(draft){ return ((draft && draft.units) || []).reduce((n, u)
 const wsNorm = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
 // Automatische Prüfung eines Entwurfs. existing: Map kleingeschriebenes Fremdwort -> Name des Sets, in dem es schon steht.
 // Rückgabe: { errors: [...], warns: [...] }, je { unit, en, text }. Fehler verhindern das Speichern, Hinweise nicht.
-function wsCheck(draft, existing){
+function wsCheck(draft, existing, sameSet){
   const errors = [], warns = [];
   const add = (list, unit, en, text) => list.push({ unit: unit || "", en: en || "", text });
   if (!draft || !Array.isArray(draft.units)) { add(errors, "", "", "Kein Entwurf."); return { errors, warns }; }
@@ -721,6 +721,7 @@ function wsCheck(draft, existing){
     const un = String((u && u.name) || "").trim(), words = (u && u.words) || [];
     if (!un) add(errors, "", "", "Eine Unit hat keinen Namen.");
     else if (seenUnits.has(wsNorm(un))) add(errors, un, "", "Unit-Name kommt doppelt vor.");
+    else if (sameSet && sameSet.units && sameSet.units.has(wsNorm(un))) add(errors, un, "", "Diese Unit gibt es im Set schon (früherer Teil).");
     seenUnits.add(wsNorm(un));
     if (words.length && (words.length < 5 || words.length > 20)) add(warns, un, "", "Unit hat " + words.length + " Wörter (empfohlen 5 bis 20).");
     for (const w of words) {
@@ -730,7 +731,8 @@ function wsCheck(draft, existing){
       const key = wsNorm(en.split(" / ")[0]);
       if (seen.has(key)) add(errors, un, en, "Doppelt im Set (auch in Unit " + seen.get(key) + ").");
       else seen.set(key, un);
-      if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
+      if (sameSet && sameSet.words && sameSet.words.has(key)) add(errors, un, en, "Steht schon in diesem Set (früherer Teil).");
+      else if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
       const exDe = String((w && w.example_de) || "").trim();   // F91a
       if (exDe.length > EXAMPLE_MAX) add(errors, un, en, "Übersetzung des Beispielsatzes zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
       if (ex.length > EXAMPLE_MAX) add(errors, un, en, "Beispielsatz zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
@@ -748,9 +750,9 @@ function wsCheck(draft, existing){
   return { errors, warns };
 }
 // Zeilen für die Tabelle vocab aus einem geprüften Entwurf. Ids: Set-Präfix + "u" + Unit + "-" + Wort, bei Kollision "-2", "-3" ...
-function wsRows(draft, deckId, takenIds){
+function wsRows(draft, deckId, takenIds, sortFrom){
   const taken = new Set(takenIds || []), rows = [];
-  let sort = 0;
+  let sort = Math.max(0, parseInt(sortFrom, 10) || 0);
   for (const u of draft.units) {
     const unit = String(u.name).trim();
     for (const w of u.words) {
@@ -789,9 +791,13 @@ function wsBrief(f){
     topic: String(f.topic || "").trim().slice(0, WS_TOPIC_MAX), lang: lang.lang, lang_name: lang.lang_name,
     level: WS_LEVELS.includes(f.level) ? f.level : "A1", audience: WS_AUDIENCES.includes(f.audience) ? f.audience : "kinder",
     words, units, notes: String(f.notes || "").trim().slice(0, 400),
-    gap_topics: wsGapTopics(f.gap_topics)
+    gap_topics: wsGapTopics(f.gap_topics),
+    // Teil eines größeren Sets: Wörter und Unit-Namen, die schon im Set stehen, damit nichts doppelt vorkommt (nur Inhalte des Sets, keine Personendaten)
+    avoid_words: wsAvoid(f.avoid_words, WS_AVOID_WORDS, 100), avoid_units: wsAvoid(f.avoid_units, WS_AVOID_UNITS, 100)
   };
 }
+const WS_AVOID_WORDS = 200, WS_AVOID_UNITS = 8;
+const wsAvoid = (list, max, len) => [...new Set(Array.isArray(list) ? list.filter(x => typeof x === "string").map(x => x.trim().slice(0, len)).filter(Boolean) : [])].slice(0, max);
 // F108: Themen-Ids, die ein Entwurf füllen soll (aus dem Pfad-Vorschlag); nur bekannte Ids, ohne Doppelte, höchstens WS_MAX_UNITS
 const wsGapTopics = list => [...new Set(Array.isArray(list) ? list.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, WS_MAX_UNITS);
 // Vorbelegung des Werkstatt-Formulars aus den fehlenden Themen eines Pfad-Vorschlags. o = { missing: [Themen-Ids], lang: "es", level, audience }.
@@ -799,20 +805,53 @@ const wsGapTopics = list => [...new Set(Array.isArray(list) ? list.filter(t => t
 function wsGapPrefill(o){
   const ids = wsGapTopics(o && o.missing), lang = WS_LANGS.find(l => l.lang.slice(0, 2) === String((o && o.lang) || "").toLowerCase());
   if (!ids.length || !lang) return null;
-  const names = ids.map(topicName), units = ids.length;
+  const names = ids.map(topicName), units = ids.length, plan = wsGapPlan(ids);
   let topic = "Lücken im Pfad: " + names.join(", ");
   if (topic.length > WS_TOPIC_MAX) topic = topic.slice(0, WS_TOPIC_MAX - 1).replace(/[,\s]+\S*$/, "") + "…";
   return {
     topic, lang: lang.lang, level: WS_LEVELS.includes(o.level) ? o.level : "A1", audience: WS_AUDIENCES.includes(o.audience) ? o.audience : "erwachsene",
-    units, words: Math.max(10, Math.min(WS_MAX_WORDS, units * 10)), gap_topics: ids,
-    notes: ("Jede Unit deckt genau eines dieser Themen ab: " + names.join(", ") + ".").slice(0, 400)
+    units, words: plan.words, gap_topics: ids, plan,
+    notes: wsGapNotes(ids)
   };
 }
+const wsGapNotes = ids => ("Jede Unit deckt genau eines dieser Themen ab: " + ids.map(topicName).join(", ") + ".").slice(0, 400);
+// F109: Ein echter Pfad braucht rund 20 Wörter je Unit (wie der spanische Pilotpfad). Ein Aufruf schafft höchstens WS_MAX_WORDS Wörter
+// (Antwortlänge und Laufzeit der Function), darum wird der Entwurf in Teile zerlegt: Teil = so viele Units, wie in einen Aufruf passen.
+// words = gewünschte Gesamtzahl (optional, Standard 20 je Unit); je Unit zwischen 10 und WS_GAP_PER_UNIT.
+const WS_GAP_PER_UNIT = 20;
+function wsGapPlan(topics, words){
+  const ids = wsGapTopics(topics), units = ids.length;
+  if (!units) return { ids, units: 0, perUnit: 0, words: 0, parts: [] };
+  const perUnit = Math.max(10, Math.min(WS_GAP_PER_UNIT, Math.round((Number(words) || units * WS_GAP_PER_UNIT) / units)));
+  const perPart = Math.max(1, Math.floor(WS_MAX_WORDS / perUnit)), n = Math.ceil(units / perPart), size = Math.ceil(units / n), parts = [];
+  for (let i = 0; i < units; i += size) parts.push({ topics: ids.slice(i, i + size), done: false });
+  return { ids, units, perUnit, words: units * perUnit, parts };
+}
+// Brief für einen Teil: nur die Themen dieses Teils, Wörter = Units × Wörter je Unit; avoid_* = was im Set schon steht
+function wsPartBrief(job, partIndex, avoidWords, avoidUnits){
+  const part = job.parts[partIndex], ids = wsGapTopics(part && part.topics);
+  return wsBrief({ topic: job.topic, lang: job.lang, level: job.level, audience: job.audience, units: ids.length, words: ids.length * job.perUnit,
+    notes: wsGapNotes(ids), gap_topics: ids, avoid_words: avoidWords, avoid_units: avoidUnits });
+}
+// Grobe Kosten in Cent (Preise Sonnet 5.6 aus ai_model_prices: 180 / 900 Cent je Million Token Eingabe / Antwort): je Wort rund 45 Token
+// Antwort, je Aufruf rund 900 Token Eingabe plus die Liste der schon vorhandenen Wörter (rund 6 Token je Wort). Opus kostet etwa das Doppelte.
+const WS_PRICE_IN = 180, WS_PRICE_OUT = 900;   // Cent je Million Token (Sonnet)
+function wsCostCents(words, parts, avoidWords){
+  const tin = parts * 900 + (avoidWords || 0) * 6, tout = words * 45;
+  return (tin * WS_PRICE_IN + tout * WS_PRICE_OUT) / 1e6;
+}
+// Text für den Hinweis vor dem Start. done = schon gespeicherte Teile.
+function wsPlanText(plan, done){
+  const left = plan.parts.slice(done || 0), words = left.reduce((n, p) => n + p.topics.length * plan.perUnit, 0);
+  const c = wsCostCents(words, left.length, 0), cost = c < 1 ? "unter 1 Cent" : "etwa " + (Math.round(c * 10) / 10).toString().replace(".", ",") + " Cent";
+  return plan.units + (plan.units === 1 ? " Unit" : " Units") + ", rund " + plan.words + " Wörter, in " + plan.parts.length + (plan.parts.length === 1 ? " Teil" : " Teilen") +
+    " (" + plan.parts.map(p => p.topics.length).join(" + ") + " Units, je Teil ein KI-Aufruf). Kosten insgesamt " + cost + " mit Sonnet, mit Opus etwa das Doppelte.";
+}
 // Zeilen für deck_units aus einem gespeicherten Entwurf: Unit = Name der Unit (wie in wsRows), Reihenfolge wie im Entwurf, Niveau und Themen von Claude (geprüft).
-function wsUnitRows(draft, deckId, level){
-  const seen = new Set();
+function wsUnitRows(draft, deckId, level, sortFrom){
+  const seen = new Set(), off = Math.max(0, parseInt(sortFrom, 10) || 0);
   return ((draft && draft.units) || []).map((u, i) => ({ u, i })).filter(x => String((x.u && x.u.name) || "").trim()).map(({ u, i }) => ({
-    deck_id: deckId, unit: String(u.name).trim(), sort: i + 1, level: WS_LEVELS.includes(level) ? level : null,
+    deck_id: deckId, unit: String(u.name).trim(), sort: off + i + 1, level: WS_LEVELS.includes(level) ? level : null,
     topics: [...new Set(Array.isArray(u.topics) ? u.topics.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, UNIT_TOPICS_MAX)
   })).filter(r => !seen.has(r.unit) && seen.add(r.unit));
 }

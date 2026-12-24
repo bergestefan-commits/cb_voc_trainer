@@ -84,10 +84,11 @@ const CHECK_SCHEMA = {
   additionalProperties: false,
 };
 
-type Brief = { topic: string; lang_name: string; level: string; audience: string; words: number; units: number; notes: string; gap_topics: string[] };
+type Brief = { topic: string; lang_name: string; level: string; audience: string; words: number; units: number; notes: string; gap_topics: string[]; avoid_words: string[]; avoid_units: string[] };
 type Draft = { name: string; units: { name: string; topics: string[]; words: { en: string; de: string; hint: string; example: string; example_de: string }[] }[] };
 
 const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+const list = (v: unknown, max: number): string[] => [...new Set(Array.isArray(v) ? v.filter((x: unknown) => typeof x === "string").map((x: string) => str(x, TEXT_MAX)).filter(Boolean) : [])].slice(0, max) as string[];
 
 function cleanBrief(b: any): Brief | null {
   if (!b || typeof b !== "object") return null;
@@ -100,6 +101,8 @@ function cleanBrief(b: any): Brief | null {
     notes: str(b.notes, 400),
     // F108: Themen, die ein Lernpfad noch braucht (nur bekannte Ids); mit ihnen ist der Auftrag ein "Lücken füllen"-Entwurf
     gap_topics: [...new Set(Array.isArray(b.gap_topics) ? b.gap_topics.filter((t: unknown) => typeof t === "string" && TOPIC_IDS.includes(t)) : [])].slice(0, MAX_UNITS) as string[],
+    // F109: Teil eines größeren Sets: was schon im Set steht (Wörter, Unit-Namen), damit nichts doppelt vorkommt
+    avoid_words: list(b.avoid_words, 200), avoid_units: list(b.avoid_units, MAX_UNITS),
   };
 }
 function cleanDraft(d: any): Draft | null {
@@ -131,7 +134,8 @@ Regeln:
 - Units sind Teilthemen mit je 5 bis 20 Wörtern, der Name ist kurz und deutsch.
 - Der Name des Sets ist kurz und deutsch und enthält nicht die Sprache.
 - "topics" einer Unit: ein bis zwei Ids aus dieser Liste, die zum Teilthema passen (sonst leer): ${TOPIC_IDS.map((id) => id + " = " + TOPICS[id]).join("; ")}.${b.gap_topics.length ? `
-- Dieser Entwurf füllt Lücken in einem Lernpfad. Diese Themen fehlen: ${b.gap_topics.map((id) => id + " = " + TOPICS[id]).join("; ")}. Jede Unit deckt genau eines dieser Themen ab (Name der Unit passend dazu) und trägt dessen Id in "topics" ein. Nimm keine Wörter aus anderen Themen.` : ""}`;
+- Dieser Entwurf füllt Lücken in einem Lernpfad. Diese Themen fehlen: ${b.gap_topics.map((id) => id + " = " + TOPICS[id]).join("; ")}. Jede Unit deckt genau eines dieser Themen ab (Name der Unit passend dazu) und trägt dessen Id in "topics" ein. Nimm keine Wörter aus anderen Themen.` : ""}${b.avoid_words.length || b.avoid_units.length ? `
+- Dies ist ein weiterer Teil eines Sets, das schon Wörter enthält. Diese Wörter (Feld "en") stehen schon im Set und kommen nicht noch einmal vor, auch nicht in anderer Schreibweise: ${b.avoid_words.join("; ") || "(keine)"}. Diese Unit-Namen sind vergeben, nimm andere: ${b.avoid_units.join("; ") || "(keine)"}.` : ""}`;
 
 const briefText = (b: Brief) => `Thema: ${b.topic}
 Gewünscht: etwa ${b.words} Wörter in ${b.units} Units.${b.notes ? "\nHinweise des Betreibers: " + b.notes : ""}`;
