@@ -73,8 +73,10 @@ async function loadKids(){
   // F87: Lernpfade der Personen und die Vorlagen; fehlt die Migration, entfällt der Block
   let paths = new Map(), tpls = [], pathLimit = null, hasPaths = true;
   try {
+    const lpBase = "id,profile_id,template_id,target_date,tempo,status";
     const [a, b, c] = await Promise.all([
-      sb.from("learning_paths").select("id,profile_id,template_id,target_date,tempo,status").neq("status", "ended"),
+      // ohne migration-pfad-ketten.sql / migration-pfad-rueckmeldung.sql fehlen die neuen Spalten (Fehler 42703)
+      (async () => { let r; for (const cols of [lpBase + ",review_templates,feedback,feedback_at,feedback_handled_at", lpBase + ",review_templates", lpBase]) { r = await sb.from("learning_paths").select(cols).neq("status", "ended"); if (!(r.error && r.error.code === "42703")) break; } return r; })(),
       selectTemplates(cols => sb.from("path_templates").select(cols).order("sort").order("title")),
       sb.rpc("my_path_units")
     ]);
@@ -222,6 +224,45 @@ function insightBlock(uid, ctx, x, counted){
 }
 // F87: Lernpfad einer Person einstellen, pausieren oder beenden. Starten weist die Sets des Pfads zu (bei Eltern ohne Auswahl nicht,
 // sonst würden sie plötzlich nur noch diese Sets sehen).
+// F122: Meldung der Person und Vorschläge (Tempo, Zieldatum, Pfad eine Stufe tiefer oder höher). Jede Entscheidung, auch „So lassen“,
+// löscht die Meldung und merkt den Zeitpunkt (dann 7 Tage Ruhe).
+function pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload){
+  const box = document.createElement("div"); box.className = "feedback info"; box.id = "pathFeedback-" + k.user_id;
+  const days = cur.feedback_at ? Math.max(0, Math.round((Date.now() - Date.parse(cur.feedback_at)) / 86400000)) : 0;
+  const opts = pathAdjustOptions({ feedback: cur.feedback, tempo: cur.tempo, target: cur.target_date, today: isoDay(), tpl, templates: ctx.tpls });
+  box.innerHTML = "<b>" + esc(k.display_name) + "</b> findet den Pfad <b>" + esc(PATH_FEEDBACK_NAMES[cur.feedback]) + "</b>" + (days ? " (seit " + days + (days === 1 ? " Tag" : " Tagen") + ")" : "") + ". " +
+    (opts.length ? "Das könntest du tun:" : "Dafür gibt es gerade keinen passenden Vorschlag. Du kannst den Pfad unten ändern oder pausieren.");
+  const bar = document.createElement("div"); bar.className = "row";
+  const handled = () => ({ feedback: null, feedback_handled_at: new Date().toISOString() });
+  const run = async (btn, fn) => { btn.disabled = true; const e = await fn(); if (e) { btn.disabled = false; say("Konnte nicht speichern: " + e.message); } else reload(); };
+  for (const o of opts) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.textContent = o.text; b.id = "pathAdjust-" + o.kind + "-" + k.user_id;
+    b.onclick = () => run(b, async () => {
+      if (o.kind === "tempo") return (await sb.from("learning_paths").update({ tempo: o.tempo, ...handled() }).eq("id", cur.id)).error;
+      if (o.kind === "date") return (await sb.from("learning_paths").update({ target_date: o.date, ...handled() }).eq("id", cur.id)).error;
+      const nt = ctx.tpls.find(t => t.id === o.templateId); if (!nt) return { message: "Den Pfad gibt es nicht mehr." };
+      return pathSwitchTo(cur, nt, k, isAdult);
+    });
+    bar.append(b);
+  }
+  const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost small"; no.id = "pathFeedbackNo-" + k.user_id; no.textContent = "So lassen";
+  no.onclick = () => run(no, async () => (await sb.from("learning_paths").update(handled()).eq("id", cur.id)).error);
+  bar.append(no); box.append(bar); body.append(box);
+}
+// Den Pfad wechseln (nur auf Vorschlag): Sets zuweisen, alten Pfad beenden, neuen mit Tempo und noch gültigem Zieldatum starten. Der Lernstand
+// bleibt; die Units des alten Pfads kommen als Wiederholung weiter dran (review_templates, wenn die Spalte schon da ist).
+async function pathSwitchTo(cur, nt, k, isAdult){
+  const now = new Date().toISOString();
+  const aerr = await assignPathDecks([{ id: k.user_id, isAdult }], [...new Set(pathSteps(nt).map(s => s.deck))]);
+  if (aerr) return aerr;
+  const e1 = (await sb.from("learning_paths").update({ status: "ended", feedback: null, feedback_handled_at: now }).eq("id", cur.id)).error;
+  if (e1) return e1;
+  const row = { profile_id: k.user_id, template_id: nt.id, target_date: pathDaysLeft(cur.target_date, isoDay()) != null ? cur.target_date : null, tempo: cur.tempo, feedback_handled_at: now };
+  if ("review_templates" in cur) row.review_templates = [...new Set([...(cur.review_templates || []), cur.template_id])];
+  const e2 = (await sb.from("learning_paths").insert(row)).error;
+  if (e2) { await sb.from("learning_paths").update({ status: cur.status, feedback: cur.feedback, feedback_handled_at: cur.feedback_handled_at || null }).eq("id", cur.id); return e2; }
+  return null;
+}
 function pathBlock(k, isAdult, ctx){
   const det = document.createElement("details"); det.className = "personSets pathBlock"; det.id = "path-" + k.user_id;
   const cur = ctx.paths.get(k.user_id), tpl = cur && ctx.tpls.find(t => t.id === cur.template_id);
@@ -241,6 +282,8 @@ function pathBlock(k, isAdult, ctx){
   if (cur) {
     const steps = pathSteps(tpl);
     body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") + (pathFocusIsNormal(pathFocusOf(tpl)) ? "" : " · " + pathFocusText(pathFocusOf(tpl))) : "Vorlage nicht gefunden") + "</div>");
+    // F122: Meldung „zu leicht / zu schwer“ mit Vorschlägen; die Eltern entscheiden
+    if (cur.feedback) pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload);
     // Aufbauende Pfade: was nach diesem Pfad von selbst kommt
     const chain = tpl && tpl.next_id ? pathChain(tpl.id, ctx.tpls).slice(1) : [];
     if (chain.length) body.insertAdjacentHTML("beforeend", '<div class="note" id="pathNext-' + k.user_id + '">Danach geht es von selbst weiter mit: ' + esc(chain.map(t => t.title).join(" → ")) + ".</div>");

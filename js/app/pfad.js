@@ -20,7 +20,7 @@ async function loadPath(){
   if (!user) return;
   try {
     const lpCols = "id,template_id,target_date,tempo,status,started_at";
-    const r = await pathSelectTry([lpCols + ",review_templates", lpCols], c => sb.from("learning_paths").select(c).eq("profile_id", user.id).neq("status", "ended").maybeSingle());
+    const r = await pathSelectTry([lpCols + ",review_templates,feedback,feedback_at,feedback_handled_at", lpCols + ",review_templates", lpCols], c => sb.from("learning_paths").select(c).eq("profile_id", user.id).neq("status", "ended").maybeSingle());
     if (r.error) throw r.error;
     let tpl = null, next = null, review = [];
     if (r.data) {
@@ -230,12 +230,39 @@ function renderPath(){
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
       (!i.due && part ? (pathStageKind(part) === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
+  // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
+  if (state === "lern" && !i.blocked) {
+    const fs = pathFeedbackState(i.p, isoDay());
+    if (fs === "pending") h += '<p class="note" id="pathFeelNote">Du hast gemeldet: „' + esc(PATH_FEEDBACK_NAMES[i.p.feedback] || "") + '“. ' + (parent ? "Vorschläge dazu findest du bei „Lernende“." : "Deine Eltern schauen sich das an.") + "</p>";
+    else if (fs === "open" && i.p.feedback !== undefined) h += '<div class="row" id="pathFeelRow"><button type="button" class="btn ghost small" id="pathFeel">Zu leicht oder zu schwer?</button></div><p class="note" id="pathFeelMsg" role="status"></p>';
+  }
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
+  const fb = $("pathFeel"); if (fb) fb.onclick = pathFeelAsk;
   const b = $("pathStart"); if (b) b.onclick = startPathToday;
   const ok = $("pathAdvancedOk"); if (ok) ok.onclick = () => { LS.del("u." + user.id + ".pathnext"); renderPath(); };
   // Feier beim ersten Zeigen
   if (nn && !nn.shown) { LS.set("u." + user.id + ".pathnext", { ...nn, shown: true }); setTimeout(() => celebrate(starsHtml(3), "Pfad geschafft!", "Weiter mit „" + nn.to + "“"), 300); }
+}
+
+// F122: Die Person meldet „zu leicht“ oder „zu schwer“. Es ändert sich nichts am Pfad; die Eltern entscheiden (Seite „Lernende“).
+function pathFeelAsk(){
+  const row = $("pathFeelRow"); if (!row) return;
+  row.innerHTML = "";
+  const add = (label, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.textContent = label; b.onclick = fn; row.append(b); };
+  add("Zu leicht", () => pathSendFeedback("easy")); add("Zu schwer", () => pathSendFeedback("hard")); add("Abbrechen", () => renderPath());
+}
+async function pathSendFeedback(v){
+  const i = pathInfo(), msg = $("pathFeelMsg"); if (!i) return;
+  const say = t => { if (msg) msg.textContent = t; };
+  try {
+    const r = await sb.rpc("set_path_feedback", { p_path: i.p.id, p_feedback: v });
+    if (r.error) throw r.error;
+    const x = r.data || {};
+    if (x.ok) { pathData.path = { ...pathData.path, feedback: v, feedback_at: new Date().toISOString() }; LS.set("u." + user.id + ".path", pathData); renderPath(); return; }
+    if (x.reason === "pending") { await loadPath(); renderPath(); return; }
+    say(x.reason === "cooldown" ? "Danke, das habt ihr gerade erst besprochen. Melde dich in ein paar Tagen noch einmal." : "Das geht bei diesem Pfad nicht.");
+  } catch (e) { say("Das geht nur mit Internet. Versuch es gleich noch einmal."); }
 }
 
 // "Heute lernen": erst wiederholen, was fällig ist, danach die neuen Wörter der Tagesportion.

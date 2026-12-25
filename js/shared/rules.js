@@ -1411,6 +1411,55 @@ function pathAdvanceText(reason, role){
 const pathAdvancedText = (from, to) => "Geschafft! Du hast „" + from + "“ abgeschlossen. Jetzt geht es mit „" + to + "“ weiter. Deine bisherigen Wörter kommen weiter zur Wiederholung dran.";
 const PATH_ADVANCED_DAYS = 3;   // so lange bleibt der Glückwunsch auf der Pfad-Karte stehen, wenn ihn niemand wegklickt
 
+/* ---------- F122: „Zu leicht / zu schwer“ im Lernpfad ---------- */
+// Die Person meldet, dass der Pfad zu leicht oder zu schwer ist (learning_paths.feedback 'easy' | 'hard'). Die App ändert nichts von selbst:
+// die Eltern (bei Erwachsenen sie selbst) entscheiden auf der Seite „Lernende“ und bekommen Vorschläge. Nach einer Entscheidung (übernommen
+// oder abgelehnt) ist PATH_FEEDBACK_DAYS Tage Ruhe, damit nichts ständig wiederkommt (dieselbe Zahl steht in set_path_feedback in SQL).
+const PATH_FEEDBACK_DAYS = 7;
+const PATH_FEEDBACK_NAMES = { easy: "zu leicht", hard: "zu schwer" };
+const PATH_DATE_SHIFT_DAYS = 14;   // Zieldatum so viele Tage verschieben
+function pathAddDays(iso, n){ const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const pathDateText = iso => iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4);
+// Darf die Person gerade melden? row = { feedback, feedback_handled_at } (ISO-Zeit oder null), today = "JJJJ-MM-TT"
+// -> "pending" (eine Meldung wartet auf die Eltern) | "cooldown" (letzte Entscheidung weniger als 7 Tage her) | "open"
+function pathFeedbackState(row, today){
+  if (!row) return "open";
+  if (row.feedback) return "pending";
+  if (row.feedback_handled_at) {
+    const days = (new Date(today + "T12:00:00") - new Date(String(row.feedback_handled_at).slice(0, 10) + "T12:00:00")) / 86400000;
+    if (days < PATH_FEEDBACK_DAYS) return "cooldown";
+  }
+  return "open";
+}
+// Der Pfad eine Niveaustufe tiefer (dir -1) oder höher (+1): gleiche Sprache, bevorzugt gleiches Ziel (und beim Aufstieg der eingetragene Folgepfad),
+// sonst der erste in der Reihenfolge der Liste. Nur mit Niveau am aktuellen Pfad (eigene Pfade haben oft keins). null, wenn es keinen gibt.
+function pathLevelStep(tpl, templates, dir){
+  if (!tpl || !tpl.level) return null;
+  const i = WS_LEVELS.indexOf(tpl.level), want = i < 0 ? null : WS_LEVELS[i + dir];
+  if (!want) return null;
+  const c = (templates || []).filter(t => t.id !== tpl.id && t.lang === tpl.lang && t.level === want);
+  if (!c.length) return null;
+  const score = t => (dir > 0 && tpl.next_id === t.id ? 2 : 0) + (tpl.goal && t.goal === tpl.goal ? 1 : 0);
+  return c.map((t, k) => ({ t, k })).sort((a, b) => score(b.t) - score(a.t) || a.k - b.k)[0].t;
+}
+// Vorschläge für die Eltern. o = { feedback: 'easy'|'hard', tempo, target (Zieldatum oder null), today, tpl, templates }
+// -> Liste { kind: 'tempo'|'date'|'level', text, tempo? | date? | templateId?, title? } (die erste ist die zuerst gedachte Stufe:
+// erst weniger bzw. mehr neue Wörter, danach der Pfad eine Stufe tiefer bzw. höher). Leer, wenn nichts passt.
+function pathAdjustOptions(o){
+  const out = [], hard = o.feedback === "hard", future = pathDaysLeft(o.target, o.today) != null;
+  if (future) {
+    // Mit Zieldatum richtet sich die Tagesportion nach dem Datum, das Tempo wirkt nicht: das Datum verschieben
+    const d = hard ? pathAddDays(o.target, PATH_DATE_SHIFT_DAYS) : pathAddDays(o.target, -PATH_DATE_SHIFT_DAYS);
+    if (hard || d >= pathAddDays(o.today, 7)) out.push({ kind: "date", date: d, text: "Zieldatum " + (hard ? "zwei Wochen später" : "zwei Wochen früher") + " (" + pathDateText(d) + ")" });
+  } else {
+    const order = ["locker", "normal", "intensiv"], i = order.indexOf(o.tempo), j = i + (hard ? -1 : 1);
+    if (i >= 0 && order[j]) out.push({ kind: "tempo", tempo: order[j], text: (hard ? "Weniger" : "Mehr") + " neue Wörter am Tag: Tempo „" + PATH_TEMPO_NAMES[order[j]].split(" (")[0].toLowerCase() + "“" });
+  }
+  const t = pathLevelStep(o.tpl, o.templates, hard ? -1 : 1);
+  if (t) out.push({ kind: "level", templateId: t.id, title: t.title, text: (hard ? "Eine Stufe leichter: " : "Eine Stufe höher: ") + "„" + t.title + "“" });
+  return out;
+}
+
 /* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */
 // Nur die Anfänge der Rückmeldung wechseln; was danach kommt (Lösung, Hinweis zur Schreibweise) bleibt gleich.
 // Nichts davon verrät die Antwort. Zufall wird übergeben (rnd), damit die Regeln testbar bleiben.
