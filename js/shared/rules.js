@@ -847,6 +847,41 @@ function wsPlanText(plan, done){
   return plan.units + (plan.units === 1 ? " Unit" : " Units") + ", rund " + plan.words + " Wörter, in " + plan.parts.length + (plan.parts.length === 1 ? " Teil" : " Teilen") +
     " (" + plan.parts.map(p => p.topics.length).join(" + ") + " Units, je Teil ein KI-Aufruf). Kosten insgesamt " + cost + " mit Sonnet, mit Opus etwa das Doppelte.";
 }
+// F110: Niveau und Themen bestehender Units per KI vorschlagen lassen (nur Betreiber). Pro Aufruf höchstens UNIT_TAG_BATCH Units mit je
+// höchstens UNIT_TAG_WORDS Wörtern (Fremdwort und Deutsch), dazu Sprache, Name und Niveau des Sets: keine Personendaten, keine Lerndaten.
+// Das Ergebnis ist nur ein Vorschlag; gespeichert wird erst nach der Bestätigung (wie von Hand).
+const UNIT_TAG_BATCH = 12, UNIT_TAG_WORDS = 15;
+// units: [{ unit, title, words: [{ en, de }] }], tags: unitTagMap(...). Ohne overwrite nur Units ohne Niveau oder ohne Themen.
+function unitTagCandidates(units, tags, overwrite){
+  return (units || []).filter(u => u && u.words && u.words.length && (overwrite || !unitTagged((tags || {})[u.unit] || null)));
+}
+// Aufrufe für diese Units: je UNIT_TAG_BATCH Units einer
+const unitTagBatches = list => { const out = []; for (let i = 0; i < list.length; i += UNIT_TAG_BATCH) out.push(list.slice(i, i + UNIT_TAG_BATCH)); return out; };
+// Brief für einen Aufruf. deck: { name, lang_name, level }. Der Schlüssel (key) ist die Unit-Nummer des Sets.
+function unitTagBrief(deck, batch){
+  const t = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  return {
+    lang_name: t(deck && deck.lang_name, 30), deck_name: t(deck && deck.name, 80), deck_level: WS_LEVELS.includes(deck && deck.level) ? deck.level : "",
+    units: (batch || []).slice(0, UNIT_TAG_BATCH).map(u => ({ key: t(u.unit, 100), name: t(u.title, 100), words: (u.words || []).slice(0, UNIT_TAG_WORDS).map(w => ({ en: t(w.en, 100), de: t(w.de, 100) })).filter(w => w.en && w.de) }))
+      .filter(u => u.key && u.words.length)
+  };
+}
+// Antwort der Function prüfen: nur bekannte Schlüssel, Niveau aus WS_LEVELS (sonst null), Themen aus PATH_TOPICS, höchstens UNIT_TOPICS_MAX
+function unitTagClean(reply, keys){
+  const ok = new Set(keys || []), seen = new Set(), out = [];
+  for (const r of (reply && Array.isArray(reply.units)) ? reply.units : []) {
+    if (!r || typeof r.key !== "string" || !ok.has(r.key) || seen.has(r.key)) continue;
+    seen.add(r.key);
+    out.push({ key: r.key, level: WS_LEVELS.includes(r.level) ? r.level : null,
+      topics: [...new Set(Array.isArray(r.topics) ? r.topics.filter(x => typeof x === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, x)) : [])].slice(0, UNIT_TOPICS_MAX) });
+  }
+  return out;
+}
+// Grobe Kosten in Cent (Sonnet): je Aufruf rund 900 Token Eingabe (Anweisung und Themenliste) plus rund 9 Token je Wort, je Unit rund 45 Token Antwort
+function unitTagCostCents(batch){
+  const words = batch.reduce((n, u) => n + Math.min(UNIT_TAG_WORDS, (u.words || []).length), 0);
+  return ((900 + words * 9) * WS_PRICE_IN + batch.length * 45 * WS_PRICE_OUT) / 1e6;
+}
 // Zeilen für deck_units aus einem gespeicherten Entwurf: Unit = Name der Unit (wie in wsRows), Reihenfolge wie im Entwurf, Niveau und Themen von Claude (geprüft).
 function wsUnitRows(draft, deckId, level, sortFrom){
   const seen = new Set(), off = Math.max(0, parseInt(sortFrom, 10) || 0);
@@ -882,7 +917,7 @@ const FEATURES = [
   { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
 ];
 // KI-Aufrufe, die nur der Betreiber auslöst (kein Kontingent, aber in der Kostenübersicht)
-const AI_OPERATOR_FEATURES = [{ id: "set_workshop", label: "Set-Werkstatt" }, { id: "path_gaps", label: "Lernpfad: Lücken füllen" }];
+const AI_OPERATOR_FEATURES = [{ id: "set_workshop", label: "Set-Werkstatt" }, { id: "path_gaps", label: "Lernpfad: Lücken füllen" }, { id: "unit_tags", label: "Units einordnen (Themen, Niveau)" }];
 const featureLabel = id => (FEATURES.concat(AI_OPERATOR_FEATURES).find(f => f.id === id) || { label: id }).label;
 // Tarife (F46a). Die Grenzen selbst stehen nur in der Datenbank (plan_limits) und kommen über my_plan(); hier nur Anzeige.
 const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"], ["family_month", "Familie (monatlich)"], ["single_month", "Einzel (monatlich)"]];

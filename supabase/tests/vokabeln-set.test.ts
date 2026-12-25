@@ -132,6 +132,37 @@ Deno.test("F109: weitere Teile eines Sets: schon vorhandene Wörter und Units st
   await call("op", { mode: "entwurf", brief: { ...brief, gap_topics: ["notfall"] } });
   if ((calls[0].system as string).includes("weiterer Teil")) throw new Error("ohne Liste kein Hinweis auf einen weiteren Teil");
 });
+Deno.test("F110: Units einordnen: nur Betreiber, Protokoll unit_tags, Antwort wird bereinigt", async () => {
+  reset();
+  const tags = { lang_name: "Spanisch", deck_name: "Reise", deck_level: "A1", units: [
+    { key: "1", name: "Unit 1", words: [{ en: "hola", de: "hallo" }, { en: "", de: "x" }] }, { key: "2", name: "Hotel", words: [{ en: "la cama", de: "das Bett" }] }, { key: "3", name: "leer", words: [] }] };
+  eq((await call("eltern", { mode: "themen", tags })).status, 403, "Eltern nicht"); eq(calls.length, 0, "kein Claude-Aufruf");
+  reply.text = JSON.stringify({ units: [
+    { key: "1", level: "A1", topics: ["begruessung", "begruessung", "unsinn", "zahlen", "zeit", "essen", "hotel"] },
+    { key: "2", level: "C2", topics: ["hotel"] }, { key: "9", level: "A1", topics: [] }, { key: "1", level: "B1", topics: [] }] });
+  const r = await call("op", { mode: "themen", tags });
+  eq(r.status, 200, "Status"); eq(used.join(","), "unit_tags", "Name im Protokoll"); eq(tokens.length, 1, "Tokens gemessen"); eq(refunds.length, 0, "keine Erstattung");
+  eq(r.body.units.length, 2, "unbekannter und doppelter Schlüssel raus");
+  eq(r.body.units[0].topics.join(","), "begruessung,zahlen,zeit,essen", "doppelte und unbekannte Themen raus, höchstens 4");
+  eq(r.body.units[1].level, "", "unbekanntes Niveau leer");
+  const sys = calls[0].system as string, user = calls[0].user as string;
+  if (!sys.includes("Spanisch") || !sys.includes("Reise") || !sys.includes("hotel = Hotel und Unterkunft")) throw new Error("Prompt unvollständig");
+  if (!user.includes("hola") || user.includes('"key":"3"')) throw new Error("Unit ohne Wörter darf nicht mitgehen");
+});
+Deno.test("F110: Units einordnen: falsche Eingaben kosten nichts, Fehler werden erstattet", async () => {
+  reset();
+  eq((await call("op", { mode: "themen", tags: { units: [] } })).status, 400, "ohne Units"); eq((await call("op", { mode: "themen" })).status, 400, "ohne tags");
+  eq(used.length, 0, "nichts protokolliert");
+  reply.text = "kein json";
+  const r = await call("op", { mode: "themen", tags: { lang_name: "Spanisch", units: [{ key: "1", name: "a", words: [{ en: "hola", de: "hallo" }] }] } });
+  eq(r.status, 502, "unlesbare Antwort"); eq(refunds.length, 1, "Erstattung");
+  // Grenzen: höchstens 12 Units und 15 Wörter je Unit im Prompt
+  reset(); reply.text = JSON.stringify({ units: [] });
+  const units = Array.from({ length: 20 }, (_, i) => ({ key: "u" + i, name: "n", words: Array.from({ length: 30 }, (_, j) => ({ en: "w" + i + "_" + j, de: "d" })) }));
+  await call("op", { mode: "themen", tags: { lang_name: "x", units } });
+  const user = calls[0].user as string;
+  if (user.includes('"key":"u12"') || !user.includes('"key":"u11"') || user.includes("w0_15") || !user.includes("w0_14")) throw new Error("Grenzen nicht eingehalten");
+});
 Deno.test("F108: Schema verlangt Themen je Unit aus der festen Liste", async () => {
   reset(); reply.text = JSON.stringify(draft);
   await call("op", { mode: "entwurf", brief });

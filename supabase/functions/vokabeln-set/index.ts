@@ -137,6 +137,47 @@ Regeln:
 - Dieser Entwurf füllt Lücken in einem Lernpfad. Diese Themen fehlen: ${b.gap_topics.map((id) => id + " = " + TOPICS[id]).join("; ")}. Jede Unit deckt genau eines dieser Themen ab (Name der Unit passend dazu) und trägt dessen Id in "topics" ein. Nimm keine Wörter aus anderen Themen.` : ""}${b.avoid_words.length || b.avoid_units.length ? `
 - Dies ist ein weiterer Teil eines Sets, das schon Wörter enthält. Diese Wörter (Feld "en") stehen schon im Set und kommen nicht noch einmal vor, auch nicht in anderer Schreibweise: ${b.avoid_words.join("; ") || "(keine)"}. Diese Unit-Namen sind vergeben, nimm andere: ${b.avoid_units.join("; ") || "(keine)"}.` : ""}`;
 
+
+// F110: Units eines bestehenden Sets einordnen (Niveau und Themen je Unit aus ihren Wörtern), nur Vorschläge für den Betreiber
+const TAG_MAX_UNITS = 12, TAG_MAX_WORDS = 15;
+const TAG_SCHEMA = {
+  type: "object",
+  properties: {
+    units: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          key: { type: "string", description: "Der Schlüssel der Unit aus der Eingabe, unverändert" },
+          level: { type: "string", enum: LEVELS, description: "Niveau nach GER, das zum Wortschatz der Unit passt" },
+          topics: { type: "array", items: { type: "string", enum: TOPIC_IDS }, description: "Ein bis vier Themen aus der Liste, die zum Inhalt passen, sonst leer" },
+        },
+        required: ["key", "level", "topics"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["units"],
+  additionalProperties: false,
+};
+type TagInput = { lang_name: string; deck_name: string; deck_level: string; units: { key: string; name: string; words: { en: string; de: string }[] }[] };
+function cleanTagInput(b: any): TagInput | null {
+  const t = b?.tags;
+  if (!t || typeof t !== "object" || !Array.isArray(t.units)) return null;
+  const seen = new Set<string>();
+  const units = t.units.slice(0, TAG_MAX_UNITS).map((u: any) => ({
+    key: str(u?.key, TEXT_MAX), name: str(u?.name, TEXT_MAX),
+    words: (Array.isArray(u?.words) ? u.words : []).slice(0, TAG_MAX_WORDS).map((w: any) => ({ en: str(w?.en, TEXT_MAX), de: str(w?.de, TEXT_MAX) })).filter((w: { en: string; de: string }) => w.en && w.de),
+  })).filter((u: { key: string; words: unknown[] }) => u.key && u.words.length && !seen.has(u.key) && seen.add(u.key));
+  if (!units.length) return null;
+  return { lang_name: str(t.lang_name, 30) || "Fremdsprache", deck_name: str(t.deck_name, 80), deck_level: LEVELS.includes(t.deck_level) ? t.deck_level : "", units };
+}
+const tagSystem = (t: TagInput) => `Du ordnest Units eines Vokabelsets ein. Die Lernenden sprechen Deutsch und lernen ${t.lang_name}.${t.deck_name ? ` Das Set heißt "${t.deck_name}".` : ""}${t.deck_level ? ` Es ist insgesamt für das Niveau ${t.deck_level} gedacht (nur ein Hinweis, einzelne Units können abweichen).` : ""}
+Für jede Unit gibst du genau einen Eintrag mit dem "key" aus der Eingabe zurück:
+- "level": das Niveau nach dem Europäischen Referenzrahmen (A1, A2, B1, B2), das zum Wortschatz der Unit passt. Maßgeblich sind die Wörter, nicht der Name.
+- "topics": ein bis vier Ids aus dieser Liste, die den Inhalt der Unit wirklich beschreiben (sonst leer): ${TOPIC_IDS.map((id) => id + " = " + TOPICS[id]).join("; ")}.
+Rate nicht: passt kein Thema, bleibt die Liste leer. "en" ist das Wort in ${t.lang_name}, "de" die deutsche Bedeutung.`;
+
 const briefText = (b: Brief) => `Thema: ${b.topic}
 Gewünscht: etwa ${b.words} Wörter in ${b.units} Units.${b.notes ? "\nHinweise des Betreibers: " + b.notes : ""}`;
 
@@ -174,6 +215,23 @@ async function ask(model: string, sys: string, user: string, schema: unknown, us
 }
 class Fail extends Error { constructor(m: string, public status: number) { super(m); } }
 
+// Fehlermeldung für den Betreiber (gemeinsam für Entwürfe und das Einordnen von Units)
+function errorResponse(e: unknown): Response {
+  if (e instanceof Fail) return json({ error: e.message }, e.status);
+  console.error(e);
+  if (e instanceof Anthropic.APIError) {
+    const err = e as { status?: number; message: string };
+    const status = err.status ?? 502;
+    const hint = status === 401 ? "Der Claude-API-Schlüssel fehlt, ist falsch oder abgelaufen. Leg in der Anthropic Console einen neuen an und trag ihn in Supabase unter Edge Functions → Secrets als ANTHROPIC_API_KEY ein."
+      : status === 402 || /credit|billing/i.test(err.message) ? "Das Guthaben bei Anthropic ist aufgebraucht. Lade in der Anthropic Console unter Billing nach."
+      : status === 429 ? "Gerade zu viele Anfragen. Versuch es gleich nochmal."
+      : status === 529 || status >= 500 ? "Claude ist gerade überlastet. Versuch es gleich nochmal."
+      : "Claude-Fehler: " + err.message;
+    return json({ error: hint }, 502);
+  }
+  return json({ error: "Auswertung fehlgeschlagen." }, 500);
+}
+
 Deno.serve(withCors(async (req) => {
   if (req.method !== "POST") return json({ error: "Nur POST." }, 405);
 
@@ -188,6 +246,29 @@ Deno.serve(withCors(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  if (body?.mode === "themen") {
+    const tags = cleanTagInput(body);
+    if (!tags) return json({ error: "Keine Units mit Wörtern." }, 400);
+    const model = await modelFor(sb);
+    const use = await reserveFeature(sb, "unit_tags", model);
+    if (!use.ok) return json(use.body, use.status);
+    let done = false;
+    try {
+      const out = await ask(model, tagSystem(tags), "Units (JSON):\n" + JSON.stringify(tags.units), TAG_SCHEMA, use);
+      const keys = new Set(tags.units.map((u) => u.key));
+      const seen = new Set<string>();
+      const units = (Array.isArray(out.units) ? out.units : []).filter((u: any) => typeof u?.key === "string" && keys.has(u.key) && !seen.has(u.key) && seen.add(u.key)).map((u: any) => ({
+        key: u.key, level: LEVELS.includes(u.level) ? u.level : "",
+        topics: [...new Set(Array.isArray(u.topics) ? u.topics.filter((x: unknown) => typeof x === "string" && TOPIC_IDS.includes(x)) : [])].slice(0, TOPICS_PER_UNIT) as string[],
+      }));
+      done = true;
+      return json({ units });
+    } catch (e) {
+      return errorResponse(e);
+    } finally {
+      if (!done) await use.refund();
+    }
+  }
   const brief = cleanBrief(body?.brief);
   if (!brief) return json({ error: "Thema und Sprache fehlen." }, 400);
   const mode = body?.mode;
@@ -236,19 +317,7 @@ Ist alles in Ordnung, gib eine leere Liste zurück. Keine Stilfragen, keine Lob-
       return json({ findings });
     }
   } catch (e) {
-    if (e instanceof Fail) return json({ error: e.message }, e.status);
-    console.error(e);
-    if (e instanceof Anthropic.APIError) {
-      const err = e as { status?: number; message: string };
-      const status = err.status ?? 502;
-      const hint = status === 401 ? "Der Claude-API-Schlüssel fehlt, ist falsch oder abgelaufen. Leg in der Anthropic Console einen neuen an und trag ihn in Supabase unter Edge Functions → Secrets als ANTHROPIC_API_KEY ein."
-        : status === 402 || /credit|billing/i.test(err.message) ? "Das Guthaben bei Anthropic ist aufgebraucht. Lade in der Anthropic Console unter Billing nach."
-        : status === 429 ? "Gerade zu viele Anfragen. Versuch es gleich nochmal."
-        : status === 529 || status >= 500 ? "Claude ist gerade überlastet. Versuch es gleich nochmal."
-        : "Claude-Fehler: " + err.message;
-      return json({ error: hint }, 502);
-    }
-    return json({ error: "Auswertung fehlgeschlagen." }, 500);
+    return errorResponse(e);
   } finally {
     if (!done) await use.refund();
   }

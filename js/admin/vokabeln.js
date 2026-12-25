@@ -47,6 +47,7 @@ function renderUnits(deck, units, meta){
     : "Dieses Set gehört dir nicht, die Units kannst du nur ansehen.";
   if (hasUnitMeta && canEdit) $("unitsHint").textContent += hasUnitTags ? " Niveau und Themen helfen auf der Seite „Lernpfade“, einen Pfad zum Ziel vorzuschlagen." : " Für Niveau und Themen führe supabase/migration-unit-themen.sql im SQL Editor aus.";
   box.innerHTML = "";
+  tagAiPaint(deck, canEdit && hasUnitMeta && hasUnitTags);
   if (!hasUnitMeta) return;
   const m = unitMetaMap(meta), tags = unitTagMap(meta);
   units.forEach((u, i) => {
@@ -484,3 +485,96 @@ parentBoot({ page: "vokabeln", onReady: async profile => {
   me = profile; showTab(location.hash === "#import" ? "import" : "list");
   await loadDecks(); await loadVocab();
 } });
+
+/* ---------- F110: Niveau und Themen per KI vorschlagen (nur Betreiber, nur eigene Sets) ---------- */
+let tagProp = null, tagArmed = "";   // tagProp: { deck, rows: [{ unit, title, level, topics, use }] }; tagArmed: Schlüssel der Kostenbestätigung
+function tagAiPaint(deck, on){
+  $("tagAiBox").hidden = !on;
+  if (!on || (tagProp && tagProp.deck !== deck)) { tagProp = null; tagArmed = ""; }
+  tagAiList();
+}
+function tagAiList(){
+  const list = $("tagAiList"); list.innerHTML = "";
+  $("tagAiApplyRow").hidden = !tagProp || !tagProp.rows.length;
+  if (!tagProp) return;
+  const tags = unitTagMap(unitMetaOf(tagProp.deck));
+  tagProp.rows.forEach((r, i) => {
+    const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center"; row.id = "tagProp-" + r.unit;
+    const use = document.createElement("input"); use.type = "checkbox"; use.checked = r.use; use.id = "tagUse-" + r.unit; use.setAttribute("aria-label", "Vorschlag für Unit " + r.unit + " übernehmen");
+    use.onchange = () => { r.use = use.checked; };
+    const name = document.createElement("b"); name.textContent = r.title;
+    const level = document.createElement("select"); level.id = "tagLevel-" + r.unit; level.setAttribute("aria-label", "Niveau der Unit " + r.unit);
+    level.add(new Option("Niveau", "")); for (const l of WS_LEVELS) level.add(new Option(l, l)); level.value = r.level || "";
+    level.onchange = () => { r.level = level.value || null; };
+    const det = document.createElement("details"); det.className = "pick";
+    const sum = document.createElement("summary"); sum.className = "textIn"; sum.id = "tagTopicsSum-" + r.unit;
+    const paint = () => { sum.textContent = r.topics.length ? "Themen: " + r.topics.map(topicName).join(", ") : "Keine Themen"; };
+    paint(); det.append(sum);
+    const chips = document.createElement("div"); chips.className = "row"; chips.style.flexWrap = "wrap";
+    for (const [id, tn] of Object.entries(PATH_TOPICS)) {
+      const l = document.createElement("label"); l.className = "note"; l.style.whiteSpace = "nowrap";
+      const c = document.createElement("input"); c.type = "checkbox"; c.id = "tagTopic-" + r.unit + "-" + id; c.checked = r.topics.includes(id);
+      c.onchange = () => { r.topics = Object.keys(PATH_TOPICS).filter(x => x === id ? c.checked : r.topics.includes(x)); paint(); };
+      l.append(c, " " + tn); chips.append(l);
+    }
+    det.append(chips);
+    const old = tags[r.unit], was = document.createElement("span"); was.className = "note";
+    was.textContent = old && (old.level || (old.topics || []).length) ? "bisher: " + [old.level, (old.topics || []).map(topicName).join(", ")].filter(Boolean).join(" · ") : "bisher: nichts eingetragen";
+    row.append(use, name, level, det, was); list.append(row);
+  });
+}
+async function tagAiCall(body){
+  const { data, error } = await sb.functions.invoke("vokabeln-set", { body });
+  if (error) {
+    let m = ""; try { m = (await error.context.json()).error; } catch (e) {}
+    throw new Error(m || "Die Werkstatt ist nicht erreichbar. Ist die Funktion vokabeln-set in Supabase eingerichtet?");
+  }
+  return data;
+}
+let tagBusy = false;
+$("tagAiGo").onclick = async () => {
+  if (tagBusy) return;
+  const deck = $("deckFilter").value, d = decks.find(x => x.id === deck), msg = $("tagAiMsg");
+  if (!d || !isEditable(d)) return;
+  const meta = unitMetaOf(deck), tags = unitTagMap(meta);
+  const all = unitsOrdered(vocab.filter(v => v.deck === deck).map(v => String(v.unit)), meta).map(u => ({
+    unit: u, title: unitText(u, meta),
+    words: vocab.filter(v => v.deck === deck && String(v.unit) === u).sort((a, b) => (a.sort || 0) - (b.sort || 0)).slice(0, UNIT_TAG_WORDS).map(v => ({ en: v.en, de: v.de }))
+  }));
+  const cand = unitTagCandidates(all, tags, $("tagAiAll").checked);
+  if (!cand.length) { msg.textContent = "Alle Units haben schon Niveau und Themen."; tagArmed = ""; return; }
+  const batches = unitTagBatches(cand), cents = batches.reduce((n, b) => n + unitTagCostCents(b), 0);
+  const key = deck + "|" + cand.length + "|" + $("tagAiAll").checked;
+  if (tagArmed !== key) {
+    tagArmed = key; setTimeout(() => { if (tagArmed === key) { tagArmed = ""; msg.textContent = ""; $("tagAiGo").textContent = "Vorschlag holen"; } }, 8000);
+    $("tagAiGo").textContent = "Jetzt Vorschlag holen";
+    msg.textContent = cand.length + (cand.length === 1 ? " Unit" : " Units") + ", " + batches.length + (batches.length === 1 ? " Aufruf" : " Aufrufe") + ", " + (cents < 1 ? "unter 1 Cent" : "etwa " + (Math.round(cents * 10) / 10).toString().replace(".", ",") + " Cent") + ". Tippe noch einmal, um zu starten.";
+    return;
+  }
+  tagArmed = ""; $("tagAiGo").textContent = "Vorschlag holen"; tagBusy = true; $("tagAiGo").classList.add("busy");
+  const rows = [];
+  try {
+    for (let i = 0; i < batches.length; i++) {
+      msg.textContent = "Claude ordnet ein … (Aufruf " + (i + 1) + " von " + batches.length + ")";
+      const brief = unitTagBrief(d, batches[i]);
+      const r = await tagAiCall({ mode: "themen", tags: brief });
+      for (const x of unitTagClean(r, brief.units.map(u => u.key))) rows.push({ unit: x.key, title: unitText(x.key, meta), level: x.level, topics: x.topics, use: true });
+    }
+    msg.textContent = rows.length ? "Vorschlag fertig. Prüfe ihn, ändere, was nicht passt, und übernimm ihn." : "Claude hat nichts vorgeschlagen.";
+  } catch (err) { msg.textContent = (rows.length ? "Ein Aufruf ging nicht, der Rest steht unten: " : "") + err.message; }
+  tagBusy = false; $("tagAiGo").classList.remove("busy");
+  tagProp = rows.length ? { deck, rows } : null; tagAiList();
+};
+$("tagAiDrop").onclick = () => { tagProp = null; $("tagAiMsg").textContent = "Vorschlag verworfen."; tagAiList(); };
+$("tagAiApply").onclick = async () => {
+  if (!tagProp) return;
+  const pick = tagProp.rows.filter(r => r.use), msg = $("tagAiMsg");
+  if (!pick.length) { msg.textContent = "Kein Vorschlag ausgewählt."; return; }
+  const bad = pick.find(r => r.topics.length > UNIT_TOPICS_MAX);
+  if (bad) { msg.textContent = "Unit " + bad.unit + ": höchstens " + UNIT_TOPICS_MAX + " Themen."; return; }
+  const rows = pick.map(r => ({ deck_id: tagProp.deck, unit: r.unit, topics: r.topics, level: r.level || null }));
+  const { error } = await upsertUnits(rows);
+  if (error) { msg.textContent = "Konnte nicht speichern: " + error.message; return; }
+  setUnitMeta(rows); tagProp = null; msg.textContent = rows.length + (rows.length === 1 ? " Unit" : " Units") + " eingeordnet.";
+  renderFilter();
+};
