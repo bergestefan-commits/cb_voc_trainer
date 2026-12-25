@@ -1352,3 +1352,28 @@ function pathReachText(r, daysLeft){
   if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
   return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
 }
+
+/* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */
+// Nur die Anfänge der Rückmeldung wechseln; was danach kommt (Lösung, Hinweis zur Schreibweise) bleibt gleich.
+// Nichts davon verrät die Antwort. Zufall wird übergeben (rnd), damit die Regeln testbar bleiben.
+const PRAISE = {
+  ok: ["Richtig!", "Super!", "Gut gemacht!", "Genau!", "Stark!", "Prima!", "Top!", "Klasse!"],
+  near: ["Fast!", "Ganz nah dran!", "Knapp daneben!", "Beinahe!"],
+  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."]
+};
+// Index eines Texts für res; nie derselbe wie last (falls es mehrere gibt)
+function praiseIndex(res, last, rnd){
+  const n = (PRAISE[res] || PRAISE.no).length;
+  let i = Math.min(n - 1, Math.floor((rnd || Math.random)() * n));
+  if (n > 1 && i === last) i = (i + 1) % n;
+  return i;
+}
+function praiseText(res, idx){ const l = PRAISE[res] || PRAISE.no; return l[((idx % l.length) + l.length) % l.length]; }
+const COMBO_SHOW = 3;             // ab so vielen richtigen Antworten in Folge erscheint der Zähler
+const COMBO_STEPS = [3, 5, 10];   // Balkenfarbe: ab 3 gelb, ab 5 orange, ab 10 rot
+function comboLevel(n){ let l = 0; for (const s of COMBO_STEPS) if (n >= s) l++; return l; }
+function comboLabel(n){ return n >= COMBO_SHOW ? n + " in Folge" : ""; }
+// Zwischenmeldung beim Erreichen von 5, 10, 15 … richtigen Antworten in Folge
+function comboNote(n){ return n >= 5 && n % 5 === 0 ? n + " in Folge! Weiter so!" : ""; }
+// Meldung, wenn die Wiederholung falscher Karten beginnt (A3)
+const REPEAT_NOTE = "Jetzt wiederholen wir, was noch nicht saß.";

@@ -27,7 +27,7 @@ function pickRound(kind, dir, path){
 }
 function start(kind, dir, path){
   const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -48,6 +48,9 @@ function renderCard(){
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  paintCombo();
+  // A3: Wenn die Wiederholung der falschen Karten beginnt, kurz sagen, was jetzt kommt
+  const rm = $("roundMsg"); rm.hidden = !(c.rep && !S.repeatNoted); if (c.rep && !S.repeatNoted) { rm.textContent = REPEAT_NOTE; S.repeatNoted = true; }
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
@@ -140,6 +143,21 @@ $("puzzleSkip").onclick = () => {
   const P = S.puzzle; P.placed = P.order.map((_, slot) => slot);   // alle Karten in den Platz, die Lösung zeigt der Hinweis
   grade("no", { res: "no", wrong: P.placed.map((_, i) => i), skipped: true });
 };
+// F108: Rückmeldungs-Anfang wechselt, nie zweimal derselbe hintereinander; bei 5, 10 … in Folge eine Zwischenmeldung
+function praise(res){
+  const i = praiseIndex(res, S.praiseLast[res]); S.praiseLast[res] = i;
+  return praiseText(res, i);
+}
+function comboAfter(fb){
+  paintCombo();
+  const n = comboNote(S.combo);
+  if (n) fb.insertAdjacentHTML("beforeend", '<span class="comboNote">' + esc(n) + "</span>");
+}
+function paintCombo(){
+  const n = S.combo, lab = comboLabel(n);
+  $("combo").textContent = lab; $("combo").hidden = !lab;
+  $("bar").className = "lv" + comboLevel(n);
+}
 function markChoices(chosen){
   for (const b of $("choices").children) {
     b.disabled = true;
@@ -157,13 +175,15 @@ $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("
 function grade(res, puz){
   const c = S.round[S.i], w = c.w;
   S.answered = true;
+  S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
   if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
     paintPuzzle(puz);
     const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-    const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! So steht der Satz hier:" : "Nicht ganz. So heißt der Satz:";
+    const msg = praise(res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
     fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
+    comboAfter(fb);
     $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
     showExample(c, true);
     record(c, res);
@@ -173,12 +193,13 @@ function grade(res, puz){
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
-  const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
+  const msg = praise(res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : " Richtig ist:");
   const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
   fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
     (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
+  comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);
   record(c, res);
