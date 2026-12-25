@@ -159,8 +159,10 @@ async function pushLook(){
     if (!error && look === sent) { lookDirty = false; saveLook(); }
   } catch (e) {}
 }
+let flushAgain = false;
 async function flush(){
-  if (!user || flushing) return;
+  if (!user) return;
+  if (flushing) { flushAgain = true; return; }   // läuft schon ein Speichern, danach noch einmal (sonst bliebe Neues ungespeichert und der Pfadwechsel aus)
   pushLook();
   if (!pendingCount()) { updateSync(); pathAdvanceSoon(); return; }
   flushing = true;
@@ -178,6 +180,7 @@ async function flush(){
     { onConflict: "profile_id,badge_key", ignoreDuplicates: true });
   await pushPathDone();   // F87c: erledigte Übungsschritte des Lernpfads
   flushing = false; updateSync();
+  if (flushAgain) { flushAgain = false; return flush(); }
   pathAdvanceSoon();   // letzter Pfad-Schritt gespeichert? Dann startet der Folgepfad gleich
 }
 function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }

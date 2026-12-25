@@ -82,7 +82,7 @@ async function pathAdvanceSoon(){
   if (!i || !i.ready || !i.finished || i.paused || !pathData.tpl || !pathData.tpl.next_id || pathAdvanceTried[i.p.id]) return false;
   pathAdvanceBusy = true;
   try {
-    if (!await pathAutoAdvance()) { if (!S) renderHome(); return false; }
+    if (!await pathAutoAdvance()) { if (!S && !$("view-practice").hidden) renderHome(); return false; }
     await refreshFromServer(); checkBadges(); afterLoad(); return true;
   } catch (e) { return false; } finally { pathAdvanceBusy = false; }
 }
