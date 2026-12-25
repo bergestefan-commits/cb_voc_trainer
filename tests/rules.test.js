@@ -14,7 +14,7 @@ for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
 const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterRound, dayTaskHint, nothingLeft,
   streakFrom, bestStreakFrom, jokerStock, jokerGap, jokerPlan, roundSummary,
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
-  hardWordsOf, hardCardsOf, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
+  hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
@@ -43,7 +43,7 @@ test("(a) keine Schreiben-Karte fällig: 10 Antworten ohne Schreiben reichen", (
 });
 test("(a) gilt auch über dayTaskAfterRound, egal welche Runde", () => {
   assert.equal(R.dayTaskAfterRound("due", 3, day(10, 5), sit()), "a");
-  assert.equal(R.dayTaskAfterRound("free", 0, day(10, 5), sit()), "a");
+  assert.equal(R.dayTaskAfterRound("hard", 0, day(10, 5), sit()), "a");
 });
 
 /* ---------- Tagesaufgabe (b): alles erledigt ---------- */
@@ -61,23 +61,23 @@ test("(b) Runde ohne Antwort zählt nicht", () => {
   assert.equal(R.dayTaskAfterRound("due", 0, day(0, 0), NOTHING), null);
 });
 test("(b) Frei-üben-Runde zählt nicht als (b)", () => {
-  assert.equal(R.dayTaskAfterRound("free", 5, day(0, 0, 5), NOTHING), null);
+  assert.equal(R.dayTaskAfterRound("hard", 5, day(0, 0, 5), NOTHING), null);
 });
 
 /* ---------- Tagesaufgabe (c): nichts zu tun ---------- */
 test("(c) nichts zu tun, 10 Antworten beim freien Üben: geschafft", () => {
-  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), NOTHING), "c");
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), NOTHING), "c");
 });
 test("(c) nichts zu tun, erst 9 frei: nicht geschafft", () => {
-  assert.equal(R.dayTaskAfterRound("free", 9, day(0, 0, 9), NOTHING), null);
+  assert.equal(R.dayTaskAfterRound("hard", 9, day(0, 0, 9), NOTHING), null);
 });
 test("(c) freies Üben zählt nicht, solange neue Wörter verfügbar sind", () => {
   const s = sit({ recallDue: false, anyDue: false, dueCount: 0, newAvailable: true, newCount: 2 });
-  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), s), null);
 });
 test("(c) freies Üben zählt nicht, solange etwas fällig ist", () => {
   const s = sit({ newAvailable: false, newCount: 0 });
-  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), s), null);
 });
 
 /* ---------- Anzeige: nächster Weg ---------- */
@@ -187,10 +187,10 @@ test("Runde mit Punkten und Tagesaufgabe: Wortpunkte und Bonus getrennt", () => 
 });
 test("Frei-üben-Runde mit Weg (c): keine Wortpunkte, nur Bonus", () => {
   const r = Array.from({ length: 10 }, () => ans("recall", "ok"));
-  same(R.roundSummary("free", r, true), { words: 0, bonus: 50, total: 50 });
+  same(R.roundSummary("hard", r, true), { words: 0, bonus: 50, total: 50 });
 });
 test("Frei-üben-Runde ohne Tagesaufgabe: nichts", () => {
-  same(R.roundSummary("free", [ans("recall", "ok")], false), { words: 0, bonus: 0, total: 0 });
+  same(R.roundSummary("hard", [ans("recall", "ok")], false), { words: 0, bonus: 0, total: 0 });
 });
 
 /* ---------- Unit-Auswahl (F21) ---------- */
@@ -233,7 +233,7 @@ test("Weg (b): Fälliges nur in abgewählten Units erfüllt (b) NICHT", () => {
   const s = R.situationOf([{ entries, off: new Set(["2"]), newCount: 0 }]);
   assert.equal(s.anyDue, true); assert.equal(s.dueOther, 1);
   assert.equal(R.dayTaskAfterRound("due", 3, day(3, 0), s), null);
-  assert.equal(R.dayTaskAfterRound("free", 10, day(0, 0, 10), s), null);   // auch (c) nicht
+  assert.equal(R.dayTaskAfterRound("hard", 10, day(0, 0, 10), s), null);   // auch (c) nicht
 });
 test("Weg (b): alles in allen Units erledigt, nichts Neues: erfüllt", () => {
   const entries = [{ w: "x", unit: "1", rc: false, rg: false }, { w: "y", unit: "2", rc: false, rg: false }];
@@ -487,13 +487,13 @@ test("F05: normale Stufen wie bisher; Stufe 6 neu erreicht startet mit 0 Checks"
 
 /* ---------- F57: Beispielsatz ---------- */
 test("exampleVisible: nach der Antwort immer", () => {
-  for (const kind of ["new", "due", "free", "hard"]) for (const dir of ["recognize", "recall"])
+  for (const kind of ["new", "due", "hard"]) for (const dir of ["recognize", "recall"])
     assert.equal(R.exampleVisible(kind, dir, true), true);
 });
 test("exampleVisible: vor der Antwort nur Erkennen in Neue Wörter", () => {
   assert.equal(R.exampleVisible("new", "recognize", false), true);
   assert.equal(R.exampleVisible("new", "recall", false), false);
-  for (const kind of ["due", "free", "hard"]) for (const dir of ["recognize", "recall"])
+  for (const kind of ["due", "hard"]) for (const dir of ["recognize", "recall"])
     assert.equal(R.exampleVisible(kind, dir, false), false);
 });
 test("importText: fehlt das Feld, bleibt der alte Wert", () => {
@@ -692,8 +692,8 @@ test("F24: userKeysToPurge wählt nur personenbezogene Schlüssel der eigenen Um
 });
 
 test("F69: Navigation der Eltern-Seiten", () => {
-  same(R.navItemsFor({ role: "parent" }).map(x => x.id), ["lernende", "sets", "vokabeln", "ranglisten", "konto"]);
-  same(R.navItemsFor({ role: "admin", is_operator: true }).length, 5);
+  same(R.navItemsFor({ role: "parent" }).map(x => x.id), ["lernende", "sets", "vokabeln", "pfade", "ranglisten", "konto"]);
+  same(R.navItemsFor({ role: "admin", is_operator: true }).length, 6);
   same(R.navItemsFor({ role: "kid" }), []);
   same(R.navItemsFor(null), []);
   assert.ok(R.PARENT_NAV.every(x => x.href.endsWith(".html") && x.label && x.icon));
@@ -701,7 +701,7 @@ test("F69: Navigation der Eltern-Seiten", () => {
 });
 
 test("F69c: Navigation der Betreiber-Seiten nur für den Betreiber", () => {
-  same(R.operatorNavFor({ role: "parent", is_operator: true }).map(x => x.id), ["konten", "einladungen", "sets", "system"]);
+  same(R.operatorNavFor({ role: "parent", is_operator: true }).map(x => x.id), ["konten", "einladungen", "sets", "pfade", "system"]);
   same(R.operatorNavFor({ role: "parent", is_operator: false }), []);
   same(R.operatorNavFor({ role: "kid", is_operator: true }), []);
   same(R.operatorNavFor(null), []);
@@ -1008,4 +1008,32 @@ test("F11 unitNameProblem", () => {
   assert.equal(R.unitNameProblem("  "), "Das Feld ist leer.");
   assert.equal(R.unitNameProblem("x".repeat(41)).startsWith("Höchstens"), true);
   assert.equal(R.unitNameProblem("Greenwich"), null);
+});
+
+/* ---------- Ersatzrunde: Wörter vorziehen ---------- */
+const AH = (id, o = {}) => ({ w: { id }, unit: o.unit || "1", rgBox: 3, rcBox: 0, rgDay: 100, rcDay: -Infinity, rcOpen: false, ...o });
+test("vorziehen: nur Karten, die noch nicht fällig sind, früheste zuerst, höchstens AHEAD_ROUND", () => {
+  const e = [AH("a", { rgDay: 105 }), AH("b", { rgDay: 101 }), AH("c", { rgDay: 99 }), AH("d", { rgDay: 103 })];
+  same(R.aheadCardsOf(e, null, 100).map(c => c.w.id), ["b", "d", "a"]);   // c ist schon fällig
+  const many = Array.from({ length: 30 }, (_, i) => AH("w" + i, { rgDay: 101 + i }));
+  assert.equal(R.aheadCardsOf(many, null, 100).length, R.AHEAD_ROUND);
+});
+test("vorziehen: Schreiben, sobald freigeschaltet; Stufe 6 beim Erkennen und neue Wörter nie; abgewählte Units nicht", () => {
+  const e = [AH("r", { rcOpen: true, rcBox: 2, rcDay: 110 }), AH("l", { rgBox: 6, rgDay: 500 }), AH("n", { rgBox: 0 }), AH("x", { unit: "2", rgDay: 102 })];
+  const out = R.aheadCardsOf(e, new Set(["2"]), 100);
+  same(out.map(c => c.w.id + ":" + c.dir), ["r:recall"]);
+});
+test("vorziehen: angeboten nur, wenn sonst nichts zum Halten der Flamme bleibt", () => {
+  const base = { dueAny: false, fresh: false, hard: 0, dictOk: false, puzzleOk: false, pool: 3 };
+  assert.equal(R.aheadOffered(base), true);
+  for (const k of ["dueAny", "fresh", "dictOk", "puzzleOk"]) assert.equal(R.aheadOffered({ ...base, [k]: true }), false);
+  assert.equal(R.aheadOffered({ ...base, hard: 2 }), false);
+  assert.equal(R.aheadOffered({ ...base, pool: 0 }), false);
+  assert.equal(R.aheadOffered({ ...base, noUnits: true }), false);
+});
+test("vorziehen ist eine Übungsrunde: zählt für Weg (c), nie für (b), keine Punkte", () => {
+  assert.equal(R.isPractice("ahead"), true);
+  assert.equal(R.dayTaskAfterRound("ahead", 10, { words: 0, recallWords: 0, freeWords: 10 }, { anyDue: false, newAvailable: false }), "c");
+  assert.equal(R.dayTaskAfterRound("ahead", 9, { words: 0, recallWords: 0, freeWords: 9 }, { anyDue: false, newAvailable: false }), null);
+  assert.equal(R.roundSummary("ahead", [{ dir: "recall", res: "ok" }], true).words, 0);
 });

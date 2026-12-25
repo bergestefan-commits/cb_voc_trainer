@@ -37,7 +37,7 @@ function useJokers(){
   if (plan.length) { saveLocal(); scheduleFlush(); }
   return plan.length;
 }
-// Antworten beim freien Üben heute (für Weg c). Nur im Gerät gespeichert, wie das Neu-Limit.
+// Antworten in Übungsrunden (schwierige Wörter, Diktat, Puzzle) heute (für Weg c). Nur im Gerät gespeichert, wie das Neu-Limit.
 function freeLog(){
   const l = LS.get("u." + user.id + ".freeday", null);
   return l && l.day === isoDay() ? l : { day: isoDay(), n: 0 };

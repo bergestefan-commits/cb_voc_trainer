@@ -83,6 +83,7 @@ async function refreshFromServer(){
       const um = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
       if (!um.error) { unitMeta = um.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "unitmeta", unitMeta); }
     } catch (e) {}
+    await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     await refreshRewards();
     return true;
   } catch (e) { return false; }
@@ -99,7 +100,7 @@ function saveLocal(){
   LS.set(k + "badges", badges); LS.set(k + "badgequeue", badgeQueue);
 }
 // Alles, was noch hochgeladen werden muss (Lernstand, Tage, Set-Tage, Abzeichen). Fix 16.
-function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length; }
+function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length + Object.keys(pathQueue).length; }
 // Belohnungen vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
 // Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
 async function refreshRewards(){
@@ -167,6 +168,7 @@ async function flush(){
     { onConflict: "profile_id,datum,deck_id" });
   await push("badges", badgeQueue, (k, r) => ({ profile_id: uid, badge_key: k, deck_id: r.deck_id, earned_at: r.earned_at }),
     { onConflict: "profile_id,badge_key", ignoreDuplicates: true });
+  await pushPathDone();   // F87c: erledigte Übungsschritte des Lernpfads
   flushing = false; updateSync();
 }
 function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }

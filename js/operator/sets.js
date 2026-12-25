@@ -3,6 +3,7 @@
 
 function loadError(msg){ $("requestsMsg").textContent = msg; }
 async function pageLoaded(){
+  wsApplyPrefill();
   $("shareAllToggle").checked = shareAllParents; $("shareAllToggle").disabled = false;
   renderRequests(); renderPremium(); await renderWsDecks();
 }
@@ -61,6 +62,8 @@ $("premiumForm").onsubmit = async e => {
 
 /* ---------- Set-Werkstatt (F70) ---------- */
 let wsDraft = null, wsBriefData = null, wsRounds = 0, wsBusy = false;
+// F109: Lauf "Lücken füllen" in Teilen: { deckId (null bis Teil 1 gespeichert), deckName, topic, lang, level, audience, perUnit, ids, parts:[{topics, done}] }. Nach jedem gespeicherten Teil in LS (ws.gapjob).
+let wsJob = null, wsJobRestored = false;
 $("wsLang").innerHTML = WS_LANGS.map(l => '<option value="' + esc(l.lang) + '">' + esc(l.lang_name) + "</option>").join("");
 // Meldung oben (beim Formular) und unten (bei den Knöpfen), damit sie nach dem Scrollen nicht übersehen wird
 const wsMsg = t => { $("wsMsg").textContent = t || ""; $("wsMsg2").textContent = t || ""; };
@@ -97,7 +100,9 @@ function wsRender(){
     h.innerHTML = '<th colspan="5" style="text-align:left"></th><th></th>';
     const inp = document.createElement("input"); inp.className = "textIn"; inp.style.fontSize = "1rem"; inp.value = u.name; inp.maxLength = 100; inp.setAttribute("aria-label", "Name der Unit");
     inp.onchange = () => { u.name = inp.value.trim(); };
-    h.firstChild.append(inp); body.append(h);
+    h.firstChild.append(inp);
+    if (u.topics && u.topics.length) { const t = document.createElement("span"); t.className = "note"; t.style.marginLeft = "8px"; t.textContent = "Themen: " + u.topics.map(topicName).join(", "); h.firstChild.append(t); }
+    body.append(h);
     u.words.forEach((w, wi) => {
       const tr = document.createElement("tr");
       for (const [f, max] of [["en", 100], ["de", 100], ["hint", 200], ["example", 200], ["example_de", 200]]) {
@@ -125,14 +130,77 @@ function wsFindings(errors, warns, extra){
   wsGroup(errors).forEach(g => add("err", "Fehler: ", g)); wsGroup(warns).forEach(g => add("warn", "Hinweis: ", g)); wsGroup(extra).forEach(g => add("ai", "Claude: ", g));
   if (!errors.length && !warns.length && !(extra || []).length) { const li = document.createElement("li"); li.textContent = "Keine Auffälligkeiten."; ul.append(li); }
 }
+// F108: Vom Pfad-Editor (betreiber-pfade.html) kommen die fehlenden Themen eines Vorschlags als Vorbelegung. Es wird nichts
+// automatisch gestartet: Der Betreiber prüft das Formular und löst den Entwurf selbst aus (das kostet einen KI-Aufruf).
+function wsApplyPrefill(){
+  const p = LS.get("ws.prefill", null); LS.del("ws.prefill");
+  const f = p && wsGapPrefill({ missing: p.gap_topics, lang: String(p.lang || "").slice(0, 2), level: p.level, audience: p.audience });
+  if (!f) { wsRestoreJob(); return; }
+  wsJobRestored = true; LS.del("ws.gapjob");
+  wsJob = { deckId: null, deckName: null, topic: f.topic, lang: f.lang, level: f.level, audience: f.audience, perUnit: f.plan.perUnit, ids: f.gap_topics, parts: f.plan.parts };
+  $("wsTopic").value = f.topic; $("wsLang").value = f.lang; $("wsLevel").value = f.level; $("wsAudience").value = f.audience; $("wsNotes").value = f.notes;
+  wsJobPaint(); $("wsTopic").scrollIntoView({ block: "center" });
+}
+// Ein angefangener Lauf (Teil 1 ist gespeichert) kommt nach dem Neuladen zurück, solange das Set noch da ist.
+function wsRestoreJob(){
+  if (wsJobRestored || wsJob) return; wsJobRestored = true;
+  const j = LS.get("ws.gapjob", null);
+  if (!j || !j.deckId || !Array.isArray(j.parts) || !decks.some(d => d.id === j.deckId) || j.parts.every(x => x.done)) { if (j) LS.del("ws.gapjob"); return; }
+  wsJob = j; $("wsTopic").value = j.topic; $("wsLang").value = j.lang; $("wsLevel").value = j.level; $("wsAudience").value = j.audience;
+  wsJobPaint();
+}
+const wsJobDone = () => wsJob ? wsJob.parts.filter(x => x.done).length : 0;
+const wsJobNext = () => wsJob ? wsJob.parts.findIndex(x => !x.done) : -1;
+// Hinweis, Formularfelder und Knopf je nach Stand des Laufs
+function wsJobPaint(extra){
+  const note = $("wsGapNote"), go = $("wsGo"), cancel = $("wsJobCancel");
+  $("wsWords").max = 60; $("wsWords").min = 10; $("wsWords").disabled = false; $("wsUnits").disabled = false; $("wsName").disabled = false;
+  if (!wsJob) { note.hidden = !extra; note.textContent = extra || ""; go.textContent = "Entwurf erstellen"; cancel.hidden = true; return; }
+  const plan = { units: wsJob.ids.length, perUnit: wsJob.perUnit, words: wsJob.ids.length * wsJob.perUnit, parts: wsJob.parts };
+  const k = wsJobNext(), n = wsJob.parts.length, started = !!wsJob.deckId;
+  note.hidden = false;
+  note.textContent = (extra ? extra + " " : "") + (started
+    ? "Set „" + wsJob.deckName + "“: " + wsJobDone() + " von " + n + " Teilen gespeichert. " + (k >= 0 ? "Als Nächstes Teil " + (k + 1) + ": " + wsJob.parts[k].topics.map(topicName).join(", ") + ". Kosten für den Rest " + wsPlanText(plan, wsJobDone()).replace(/^.*Kosten insgesamt /, "") : "")
+    : "Aus dem Pfad-Vorschlag: Es fehlen " + wsJob.ids.map(topicName).join(", ") + ". " + wsPlanText(plan, 0) + " Jeder Teil wird erst nach deiner Prüfung gespeichert, alle Teile landen im selben Set, ein abgebrochener Teil lässt die fertigen unangetastet.");
+  go.textContent = k >= 0 ? "Teil " + (k + 1) + " von " + n + " erstellen" : "Entwurf erstellen";
+  cancel.hidden = false; cancel.textContent = started ? "Lauf beenden (gespeicherte Teile bleiben)" : "Lauf verwerfen";
+  $("wsUnits").value = k >= 0 ? wsJob.parts[k].topics.length : wsJob.ids.length; $("wsUnits").disabled = true;
+  $("wsWords").value = k >= 0 ? wsJob.parts[k].topics.length * wsJob.perUnit : plan.words;
+  if (started) $("wsName").disabled = true;
+  if (!started) { $("wsWords").value = plan.words; $("wsWords").max = wsJob.ids.length * 20; $("wsWords").min = wsJob.ids.length * 10; }
+  else { $("wsWords").disabled = true; }
+  if (!started) $("wsWords").disabled = false;
+}
+$("wsJobCancel").onclick = () => { wsJob = null; LS.del("ws.gapjob"); wsJobPaint("Lauf beendet. Was gespeichert ist, bleibt im Set."); };
+// Vor dem Start: Wörter insgesamt ändern = Teile neu planen; Thema ändern = kein Lücken-Lauf mehr
+$("wsWords").oninput = () => {
+  if (!wsJob || wsJob.deckId) return;
+  const plan = wsGapPlan(wsJob.ids, $("wsWords").value); wsJob.perUnit = plan.perUnit; wsJob.parts = plan.parts;
+  const keep = $("wsWords").value; wsJobPaint(); $("wsWords").value = keep;
+};
+$("wsTopic").oninput = () => { if (wsJob && !wsJob.deckId && $("wsTopic").value !== wsJob.topic) { wsJob = null; wsJobPaint(); } };
+// Was im Set des Laufs schon steht: Wörter (für die Prüfung und als Liste an Claude) und Units
+async function wsJobTaken(){
+  const r = await fetchAll(() => sb.from("vocab").select("id,en,unit,sort").eq("deck", wsJob.deckId).order("id"));
+  if (r.error) throw new Error(r.error.message);
+  const rows = r.data || [], en = rows.map(v => String(v.en)), units = [...new Set(rows.map(v => String(v.unit)))];
+  return { rows, en, units, sameSet: { words: new Set(en.map(e => wsNorm(e.split(" / ")[0]))), units: new Set(units.map(wsNorm)) }, maxSort: rows.reduce((m, v) => Math.max(m, v.sort || 0), 0) };
+}
 $("wsForm").onsubmit = async e => {
   e.preventDefault(); if (wsBusy) return;
-  wsBriefData = wsBrief({ topic: $("wsTopic").value, lang: $("wsLang").value, level: $("wsLevel").value, audience: $("wsAudience").value, words: $("wsWords").value, units: $("wsUnits").value, notes: $("wsNotes").value });
-  if (!wsBriefData.topic) return;
-  wsMsg("Claude schreibt den Entwurf … das dauert etwa eine halbe Minute."); wsBusySet(true);
+  const k = wsJobNext();
+  if (wsJob && k < 0) { wsJob = null; wsJobPaint(); }
+  wsMsg(wsJob ? "Claude schreibt Teil " + (k + 1) + " von " + wsJob.parts.length + " … das dauert etwa eine halbe Minute." : "Claude schreibt den Entwurf … das dauert etwa eine halbe Minute."); wsBusySet(true);
   try {
+    let taken = null;
+    if (wsJob && wsJob.deckId) { taken = await wsJobTaken(); wsBriefData = wsPartBrief(wsJob, k, taken.en.slice(-WS_AVOID_WORDS), taken.units); }
+    else if (wsJob) wsBriefData = wsPartBrief(wsJob, k, [], []);
+    else wsBriefData = wsBrief({ topic: $("wsTopic").value, lang: $("wsLang").value, level: $("wsLevel").value, audience: $("wsAudience").value, words: $("wsWords").value, units: $("wsUnits").value, notes: $("wsNotes").value });
+    if (!wsBriefData.topic) { wsMsg(""); wsBusySet(false); return; }
     const r = await wsCall({ mode: "entwurf", brief: wsBriefData });
-    wsDraft = r.draft; wsRounds = 0; $("wsFindings").innerHTML = ""; wsMsg(""); wsRender();
+    wsDraft = r.draft; wsRounds = 0; $("wsFindings").innerHTML = ""; wsMsg("");
+    if (wsJob && wsJob.deckId) wsDraft.name = wsJob.deckName;
+    wsRender();
   } catch (err) { wsMsg(err.message); }
   wsBusySet(false);
 };
@@ -151,7 +219,8 @@ $("wsChat").onsubmit = async e => {
 async function wsRunCheck(withClaude){
   if (!wsDraft) return null;
   wsDraft.name = $("wsName").value.trim();
-  const local = wsCheck({ ...wsDraft, lang: wsBriefData.lang }, await wsExisting(wsBriefData.lang));
+  const sameSet = wsJob && wsJob.deckId ? (await wsJobTaken()).sameSet : null;
+  const local = wsCheck({ ...wsDraft, lang: wsBriefData.lang }, await wsExisting(wsBriefData.lang), sameSet);
   let extra = [];
   if (withClaude) {
     try {
@@ -174,27 +243,43 @@ $("wsSave").onclick = async () => {
   try {
     const r = await wsRunCheck(false);
     if (r.errors.length) { wsMsg("Speichern geht erst, wenn die Fehler behoben sind."); return; }
-    const taken = new Set(decks.map(d => d.id));
-    const id = newDeckId(me.account_id, wsDraft.name, taken);
-    const lang = WS_LANGS.find(l => l.lang === wsBriefData.lang);
-    const ins = await sb.from("decks").insert({ id, name: wsDraft.name, lang: lang.lang, lang_name: lang.lang_name,
-      sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1, level: wsBriefData.level, topic: wsBriefData.topic || null, audience: wsBriefData.audience });
-    if (ins.error) { wsMsg("Das Set wurde nicht gespeichert. Konnte das Set nicht anlegen: " + ins.error.message + (ins.error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : "")); return; }
+    const append = !!(wsJob && wsJob.deckId), lang = WS_LANGS.find(l => l.lang === wsBriefData.lang);
+    let id = append ? wsJob.deckId : null, before = null;
+    if (append) before = await wsJobTaken();
+    else {
+      const taken = new Set(decks.map(d => d.id));
+      id = newDeckId(me.account_id, wsDraft.name, taken);
+      const ins = await sb.from("decks").insert({ id, name: wsDraft.name, lang: lang.lang, lang_name: lang.lang_name,
+        sort: decks.reduce((m, d) => Math.max(m, d.sort || 0), 0) + 1, level: wsBriefData.level, topic: wsBriefData.topic || null, audience: wsBriefData.audience });
+      if (ins.error) { wsMsg("Das Set wurde nicht gespeichert. Konnte das Set nicht anlegen: " + ins.error.message + (ins.error.code === "42703" ? " Führe zuerst migration-set-werkstatt.sql aus." : "")); return; }
+    }
     // Vokabel-Ids tragen das Präfix des Kontos und gelten für alle Sets des Kontos: bestehende Ids dürfen nicht doppelt vergeben werden
     const pre = vocabIdPrefix(id), taken2 = [];
-    if (pre) { const old = await fetchAll(() => sb.from("vocab").select("id").like("id", pre + "%").order("id")); if (old.error) throw new Error(old.error.message); (old.data || []).forEach(v => taken2.push(v.id)); }
-    const rows = wsRows(wsDraft, id, taken2);
+    if (pre) { const old = await fetchAll(() => sb.from("vocab").select("id").like("id", pre + "%").order("id")); if (old.error) { if (!append) await sb.from("decks").delete().eq("id", id); throw new Error(old.error.message); } (old.data || []).forEach(v => taken2.push(v.id)); }
+    const rows = wsRows(wsDraft, id, taken2, before ? before.maxSort : 0);
     for (let i = 0; i < rows.length; i += 100) {
       const v = await sb.from("vocab").insert(rows.slice(i, i + 100));
       if (v.error) {
-        await sb.from("decks").delete().eq("id", id);
-        wsMsg("Das Set wurde nicht gespeichert. Konnte die Wörter nicht speichern, das Set wurde wieder entfernt: " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql und migration-satz-uebersetzung.sql aus." : ""));
+        // Teil 1: das ganze neue Set zurücknehmen. Spätere Teile: nur die Wörter dieses Teils, die fertigen Teile bleiben.
+        if (append) await sb.from("vocab").delete().in("id", rows.map(r => r.id));
+        else await sb.from("decks").delete().eq("id", id);
+        wsMsg("Das Set wurde nicht gespeichert. Konnte die Wörter nicht speichern, " + (append ? "dieser Teil wurde zurückgenommen, die früheren Teile sind unverändert" : "das Set wurde wieder entfernt") + ": " + v.error.message + (v.error.code === "42703" ? " Führe zuerst migration-beispielsatz.sql und migration-satz-uebersetzung.sql aus." : ""));
         return;
       }
     }
-    wsMsg("Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei.");
+    // F107/F108: Niveau und Themen der Units für den Pfad-Vorschlag; ohne migration-unit-themen.sql (42703) oder -namen (42P01) bleibt das Set trotzdem gespeichert
+    let tagNote = "";
+    const tags = await sb.from("deck_units").upsert(wsUnitRows(wsDraft, id, wsBriefData.level, before ? before.units.length : 0), { onConflict: "deck_id,unit" });
+    if (tags.error) tagNote = " Themen und Niveau der Units wurden nicht gespeichert (" + (tags.error.code === "42703" ? "migration-unit-themen.sql fehlt" : tags.error.code === "42P01" ? "migration-unit-namen.sql fehlt" : tags.error.message) + "), trag sie bei den Vokabeln nach.";
+    let msg = "Gespeichert als privater Entwurf „" + wsDraft.name + "“ mit " + rows.length + " Wörtern. Probier ihn in der Kinder-App aus und gib ihn unten für alle frei." + tagNote;
+    if (wsJob) {
+      const k = wsJobNext(); wsJob.parts[k].done = true; wsJob.deckId = id; wsJob.deckName = wsDraft.name;
+      const total = (before ? before.rows.length : 0) + rows.length;
+      if (wsJobNext() < 0) { msg = "Alle " + wsJob.parts.length + " Teile gespeichert: „" + wsDraft.name + "“ hat jetzt " + total + " Wörter in " + ((before ? before.units.length : 0) + wsDraft.units.length) + " Units. Gib das Set unten für alle frei, wenn es passt." + tagNote; wsJob = null; LS.del("ws.gapjob"); }
+      else { LS.set("ws.gapjob", wsJob); msg = "Teil " + (k + 1) + " von " + wsJob.parts.length + " gespeichert (" + rows.length + " Wörter, im Set jetzt " + total + ")." + tagNote; }
+    }
     wsDraft = null; wsRender(); $("wsFindings").innerHTML = "";
-    await load();
+    await load(); wsJobPaint(); wsMsg(msg);
   } catch (err) { wsMsg("Das Set wurde nicht gespeichert. Fehler: " + err.message); }
   finally { wsBusySet(false); }
 };

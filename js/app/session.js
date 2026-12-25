@@ -6,28 +6,28 @@
 // Eine Runde ist eine Liste von Karten {w, dir, rep}. rep > 0 = Wiederholung am Rundenende (nur Übung).
 let S = null;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function pickRound(kind, dir){
+function pickRound(kind, dir, path){
   if (kind === "due") {
     // am längsten überfällige zuerst, bei Gleichstand niedrige Stufen zuerst;
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
-    const cards = dueFor(dir || "mixed", null, unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
+    const cards = dueFor(dir || "mixed", null, path && path.off ? path.off : unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
     for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, rep: 0 }); }
     return shuffle(list);
   }
-  if (kind === "new") { const pool = newPool();   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde
-    return pool.slice(0, newRoundSize(newLeft(), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
-  if (kind === "dictate") return dictCardsOf(freePool(), v => boxOf(v, "recall"), Math.random);
-  if (kind === "puzzle") return puzzleCardsOf(freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "new") {   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde; im Pfad aus den freigegebenen Units, höchstens path.max
+    const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
+    return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
+  // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
+  if (kind === "dictate") return dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
-  // frei: Abrufen (Tippen) der schon eingeführten Wörter, gewichteter Zufall, niedrige Stufen öfter
-  const pool = freePool();
-  return pool.map(v => ({ v, k: Math.pow(Math.random(), 1 / Math.pow(2, LEARNED - boxOf(v, "recall"))) }))
-    .sort((a, b) => b.k - a.k).slice(0, FREE_ROUND).map(x => ({ w: x.v, dir: "recall", rep: 0 }));
+  return [];
 }
-function start(kind, dir){
-  const round = pickRound(kind, dir); if (!round.length) return;
-  S = { kind, dir: dir || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+function start(kind, dir, path){
+  const round = pickRound(kind, dir, path); if (!round.length) return;
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -35,15 +35,15 @@ for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
   start("due", v);
 };
 $("startNew").onclick = () => start("new");
-$("startFree").onclick = () => start("free");
 $("startHard").onclick = () => start("hard");
+$("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
@@ -195,11 +195,11 @@ document.addEventListener("keydown", e => {
 });
 function record(c, res){
   const { w, dir, rep } = c;
-  // Übungsrunden (Frei üben, schwierige Wörter) verändern weder Stufe noch Datum und geben keine Punkte
+  // Übungsrunden (schwierige Wörter, Diktat, Puzzle) verändern weder Stufe noch Datum
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
-  // (auch bei den schwierigen Wörtern, nur nicht beim freien Üben).
-  if (S.kind !== "free" && res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
+  // (auch bei den schwierigen Wörtern).
+  if (res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
@@ -232,8 +232,8 @@ function record(c, res){
       if (!rc || rc.box < 1) setRow(w, "recall", { box: 1, right_count: rc ? rc.right_count : 0, wrong_count: rc ? rc.wrong_count : 0, last_seen: now });
     }
   }
-  if (scored) countAnswer(dir, res);   // freies Üben gibt keine Punkte …
-  else countFree();                     // … zählt aber für Weg (c), wenn sonst nichts zu tun ist (auch schwierige Wörter)
+  if (scored) countAnswer(dir, res);   // schwierige Wörter geben keine Punkte …
+  else countFree();                     // … zählen aber für Weg (c), wenn sonst nichts zu tun ist
   saveLocal(); updateSync(); scheduleFlush();
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
@@ -244,9 +244,9 @@ function finish(){
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
-     S.kind === "free" ? "<br>Freies Üben zählt nicht für Stufen und Punkte. Für die Tagesaufgabe zählt es nur, wenn sonst nichts zu tun ist." :
      S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
+     S.kind === "ahead" ? "<br>Vorgezogene Wörter ändern deine Stufen und Termine nicht und geben keine Punkte. Heute hältst du so deine Flamme." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).
@@ -260,7 +260,7 @@ function finish(){
   const jokerText = !lvlUp ? "" : jokerGain ? " +" + jokerGain + " Joker" : isoDay() >= JOKER_START_DATE ? " Joker-Vorrat voll" : "";
   const st = streak();
   const parts = [];
-  // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. beim freien Üben.
+  // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. bei den schwierigen Wörtern.
   const sum = roundSummary(S.kind, S.results, S.dayDone);
   if (sum.words) parts.push('<span class="pill">+' + sum.words + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
@@ -279,12 +279,13 @@ function finish(){
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  const more = pickRound(S.kind, S.dir).length;
+  if (S.path && S.path.kind) pathMarkDone(S.path);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt
+  const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
-$("again").onclick = () => start(S ? S.kind : "free", S ? S.dir : null);
+$("again").onclick = () => { if (S) start(S.kind, S.dir); };
 $("home").onclick = () => show("practice");
 
 // Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.

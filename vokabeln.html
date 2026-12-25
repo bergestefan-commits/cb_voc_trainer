@@ -43,9 +43,25 @@
         <input class="textIn" id="vocabSearch" type="search" style="flex:1;min-width:160px" placeholder="Suchen (Fremdwort, Deutsch, Hinweis, Satz)" aria-label="Wörter suchen" autocomplete="off">
       </div>
       <details id="unitsBox" hidden>
-        <summary><b>Units benennen, sortieren und umbenennen</b></summary>
+        <summary><b>Units benennen, sortieren, umbenennen und einordnen</b></summary>
         <p class="note" id="unitsHint"></p>
         <div id="unitRows" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div class="operator-only" hidden>
+          <div id="tagAiBox" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+            <h4 class="smallH">Niveau und Themen von Claude vorschlagen lassen</h4>
+            <p class="note">Claude sieht je Unit bis zu 60 Wörter (Fremdwort und Deutsch; größere Units werden gekürzt), den Namen des Sets und die Sprache, sonst nichts. Der Vorschlag wird erst gespeichert, wenn du ihn unten übernimmst.</p>
+            <div class="row" style="align-items:center">
+              <button class="btn ghost small" type="button" id="tagAiGo">Vorschlag holen</button>
+              <label class="note"><input type="checkbox" id="tagAiAll"> auch Units mit Niveau und Themen neu bewerten</label>
+              <span class="note" id="tagAiMsg" role="status"></span>
+            </div>
+            <div id="tagAiList" style="display:flex;flex-direction:column;gap:8px"></div>
+            <div class="row" id="tagAiApplyRow" hidden>
+              <button class="btn green small" type="button" id="tagAiApply">Ausgewählte übernehmen</button>
+              <button class="btn ghost small" type="button" id="tagAiDrop">Verwerfen</button>
+            </div>
+          </div>
+        </div>
       </details>
       <datalist id="unitList"></datalist>
       <div class="tablewrap">

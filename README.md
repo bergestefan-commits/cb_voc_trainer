@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `ranglisten.html`, `konto.html` |
+| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -155,6 +155,11 @@ Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** de
 
 **Einmalig einrichten für F11 (Units mit Namen):** `supabase/migration-unit-namen.sql` ausführen (läuft auch über „Live deployen“). Keine Function nötig. Danach auf der Seite Vokabeln unter „Units benennen, sortieren und umbenennen“ Namen vergeben, Reihenfolge ändern oder Tippfehler in der Unit-Nummer beheben (gleiche Nummer = Units werden zusammengelegt). Ohne die Migration funktioniert alles wie vorher.
 
+**Einmalig einrichten für F87a (Lernpfad):** `supabase/migration-lernpfad.sql` ausführen (läuft auch über „Live deployen“). Keine Function nötig. Danach auf betreiber-pfade.html („Lernpfade“ im Betreiber-Menü) Pfade im Editor anlegen oder eine Pfad-Datei einlesen (Beispiel: `docs/lernpfad-beispiel.json`), die Sets des Pfads sollten Starter-Sets sein. Eltern starten den Pfad auf „Lernende“. Im Gratis-Tarif schaltet der Pfad die ersten 2 Units frei (`plan_limits.path_units`, im SQL Editor änderbar). Ohne die Migration sieht niemand etwas vom Pfad. Test: `supabase/tests/lernpfad.sql`. Für „Lücken im Pfad per KI füllen“ (nur Betreiber): `supabase functions deploy vokabeln-set` (keine Migration; die Aufrufe der Set-Werkstatt stehen jetzt in der Karte „KI-Kosten“, Test `supabase/tests/pfad-luecken.sql`). Für Themen und Niveau der Units (Pfad-Vorschlag) `supabase/migration-unit-themen.sql` (Test `supabase/tests/unit-themen.sql`); danach je Unit auf vokabeln.html Niveau und Themen eintragen. Für die Gewichtung von Lesen, Hören und Schreiben `supabase/migration-pfad-gewichtung.sql` (Test `supabase/tests/pfad-gewichtung.sql`). Für die Betreiber-Seite zusätzlich `supabase/migration-zentrale-pfade.sql` (Zahl der Personen und Familien, bei denen ein Pfad läuft; Test `supabase/tests/zentrale-pfade.sql`).
+
+**Einmalig einrichten für F87c (Diktat und Puzzle im Lernpfad):** `supabase/migration-pfad-schritte.sql` ausführen (nach `migration-lernpfad.sql`, läuft auch über „Live deployen“). Keine Function. Ohne sie gibt es im Pfad nur den Wörter-Teil. Test: `supabase/tests/pfad-schritte.sql`.
+**Einmalig einrichten für eigene Lernpfade (Version 0.81.0):** `supabase/migration-eigene-pfade.sql` ausführen (nach `migration-lernpfad.sql` und `migration-pfad-schritte.sql`, läuft auch über „Live deployen“, wiederholbar). Keine Function. Eltern legen auf `pfade.html` eigene Pfade aus Sets an, die sie sehen dürfen (Sets und Units wählen, Reihenfolge, Name; bis zu 20 je Familie); nur die eigene Familie sieht sie. Zentrale Pfade des Betreibers sehen alle und können als Vorlage kopiert werden. Beim Start eines Pfads bei einer Person werden dessen Sets automatisch zugewiesen. Ein Pfad, der bei jemandem läuft, lässt sich ändern (gilt sofort, der Lernstand der Wörter bleibt), aber erst löschen, wenn er überall beendet ist. Verschwindet ein Set aus der Sicht der Person, wartet der Pfad an dieser Unit. Der Tarif begrenzt auch eigene Pfade (Gratis: die ersten 2 Units). Test: `supabase/tests/eigene-pfade.sql`.
+
 **Einmalig einrichten für F91a (Übersetzung der Sätze):** `supabase/migration-satz-uebersetzung.sql` ausführen (läuft auch über „Live deployen“) und die Funktionen neu deployen: `supabase functions deploy vokabeln-foto vokabeln-saetze vokabeln-set`. Danach auf der Seite Vokabeln mit „Sätze übersetzen“ die vorhandenen Sätze eines Sets übersetzen lassen und in der Vorschau prüfen.
 
 **Einmalig einrichten für F70 (Set-Werkstatt, nur Betreiber):** (1) `supabase/migration-set-werkstatt.sql` im SQL Editor ausführen (zuerst im Test, dann live; nach `migration-sets-eigentuemer.sql`). (2) Die neue Funktion deployen: `supabase functions deploy vokabeln-set` (gleiches Secret `ANTHROPIC_API_KEY`, gleiche „Verify JWT“-Einstellung wie `vokabeln-saetze`). (3) Auf `betreiber.html` den Abschnitt „Set-Werkstatt“ nutzen: Thema, Sprache (Englisch, Spanisch, Französisch, Italienisch), Niveau und Zielgruppe angeben, Entwurf erstellen, im Chat verfeinern, „Prüfen“, „Als Entwurf speichern“ (privat). Unter „Eigene Sets und Starter-Sets“ gibst du das Set für alle frei, optional als Starter-Set. Starter-Sets werden niemandem automatisch zugewiesen. Der Anbietername („Vokabelheft“) steht dort ebenfalls und lässt sich ändern.
@@ -202,8 +207,8 @@ Stufen: **0 = neu**, **1–5 = im Kasten**, **6 = gelernt**.
 - Ein Wort ist fällig, wenn seit der letzten Übung der Abstand seiner Stufe vergangen ist (gezählt in Kalendertagen).
   Das rechnet die App selbst aus, deshalb klappt es auch ohne Internet. „Gelernt“ heißt: Schreiben auf Stufe 6.
 - In der App gibt es drei Wege: **Heute fällig** (drei Knöpfe: Schreiben, Erkennen oder Gemischt. Bei Gemischt kommt jedes Wort einmal, und sind beide Richtungen fällig, wird geschrieben. Wer ein Wort richtig schreibt, hat es damit auch beim Erkennen geschafft),
-  **Neue Wörter lernen** (10 pro Runde; pro Tag standardmäßig ohne Limit, in `admin.html` pro Kind und Set unter „Neue pro Tag“ begrenzbar) und **Frei üben** (Schreiben). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
-  Freies Üben verändert die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert.
+  **Neue Wörter lernen** (10 pro Runde; pro Tag standardmäßig ohne Limit, in `admin.html` pro Kind und Set unter „Neue pro Tag“ begrenzbar). Oben unter „Welche Units übst du?“ wählt das Kind, aus welchen Units geübt wird; das gilt für alle drei Wege. Die Set-Karte zeigt trotzdem alles, was fällig ist.
+  Die Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle) verändern die Stufen nicht, damit man nicht durch Wiederholen am selben Tag hochklettert. „Frei üben“ gibt es seit 0.79.0 nicht mehr.
 - In `admin.html` zeigen zwei Balken pro Kind, wie sich die Wörter auf die Stufen verteilen (Erkennen und Schreiben).
 - Die Abstände stehen als `INTERVAL_DAYS` in `js/shared/rules.js`.
 
@@ -227,13 +232,13 @@ Belohnungen gibt es auf drei Ebenen:
 | **Set** | Punkte, Fortschrittsbalken „x von y Wörtern sicher“, Set-Abzeichen |
 | **Gesamt** | Tagesserie, Level, übergreifende Abzeichen, Rangliste |
 
-- **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht beim freien Üben):
+- **Punkte** (nur bei „Heute fällig“ und „Neue Wörter“, nur beim ersten Versuch, nicht bei den Übungsrunden):
   Erkennen richtig +10; Schreiben richtig +15, fast richtig +7. Punkte werden pro Set gesammelt.
   Dazu +50 Bonus für die Tagesaufgabe. Gesamtpunkte = alle Sets + Boni.
 - **Tagesaufgabe** (Flamme mit Zahl), einer von drei Wegen:
   **(a)** mindestens 10 Antworten bei „Heute fällig“ oder „Neue Wörter“, davon 5 beim Schreiben (die 5 entfallen, wenn nichts zum Schreiben fällig ist);
   **(b)** nach einer solchen Runde ist nichts mehr fällig und es gibt heute keine neuen Wörter mehr (Tageslimit erreicht oder keine übrig);
-  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten beim freien Üben.
+  **(c)** gibt es gar nichts zu tun, zählen 10 Antworten in den Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle, notfalls „Wörter vorziehen“).
   Die Startseite zeigt immer den Weg, der gerade am nächsten liegt. Ist heute noch offen, zählt die Serie bis gestern.
 - **Serien-Joker** (🛡️ neben der Flamme): Für jedes neue Level gibt es einen Joker, höchstens 3; am Einführungstag bekommt jedes Kind einen.
   Verpasst ein Kind Tage, überbrücken Joker die Lücke automatisch, wenn sie für alle verpassten Tage reichen. Die Serie läuft dann weiter, wird durch die Joker-Tage aber nicht länger.

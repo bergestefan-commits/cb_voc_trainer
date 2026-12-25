@@ -68,10 +68,11 @@ function keepVisibleDecks(){
 }
 // Limit pro Person und Set (deck_access.new_per_day); leer = kein Limit (Infinity, newLimitOf in rules.js).
 // Gezählt werden die heute eingeführten Wörter dieses Sets.
+// F87: Die Tagesportion eines Lernpfads ist nur eine Empfehlung und begrenzt hier nichts (pathInfo().recLeft in pfad.js).
 function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.new_per_day); }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
-// Frei üben: nur schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units (seit F04).
+// Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Meine schwierigen Wörter (F08): Wörter der gewählten Units mit den meisten Fehlern (hardCardsOf in rules.js).
 function hardEntries(list){
@@ -81,6 +82,12 @@ function hardEntries(list){
       wrong: (g.wrong_count || 0) + (c.wrong_count || 0), right: (g.right_count || 0) + (c.right_count || 0) };
   });
 }
+// Ersatzrunde (aheadCardsOf in rules.js): Wörter der gewählten Units mit Terminen für die Sortierung.
+function aheadEntries(){
+  return words().map(w => ({ w, unit: unitKey(w), rgBox: boxOf(w, "recognize"), rcBox: boxOf(w, "recall"), rcOpen: recallOpen(w),
+    rgDay: dueDayOf(row(w, "recognize")), rcDay: dueDayOf(row(w, "recall")) }));
+}
+function aheadCards(){ return aheadCardsOf(aheadEntries(), unitsOff, dayNum(Date.now())); }
 function hardCount(){ return hardWordsOf(hardEntries(), unitsOff).length; }
 // Neue Wörter beginnen immer mit Erkennen.
 function newPool(){
@@ -104,7 +111,7 @@ function newCountFor(id){
 // Lage in den sichtbaren Sets für die Tagesaufgabe (siehe dayTaskAfterRound in js/shared/rules.js).
 // Fälliges zählt in allen Units der sichtbaren Sets, neue Wörter nur in den gewählten (situationOf in rules.js).
 function daySituation(){
-  return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: newCountFor(d.id) })));
+  return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: pathHasDeck(d.id) ? pathNewLeft(d.id) : newCountFor(d.id) })));
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
 const unitKey = v => String(v.unit || "?");

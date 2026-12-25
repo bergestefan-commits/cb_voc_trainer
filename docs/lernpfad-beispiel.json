@@ -1,0 +1,12 @@
+{
+  "id": "beispiel-englisch",
+  "title": "Beispiel: Englisch Units 1 bis 3",
+  "lang": "en",
+  "level": "A1",
+  "goal": "niveau",
+  "steps": [
+    { "deck": "englisch", "unit": "1" },
+    { "deck": "englisch", "unit": "2" },
+    { "deck": "englisch", "unit": "3" }
+  ]
+}

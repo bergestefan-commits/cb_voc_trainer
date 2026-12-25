@@ -71,6 +71,13 @@ function esc(s){ const d = document.createElement("div"); d.textContent = s == n
 // Supabase liefert höchstens 1000 Zeilen pro Abfrage. Deshalb seitenweise laden.
 // query() muss jedes Mal eine neue, eindeutig sortierte Abfrage bauen. Ergebnis wie bei Supabase: {data, error}.
 const PAGE = 1000;
+// F106: Lernpfad-Vorlagen lesen; ohne migration-pfad-gewichtung.sql (Fehler 42703) noch ohne die Spalte "focus".
+// build(spalten) liefert die Abfrage, z. B. cols => sb.from("path_templates").select(cols).order("sort")
+async function selectTemplates(build){
+  const base = "id,title,lang,level,goal,steps,owner_account,sort";
+  const r = await build(base + ",focus");
+  return r.error && r.error.code === "42703" ? build(base) : r;
+}
 async function fetchAll(query){
   const data = [];
   for (let from = 0; ; from += PAGE) {

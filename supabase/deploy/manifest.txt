@@ -33,3 +33,9 @@ migration-ki-kosten.sql
 migration-zahlung.sql
 migration-satz-uebersetzung.sql
 migration-unit-namen.sql
+migration-lernpfad.sql
+migration-pfad-schritte.sql
+migration-eigene-pfade.sql
+migration-zentrale-pfade.sql
+migration-pfad-gewichtung.sql
+migration-unit-themen.sql

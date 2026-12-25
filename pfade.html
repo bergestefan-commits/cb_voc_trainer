@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vokabelheft Lernpfade</title>
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head>
+<body>
+<div class="wrap wide">
+  <header>
+    <div>
+      <h1>Lernpfade</h1>
+      <div class="sub muted" id="who">Vokabelheft</div>
+    </div>
+    <div class="row">
+      <a class="btn ghost small operator-only" href="betreiber.html" style="text-decoration:none" hidden>Betreiber</a>
+      <a class="btn ghost small" href="./" style="text-decoration:none">Zur App</a>
+      <button class="btn ghost small" id="logoutBtn" hidden>Abmelden</button>
+    </div>
+  </header>
+
+  <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <section class="sheet" id="ownSection">
+      <div class="row" style="justify-content:space-between">
+        <h2>Meine Lernpfade</h2>
+        <button class="btn" type="button" id="newPath">Neuer Pfad</button>
+      </div>
+      <p class="note">Ein Lernpfad führt eine Person Unit für Unit durch Sets, die du schon hast, zum Beispiel durch das Schulbuch. Du legst die Units und ihre Reihenfolge fest. Gestartet wird der Pfad bei den Lernenden. Die Sets des Pfads werden dort automatisch zugewiesen. Diese Pfade sieht nur deine Familie.</p>
+      <p class="note" id="limitNote"></p>
+      <div id="ownList"></div>
+      <div id="editorHost"></div>
+      <div id="pfadeMsg" class="note" aria-live="polite"></div>
+    </section>
+    <section class="sheet" id="centralSection">
+      <h2>Pfade von Vokabelheft</h2>
+      <p class="note">Diese Pfade stellt der Betreiber zusammen. Du kannst sie bei den Lernenden starten oder als Vorlage für einen eigenen Pfad kopieren.</p>
+      <div id="centralList"></div>
+    </section>
+  </div>
+</div>
+
+<script src="lib/supabase.js"></script>
+<script src="config.js"></script>
+<script src="js/shared/version.js"></script>
+<script src="js/shared/store.js"></script>
+<script src="js/shared/dates.js"></script>
+<script src="js/shared/rules.js"></script>
+<script src="js/shared/parent.js"></script>
+<script src="js/shared/pfad-editor.js"></script>
+<script src="js/admin/common.js"></script>
+<script src="js/admin/pfade.js"></script>
+</body>
+</html>

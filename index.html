@@ -101,6 +101,7 @@
       </button>
       <div class="dayGoal" id="dayGoal"></div>
     </div>
+    <div class="pathCard" id="pathCard" hidden></div>
     <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
     <div class="unitBox">
       <div class="label" id="unitHead">Welche Units übst du?</div>
@@ -130,12 +131,6 @@
     </div>
     <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
     <div class="free">
-      <div class="label">Frei üben</div>
-      <button class="btn ghost" id="startFree">Frei üben</button>
-      <div class="note" id="freeHint" hidden>Lerne erst neue Wörter.</div>
-      <div class="note">Beim freien Üben schreibst du Wörter aus den gewählten Units, die du schon kennengelernt hast. Es ist zum Wiederholen nach Lust und Laune und verändert deine Stufen nicht.</div>
-    </div>
-    <div class="free">
       <div class="label">Hör-Diktat</div>
       <button class="btn ghost" id="startDict">Hör-Diktat</button>
       <div class="note" id="dictNote"></div>
@@ -149,6 +144,11 @@
       <div class="label">Meine schwierigen Wörter</div>
       <button class="btn ghost" id="startHard">Schwierige Wörter üben</button>
       <div class="note" id="hardNote"></div>
+    </div>
+    <div class="free" id="aheadFree" hidden>
+      <div class="label">Wörter vorziehen</div>
+      <button class="btn ghost" id="startAhead">Wörter vorziehen</button>
+      <div class="note" id="aheadNote"></div>
     </div>
     </div>
   </section>
@@ -265,6 +265,7 @@
 <script src="js/app/sync.js"></script>
 <script src="js/app/views.js"></script>
 <script src="js/app/session.js"></script>
+<script src="js/app/pfad.js"></script>
 <script src="js/app/main.js"></script>
 </body>
 </html>

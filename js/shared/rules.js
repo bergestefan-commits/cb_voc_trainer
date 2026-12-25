@@ -15,7 +15,6 @@ const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
 const NEW_ROUND = 10;             // höchstens so viele neue Wörter pro Runde (danach einfach weitermachen)
 const DUE_ROUND = 20;             // höchstens so viele fällige Karten pro Runde
-const FREE_ROUND = 10;
 const DICT_ROUND = 10;            // Hör-Diktat (F51): Wörter pro Runde
 const DICT_MIN_WORDS = 5;         // … und so viele eingeführte Wörter braucht der Start
 const HARD_ROUND = 10;            // höchstens so viele Wörter in "Meine schwierigen Wörter" (F08)
@@ -68,8 +67,8 @@ function newLeftOf(limit, introducedToday){ return Math.max(0, newLimitOf(limit)
 function newRoundSize(left, available){ return Math.max(0, Math.min(left, available, NEW_ROUND)); }
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
-// Übungsrunden ohne Wirkung auf Stufen und Punkte: "free" (Frei üben) und "hard" (schwierige Wörter).
-const PRACTICE_KINDS = ["free", "hard", "dictate", "puzzle"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+// Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -91,6 +90,25 @@ function hardCardsOf(entries, off){
   return hardWordsOf(entries, off).slice(0, HARD_ROUND)
     .map(e => ({ w: e.w, dir: e.rg >= RECALL_FROM ? "recall" : "recognize" }));
 }
+
+/* ---------- Ersatzrunde für die Flamme: bald fällige Wörter vorziehen ---------- */
+// Ist heute nichts fällig und gibt es nichts Neues, hielt ein Kind die Flamme über schwierige Wörter, Hör-Diktat oder Satz-Puzzle.
+// Bietet das Set davon nichts, gibt es die Runde "ahead": bald fällige Wörter noch einmal üben. Reine Übung: keine Stufen,
+// keine Termine, keine Punkte (kein Punkte-Sammeln), sie zählt nur für Weg (c) wie die anderen Übungsrunden.
+const AHEAD_ROUND = 10;
+// entries: {w, unit, rgBox, rcBox, rgDay, rcDay, rcOpen} (Tage = dueDayOf). Schreiben, sobald freigeschaltet, sonst Erkennen.
+// Nur Karten, die noch nicht fällig sind (today = dayNum); die am frühesten fälligen zuerst.
+function aheadCardsOf(entries, off, today){
+  const out = [];
+  for (const e of entries) {
+    if (off && off.has(e.unit)) continue;
+    if (e.rcOpen && e.rcBox >= 1) { if (e.rcDay > today) out.push({ w: e.w, dir: "recall", day: e.rcDay }); }
+    else if (e.rgBox >= 1 && e.rgBox < LEARNED && e.rgDay > today) out.push({ w: e.w, dir: "recognize", day: e.rgDay });
+  }
+  return out.sort((a, b) => a.day - b.day).slice(0, AHEAD_ROUND).map(c => ({ w: c.w, dir: c.dir }));
+}
+// Wird die Ersatzrunde angeboten? Nur, wenn nichts anderes zum Halten der Flamme bleibt.
+function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && o.pool > 0; }
 
 /* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
 const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
@@ -192,14 +210,14 @@ const DAY_WINDOW_PAST = 60;
 const DAY_BONUS = 50;                        // Tagesaufgabe geschafft (steht in practice_days.points)
 const DAY_MIN_WORDS = 10;                    // Weg (a): so viele gewertete Antworten an einem Tag …
 const DAY_MIN_RECALL = 5;                    // … davon so viele beim Schreiben (entfällt, wenn nichts zum Schreiben fällig ist)
-const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten beim freien Üben, wenn sonst nichts zu tun ist
+const FREE_MIN_WORDS = 10;                   // Weg (c): so viele Antworten in Übungsrunden (schwierige Wörter, Hör-Diktat, Satz-Puzzle), wenn sonst nichts zu tun ist
 const JOKER_MAX = 3;                         // Höchstbestand an Serien-Jokern
 const JOKER_START_DATE = "2026-12-06";       // Einführungstag der Joker (= Deploy). Davor wird nichts überbrückt.
 const MILESTONES = [7, 30, 100];             // Serien-Meilensteine mit Animation (und Abzeichen)
 const LEVEL_BADGES = [5, 10, 20];             // Level mit eigenem Abzeichen (F33)
 const LEVEL_STEP = 250;                      // Level 2 ab 250, 3 ab 750, 4 ab 1500, 5 ab 2500 …
 // Punkte einer Runde für die Ergebnisseite: Wortpunkte (Summe über die ersten Versuche, also genau der
-// Zuwachs in deck_days; freies Üben gibt keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
+// Zuwachs in deck_days; schwierige Wörter geben keine) und getrennt davon der Tagesbonus, falls die Tagesaufgabe
 // in dieser Runde geschafft wurde. results = [{dir, res}], dayDone = Tagesaufgabe in dieser Runde geschafft.
 function roundSummary(kind, results, dayDone){
   const words = POINT_PRACTICE.includes(kind) ? results.reduce((a, r) => a + (r.pts || 0), 0)
@@ -260,7 +278,7 @@ function situationOf(perDeck){
 
 /* ---------- Tagesaufgabe (drei Wege) ---------- */
 // d = Tageszähler { words, recallWords, freeWords }: gewertete Antworten, davon beim Schreiben,
-//     und Antworten beim freien Üben (alles an diesem Tag).
+//     und Antworten in Übungsrunden (alles an diesem Tag).
 // s = Lage in den sichtbaren Sets (situationOf) { recallDueSelected, anyDue, newAvailable, dueCount, newCount, … }:
 //     Schreiben-Karte in gewählten Units fällig? irgendeine Karte fällig (alle Units)? neue Wörter verfügbar
 //     (Tageslimit nicht erreicht und in den gewählten Units noch welche)? dazu die Anzahlen für die Anzeige.
@@ -277,7 +295,7 @@ function dayTaskByPractice(d, s){
 function nothingLeft(s){ return !s.anyDue && !s.newAvailable; }
 // Am Ende einer Runde: welcher Weg ist erfüllt? "a", "b", "c" oder null.
 // (b) Alles erledigt: gewertete Runde mit mindestens einer Antwort, danach nichts mehr zu tun.
-// (c) Nichts zu tun: Übungsrunde (Frei üben oder schwierige Wörter), nichts mehr zu tun,
+// (c) Nichts zu tun: Übungsrunde (schwierige Wörter, Hör-Diktat, Satz-Puzzle), nichts mehr zu tun,
 //     heute ≥ 10 Antworten in Übungsrunden.
 function dayTaskAfterRound(kind, answered, d, s){
   if (dayTaskByPractice(d, s)) return "a";
@@ -509,6 +527,7 @@ const PARENT_NAV = [
   { id: "lernende", href: "admin.html", label: "Lernende", icon: "🧒" },
   { id: "sets", href: "sets.html", label: "Sets", icon: "📚" },
   { id: "vokabeln", href: "vokabeln.html", label: "Vokabeln", icon: "✏️" },
+  { id: "pfade", href: "pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "ranglisten", href: "ranglisten.html", label: "Ranglisten", icon: "🏆" },
   { id: "konto", href: "konto.html", label: "Konto", icon: "⚙️" }
 ];
@@ -519,6 +538,7 @@ const OPERATOR_NAV = [
   { id: "konten", href: "betreiber.html", label: "Konten", icon: "🏢" },
   { id: "einladungen", href: "betreiber-einladungen.html", label: "Einladungen", icon: "✉️" },
   { id: "sets", href: "betreiber-sets.html", label: "Sets", icon: "📚" },
+  { id: "pfade", href: "betreiber-pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "system", href: "betreiber-system.html", label: "System", icon: "🛠️" }
 ];
 function operatorNavFor(profile){ return profile && isParentRole(profile.role) && profile.is_operator ? OPERATOR_NAV.map(x => ({ ...x })) : []; }
@@ -686,7 +706,7 @@ function wsWordCount(draft){ return ((draft && draft.units) || []).reduce((n, u)
 const wsNorm = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
 // Automatische Prüfung eines Entwurfs. existing: Map kleingeschriebenes Fremdwort -> Name des Sets, in dem es schon steht.
 // Rückgabe: { errors: [...], warns: [...] }, je { unit, en, text }. Fehler verhindern das Speichern, Hinweise nicht.
-function wsCheck(draft, existing){
+function wsCheck(draft, existing, sameSet){
   const errors = [], warns = [];
   const add = (list, unit, en, text) => list.push({ unit: unit || "", en: en || "", text });
   if (!draft || !Array.isArray(draft.units)) { add(errors, "", "", "Kein Entwurf."); return { errors, warns }; }
@@ -701,6 +721,7 @@ function wsCheck(draft, existing){
     const un = String((u && u.name) || "").trim(), words = (u && u.words) || [];
     if (!un) add(errors, "", "", "Eine Unit hat keinen Namen.");
     else if (seenUnits.has(wsNorm(un))) add(errors, un, "", "Unit-Name kommt doppelt vor.");
+    else if (sameSet && sameSet.units && sameSet.units.has(wsNorm(un))) add(errors, un, "", "Diese Unit gibt es im Set schon (früherer Teil).");
     seenUnits.add(wsNorm(un));
     if (words.length && (words.length < 5 || words.length > 20)) add(warns, un, "", "Unit hat " + words.length + " Wörter (empfohlen 5 bis 20).");
     for (const w of words) {
@@ -710,7 +731,8 @@ function wsCheck(draft, existing){
       const key = wsNorm(en.split(" / ")[0]);
       if (seen.has(key)) add(errors, un, en, "Doppelt im Set (auch in Unit " + seen.get(key) + ").");
       else seen.set(key, un);
-      if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
+      if (sameSet && sameSet.words && sameSet.words.has(key)) add(errors, un, en, "Steht schon in diesem Set (früherer Teil).");
+      else if (existing && existing.has(key)) add(warns, un, en, "Steht schon im Set „" + existing.get(key) + "“.");
       const exDe = String((w && w.example_de) || "").trim();   // F91a
       if (exDe.length > EXAMPLE_MAX) add(errors, un, en, "Übersetzung des Beispielsatzes zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
       if (ex.length > EXAMPLE_MAX) add(errors, un, en, "Beispielsatz zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).");
@@ -728,9 +750,9 @@ function wsCheck(draft, existing){
   return { errors, warns };
 }
 // Zeilen für die Tabelle vocab aus einem geprüften Entwurf. Ids: Set-Präfix + "u" + Unit + "-" + Wort, bei Kollision "-2", "-3" ...
-function wsRows(draft, deckId, takenIds){
+function wsRows(draft, deckId, takenIds, sortFrom){
   const taken = new Set(takenIds || []), rows = [];
-  let sort = 0;
+  let sort = Math.max(0, parseInt(sortFrom, 10) || 0);
   for (const u of draft.units) {
     const unit = String(u.name).trim();
     for (const w of u.words) {
@@ -768,8 +790,105 @@ function wsBrief(f){
   return {
     topic: String(f.topic || "").trim().slice(0, WS_TOPIC_MAX), lang: lang.lang, lang_name: lang.lang_name,
     level: WS_LEVELS.includes(f.level) ? f.level : "A1", audience: WS_AUDIENCES.includes(f.audience) ? f.audience : "kinder",
-    words, units, notes: String(f.notes || "").trim().slice(0, 400)
+    words, units, notes: String(f.notes || "").trim().slice(0, 400),
+    gap_topics: wsGapTopics(f.gap_topics),
+    // Teil eines größeren Sets: Wörter und Unit-Namen, die schon im Set stehen, damit nichts doppelt vorkommt (nur Inhalte des Sets, keine Personendaten)
+    avoid_words: wsAvoid(f.avoid_words, WS_AVOID_WORDS, 100), avoid_units: wsAvoid(f.avoid_units, WS_AVOID_UNITS, 100)
   };
+}
+const WS_AVOID_WORDS = 200, WS_AVOID_UNITS = 8;
+const wsAvoid = (list, max, len) => [...new Set(Array.isArray(list) ? list.filter(x => typeof x === "string").map(x => x.trim().slice(0, len)).filter(Boolean) : [])].slice(0, max);
+// F108: Themen-Ids, die ein Entwurf füllen soll (aus dem Pfad-Vorschlag); nur bekannte Ids, ohne Doppelte, höchstens WS_MAX_UNITS
+const wsGapTopics = list => [...new Set(Array.isArray(list) ? list.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, WS_MAX_UNITS);
+// Vorbelegung des Werkstatt-Formulars aus den fehlenden Themen eines Pfad-Vorschlags. o = { missing: [Themen-Ids], lang: "es", level, audience }.
+// Es gehen nur Themen, Sprache, Niveau und Zielgruppe an Claude, nie Namen oder Lerndaten.
+function wsGapPrefill(o){
+  const ids = wsGapTopics(o && o.missing), lang = WS_LANGS.find(l => l.lang.slice(0, 2) === String((o && o.lang) || "").toLowerCase());
+  if (!ids.length || !lang) return null;
+  const names = ids.map(topicName), units = ids.length, plan = wsGapPlan(ids);
+  let topic = "Lücken im Pfad: " + names.join(", ");
+  if (topic.length > WS_TOPIC_MAX) topic = topic.slice(0, WS_TOPIC_MAX - 1).replace(/[,\s]+\S*$/, "") + "…";
+  return {
+    topic, lang: lang.lang, level: WS_LEVELS.includes(o.level) ? o.level : "A1", audience: WS_AUDIENCES.includes(o.audience) ? o.audience : "erwachsene",
+    units, words: plan.words, gap_topics: ids, plan,
+    notes: wsGapNotes(ids)
+  };
+}
+const wsGapNotes = ids => ("Jede Unit deckt genau eines dieser Themen ab: " + ids.map(topicName).join(", ") + ".").slice(0, 400);
+// F109: Ein echter Pfad braucht rund 20 Wörter je Unit (wie der spanische Pilotpfad). Ein Aufruf schafft höchstens WS_MAX_WORDS Wörter
+// (Antwortlänge und Laufzeit der Function), darum wird der Entwurf in Teile zerlegt: Teil = so viele Units, wie in einen Aufruf passen.
+// words = gewünschte Gesamtzahl (optional, Standard 20 je Unit); je Unit zwischen 10 und WS_GAP_PER_UNIT.
+const WS_GAP_PER_UNIT = 20;
+function wsGapPlan(topics, words){
+  const ids = wsGapTopics(topics), units = ids.length;
+  if (!units) return { ids, units: 0, perUnit: 0, words: 0, parts: [] };
+  const perUnit = Math.max(10, Math.min(WS_GAP_PER_UNIT, Math.round((Number(words) || units * WS_GAP_PER_UNIT) / units)));
+  const perPart = Math.max(1, Math.floor(WS_MAX_WORDS / perUnit)), n = Math.ceil(units / perPart), size = Math.ceil(units / n), parts = [];
+  for (let i = 0; i < units; i += size) parts.push({ topics: ids.slice(i, i + size), done: false });
+  return { ids, units, perUnit, words: units * perUnit, parts };
+}
+// Brief für einen Teil: nur die Themen dieses Teils, Wörter = Units × Wörter je Unit; avoid_* = was im Set schon steht
+function wsPartBrief(job, partIndex, avoidWords, avoidUnits){
+  const part = job.parts[partIndex], ids = wsGapTopics(part && part.topics);
+  return wsBrief({ topic: job.topic, lang: job.lang, level: job.level, audience: job.audience, units: ids.length, words: ids.length * job.perUnit,
+    notes: wsGapNotes(ids), gap_topics: ids, avoid_words: avoidWords, avoid_units: avoidUnits });
+}
+// Grobe Kosten in Cent (Preise Sonnet 5.6 aus ai_model_prices: 180 / 900 Cent je Million Token Eingabe / Antwort): je Wort rund 45 Token
+// Antwort, je Aufruf rund 900 Token Eingabe plus die Liste der schon vorhandenen Wörter (rund 6 Token je Wort). Opus kostet etwa das Doppelte.
+const WS_PRICE_IN = 180, WS_PRICE_OUT = 900;   // Cent je Million Token (Sonnet)
+function wsCostCents(words, parts, avoidWords){
+  const tin = parts * 900 + (avoidWords || 0) * 6, tout = words * 45;
+  return (tin * WS_PRICE_IN + tout * WS_PRICE_OUT) / 1e6;
+}
+// Text für den Hinweis vor dem Start. done = schon gespeicherte Teile.
+function wsPlanText(plan, done){
+  const left = plan.parts.slice(done || 0), words = left.reduce((n, p) => n + p.topics.length * plan.perUnit, 0);
+  const c = wsCostCents(words, left.length, 0), cost = c < 1 ? "unter 1 Cent" : "etwa " + (Math.round(c * 10) / 10).toString().replace(".", ",") + " Cent";
+  return plan.units + (plan.units === 1 ? " Unit" : " Units") + ", rund " + plan.words + " Wörter, in " + plan.parts.length + (plan.parts.length === 1 ? " Teil" : " Teilen") +
+    " (" + plan.parts.map(p => p.topics.length).join(" + ") + " Units, je Teil ein KI-Aufruf). Kosten insgesamt " + cost + " mit Sonnet, mit Opus etwa das Doppelte.";
+}
+// F110: Niveau und Themen bestehender Units per KI vorschlagen lassen (nur Betreiber). Pro Aufruf höchstens UNIT_TAG_BATCH Units mit je
+// höchstens UNIT_TAG_WORDS Wörtern (Fremdwort und Deutsch), dazu Sprache, Name und Niveau des Sets: keine Personendaten, keine Lerndaten.
+// Das Ergebnis ist nur ein Vorschlag; gespeichert wird erst nach der Bestätigung (wie von Hand).
+const UNIT_TAG_BATCH = 12, UNIT_TAG_WORDS = 60;
+// units: [{ unit, title, words: [{ en, de }] }], tags: unitTagMap(...). Ohne overwrite nur Units ohne Niveau oder ohne Themen.
+function unitTagCandidates(units, tags, overwrite){
+  return (units || []).filter(u => u && u.words && u.words.length && (overwrite || !unitTagged((tags || {})[u.unit] || null)));
+}
+// Aufrufe für diese Units: je UNIT_TAG_BATCH Units einer
+const unitTagBatches = list => { const out = []; for (let i = 0; i < list.length; i += UNIT_TAG_BATCH) out.push(list.slice(i, i + UNIT_TAG_BATCH)); return out; };
+// Brief für einen Aufruf. deck: { name, lang_name, level }. Der Schlüssel (key) ist die Unit-Nummer des Sets.
+function unitTagBrief(deck, batch){
+  const t = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  return {
+    lang_name: t(deck && deck.lang_name, 30), deck_name: t(deck && deck.name, 80), deck_level: WS_LEVELS.includes(deck && deck.level) ? deck.level : "",
+    units: (batch || []).slice(0, UNIT_TAG_BATCH).map(u => ({ key: t(u.unit, 100), name: t(u.title, 100), words: (u.words || []).slice(0, UNIT_TAG_WORDS).map(w => ({ en: t(w.en, 100), de: t(w.de, 100) })).filter(w => w.en && w.de) }))
+      .filter(u => u.key && u.words.length)
+  };
+}
+// Antwort der Function prüfen: nur bekannte Schlüssel, Niveau aus WS_LEVELS (sonst null), Themen aus PATH_TOPICS, höchstens UNIT_TOPICS_MAX
+function unitTagClean(reply, keys){
+  const ok = new Set(keys || []), seen = new Set(), out = [];
+  for (const r of (reply && Array.isArray(reply.units)) ? reply.units : []) {
+    if (!r || typeof r.key !== "string" || !ok.has(r.key) || seen.has(r.key)) continue;
+    seen.add(r.key);
+    out.push({ key: r.key, level: WS_LEVELS.includes(r.level) ? r.level : null,
+      topics: [...new Set(Array.isArray(r.topics) ? r.topics.filter(x => typeof x === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, x)) : [])].slice(0, UNIT_TOPICS_MAX) });
+  }
+  return out;
+}
+// Grobe Kosten in Cent (Sonnet): je Aufruf rund 900 Token Eingabe (Anweisung und Themenliste) plus rund 16 Token je Wort (Fremdwort und Deutsch als JSON), je Unit rund 45 Token Antwort
+function unitTagCostCents(batch){
+  const words = batch.reduce((n, u) => n + Math.min(UNIT_TAG_WORDS, (u.words || []).length), 0);
+  return ((900 + words * 16) * WS_PRICE_IN + batch.length * 45 * WS_PRICE_OUT) / 1e6;
+}
+// Zeilen für deck_units aus einem gespeicherten Entwurf: Unit = Name der Unit (wie in wsRows), Reihenfolge wie im Entwurf, Niveau und Themen von Claude (geprüft).
+function wsUnitRows(draft, deckId, level, sortFrom){
+  const seen = new Set(), off = Math.max(0, parseInt(sortFrom, 10) || 0);
+  return ((draft && draft.units) || []).map((u, i) => ({ u, i })).filter(x => String((x.u && x.u.name) || "").trim()).map(({ u, i }) => ({
+    deck_id: deckId, unit: String(u.name).trim(), sort: off + i + 1, level: WS_LEVELS.includes(level) ? level : null,
+    topics: [...new Set(Array.isArray(u.topics) ? u.topics.filter(t => typeof t === "string" && Object.prototype.hasOwnProperty.call(PATH_TOPICS, t)) : [])].slice(0, UNIT_TOPICS_MAX)
+  })).filter(r => !seen.has(r.unit) && seen.add(r.unit));
 }
 
 // F24: Welche lokalen Schlüssel gehören zu Personen und müssen beim Abmelden weg?
@@ -797,7 +916,9 @@ const FEATURES = [
   { id: "photo_import", label: "Foto auslesen", hint: "Vokabeln aus einem Foto der Buchseite (vokabeln.html, Reiter Import)" },
   { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
 ];
-const featureLabel = id => (FEATURES.find(f => f.id === id) || { label: id }).label;
+// KI-Aufrufe, die nur der Betreiber auslöst (kein Kontingent, aber in der Kostenübersicht)
+const AI_OPERATOR_FEATURES = [{ id: "set_workshop", label: "Set-Werkstatt" }, { id: "path_gaps", label: "Lernpfad: Lücken füllen" }, { id: "unit_tags", label: "Units einordnen (Themen, Niveau)" }];
+const featureLabel = id => (FEATURES.concat(AI_OPERATOR_FEATURES).find(f => f.id === id) || { label: id }).label;
 // Tarife (F46a). Die Grenzen selbst stehen nur in der Datenbank (plan_limits) und kommen über my_plan(); hier nur Anzeige.
 const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"], ["family_month", "Familie (monatlich)"], ["single_month", "Einzel (monatlich)"]];
 const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];
@@ -965,4 +1086,269 @@ function unitNameProblem(v){
   if (!t) return "Das Feld ist leer.";
   if (t.length > UNIT_MAX) return "Höchstens " + UNIT_MAX + " Zeichen.";
   return null;
+}
+
+/* ---------- F107: Themen und Niveau der Units, Pfad-Vorschlag ohne KI ---------- */
+
+// Feste Themenliste (Ids stehen in deck_units.topics; neue Themen brauchen keine Migration, nur einen Eintrag hier)
+const PATH_TOPICS = {
+  begruessung: "Begrüßen und Höflichkeit", vorstellen: "Sich vorstellen", zahlen: "Zahlen und Geld", zeit: "Zeit und Datum", essen: "Essen und Trinken",
+  restaurant: "Restaurant und Café", einkaufen: "Einkaufen", unterwegs: "Unterwegs und Verkehr", orientierung: "Orientierung und Wegbeschreibung",
+  hotel: "Hotel und Unterkunft", notfall: "Notfall und Gesundheit", wetter: "Wetter", familie: "Familie und Freunde", wohnen: "Wohnen und Haushalt",
+  freizeit: "Freizeit und Hobbys", arbeit: "Arbeit und Beruf", schule: "Schule und Lernen", technik: "Technik und Medien", natur: "Tiere und Natur",
+  kleidung: "Kleidung", koerper: "Körper", gefuehle: "Gefühle und Meinung"
+};
+const UNIT_TOPICS_MAX = 4;                // so viele Themen je Unit (auch in der Datenbank)
+const topicName = id => PATH_TOPICS[id] || id;
+// Welche Themen ein Ziel braucht, das wichtigste zuerst
+const PATH_GOAL_TOPICS = {
+  reise: ["begruessung", "vorstellen", "essen", "unterwegs", "hotel", "zahlen", "orientierung", "restaurant", "einkaufen", "notfall", "zeit"],
+  alltag: ["begruessung", "vorstellen", "einkaufen", "essen", "wohnen", "zeit", "familie", "unterwegs", "zahlen", "freizeit"],
+  beruf: ["vorstellen", "arbeit", "zeit", "technik", "zahlen", "begruessung", "unterwegs", "gefuehle"],
+  branche: ["arbeit", "technik", "zahlen", "zeit", "vorstellen"],
+  schule: ["schule", "vorstellen", "familie", "freizeit", "wohnen", "essen", "zeit", "natur", "kleidung", "koerper"],
+  zertifikat: ["vorstellen", "familie", "arbeit", "freizeit", "wohnen", "einkaufen", "unterwegs", "notfall", "gefuehle", "schule"],
+  niveau: ["vorstellen", "familie", "wohnen", "essen", "freizeit", "arbeit", "einkaufen", "zeit", "unterwegs", "gefuehle"],
+  umzug: ["wohnen", "arbeit", "einkaufen", "notfall", "unterwegs", "zahlen", "vorstellen", "zeit"],
+  familie: ["familie", "vorstellen", "freizeit", "essen", "gefuehle", "wohnen"],
+  studium: ["schule", "vorstellen", "technik", "zeit", "unterwegs", "wohnen", "arbeit"],
+  medien: ["freizeit", "technik", "gefuehle", "familie", "natur"],
+  auffrischen: ["begruessung", "vorstellen", "zahlen", "zeit", "essen", "familie", "wohnen", "einkaufen"],
+  hobby: ["freizeit", "natur", "technik", "gefuehle", "familie"]
+};
+const PATH_SIZES = { 4: "Kurz (4 Units)", 8: "Mittel (8 Units)", 12: "Lang (12 Units)" };
+// Themen und Niveau einer Unit aus den Zeilen von deck_units: { "<unit>": { topics: [...], level: "A1"|null } }. Ungültiges wird ignoriert.
+function unitTagMap(meta){
+  const m = {};
+  for (const r of meta || []) {
+    if (!r || r.unit == null) continue;
+    const topics = [...new Set(Array.isArray(r.topics) ? r.topics.filter(t => typeof t === "string" && /^[a-z0-9_]{1,24}$/.test(t)) : [])].slice(0, UNIT_TOPICS_MAX);
+    m[String(r.unit)] = { topics, level: WS_LEVELS.includes(r.level) ? r.level : null };
+  }
+  return m;
+}
+// Eine Unit zählt für den Vorschlag nur mit Niveau UND mindestens einem Thema
+const unitTagged = t => !!(t && t.level && t.topics && t.topics.length);
+// Themen aus dem Namen einer Unit raten ("Essen und Trinken" -> essen). Nur ein Vorschlag fürs Ausfüllen, nichts wird automatisch gespeichert.
+const TOPIC_WORDS = {
+  begruessung: ["begrüß", "höflich", "gruß", "grüße"], vorstellen: ["vorstell", "kennenlern", "über mich"], zahlen: ["zahl", "geld", "preis"],
+  zeit: ["zeit", "datum", "uhr", "wochentag", "monat"], essen: ["essen", "trinken", "speise", "getränk", "lebensmittel"], restaurant: ["restaurant", "café", "bestell"],
+  einkaufen: ["einkauf", "kaufen", "laden", "geschäft", "markt"], unterwegs: ["unterwegs", "verkehr", "bahn", "bus", "flug", "reisen"],
+  orientierung: ["orientier", "weg", "stadt"], hotel: ["hotel", "unterkunft", "zimmer", "übernacht"], notfall: ["notfall", "arzt", "gesund", "krank", "hilfe"],
+  wetter: ["wetter", "jahreszeit"], familie: ["familie", "freund", "verwandt"], wohnen: ["wohn", "haus", "haushalt", "möbel"], freizeit: ["freizeit", "hobby", "sport", "musik"],
+  arbeit: ["arbeit", "beruf", "büro", "job"], schule: ["schul", "lernen", "unterricht", "klasse"], technik: ["technik", "medien", "computer", "handy", "internet"],
+  natur: ["tier", "natur", "pflanze"], kleidung: ["kleid", "mode"], koerper: ["körper", "kopf"], gefuehle: ["gefühl", "meinung", "stimmung"]
+};
+function topicsFromTitle(title){
+  const t = String(title || "").toLowerCase(), out = [];
+  for (const [id, words] of Object.entries(TOPIC_WORDS)) if (words.some(w => t.includes(w))) out.push(id);
+  return out.slice(0, UNIT_TOPICS_MAX);
+}
+// Pfad ohne KI zusammenstellen. o = { goal, level, size, lang, units }
+//   units: [{ deck, unit, lang ("es"), level, topics: [...], words, rank }]  (rank = Reihenfolge im Buch: Set, dann Unit)
+// Rückgabe { steps: [{deck, unit, typ}], wanted: [Themen-Ids], covered: [...], missing: [...], untagged: Anzahl Units ohne Angaben, pool: Anzahl passender Units }.
+// Verfahren: Für jedes Thema des Ziels (wichtigstes zuerst) die beste noch freie Unit mit passendem Niveau nehmen, danach mit weiteren Units
+// auffüllen, die mindestens ein Thema des Ziels haben. Sortiert wird nach Set (das Set mit der wichtigsten Unit zuerst), darin bleibt die Reihenfolge des Sets.
+function pathSuggest(o){
+  const size = Math.max(1, Math.min(PATH_MAX_STEPS, Math.floor(Number(o && o.size) || 8)));
+  const all = PATH_GOAL_TOPICS[o && o.goal] || [], wanted = all.slice(0, size);   // wanted = Themen, die der Umfang abdecken soll; all dient der Rangfolge beim Auffüllen
+  const lang = o && o.lang ? String(o.lang).toLowerCase() : null;
+  const inLang = ((o && o.units) || []).filter(u => u && u.words > 0 && (!lang || String(u.lang || "").toLowerCase() === lang));
+  const untagged = inLang.filter(u => !unitTagged(u)).length;
+  const pool = inLang.filter(u => unitTagged(u) && u.level === (o && o.level));
+  const prio = u => { let b = Infinity; for (const t of u.topics) { const i = all.indexOf(t); if (i >= 0 && i < b) b = i; } return b; };
+  const hits = u => u.topics.filter(t => all.includes(t)).length;
+  const key = u => u.deck + "|" + u.unit;
+  const chosen = new Map();
+  const better = (a, b) => hits(b) - hits(a) || (a.rank || 0) - (b.rank || 0);
+  for (const t of wanted) {
+    if (chosen.size >= size) break;
+    if ([...chosen.values()].some(u => u.topics.includes(t))) continue;   // schon durch eine gewählte Unit abgedeckt
+    const c = pool.filter(u => u.topics.includes(t) && !chosen.has(key(u))).sort(better)[0];
+    if (c) chosen.set(key(c), c);
+  }
+  const rest = pool.filter(u => !chosen.has(key(u)) && prio(u) < Infinity).sort((a, b) => prio(a) - prio(b) || (a.rank || 0) - (b.rank || 0));
+  for (const u of rest) { if (chosen.size >= size) break; chosen.set(key(u), u); }
+  // Reihenfolge: Units eines Sets bleiben in der Reihenfolge des Sets (sie bauen aufeinander auf); die Sets selbst stehen nach ihrer wichtigsten Unit
+  const deckPrio = {}; for (const u of chosen.values()) deckPrio[u.deck] = Math.min(deckPrio[u.deck] === undefined ? Infinity : deckPrio[u.deck], prio(u));
+  const picked = [...chosen.values()].sort((a, b) => deckPrio[a.deck] - deckPrio[b.deck] || (a.deck < b.deck ? -1 : a.deck > b.deck ? 1 : 0) || (a.rank || 0) - (b.rank || 0));
+  const covered = wanted.filter(t => picked.some(u => u.topics.includes(t)));
+  return { steps: picked.map(u => ({ deck: u.deck, unit: u.unit, typ: "vokabeln" })), wanted, covered, missing: wanted.filter(t => !covered.includes(t)), untagged, pool: pool.length };
+}
+// Kurztext zum Ergebnis, z. B. "6 Units vorgeschlagen. Es fehlen noch: Hotel, Notfall. 3 Units ohne Themen wurden nicht berücksichtigt."
+function pathSuggestText(r){
+  if (!r.wanted.length) return "Wähle zuerst ein Ziel.";
+  const parts = [];
+  parts.push(r.steps.length ? r.steps.length + (r.steps.length === 1 ? " Unit" : " Units") + " vorgeschlagen." : "Es gibt noch keine passenden Units.");
+  if (r.missing.length) parts.push("Es fehlen noch: " + r.missing.map(topicName).join(", ") + ".");
+  if (r.untagged) parts.push(r.untagged + (r.untagged === 1 ? " Unit ohne Themen oder Niveau wurde" : " Units ohne Themen oder Niveau wurden") + " nicht berücksichtigt.");
+  return parts.join(" ");
+}
+
+/* ---------- F87: Lernpfad ---------- */
+// Ein Pfad ist eine geordnete Liste von Units (Schritten). Er schaltet sie nacheinander frei und rechnet die Tagesportion.
+// Alle Zahlen stehen hier an einer Stelle, damit sie leicht zu ändern sind. Nur Regeln, kein DOM.
+const PATH_UNLOCK = 0.8;                  // eine Unit gilt als geschafft, wenn so viele Wörter Erkennen >= 2 haben
+const PATH_ERR = 0.35;                    // Fehlerquote der aktuellen Unit, ab der die Portion halbiert wird
+const PATH_ERR_MIN = 10;                  // so viele Antworten müssen vorliegen, bevor die Fehlerquote zählt
+const PATH_TEMPO = { locker: 5, normal: 10, intensiv: 15 };   // neue Wörter pro Tag ohne Zieldatum
+const PATH_TEMPO_NAMES = { locker: "Locker (5 neue Wörter am Tag)", normal: "Normal (10 neue Wörter am Tag)", intensiv: "Intensiv (15 neue Wörter am Tag)" };
+const PATH_PER_DAY_MIN = 3, PATH_PER_DAY_MAX = 15;            // Grenzen der Portion mit Zieldatum
+const PATH_PAUSE_DAYS = 7;                // so viele Tage ohne Üben, dann gibt es zuerst einen Wiederholungstag
+const PATH_BACKLOG = 15;                  // erst unter so vielen Fälligen kommen nach langer Pause wieder neue Wörter
+const PATH_MAX_STEPS = 30;
+const PATH_STATUS = ["active", "paused", "ended"];
+const PATH_GOALS = {
+  reise: "Reise und Urlaub", alltag: "Alltag", beruf: "Beruf", branche: "Beruf in einer Branche", schule: "Klassenarbeit und Schule",
+  zertifikat: "Prüfung oder Zertifikat", niveau: "Niveau erreichen", umzug: "Auswandern und Umzug", familie: "Partner, Familie, Freunde",
+  studium: "Studium und Austausch", medien: "Serien, Filme und Bücher", auffrischen: "Schulwissen auffrischen", hobby: "Hobby"
+};
+// F106: Wie stark Lesen, Hören und Schreiben im Pfad vorkommen: 0 aus, 1 normal, 2 viel. Die Wörter bleiben immer die Grundlage.
+//  Lesen = Satz-Puzzle (aus: entfällt, viel: zwei Runden je Unit), Hören = Hör-Diktat (genauso),
+//  Schreiben = Tippen in den Wiederholrunden des Pfads (aus: nur Auswählen, viel: erst alles Fällige zum Tippen).
+const PATH_FOCUS_KEYS = ["lesen", "hoeren", "schreiben"];
+const PATH_FOCUS_LABELS = { lesen: "Lesen", hoeren: "Hören", schreiben: "Schreiben" };
+const PATH_FOCUS_LEVELS = ["aus", "normal", "viel"];
+const PATH_FOCUS_NORMAL = { lesen: 1, hoeren: 1, schreiben: 1 };
+// Voreinstellung je Ziel (nur für neue Pfade im Editor; bestehende Pfade ohne Wert bleiben "überall normal")
+const PATH_FOCUS_BY_GOAL = {
+  reise: { lesen: 1, hoeren: 2, schreiben: 1 }, alltag: { lesen: 1, hoeren: 1, schreiben: 1 }, beruf: { lesen: 1, hoeren: 1, schreiben: 2 },
+  branche: { lesen: 1, hoeren: 1, schreiben: 2 }, schule: { lesen: 1, hoeren: 1, schreiben: 2 }, zertifikat: { lesen: 2, hoeren: 2, schreiben: 2 },
+  niveau: { lesen: 1, hoeren: 1, schreiben: 1 }, umzug: { lesen: 1, hoeren: 2, schreiben: 1 }, familie: { lesen: 1, hoeren: 2, schreiben: 1 },
+  studium: { lesen: 2, hoeren: 1, schreiben: 2 }, medien: { lesen: 2, hoeren: 2, schreiben: 0 }, auffrischen: { lesen: 1, hoeren: 1, schreiben: 1 },
+  hobby: { lesen: 1, hoeren: 1, schreiben: 1 }
+};
+const pathFocusDefault = goal => ({ ...(PATH_FOCUS_BY_GOAL[goal] || PATH_FOCUS_NORMAL) });
+// Prüft und normalisiert { lesen, hoeren, schreiben }; null, wenn es keine gültige Gewichtung ist. (Die Datenbank prüft dasselbe.)
+function pathFocusCheck(f){
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  if (Object.keys(f).length !== PATH_FOCUS_KEYS.length) return null;
+  const out = {};
+  for (const k of PATH_FOCUS_KEYS) { const v = f[k]; if (typeof v !== "number" || ![0, 1, 2].includes(v)) return null; out[k] = v; }
+  return out;
+}
+// Gewichtung eines Pfads; ohne gültigen Wert überall "normal" (= Verhalten vor Version 0.83.0)
+const pathFocusOf = tpl => (tpl && pathFocusCheck(tpl.focus)) || { ...PATH_FOCUS_NORMAL };
+const pathFocusIsNormal = f => PATH_FOCUS_KEYS.every(k => f[k] === 1);
+const pathFocusText = f => PATH_FOCUS_KEYS.map(k => PATH_FOCUS_LABELS[k] + " " + PATH_FOCUS_LEVELS[f[k]]).join(" · ");
+// In welcher Reihenfolge der Pfad Fälliges abfragt: Schreiben aus = nur Auswählen, normal = gemischt, viel = erst Tippen, dann gemischt
+const pathDueVariants = f => f.schreiben === 0 ? ["recognize"] : f.schreiben === 2 ? ["recall", "mixed"] : ["mixed"];
+const pathGoalName = g => g ? (PATH_GOALS[g] || g) : "";
+// Kurzbeschreibung eines Pfads für Listen: "Reise und Urlaub · ES A1 · 8 Units" (Ziel und Niveau sind bei eigenen Pfaden freiwillig).
+function pathSummary(t){
+  if (!t) return "";
+  const n = pathSteps(t).length;
+  return [pathGoalName(t.goal), [t.lang ? String(t.lang).toUpperCase() : "", t.level || ""].filter(Boolean).join(" "), n + (n === 1 ? " Unit" : " Units")].filter(Boolean).join(" · ");
+}
+// Eigene Pfade einer Familie: Id = "e" + erste 4 Zeichen der Konto-Id (ohne Striche) + "-" + Zufall. Das Präfix prüft auch die Datenbank.
+const pathOwnPrefix = accountId => "e" + String(accountId || "").replace(/-/g, "").slice(0, 4).toLowerCase() + "-";
+const pathOwnId = (accountId, rnd) => pathOwnPrefix(accountId) + String(rnd == null ? Math.floor(Math.random() * 0xffffffff).toString(16) : rnd).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+const PATH_OWN_MAX = 20;                  // so viele eigene Pfade je Konto (auch in der Datenbank)
+// Sprachkürzel eines Pfads aus dem Set des ersten Schritts (decks.lang, z. B. "es-ES" -> "es"); null, wenn es keins gibt.
+function pathLangOf(steps, decks){
+  const d = (decks || []).find(x => steps && steps[0] && x.id === steps[0].deck);
+  const m = d && /^([a-z]{2})(?:-|$)/i.exec(d.lang || "");
+  return m ? m[1].toLowerCase() : null;
+}
+// Die Datei, die der Betreiber einliest: { id, title, lang, level, goal, steps: [{ deck, unit, typ? }] }.
+// deckIds: Ids der vorhandenen Sets (optional; ohne wird nur die Form geprüft). Rückgabe { ok, problem, value }.
+function pathTemplateCheck(t, deckIds, opts){
+  const bad = problem => ({ ok: false, problem, value: null });
+  if (!t || typeof t !== "object" || Array.isArray(t)) return bad("Das ist keine Pfad-Datei.");
+  const id = String(t.id == null ? "" : t.id).trim(), title = String(t.title == null ? "" : t.title).trim();
+  const own = !!(opts && opts.own);   // eigener Pfad einer Familie: Niveau und Ziel sind freiwillig
+  if (!/^[a-z0-9-]{1,40}$/.test(id)) return bad("Die Id darf nur a-z, 0-9 und - enthalten (höchstens 40 Zeichen).");
+  if (!title || title.length > 60) return bad("Der Titel braucht 1 bis 60 Zeichen.");
+  if (!/^[a-z]{2}$/.test(String(t.lang || ""))) return bad("Die Sprache ist ein Kürzel wie es, en, fr oder it.");
+  if (!(own && !t.level) && !WS_LEVELS.includes(t.level)) return bad("Das Niveau ist A1, A2, B1 oder B2.");
+  if (!(own && !t.goal) && !PATH_GOALS[t.goal]) return bad("Unbekanntes Ziel „" + t.goal + "“.");
+  if (!Array.isArray(t.steps) || !t.steps.length) return bad("Der Pfad braucht mindestens einen Schritt.");
+  if (t.steps.length > PATH_MAX_STEPS) return bad("Höchstens " + PATH_MAX_STEPS + " Schritte.");
+  let focus = null;
+  if (t.focus != null) { focus = pathFocusCheck(t.focus); if (!focus) return bad("Die Gewichtung von Lesen, Hören und Schreiben ist ungültig."); }
+  const known = deckIds ? new Set(deckIds) : null, steps = [], seen = new Set();
+  for (let i = 0; i < t.steps.length; i++) {
+    const s = t.steps[i] || {}, deck = String(s.deck == null ? "" : s.deck).trim(), unit = String(s.unit == null ? "" : s.unit).trim(), typ = s.typ || "vokabeln";
+    if (!deck || !unit) return bad("Schritt " + (i + 1) + ": Set und Unit fehlen.");
+    if (typ !== "vokabeln") return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird noch nicht unterstützt.");
+    if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
+    if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
+    seen.add(deck + "|" + unit);
+    steps.push({ deck, unit, typ });
+  }
+  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus } };
+}
+const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
+// Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
+// Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
+const PATH_UNLOCK_BOX = 2;
+const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
+// F87c: Jede Unit hat drei Teile in fester Reihenfolge: Wörter (ab PATH_UNLOCK), Hör-Diktat, Satz-Puzzle. Ein Teil entfällt (gilt als
+// erledigt), wenn er nicht möglich ist: dictNeeded/puzzleNeeded false (keine Sprachausgabe, zu wenige Wörter oder Sätze), damit keine Unit hängen bleibt.
+// Erledigt ist ein Teil, sobald die Runde zu Ende gespielt wurde, unabhängig von der Zahl der richtigen Antworten.
+// s: { total, ok, dictNeeded, dictDone, dictRounds, dictDone2, puzzleNeeded, puzzleDone, puzzleRounds, puzzleDone2 } -> "words" | "dictate" | "dictate2" | "puzzle" | "puzzle2" | "done"
+// (Runden: 1 = wie bisher, 2 = F106 "viel"; 0 = aus gibt der Aufrufer als dictNeeded/puzzleNeeded = false weiter)
+function pathStage(s){
+  if (pathRatio(s) < PATH_UNLOCK) return "words";
+  if (s.dictNeeded && !s.dictDone) return "dictate";
+  if (s.dictNeeded && s.dictRounds >= 2 && !s.dictDone2) return "dictate2";    // F106: Hören "viel" = zweite Runde
+  if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";
+  if (s.puzzleNeeded && s.puzzleRounds >= 2 && !s.puzzleDone2) return "puzzle2";
+  return "done";
+}
+const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
+const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
+function pathProgress(stats){
+  const n = stats.length;
+  let done = 0;
+  const isDone = s => s.stage ? s.stage === "done" : pathRatio(s) >= PATH_UNLOCK;
+  while (done < n && isDone(stats[done])) done++;
+  return { done, open: n ? Math.min(n, done + 1) : 0, finished: n > 0 && done === n };
+}
+// Der Tarif begrenzt, wie viele Schritte der Pfad freischaltet (limit null = unbegrenzt, Schnuppern im Gratis-Tarif).
+function pathCap(open, limit){ return limit == null ? open : Math.min(open, Math.max(0, limit)); }
+// Tage bis zum Zieldatum inklusive heute; null ohne Datum oder wenn es vorbei ist. Beide als "JJJJ-MM-TT".
+function pathDaysLeft(target, today){
+  if (!target) return null;
+  const d = Math.round((new Date(target + "T12:00:00") - new Date(today + "T12:00:00")) / 86400000) + 1;
+  return d >= 1 ? d : null;
+}
+// Neue Wörter heute. remaining = noch nicht eingeführte Wörter im freigegebenen Teil des Pfads (inklusive der heute schon eingeführten),
+// daysLeft = Tage bis zum Datum (null = nach Tempo), errRate/answers = Fehlerquote der aktuellen Unit, absentDays = Tage ohne Üben,
+// due = aktuell fällige Wörter, paused = Pfad pausiert.
+function pathPerDay(o){
+  const remaining = Math.max(0, o.remaining || 0);
+  if (o.paused || !remaining) return 0;
+  if ((o.absentDays || 0) > PATH_PAUSE_DAYS && (o.due || 0) >= PATH_BACKLOG) return 0;
+  let n = PATH_TEMPO[o.tempo] || PATH_TEMPO.normal;
+  if (o.daysLeft != null) n = Math.min(PATH_PER_DAY_MAX, Math.max(PATH_PER_DAY_MIN, Math.ceil(remaining / Math.max(1, o.daysLeft))));
+  if ((o.answers || 0) >= PATH_ERR_MIN && (o.errRate || 0) > PATH_ERR) n = Math.max(1, Math.floor(n / 2));
+  return Math.min(n, remaining);
+}
+// Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
+// bei höchster Portion ganz eingeführt werden können.
+function pathReach(stats, daysLeft){
+  if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
+  let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
+  for (const s of stats) { const need = Math.max(0, s.total - s.intro); if (need > cap) break; cap -= need; steps++; }
+  return { steps, of: stats.length, all: steps === stats.length };
+}
+// Zustand der Pfad-Karte: "fertig" | "pause" | "tarif" (Tarif-Grenze erreicht) | "lern".
+function pathCardState(o){
+  if (o.finished) return "fertig";
+  if (o.paused) return "pause";
+  if (o.blocked) return "tarif";
+  return "lern";
+}
+// Text für die Sperre durch den Tarif. role: "parent" oder "kid"; payments = Kauf ist freigeschaltet.
+function pathBlockedText(role, payments){
+  if (role !== "parent") return "Die nächste Unit schaltet dein Elternteil frei.";
+  return payments ? "Du hast die ersten Units geschafft. Für den ganzen Pfad brauchst du einen Tarif."
+                  : "Du hast die ersten Units geschafft. Der Pfad geht bald weiter.";
+}
+// Warnung zum Zieldatum für Lernende: reicht die Zeit?
+function pathReachText(r, daysLeft){
+  if (daysLeft == null || r.all) return "";
+  if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
+  return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
 }
