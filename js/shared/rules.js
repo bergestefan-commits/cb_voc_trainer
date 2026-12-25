@@ -850,7 +850,7 @@ function wsPlanText(plan, done){
 // F110: Niveau und Themen bestehender Units per KI vorschlagen lassen (nur Betreiber). Pro Aufruf höchstens UNIT_TAG_BATCH Units mit je
 // höchstens UNIT_TAG_WORDS Wörtern (Fremdwort und Deutsch), dazu Sprache, Name und Niveau des Sets: keine Personendaten, keine Lerndaten.
 // Das Ergebnis ist nur ein Vorschlag; gespeichert wird erst nach der Bestätigung (wie von Hand).
-const UNIT_TAG_BATCH = 12, UNIT_TAG_WORDS = 15;
+const UNIT_TAG_BATCH = 12, UNIT_TAG_WORDS = 60;
 // units: [{ unit, title, words: [{ en, de }] }], tags: unitTagMap(...). Ohne overwrite nur Units ohne Niveau oder ohne Themen.
 function unitTagCandidates(units, tags, overwrite){
   return (units || []).filter(u => u && u.words && u.words.length && (overwrite || !unitTagged((tags || {})[u.unit] || null)));
@@ -877,10 +877,10 @@ function unitTagClean(reply, keys){
   }
   return out;
 }
-// Grobe Kosten in Cent (Sonnet): je Aufruf rund 900 Token Eingabe (Anweisung und Themenliste) plus rund 9 Token je Wort, je Unit rund 45 Token Antwort
+// Grobe Kosten in Cent (Sonnet): je Aufruf rund 900 Token Eingabe (Anweisung und Themenliste) plus rund 16 Token je Wort (Fremdwort und Deutsch als JSON), je Unit rund 45 Token Antwort
 function unitTagCostCents(batch){
   const words = batch.reduce((n, u) => n + Math.min(UNIT_TAG_WORDS, (u.words || []).length), 0);
-  return ((900 + words * 9) * WS_PRICE_IN + batch.length * 45 * WS_PRICE_OUT) / 1e6;
+  return ((900 + words * 16) * WS_PRICE_IN + batch.length * 45 * WS_PRICE_OUT) / 1e6;
 }
 // Zeilen für deck_units aus einem gespeicherten Entwurf: Unit = Name der Unit (wie in wsRows), Reihenfolge wie im Entwurf, Niveau und Themen von Claude (geprüft).
 function wsUnitRows(draft, deckId, level, sortFrom){

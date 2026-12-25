@@ -237,11 +237,11 @@ test("F110: Kandidaten: ohne Haken nur Units ohne Niveau oder Themen", () => {
   assert.deepEqual(J(U.unitTagCandidates(units, {}, false)).map(u => u.unit), ["1", "2", "3"]);
 });
 test("F110: Aufrufe haben höchstens 12 Units, der Brief begrenzt Wörter und enthält nur Inhalte des Sets", () => {
-  const list = Array.from({ length: 25 }, (_, i) => ({ unit: String(i + 1), title: "U" + i, words: uw(40) }));
+  const list = Array.from({ length: 25 }, (_, i) => ({ unit: String(i + 1), title: "U" + i, words: uw(80) }));
   assert.deepEqual(J(U.unitTagBatches(list)).map(b => b.length), [12, 12, 1]);
   const b = J(U.unitTagBrief({ name: "Reise", lang_name: "Spanisch", level: "A1", owner_account: "geheim", visibility: "private" }, list.slice(0, 20)));
   assert.deepEqual(Object.keys(b).sort(), ["deck_level", "deck_name", "lang_name", "units"]);
-  assert.equal(b.units.length, 12); assert.equal(b.units[0].words.length, 15); assert.deepEqual(Object.keys(b.units[0]).sort(), ["key", "name", "words"]);
+  assert.equal(b.units.length, 12); assert.equal(b.units[0].words.length, 60); assert.deepEqual(Object.keys(b.units[0]).sort(), ["key", "name", "words"]);
   assert.deepEqual(Object.keys(b.units[0].words[0]).sort(), ["de", "en"]);
   assert.equal(J(U.unitTagBrief({ name: "x", level: "C2" }, list.slice(0, 1))).deck_level, "");
   assert.equal(J(U.unitTagBrief({}, [{ unit: "1", words: [{ en: "", de: "x" }] }])).units.length, 0, "Wörter ohne Fremdwort zählen nicht");
@@ -255,14 +255,16 @@ test("F110: Antwort wird geprüft: bekannte Schlüssel, Niveau, Themen", () => {
   assert.deepEqual(J(U.unitTagClean(null, ["1"])), []);
 });
 test("F110: Kosten und Anzeigename im Protokoll", () => {
-  const c = U.unitTagCostCents(uw(8).map(() => ({ words: uw(15) })));
-  assert.ok(c > 0.3 && c < 1, "8 Units mit je 15 Wörtern kosten unter 1 Cent, war " + c);
+  const c = U.unitTagCostCents(uw(8).map(() => ({ words: uw(20) })));
+  assert.ok(c > 0.7 && c < 1.2, "8 Units mit je 20 Wörtern kosten rund 1 Cent, war " + c);
+  const big = U.unitTagCostCents(uw(12).map(() => ({ words: uw(80) })));
+  assert.ok(big > 1.5 && big < 3, "12 sehr große Units (60 Wörter gelesen) kosten gut 2 Cent, war " + big);
   assert.equal(U.featureLabel("unit_tags"), "Units einordnen (Themen, Niveau)");
 });
 test("F110: Function-Quelltext: Modus themen, eigene Protokollkennung, Erstattung", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "vokabeln-set", "index.ts"), "utf8");
   assert.ok(src.includes('"themen"') && src.includes('"unit_tags"') && src.includes("use.refund()"));
-  assert.match(src, /TAG_MAX_UNITS = 12, TAG_MAX_WORDS = 15/);
+  assert.match(src, /TAG_MAX_UNITS = 12, TAG_MAX_WORDS = 60/);
   const fnU = /UNIT_TAG_BATCH = (\d+), UNIT_TAG_WORDS = (\d+)/.exec(fs.readFileSync(path.join(__dirname, "..", "js", "shared", "rules.js"), "utf8"));
-  assert.equal(`${fnU[1]},${fnU[2]}`, "12,15", "dieselben Grenzen wie in der Function");
+  assert.equal(`${fnU[1]},${fnU[2]}`, "12,60", "dieselben Grenzen wie in der Function");
 });

@@ -139,7 +139,7 @@ Regeln:
 
 
 // F110: Units eines bestehenden Sets einordnen (Niveau und Themen je Unit aus ihren Wörtern), nur Vorschläge für den Betreiber
-const TAG_MAX_UNITS = 12, TAG_MAX_WORDS = 15;
+const TAG_MAX_UNITS = 12, TAG_MAX_WORDS = 60;
 const TAG_SCHEMA = {
   type: "object",
   properties: {

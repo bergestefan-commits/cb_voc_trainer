@@ -156,12 +156,12 @@ Deno.test("F110: Units einordnen: falsche Eingaben kosten nichts, Fehler werden 
   reply.text = "kein json";
   const r = await call("op", { mode: "themen", tags: { lang_name: "Spanisch", units: [{ key: "1", name: "a", words: [{ en: "hola", de: "hallo" }] }] } });
   eq(r.status, 502, "unlesbare Antwort"); eq(refunds.length, 1, "Erstattung");
-  // Grenzen: höchstens 12 Units und 15 Wörter je Unit im Prompt
+  // Grenzen: höchstens 12 Units und 60 Wörter je Unit im Prompt
   reset(); reply.text = JSON.stringify({ units: [] });
-  const units = Array.from({ length: 20 }, (_, i) => ({ key: "u" + i, name: "n", words: Array.from({ length: 30 }, (_, j) => ({ en: "w" + i + "_" + j, de: "d" })) }));
+  const units = Array.from({ length: 20 }, (_, i) => ({ key: "u" + i, name: "n", words: Array.from({ length: 80 }, (_, j) => ({ en: "w" + i + "_" + j, de: "d" })) }));
   await call("op", { mode: "themen", tags: { lang_name: "x", units } });
   const user = calls[0].user as string;
-  if (user.includes('"key":"u12"') || !user.includes('"key":"u11"') || user.includes("w0_15") || !user.includes("w0_14")) throw new Error("Grenzen nicht eingehalten");
+  if (user.includes('"key":"u12"') || !user.includes('"key":"u11"') || user.includes("w0_60") || !user.includes("w0_59")) throw new Error("Grenzen nicht eingehalten");
 });
 Deno.test("F108: Schema verlangt Themen je Unit aus der festen Liste", async () => {
   reset(); reply.text = JSON.stringify(draft);
