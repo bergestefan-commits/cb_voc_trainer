@@ -1288,3 +1288,9 @@ Auf der Seite „Lernende“ (admin.html) hat jede Kinderkarte einen aufklappbar
 - Die Pause steht nur im Gerät (`u.<uid>.nolisten`, Zeitpunkt; wird beim Abmelden mit den übrigen lokalen Daten gelöscht). Regeln `listenPauseUntil/listenPaused/listenPauseClock` in rules.js (getestet in `tests/ueben.test.js`).
 - Freies Hör-Diktat: Start gesperrt mit Hinweis „pausiert bis HH:MM Uhr“; auch die Ersatzrunde „Wörter vorziehen“ sieht das Diktat dann als nicht möglich.
 - Lernpfad: Solange die Pause läuft, entfällt der Diktat-Teil (`dictNeeded` false, wie ohne Sprachausgabe), der Pfad geht mit Puzzle oder der nächsten Unit weiter und hängt nie fest. Nach der Pause kommt das nicht erledigte Diktat wieder dran (die Pfadkarte kann dann zur früheren Unit zurückspringen, weil der Teil nicht als erledigt gespeichert wird). Die Pfad-Karte zeigt „Hör-Diktat pausiert bis …“. Keine Migration, keine Function.
+
+## F114: Falsche Karten im Satz-Puzzle (0.91.0)
+
+- Zur Wortbank kommen ein bis zwei Karten, die nicht zum Satz gehören (`puzzleDecoyCount`: 1 bei bis zu 4 Wörtern, sonst 2). Sie stammen aus anderen Beispielsätzen des Sets (`puzzleDecoys` in rules.js, getestet in `tests/ueben.test.js`). Ein Hinweis über dem Satz sagt, dass Karten zu viel sind.
+- Ein Ablenker sieht nie aus wie ein Wort des Satzes (Groß-/Kleinschreibung und Satzzeichen am Rand egal) und nie wie ein anderer Ablenker; so bleiben gleiche Karten austauschbar und andere richtig gelegte Reihenfolgen mit denselben Wörtern gelten weiter als richtig. Gewertet wird unverändert nur der Satz (`puzzleJudge`): ein Ablenker statt eines Satzworts ergibt „fast“, nie „richtig“.
+- Es lassen sich höchstens so viele Karten legen, wie der Satz Wörter hat; „Prüfen“ gilt erst dann. „Weiß ich nicht“ legt die richtigen Karten, die Ablenker bleiben liegen. Gibt es im Set keine passenden anderen Sätze, sieht das Puzzle aus wie vorher. Punkte, Tageslimit und Pfad-Schritt unverändert. Keine Migration, keine Function.

@@ -175,15 +175,28 @@ function puzzleTokens(sentence){
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
-function puzzleOrder(tokens, rnd){
-  const n = tokens.length, idx = Array.from({ length: n }, (_, i) => i);
-  const same = o => o.every((k, i) => tokens[k] === tokens[i]);
+// F114: extra = Zahl der falschen Karten, sie haben die Indizes n … n+extra-1 (Karten = Wörter des Satzes + falsche Karten).
+function puzzleOrder(tokens, rnd, extra){
+  const n = tokens.length, m = n + (extra || 0), idx = Array.from({ length: m }, (_, i) => i);
+  const same = o => o.slice(0, n).every((k, i) => k < n && tokens[k] === tokens[i]);
   for (let tries = 0; tries < 30; tries++) {
     const o = idx.slice();
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
     if (!same(o)) return o;
   }
   return idx.slice().reverse();   // alle Wörter gleich (oder Pech): irgendeine Reihenfolge
+}
+// F114: falsche Karten (Ablenker) für ein Satz-Puzzle. Kandidaten kommen aus anderen Sätzen des Sets. Kein Kandidat darf wie ein
+// Wort des Satzes aussehen (Groß-/Kleinschreibung und Satzzeichen am Rand egal), sonst wären zwei Karten austauschbar und die
+// Wertung unfair; auch keine zwei gleichen Ablenker. Gewertet wird weiter nur die Reihenfolge der Satzwörter (puzzleJudge).
+const PUZZLE_DECOY_MAX = 2;
+const puzzleDecoyCount = n => n <= 4 ? 1 : PUZZLE_DECOY_MAX;
+const puzzleKey = t => String(t || "").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+function puzzleDecoys(tokens, candidates, count, rnd){
+  const bad = new Set(tokens.map(puzzleKey)), pool = [], seen = new Set();
+  for (const c of candidates || []) { const k = puzzleKey(c); if (!k || bad.has(k) || seen.has(k)) continue; seen.add(k); pool.push(c); }
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, Math.max(0, count));
 }
 // Bewertet die gelegte Reihenfolge. ok = genau der Satz; near = eine einzige Karte am falschen Platz (Rest in richtiger
 // Reihenfolge, z. B. zwei Nachbarn vertauscht); sonst no. wrong = Plätze, an denen eine falsche Karte liegt.

@@ -69,7 +69,12 @@ function renderCard(){
     $("prompt").textContent = w.example_de;
     $("speak").hidden = true;
     const t = puzzleTokens(w.example);
-    S.puzzle = { tokens: t.tokens, end: t.end, order: puzzleOrder(t.tokens, Math.random), placed: [] };
+    // F114: ein bis zwei falsche Karten aus anderen Sätzen des Sets; fehlen andere Sätze, bleibt es wie bisher
+    const others = words().filter(v => v.id !== w.id).flatMap(v => (puzzleTokens(v.example) || { tokens: [] }).tokens);
+    const decoys = puzzleDecoys(t.tokens, others, puzzleDecoyCount(t.tokens.length), Math.random);
+    S.puzzle = { tokens: t.tokens, end: t.end, cards: t.tokens.concat(decoys), extra: decoys.length, order: puzzleOrder(t.tokens, Math.random, decoys.length), placed: [] };
+    $("puzzleExtra").hidden = !decoys.length;
+    $("puzzleExtra").textContent = decoys.length === 1 ? "Eine Karte gehört nicht zum Satz." : decoys.length + " Karten gehören nicht zum Satz.";
     $("puzzleArea").hidden = false; paintPuzzle();
   } else if (c.dir === "dictate") {
     // Hör-Diktat (F51): Fremdwort hören und tippen, das Deutsche erscheint erst nach der Antwort
@@ -139,7 +144,7 @@ function paintPuzzle(result){
   const P = S.puzzle, line = $("puzzleLine"), pool = $("puzzlePool");
   line.innerHTML = ""; pool.innerHTML = "";
   P.placed.forEach((slot, pos) => {
-    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[P.order[slot]];
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[P.order[slot]];
     if (result) { b.disabled = true; b.classList.add(result.wrong.includes(pos) ? "wrong" : "right"); }
     else b.onclick = () => { if (S.answered) return; P.placed.splice(pos, 1); paintPuzzle(); };
     line.append(b);
@@ -147,25 +152,26 @@ function paintPuzzle(result){
   if (P.end) { const e = document.createElement("span"); e.className = "puzzleEnd"; e.textContent = P.end; line.append(e); }
   P.order.forEach((tokenIdx, slot) => {
     if (P.placed.includes(slot)) return;
-    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[tokenIdx];
-    b.disabled = !!result;
-    b.onclick = () => { if (S.answered) return; P.placed.push(slot); paintPuzzle(); };
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[tokenIdx];
+    b.disabled = !!result || P.placed.length >= P.tokens.length;   // F114: höchstens so viele Karten legen, wie der Satz Wörter hat
+    b.onclick = () => { if (S.answered || P.placed.length >= P.tokens.length) return; P.placed.push(slot); paintPuzzle(); };
     pool.append(b);
   });
-  $("puzzleCheck").disabled = !!result || P.placed.length < P.tokens.length;
+  $("puzzleCheck").disabled = !!result || P.placed.length !== P.tokens.length;
   $("puzzleReset").disabled = !!result || !P.placed.length;
   $("puzzleSkip").disabled = !!result;
 }
 $("puzzleReset").onclick = () => { if (S.answered || !S.puzzle) return; S.puzzle.placed = []; paintPuzzle(); };
 $("puzzleCheck").onclick = () => {
-  if (S.answered || !S.puzzle || S.puzzle.placed.length < S.puzzle.tokens.length) return;
-  const P = S.puzzle, placedTokens = P.placed.map(slot => P.tokens[P.order[slot]]);
+  if (S.answered || !S.puzzle || S.puzzle.placed.length !== S.puzzle.tokens.length) return;
+  const P = S.puzzle, placedTokens = P.placed.map(slot => P.cards[P.order[slot]]);
   const j = puzzleJudge(placedTokens, P.tokens);
   grade(j.res, j);
 };
 $("puzzleSkip").onclick = () => {
   if (S.answered || !S.puzzle) return;
-  const P = S.puzzle; P.placed = P.order.map((_, slot) => slot);   // alle Karten in den Platz, die Lösung zeigt der Hinweis
+  // Weiß ich nicht: die Karten des Satzes in richtiger Reihenfolge legen (falsche Karten bleiben liegen), die Lösung zeigt der Hinweis
+  const P = S.puzzle; P.placed = P.tokens.map((_, i) => P.order.indexOf(i));
   grade("no", { res: "no", wrong: P.placed.map((_, i) => i), skipped: true });
 };
 // F108: Rückmeldungs-Anfang wechselt, nie zweimal derselbe hintereinander; bei 5, 10 … in Folge eine Zwischenmeldung

@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage })", ctx);
+const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -55,4 +55,37 @@ test("Pfad: Diktat-Teil entfällt, wenn er nicht gebraucht wird (Pause), und blo
   assert.equal(R.pathStage({ ...base, dictNeeded: true }), "dictate");
   assert.equal(R.pathStage({ ...base, dictNeeded: false }), "puzzle");
   assert.equal(R.pathStage({ ...base, dictNeeded: false, puzzleNeeded: false }), "done");
+});
+
+test("F114: Ablenker sind nie wie ein Wort des Satzes und nie doppelt", () => {
+  const tokens = ["The", "cat", "sleeps"], cand = ["the", "cat,", "Dog", "dog", "runs", "sleeps.", "", "big"];
+  for (let seed = 0; seed < 20; seed++) {
+    const d = [...R.puzzleDecoys(tokens, cand, 5, () => (seed * 0.137) % 1)];
+    const keys = d.map(x => x.toLowerCase());
+    assert.equal(new Set(keys).size, keys.length);
+    for (const k of keys) assert.ok(!["the", "cat", "sleeps"].includes(k));
+    assert.deepEqual([...keys].sort(), ["big", "dog", "runs"]);
+  }
+  assert.equal(R.puzzleDecoys(tokens, cand, 1, Math.random).length, 1);
+  assert.equal(R.puzzleDecoys(tokens, [], 2, Math.random).length, 0);
+  assert.equal(R.puzzleDecoys(tokens, null, 2, Math.random).length, 0);
+});
+test("F114: Anzahl der Ablenker", () => {
+  assert.equal(R.puzzleDecoyCount(3), 1); assert.equal(R.puzzleDecoyCount(4), 1);
+  assert.equal(R.puzzleDecoyCount(5), R.PUZZLE_DECOY_MAX); assert.equal(R.puzzleDecoyCount(9), R.PUZZLE_DECOY_MAX);
+});
+test("F114: Reihenfolge mit falschen Karten enthält alle Indizes, nie schon die Lösung vorn", () => {
+  const t = ["a", "b", "c", "d"];
+  for (let i = 0; i < 50; i++) {
+    const o = [...R.puzzleOrder(t, Math.random, 2)];
+    assert.deepEqual([...o].sort(), [0, 1, 2, 3, 4, 5]);
+    assert.ok(!o.slice(0, 4).every((k, j) => k === j));
+  }
+  assert.equal(R.puzzleOrder(t, Math.random).length, 4);   // ohne falsche Karten wie bisher
+});
+test("F114: andere richtige Reihenfolgen bei gleichen Wörtern gelten weiter, Ablenker nie", () => {
+  const t = ["the", "red", "red", "cat"];
+  assert.equal(R.puzzleJudge(["the", "red", "red", "cat"], t).res, "ok");      // zwei gleiche Karten austauschbar
+  assert.equal(R.puzzleJudge(["the", "red", "dog", "cat"], t).res, "near");    // Ablenker statt eines Worts: nie ok
+  assert.equal(R.puzzleJudge(["dog", "red", "red", "cat"], t).res, "near");
 });
