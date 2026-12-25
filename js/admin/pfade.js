@@ -32,11 +32,17 @@ async function loadPfade(){
   renderPfade();
 }
 
+// „Danach weiter mit“ in der Liste: die ganze Reihenfolge ab diesem Pfad
+function pfadeNextLine(t){
+  if (!t.next_id) return "";
+  const c = pathChain(t.id, pfadeRows);
+  return c.length > 1 ? "<br>Danach: " + esc(c.slice(1).map(x => x.title).join(" → ")) : "";
+}
 function pfadeCard(t, own){
   const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "pfad-" + t.id;
   const run = pfadeRunning.get(t.id) || [];
   const head = document.createElement("div"); head.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(pathSummary(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) +
-    (run.length ? " · läuft bei " + esc(run.map(r => r.name).join(", ")) : "") + "</span>";
+    (run.length ? " · läuft bei " + esc(run.map(r => r.name).join(", ")) : "") + pfadeNextLine(t) + "</span>";
   card.append(head);
   const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
   if (hidden) card.insertAdjacentHTML("beforeend", '<div class="feedback no">' + hidden + (hidden === 1 ? " Unit liegt" : " Units liegen") + " in einem Set, das du nicht mehr siehst.</div>");
@@ -69,13 +75,13 @@ function renderPfade(){
 function openPfadEditor(tpl, copy){
   $("editorHost").hidden = false;
   peOpen({
-    host: $("editorHost"), data: peD, tpl, copy, central: false, accountId: me.account_id,
+    host: $("editorHost"), data: peD, tpl, copy, central: false, accountId: me.account_id, templates: pfadeRows,
     running: tpl ? (pfadeRunning.get(tpl.id) || []).map(r => r.name) : [],
     onCancel: () => { $("editorHost").innerHTML = ""; },
     onSave: async (row, isNew) => {
       if (isNew && pfadeRows.filter(t => t.owner_account).length >= PATH_OWN_MAX) return "Du kannst höchstens " + PATH_OWN_MAX + " eigene Pfade haben.";
       const { error } = isNew ? await sb.from("path_templates").insert(row)
-        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus }).eq("id", row.id);
+        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus, ...(row.next_id !== undefined ? { next_id: row.next_id } : {}) }).eq("id", row.id);
       if (error) return "Konnte nicht speichern: " + error.message;
       // läuft der Pfad schon, bekommen die Personen die neuen Sets gleich zugewiesen
       let warn = "";

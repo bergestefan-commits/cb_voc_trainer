@@ -241,6 +241,10 @@ function pathBlock(k, isAdult, ctx){
   if (cur) {
     const steps = pathSteps(tpl);
     body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") + (pathFocusIsNormal(pathFocusOf(tpl)) ? "" : " · " + pathFocusText(pathFocusOf(tpl))) : "Vorlage nicht gefunden") + "</div>");
+    // Aufbauende Pfade: was nach diesem Pfad von selbst kommt
+    const chain = tpl && tpl.next_id ? pathChain(tpl.id, ctx.tpls).slice(1) : [];
+    if (chain.length) body.insertAdjacentHTML("beforeend", '<div class="note" id="pathNext-' + k.user_id + '">Danach geht es von selbst weiter mit: ' + esc(chain.map(t => t.title).join(" → ")) + ".</div>");
+    else if (tpl && tpl.next_id) body.insertAdjacentHTML("beforeend", '<div class="note" id="pathNext-' + k.user_id + '">Ein Folgepfad ist eingetragen, ist für euch aber nicht sichtbar. Danach musst du einen neuen Pfad wählen.</div>');
     const d = dateIn(cur.target_date), t = tempoSel(cur.tempo);
     d.onchange = async () => {
       const { error } = await sb.from("learning_paths").update({ target_date: d.value || null }).eq("id", cur.id);

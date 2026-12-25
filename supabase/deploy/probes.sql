@@ -28,4 +28,5 @@ union all select 'migration-foto-beta.sql', exists(select 1 from public.plan_lim
 union all select 'migration-ranglisten-grenzen.sql', exists(select 1 from pg_trigger where tgname='deck_days_plausibel_trg' and not tgisinternal)
 union all select 'migration-ki-kosten.sql', to_regclass('public.ai_model_prices') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='ai_usage' and column_name='input_tokens')
 union all select 'migration-zahlung.sql', to_regclass('public.price_list') is not null and to_regclass('public.subscriptions') is not null and exists(select 1 from pg_proc where proname='grant_paid_plan' and pronamespace='public'::regnamespace)
-union all select 'migration-satz-uebersetzung.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='vocab' and column_name='example_de');
+union all select 'migration-satz-uebersetzung.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='vocab' and column_name='example_de')
+union all select 'migration-pfad-ketten.sql', exists(select 1 from information_schema.columns where table_schema='public' and table_name='path_templates' and column_name='next_id') and to_regprocedure('public.advance_path(uuid,date)') is not null;

@@ -9,18 +9,31 @@ let pathQueue = {};    // F87c: erledigte Übungsschritte, die noch hochgeladen 
 const pathPartKey = (deck, unit, kind) => deck + "|" + unit + "|" + kind;
 function savePathQueue(){ if (user) LS.set("u." + user.id + ".pathq", pathQueue); }
 
+// Eine Abfrage mit weniger Spalten wiederholen, solange die Datenbank eine Spalte nicht kennt (Fehler 42703, Migration fehlt noch).
+async function pathSelectTry(colSets, build){
+  let r = null;
+  for (const cols of colSets) { r = await build(cols); if (!(r.error && r.error.code === "42703")) break; }
+  return r;
+}
 // Pfad vom Server holen. Fehler (z. B. Migration fehlt noch) lassen den Zwischenspeicher stehen.
 async function loadPath(){
   if (!user) return;
   try {
-    const r = await sb.from("learning_paths").select("id,template_id,target_date,tempo,status,started_at").eq("profile_id", user.id).neq("status", "ended").maybeSingle();
+    const lpCols = "id,template_id,target_date,tempo,status,started_at";
+    const r = await pathSelectTry([lpCols + ",review_templates", lpCols], c => sb.from("learning_paths").select(c).eq("profile_id", user.id).neq("status", "ended").maybeSingle());
     if (r.error) throw r.error;
-    let tpl = null;
+    let tpl = null, next = null, review = [];
     if (r.data) {
-      let t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,focus").eq("id", r.data.template_id).maybeSingle();
-      if (t.error && t.error.code === "42703") t = await sb.from("path_templates").select("id,title,lang,level,goal,steps").eq("id", r.data.template_id).maybeSingle();   // ohne F106-Migration
+      const tc = "id,title,lang,level,goal,steps";
+      const t = await pathSelectTry([tc + ",focus,next_id", tc + ",focus", tc], c => sb.from("path_templates").select(c).eq("id", r.data.template_id).maybeSingle());
       if (t.error) throw t.error;
       tpl = t.data;
+      // Aufbauende Pfade: Titel des Folgepfads und die schon geschafften Pfade (ihre Units bleiben in der Wiederholung); Fehler stören nichts
+      try {
+        if (tpl && tpl.next_id) { const n = await sb.from("path_templates").select("id,title").eq("id", tpl.next_id).maybeSingle(); if (!n.error && n.data) next = n.data; }
+        const ids = (r.data.review_templates || []).filter(Boolean);
+        if (ids.length) { const rv = await sb.from("path_templates").select("id,title,steps").in("id", ids); if (!rv.error) review = rv.data || []; }
+      } catch (e) {}
     }
     const lim = await sb.rpc("my_path_units");
     const limit = lim.error ? (pathData ? pathData.limit : null) : (lim.data && lim.data.value != null ? lim.data.value : null);
@@ -34,9 +47,39 @@ async function loadPath(){
       for (const [k, q] of Object.entries(pathQueue)) { if (q.path_id === r.data.id) done[k] = q.done_at; else delete pathQueue[k]; }
       savePathQueue();
     }
-    pathData = { path: r.data || null, tpl, limit, payments, parts, done };
+    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done };
     LS.set("u." + user.id + ".path", pathData);
   } catch (e) {}
+}
+
+// Aufbauende Pfade: Ist der letzte Schritt geschafft und hat der Pfad einen Folgepfad („Danach weiter mit“), beendet die Datenbank den
+// alten Pfad und startet den neuen (advance_path, Tempo und noch gültiges Zieldatum gehen mit, die alten Wörter bleiben in der Wiederholung).
+// Läuft nur nach dem Laden vom Server (frische Daten), nur einmal je Pfad und Sitzung und nie bei einem pausierten Pfad.
+// Ergebnis true = ein neuer Pfad läuft, der Aufrufer lädt alles neu (neue Sets, neue Wörter).
+let pathAdvanceTried = {}, pathAdvanceWhy = {};
+async function pathAutoAdvance(){
+  const i = pathInfo();
+  if (!i || !i.ready || !i.finished || i.paused || !pathData.tpl || !pathData.tpl.next_id) return false;
+  const id = i.p.id;
+  if (pathAdvanceTried[id]) return false;
+  pathAdvanceTried[id] = true;
+  try {
+    const r = await sb.rpc("advance_path", { p_path: id, p_today: isoDay() });
+    if (r.error) throw r.error;
+    const x = r.data || {};
+    if (!x.advanced) { pathAdvanceWhy[id] = x.reason || ""; return false; }
+    LS.set("u." + user.id + ".pathnext", { from: pathData.tpl.title, to: x.title, at: isoDay(), shown: false });
+    await loadPath();
+    return true;
+  } catch (e) { delete pathAdvanceTried[id]; return false; }   // offline oder Migration fehlt: beim nächsten Laden noch einmal
+}
+// Glückwunsch zum geschafften Pfad (einmal als Feier, danach als Hinweis auf der Karte, bis ihn jemand wegklickt oder er alt wird)
+function pathNextNote(){
+  if (!user) return null;
+  const n = LS.get("u." + user.id + ".pathnext", null);
+  if (!n || !n.at) return null;
+  if (Math.round((new Date(isoDay() + "T12:00:00") - new Date(n.at + "T12:00:00")) / 86400000) > PATH_ADVANCED_DAYS) { LS.del("u." + user.id + ".pathnext"); return null; }
+  return n;
 }
 
 // Lage des Pfads aus Lernstand und Datum. null = kein (nutzbarer) Pfad.
@@ -76,7 +119,12 @@ function pathInfo(){
   // wie lange nichts mehr geübt wurde
   const last = Object.keys(days).filter(d => (days[d].words || 0) > 0).sort().pop();
   const absentDays = last ? Math.max(0, Math.round((new Date(today + "T12:00:00") - new Date(last + "T12:00:00")) / 86400000)) : 0;
-  const openWords = openSteps.flatMap(s => s.ws);
+  // Aufbauende Pfade: Units geschaffter Vorgänger-Pfade bleiben in der Wiederholung (nie bei neuen Wörtern)
+  const mainKeys = new Set(steps.map(s => s.deck + "|" + s.unit)), seenKeys = new Set();
+  const reviewStats = ((pathData.review || []).flatMap(t => pathSteps(t))).filter(s => {
+    const k = s.deck + "|" + s.unit; if (mainKeys.has(k) || seenKeys.has(k)) return false; seenKeys.add(k); return true;
+  }).map(s => ({ ...s, ws: vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit) })).filter(s => s.ws.length);
+  const openWords = [...openSteps, ...reviewStats].flatMap(s => s.ws);
   const due = dueCardsOf(dueEntries(openWords), focus.schreiben === 0 ? "recognize" : "mixed").length;
   // noch nicht eingeführte Wörter im freigegebenen Teil, die heute schon eingeführten zählen mit (die Portion bleibt über den Tag gleich)
   const seenToday = new Set(newLog().ids), withinIds = new Set(within.flatMap(s => s.ws.map(w => w.id)));
@@ -89,8 +137,8 @@ function pathInfo(){
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
   const openOff = {};   // pro Set: Units, die der Pfad (noch) nicht freigegeben hat; nur für Pfad-Runden, die eigene Auswahl bleibt unberührt
-  for (const d of pdecks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
-  return { p, steps, stats, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
+  for (const d of new Set([...pdecks, ...reviewStats.map(s => s.deck)])) { const open = new Set([...openSteps, ...reviewStats].filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
+  return { p, steps, stats, reviewStats, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -145,8 +193,13 @@ function renderPath(){
   const state = pathCardState({ finished: i.finished, paused: i.paused, blocked: i.blocked });
   const pct = i.total ? Math.round(i.introduced / i.total * 100) : 0;
   h += '<span class="setBar" role="img" aria-label="' + pct + ' Prozent eingeführt"><i style="width:' + pct + '%"></i></span>';
+  const nn = pathNextNote();
+  if (nn) h += '<p class="feedback ok" id="pathAdvanced">' + esc(pathAdvancedText(nn.from, nn.to)) + ' <button type="button" class="btn ghost small" id="pathAdvancedOk">Okay</button></p>';
   if (state === "fertig") {
     h += '<p class="note">Geschafft! Du hast alle ' + i.steps.length + " Units dieses Pfads gelernt.</p>";
+    const why = pathAdvanceText(pathAdvanceWhy[i.p.id], parent ? "parent" : "kid");
+    if (why) h += '<p class="feedback info">' + esc(why) + "</p>";
+    else if (pathData.next) h += '<p class="note">Danach geht es mit „' + esc(pathData.next.title) + '“ weiter, sobald du online bist.</p>';
   } else {
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
@@ -180,6 +233,9 @@ function renderPath(){
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
   const b = $("pathStart"); if (b) b.onclick = startPathToday;
+  const ok = $("pathAdvancedOk"); if (ok) ok.onclick = () => { LS.del("u." + user.id + ".pathnext"); renderPath(); };
+  // Feier beim ersten Zeigen
+  if (nn && !nn.shown) { LS.set("u." + user.id + ".pathnext", { ...nn, shown: true }); setTimeout(() => celebrate(starsHtml(3), "Pfad geschafft!", "Weiter mit „" + nn.to + "“"), 300); }
 }
 
 // "Heute lernen": erst wiederholen, was fällig ist, danach die neuen Wörter der Tagesportion.
@@ -188,7 +244,7 @@ function startPathToday(){
   applyPath();
   // Set mit Fälligem zuerst, sonst das Set der aktuellen Unit
   const variants = pathDueVariants(i.focus);   // F106: Schreiben aus/normal/viel
-  const withDue = i.stats.slice(0, i.cap).find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
+  const withDue = [...i.stats.slice(0, i.cap), ...i.reviewStats].find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
   const target = withDue ? withDue.deck : i.cur.deck;
   if (deckId !== target) selectDeck(target);
   // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl

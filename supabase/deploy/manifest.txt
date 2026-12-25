@@ -39,3 +39,4 @@ migration-eigene-pfade.sql
 migration-zentrale-pfade.sql
 migration-pfad-gewichtung.sql
 migration-unit-themen.sql
+migration-pfad-ketten.sql

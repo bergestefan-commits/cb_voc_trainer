@@ -84,6 +84,8 @@ async function refreshFromServer(){
       if (!um.error) { unitMeta = um.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "unitmeta", unitMeta); }
     } catch (e) {}
     await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
+    // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
+    if (await pathAutoAdvance()) return refreshFromServer();
     await refreshRewards();
     return true;
   } catch (e) { return false; }

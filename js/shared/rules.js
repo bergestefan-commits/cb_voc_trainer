@@ -1289,7 +1289,15 @@ function pathTemplateCheck(t, deckIds, opts){
     seen.add(deck + "|" + unit);
     steps.push({ deck, unit, typ });
   }
-  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus } };
+  const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
+  // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
+  if (t.next_id !== undefined) {
+    const nx = t.next_id == null || t.next_id === "" ? null : String(t.next_id).trim();
+    if (nx && !/^[a-z0-9-]{1,40}$/.test(nx)) return bad("Der Folgepfad ist ungültig.");
+    if (nx && nx === id) return bad("Ein Pfad kann nicht auf sich selbst folgen.");
+    value.next_id = nx;
+  }
+  return { ok: true, problem: null, value };
 }
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
@@ -1365,6 +1373,43 @@ function pathReachText(r, daysLeft){
   if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
   return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
 }
+
+/* ---------- Aufbauende Pfade („Danach weiter mit“) ---------- */
+// Pfad B folgt auf Pfad A, wenn A.next_id = B ist. Ist der letzte Schritt von A geschafft, startet die App B von selbst
+// (advance_path in der Datenbank). Die Wörter von A bleiben in der Wiederholung (learning_paths.review_templates).
+// Die Kette ab id: [id, Folgepfad, dessen Folgepfad …]; hört auf, wenn es nicht weitergeht oder ein Pfad zum zweiten Mal vorkäme.
+function pathChain(id, templates){
+  const by = new Map((templates || []).map(t => [t.id, t])), out = [], seen = new Set();
+  let cur = by.get(id);
+  while (cur && !seen.has(cur.id)) { out.push(cur); seen.add(cur.id); cur = cur.next_id ? by.get(cur.next_id) : null; }
+  return out;
+}
+const pathChainText = (id, templates) => pathChain(id, templates).map(t => t.title).join(" → ");
+// Was spricht gegen "Danach weiter mit"? "" = passt. o = { id, nextId, lang, owner (Konto oder null = zentral), templates }
+// (dieselben Regeln prüft die Datenbank beim Speichern: gleiche Sprache, zentral nur auf zentral, eigene nur auf zentral oder dieselbe Familie, kein Kreis)
+function pathNextProblem(o){
+  if (!o.nextId) return "";
+  const nx = (o.templates || []).find(t => t.id === o.nextId);
+  if (!nx) return "Den Folgepfad gibt es nicht (mehr).";
+  if (o.nextId === o.id) return "Ein Pfad kann nicht auf sich selbst folgen.";
+  if (o.lang && nx.lang && o.lang !== nx.lang) return "Der Folgepfad hat eine andere Sprache.";
+  if (!o.owner && nx.owner_account) return "Ein zentraler Pfad kann nur auf einen zentralen Pfad folgen.";
+  if (o.owner && nx.owner_account && nx.owner_account !== o.owner) return "Der Folgepfad gehört einer anderen Familie.";
+  if (o.id && pathChain(o.nextId, o.templates).some(t => t.id === o.id)) return "Die Pfade würden im Kreis laufen.";
+  return "";
+}
+const pathNextOptions = o => (o.templates || []).filter(t => t.id !== o.id && !pathNextProblem({ ...o, nextId: t.id }));
+// Was die Karte sagt, wenn der Pfad geschafft ist, der nächste aber nicht von selbst startet (reason aus advance_path). role: "parent" oder "kid".
+function pathAdvanceText(reason, role){
+  const kid = role !== "parent";
+  if (reason === "plan_limit") return kid ? "Den nächsten Pfad schaltet dein Elternteil frei." : "Für den nächsten Pfad braucht ihr einen größeren Tarif.";
+  if (reason === "not_visible") return kid ? "Der nächste Pfad ist für dich noch nicht freigeschaltet. Frag deine Eltern." : "Der Folgepfad ist für dieses Konto nicht sichtbar. Wähle bei den Lernenden einen anderen Pfad.";
+  if (reason === "other_language" || reason === "already_done" || reason === "no_next") return kid ? "Der nächste Pfad startet nicht von selbst. Frag deine Eltern." : "Der nächste Pfad startet nicht von selbst. Wähle bei den Lernenden einen neuen Pfad.";
+  return "";
+}
+// Glückwunsch, wenn die App den nächsten Pfad gestartet hat
+const pathAdvancedText = (from, to) => "Geschafft! Du hast „" + from + "“ abgeschlossen. Jetzt geht es mit „" + to + "“ weiter. Deine bisherigen Wörter kommen weiter zur Wiederholung dran.";
+const PATH_ADVANCED_DAYS = 3;   // so lange bleibt der Glückwunsch auf der Pfad-Karte stehen, wenn ihn niemand wegklickt
 
 /* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */
 // Nur die Anfänge der Rückmeldung wechseln; was danach kommt (Lösung, Hinweis zur Schreibweise) bleibt gleich.
