@@ -466,3 +466,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personInsight .legend i{display:inline-block;width:12px;height:12px;aspect-ratio:auto;margin-right:4px;vertical-align:middle}
 .cal i.future{opacity:.35}
 .c-done{background:#2e9e5b!important}.c-practiced{background:#9ad3b0!important}.c-joker{background:#f0b429!important}
+
+/* F112: antippbare Wörter (Beispielsatz, Fremdwort auf der Karte, Wörterliste) */
+.tapword{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;border-bottom:1px dotted var(--muted);border-radius:2px}
+.tapword:hover,.tapword:focus-visible{background:color-mix(in srgb,var(--ink) 12%,transparent);outline:none}
+.tappable{cursor:pointer}
+.tappable:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}

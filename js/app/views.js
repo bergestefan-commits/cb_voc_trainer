@@ -430,6 +430,13 @@ function renderList(){
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
+      // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
+      if (canSpeak) {
+        const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
+        en.onclick = () => speak(w.en); en.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); speak(w.en); } };
+        const ex = li.querySelector(".example");
+        if (ex) { const first = ex.firstChild; if (first && first.nodeType === 3) { const sp = document.createElement("span"); ex.replaceChild(sp, first); fillExample(sp, w.example); } }
+      }
       ul.append(li);
     }
     paint(isClosed);

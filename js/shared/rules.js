@@ -1377,3 +1377,16 @@ function comboLabel(n){ return n >= COMBO_SHOW ? n + " in Folge" : ""; }
 function comboNote(n){ return n >= 5 && n % 5 === 0 ? n + " in Folge! Weiter so!" : ""; }
 // Meldung, wenn die Wiederholung falscher Karten beginnt (A3)
 const REPEAT_NOTE = "Jetzt wiederholen wir, was noch nicht saß.";
+
+/* ---------- F112: Wörter im Beispielsatz antippen ---------- */
+// Teilt einen Satz in Stücke {t, say}: say = das Wort ohne Satzzeichen am Rand (wird vorgelesen), bei Leerraum null.
+// Der Zusammenhang bleibt erhalten: alle t zusammen ergeben wieder den Satz.
+function sentenceParts(text){
+  const out = [];
+  for (const m of String(text || "").matchAll(/(\s+)|(\S+)/g)) {
+    if (m[1]) { out.push({ t: m[1], say: null }); continue; }
+    const say = m[2].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    out.push({ t: m[2], say: say || null });
+  }
+  return out;
+}

@@ -1275,3 +1275,9 @@ Auf der Seite „Lernende“ (admin.html) hat jede Kinderkarte einen aufklappbar
 - Zähler „N in Folge“ ab 3 richtigen Antworten in Folge (neben „Wiederholen · 2 von 10“); der Fortschrittsbalken wird ab 3 gelb, ab 5 orange, ab 10 rot (`comboLevel`). Ohne Animation, bei `prefers-reduced-motion` auch kein Übergang. Der Zähler gilt nur innerhalb einer Runde, wird bei einer nicht richtigen Antwort null und ändert weder Punkte noch Stufen.
 - Zwischenmeldungen: bei 5, 10, 15 … in Folge „N in Folge! Weiter so!“ in der Rückmeldung; beginnt die Wiederholung falscher Karten, steht einmal „Jetzt wiederholen wir, was noch nicht saß.“ über der Karte.
 - Test: `tests/ueben.test.js`. Keine Migration, keine Function.
+
+## F112: Tippen auf ein Wort spricht es aus (0.89.0)
+
+- Beispielsatz: jedes Wort ist antippbar und wird einzeln vorgelesen (`sentenceParts` in rules.js trennt Satzzeichen ab, getestet in `tests/ueben.test.js`; `fillExample` in session.js). Gilt für die Karte, wo der Satz ohnehin sichtbar ist (`exampleVisible`: bei neuen Wörtern und nach der Antwort), und in der Wörterliste.
+- Das Fremdwort auf der Erkennen-Karte (und in der Wörterliste) ist antippbar wie der Knopf „Anhören“. Bei Abrufen, Hör-Diktat und Satz-Puzzle ist nichts antippbar, solange die Antwort nicht sichtbar ist, es wird also nie eine Lösung verraten.
+- Ohne Sprachausgabe bleibt alles normaler Text. Per Tastatur erreichbar (Tab, Enter/Leertaste); Enter auf einem Wort springt nicht zur nächsten Karte. Keine Migration, keine Function.

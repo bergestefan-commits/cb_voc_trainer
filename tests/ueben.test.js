@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW })", ctx);
+const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -27,4 +27,16 @@ test("Zähler erst ab 3, Farbstufen 0–3", () => {
 });
 test("Zwischenmeldung bei 5, 10, 15", () => {
   assert.equal(R.comboNote(4), ""); assert.ok(R.comboNote(5).startsWith("5 in Folge")); assert.equal(R.comboNote(7), ""); assert.ok(R.comboNote(15));
+});
+
+test("sentenceParts: Wörter ohne Satzzeichen, Leerraum bleibt, Satz bleibt zusammen", () => {
+  const t = "Where's the cat, Mr. Smith? «Là-bas!»  Ça va.";
+  const parts = R.sentenceParts(t);
+  assert.equal(parts.map(p => p.t).join(""), t);
+  assert.deepEqual([...parts.filter(p => p.say).map(p => p.say)], ["Where's", "the", "cat", "Mr", "Smith", "Là-bas", "Ça", "va"]);
+  assert.ok(parts.filter(p => !p.say).every(p => /^\s+$/.test(p.t)));
+});
+test("sentenceParts: leer und nur Satzzeichen", () => {
+  assert.equal(R.sentenceParts("").length, 0); assert.equal(R.sentenceParts(null).length, 0);
+  assert.equal(R.sentenceParts("...")[0].say, null);
 });

@@ -56,6 +56,8 @@ function renderCard(){
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
   S.answered = false; S.puzzle = null;
   $("speakSlow").hidden = true;
+  // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
+  tapPrompt(c.dir === "recognize" ? w.en : null);
   if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): deutschen Satz lesen, den Satz der Fremdsprache aus Wortkarten legen
     $("cardLabel").textContent = "Setz den Satz auf " + curDeck().lang_name + " zusammen.";
@@ -101,12 +103,30 @@ function renderCard(){
   }
   showExample(c, false);
 }
+// F112: Wörter im Satz antippen und vorlesen. Nur dort, wo der Satz sowieso sichtbar ist (exampleVisible in rules.js),
+// und nur das angetippte Wort. Ohne Sprachausgabe bleibt es normaler Text.
+function fillExample(el, text){
+  el.textContent = "";
+  for (const p of sentenceParts(text)) {
+    if (!p.say || !canSpeak) { el.append(document.createTextNode(p.t)); continue; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "tapword"; b.textContent = p.t;
+    b.setAttribute("aria-label", p.say + " anhören");
+    b.onclick = () => speak(p.say, true);
+    el.append(b);
+  }
+}
+function tapPrompt(word){
+  const el = $("prompt"), on = !!word && canSpeak;
+  el.classList.toggle("tappable", on);
+  if (on) { el.setAttribute("role", "button"); el.tabIndex = 0; el.onclick = () => speak(word); el.onkeydown = e => { if (e.key === " ") { e.preventDefault(); speak(word); } }; }
+  else { el.removeAttribute("role"); el.removeAttribute("tabindex"); el.onclick = null; el.onkeydown = null; }
+}
 // F57: Beispielsatz zeigen, wenn exampleVisible (rules.js) es erlaubt; ohne Satz bleibt alles wie vorher
 function showExample(c, answered){
   if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
   const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
-  if (on) $("example").textContent = c.w.example;
+  if (on) fillExample($("example"), c.w.example);
   $("exampleSpeak").hidden = !on || !canSpeak;
 }
 // F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
@@ -207,7 +227,7 @@ function grade(res, puz){
 $("next").onclick = nextCard;
 document.addEventListener("keydown", e => {
   if ($("view-session").hidden || !S) return;
-  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next")) { e.preventDefault(); nextCard(); return; }
+  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next") && !(document.activeElement && document.activeElement.matches(".tapword,#prompt"))) { e.preventDefault(); nextCard(); return; }
   // Zifferntasten 1–4 wählen beim Erkennen eine Antwort
   if (!$("mcBox").hidden && !S.answered && /^[1-9]$/.test(e.key)) {
     const b = $("choices").children[Number(e.key) - 1];
