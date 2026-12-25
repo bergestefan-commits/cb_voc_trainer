@@ -22,6 +22,10 @@ function show(view){
   if (view === "profile") renderProfile();
   if (view === "practice") renderHome();
   window.scrollTo(0,0);
+  // Eine beendete Runde bleibt in S, solange die Ergebnisseite offen ist. Wer sie verlässt („Zurück“), hat keine Runde mehr:
+  // S freigeben und prüfen, ob der letzte Pfad-Schritt gerade den Folgepfad startet.
+  if (view !== "session" && view !== "result" && S) S = null;
+  if (view !== "session" && view !== "result" && typeof pathAdvanceSoon === "function") pathAdvanceSoon();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S = null; show(b.dataset.view); });
 

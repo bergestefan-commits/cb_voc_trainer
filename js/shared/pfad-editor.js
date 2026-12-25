@@ -35,6 +35,7 @@ const peUnitLabel = (data, deck, unit) => unitText(unit, data.meta.filter(r => r
 // Editor öffnen. o = {
 //   host: Element, data: peLoadData(), tpl: vorhandener Pfad oder null (neu) oder Vorlage zum Kopieren mit o.copy = true,
 //   central: true für zentrale Pfade (Betreiber, mit Id, Niveau und Ziel Pflicht), accountId: Konto für eigene Pfade,
+//   templates: alle Pfade, die man sehen darf (mit next_id; fehlt die Spalte noch, gibt es das Feld „Danach weiter mit“ nicht),
 //   running: ["Anna", …] Personen, bei denen der Pfad gerade läuft (Hinweis), sort: Reihenfolge für neue zentrale Pfade,
 //   onSave(row, isNew) -> Promise<string|null> (Fehlertext oder null), onCancel() }
 function peOpen(o){
@@ -91,6 +92,29 @@ function peOpen(o){
   const lh = document.createElement("h4"); lh.className = "smallH"; lh.textContent = "Units in dieser Reihenfolge";
   box.append(lh, list);
   const info = document.createElement("p"); info.className = "note"; box.append(info);
+  // Aufbauende Pfade: „Danach weiter mit“ = der Pfad, der nach dem letzten Schritt von selbst startet (nur gleiche Sprache, kein Kreis)
+  const hasNext = !!(o.templates && o.templates.some(t => "next_id" in t));
+  let nextSel = null, nextInfo = null, paintNext = () => {};
+  if (hasNext) {
+    nextSel = document.createElement("select"); nextSel.id = "peNext";
+    field("Danach weiter mit", nextSel);
+    nextInfo = document.createElement("p"); nextInfo.className = "note"; nextInfo.id = "peNextInfo"; box.append(nextInfo);
+    const nextOwn = () => central ? null : o.accountId;
+    const myId = () => central ? ((idIn && idIn.value) || "").trim() : (o.tpl && !o.copy ? o.tpl.id : "");
+    paintNext = () => {
+      const keep = nextSel.value || (o.tpl && !o.copy && !nextSel.dataset.touched ? o.tpl.next_id : "") || "";
+      const lang = (steps.length && pathLangOf(steps, data.decks)) || (o.tpl && o.tpl.lang) || "";
+      const opts = pathNextOptions({ id: myId(), lang, owner: nextOwn(), templates: o.templates });
+      nextSel.innerHTML = ""; nextSel.add(new Option("keiner (der Pfad endet)", ""));
+      for (const t of opts) nextSel.add(new Option(t.title + (t.owner_account ? " (eigener Pfad)" : ""), t.id));
+      nextSel.value = opts.some(t => t.id === keep) ? keep : "";
+      const chain = nextSel.value ? pathChainText(myId() || "_neu", [...o.templates.filter(t => t.id !== myId()), { id: myId() || "_neu", title: title.value.trim() || "Dieser Pfad", next_id: nextSel.value }]) : "";
+      nextInfo.textContent = nextSel.value ? "Reihenfolge: " + chain + ". Ist die letzte Unit geschafft, startet der nächste Pfad von selbst; Tempo und noch gültiges Zieldatum gehen mit, die alten Wörter bleiben in der Wiederholung."
+        : "Ohne Folgepfad ist nach der letzten Unit Schluss. Es kommen nur Pfade derselben Sprache in Frage.";
+    };
+    nextSel.onchange = () => { nextSel.dataset.touched = "1"; paintNext(); };
+    title.addEventListener("input", paintNext); if (idIn) idIn.addEventListener("input", paintNext);
+  }
   // F107: Vorschlag ohne KI aus Ziel, Niveau und Themen der Units; landet hier im Editor und wird erst mit "Speichern" gespeichert
   const sug = document.createElement("details"); sug.className = "pick"; sug.id = "peSuggest";
   const sugSum = document.createElement("summary"); sugSum.className = "textIn"; sugSum.textContent = "Pfad vorschlagen lassen"; sug.append(sugSum);
@@ -165,7 +189,7 @@ function peOpen(o){
     });
   }
   let syncSugLang = () => {};
-  function paintAll(){ paintSteps(); paintSets(); syncSugLang(); }
+  function paintAll(){ paintSteps(); paintSets(); syncSugLang(); paintNext(); }
   setSel.onchange = paintUnits;
   addBtn.onclick = () => { if (setSel.value && unitSel.value && steps.length < PATH_MAX_STEPS) { steps.push({ deck: setSel.value, unit: unitSel.value, typ: "vokabeln" }); msg.textContent = ""; paintAll(); } };
   allBtn.onclick = () => {
@@ -204,7 +228,10 @@ function peOpen(o){
   save.onclick = async () => {
     const lang = pathLangOf(steps, data.decks) || (o.tpl && o.tpl.lang) || "";
     const id = central ? (idIn.value || "").trim() : (isNew ? pathOwnId(o.accountId) : o.tpl.id);
-    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps, focus: Object.fromEntries(PATH_FOCUS_KEYS.map(k => [k, Number(focusSel[k].value)])) }, data.decks.map(d => d.id), { own: !central });
+    const nextId = nextSel ? (nextSel.value || null) : undefined;
+    const nextBad = nextSel ? pathNextProblem({ id, nextId, lang, owner: central ? null : o.accountId, templates: o.templates }) : "";
+    if (nextBad) { msg.textContent = nextBad; return; }
+    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps, focus: Object.fromEntries(PATH_FOCUS_KEYS.map(k => [k, Number(focusSel[k].value)])), next_id: nextId }, data.decks.map(d => d.id), { own: !central });
     if (!check.ok) { msg.textContent = check.problem; return; }
     save.disabled = true; msg.textContent = "Speichert …";
     const row = { ...check.value, owner_account: central ? null : o.accountId, sort: o.tpl && !o.copy ? (o.tpl.sort || 0) : (o.sort || 0) };

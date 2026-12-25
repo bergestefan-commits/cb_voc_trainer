@@ -9,18 +9,31 @@ let pathQueue = {};    // F87c: erledigte Übungsschritte, die noch hochgeladen 
 const pathPartKey = (deck, unit, kind) => deck + "|" + unit + "|" + kind;
 function savePathQueue(){ if (user) LS.set("u." + user.id + ".pathq", pathQueue); }
 
+// Eine Abfrage mit weniger Spalten wiederholen, solange die Datenbank eine Spalte nicht kennt (Fehler 42703, Migration fehlt noch).
+async function pathSelectTry(colSets, build){
+  let r = null;
+  for (const cols of colSets) { r = await build(cols); if (!(r.error && r.error.code === "42703")) break; }
+  return r;
+}
 // Pfad vom Server holen. Fehler (z. B. Migration fehlt noch) lassen den Zwischenspeicher stehen.
 async function loadPath(){
   if (!user) return;
   try {
-    const r = await sb.from("learning_paths").select("id,template_id,target_date,tempo,status,started_at").eq("profile_id", user.id).neq("status", "ended").maybeSingle();
+    const lpCols = "id,template_id,target_date,tempo,status,started_at";
+    const r = await pathSelectTry([lpCols + ",review_templates,feedback,feedback_at,feedback_handled_at,feedback_source,skipped", lpCols + ",review_templates,feedback,feedback_at,feedback_handled_at", lpCols + ",review_templates", lpCols], c => sb.from("learning_paths").select(c).eq("profile_id", user.id).neq("status", "ended").maybeSingle());
     if (r.error) throw r.error;
-    let tpl = null;
+    let tpl = null, next = null, review = [];
     if (r.data) {
-      let t = await sb.from("path_templates").select("id,title,lang,level,goal,steps,focus").eq("id", r.data.template_id).maybeSingle();
-      if (t.error && t.error.code === "42703") t = await sb.from("path_templates").select("id,title,lang,level,goal,steps").eq("id", r.data.template_id).maybeSingle();   // ohne F106-Migration
+      const tc = "id,title,lang,level,goal,steps";
+      const t = await pathSelectTry([tc + ",focus,next_id", tc + ",focus", tc], c => sb.from("path_templates").select(c).eq("id", r.data.template_id).maybeSingle());
       if (t.error) throw t.error;
       tpl = t.data;
+      // Aufbauende Pfade: Titel des Folgepfads und die schon geschafften Pfade (ihre Units bleiben in der Wiederholung); Fehler stören nichts
+      try {
+        if (tpl && tpl.next_id) { const n = await sb.from("path_templates").select("id,title").eq("id", tpl.next_id).maybeSingle(); if (!n.error && n.data) next = n.data; }
+        const ids = (r.data.review_templates || []).filter(Boolean);
+        if (ids.length) { const rv = await sb.from("path_templates").select("id,title,steps").in("id", ids); if (!rv.error) review = rv.data || []; }
+      } catch (e) {}
     }
     const lim = await sb.rpc("my_path_units");
     const limit = lim.error ? (pathData ? pathData.limit : null) : (lim.data && lim.data.value != null ? lim.data.value : null);
@@ -34,9 +47,52 @@ async function loadPath(){
       for (const [k, q] of Object.entries(pathQueue)) { if (q.path_id === r.data.id) done[k] = q.done_at; else delete pathQueue[k]; }
       savePathQueue();
     }
-    pathData = { path: r.data || null, tpl, limit, payments, parts, done };
+    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done };
     LS.set("u." + user.id + ".path", pathData);
   } catch (e) {}
+}
+
+// Aufbauende Pfade: Ist der letzte Schritt geschafft und hat der Pfad einen Folgepfad („Danach weiter mit“), beendet die Datenbank den
+// alten Pfad und startet den neuen (advance_path, Tempo und noch gültiges Zieldatum gehen mit, die alten Wörter bleiben in der Wiederholung).
+// Läuft nur nach dem Laden vom Server (frische Daten), nur einmal je Pfad und Sitzung und nie bei einem pausierten Pfad.
+// Ergebnis true = ein neuer Pfad läuft, der Aufrufer lädt alles neu (neue Sets, neue Wörter).
+let pathAdvanceTried = {}, pathAdvanceWhy = {};
+async function pathAutoAdvance(){
+  const i = pathInfo();
+  if (!i || !i.ready || !i.finished || i.paused || !pathData.tpl || !pathData.tpl.next_id) return false;
+  const id = i.p.id;
+  if (pathAdvanceTried[id]) return false;
+  pathAdvanceTried[id] = true;
+  try {
+    const r = await sb.rpc("advance_path", { p_path: id, p_today: isoDay() });
+    if (r.error) throw r.error;
+    const x = r.data || {};
+    if (!x.advanced) { pathAdvanceWhy[id] = x.reason || ""; return false; }
+    LS.set("u." + user.id + ".pathnext", { from: pathData.tpl.title, to: x.title, at: isoDay(), shown: false });
+    await loadPath();
+    return true;
+  } catch (e) { delete pathAdvanceTried[id]; return false; }   // offline oder Migration fehlt: beim nächsten Laden noch einmal
+}
+// Direkt nach dem Speichern des letzten Schritts: Ist alles beim Server angekommen (nichts wartet mehr) und keine Runde läuft, wechselt der Pfad
+// sofort, ohne Neuladen. Ein Flag verhindert doppelte Aufrufe; pathAutoAdvance selbst läuft höchstens einmal je Pfad.
+let pathAdvanceBusy = false;
+async function pathAdvanceSoon(){
+  if (!user || S || pathAdvanceBusy || !navigator.onLine || pendingCount()) return false;
+  const i = pathInfo();
+  if (!i || !i.ready || !i.finished || i.paused || !pathData.tpl || !pathData.tpl.next_id || pathAdvanceTried[i.p.id]) return false;
+  pathAdvanceBusy = true;
+  try {
+    if (!await pathAutoAdvance()) { if (!S && !$("view-practice").hidden) renderHome(); return false; }
+    await refreshFromServer(); checkBadges(); afterLoad(); return true;
+  } catch (e) { return false; } finally { pathAdvanceBusy = false; }
+}
+// Glückwunsch zum geschafften Pfad (einmal als Feier, danach als Hinweis auf der Karte, bis ihn jemand wegklickt oder er alt wird)
+function pathNextNote(){
+  if (!user) return null;
+  const n = LS.get("u." + user.id + ".pathnext", null);
+  if (!n || !n.at) return null;
+  if (Math.round((new Date(isoDay() + "T12:00:00") - new Date(n.at + "T12:00:00")) / 86400000) > PATH_ADVANCED_DAYS) { LS.del("u." + user.id + ".pathnext"); return null; }
+  return n;
 }
 
 // Lage des Pfads aus Lernstand und Datum. null = kein (nutzbarer) Pfad.
@@ -45,6 +101,9 @@ function pathInfo(){
   const p = pathData.path, steps = pathSteps(pathData.tpl), limit = pathData.limit, today = isoDay();
   if (!steps.length) return null;
   const done = pathData.done || {}, parts = pathData.parts !== false, focus = pathFocusOf(pathData.tpl);
+  // F123: übersprungene Units (nach bestandenem Sprungtest, von den Eltern bestätigt) gelten als geschafft, ihre Wörter bleiben neu:
+  // sie kommen nicht in Pfad-Runden (weder neu noch fällig), sind aber im freien Lernen und in der Wörterliste da
+  const skippedKeys = new Set((p.skipped || []).map(x => x.deck + "|" + x.unit));
   const stats = steps.map(s => {
     const ws = vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit);
     const seen = ws.filter(w => boxOf(w, "recognize") >= 1);
@@ -61,13 +120,14 @@ function pathInfo(){
     st.dictDone2 = !!done[pathPartKey(s.deck, s.unit, "dictate2")]; st.puzzleDone2 = !!done[pathPartKey(s.deck, s.unit, "puzzle2")];
     // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
     st.hidden = !decks.some(d => d.id === s.deck);
-    st.stage = st.hidden ? "hidden" : pathStage(st);
+    st.skipped = skippedKeys.has(s.deck + "|" + s.unit);
+    st.stage = st.skipped ? "done" : st.hidden ? "hidden" : pathStage(st);
     return st;
   });
   const ready = stats.some(s => s.total > 0);   // sonst sind die Sets noch nicht freigeschaltet
   const prog = pathProgress(stats), cap = pathCap(prog.open, limit);
   const blocked = cap < prog.open, usable = limit == null ? steps.length : Math.min(steps.length, Math.max(0, limit));
-  const within = stats.slice(0, usable), openSteps = stats.slice(0, cap);
+  const within = stats.slice(0, usable).filter(s => !s.skipped), openSteps = stats.slice(0, cap).filter(s => !s.skipped);
   const curIdx = Math.min(prog.done, Math.max(0, cap - 1)), cur = stats[curIdx];
   // Fehlerquote der aktuellen Unit (alle bisherigen Antworten, beide Richtungen)
   let right = 0, wrong = 0;
@@ -76,7 +136,12 @@ function pathInfo(){
   // wie lange nichts mehr geübt wurde
   const last = Object.keys(days).filter(d => (days[d].words || 0) > 0).sort().pop();
   const absentDays = last ? Math.max(0, Math.round((new Date(today + "T12:00:00") - new Date(last + "T12:00:00")) / 86400000)) : 0;
-  const openWords = openSteps.flatMap(s => s.ws);
+  // Aufbauende Pfade: Units geschaffter Vorgänger-Pfade bleiben in der Wiederholung (nie bei neuen Wörtern)
+  const mainKeys = new Set(steps.map(s => s.deck + "|" + s.unit)), seenKeys = new Set();
+  const reviewStats = ((pathData.review || []).flatMap(t => pathSteps(t))).filter(s => {
+    const k = s.deck + "|" + s.unit; if (mainKeys.has(k) || seenKeys.has(k)) return false; seenKeys.add(k); return true;
+  }).map(s => ({ ...s, ws: vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit) })).filter(s => s.ws.length);
+  const openWords = [...openSteps, ...reviewStats].flatMap(s => s.ws);
   const due = dueCardsOf(dueEntries(openWords), focus.schreiben === 0 ? "recognize" : "mixed").length;
   // noch nicht eingeführte Wörter im freigegebenen Teil, die heute schon eingeführten zählen mit (die Portion bleibt über den Tag gleich)
   const seenToday = new Set(newLog().ids), withinIds = new Set(within.flatMap(s => s.ws.map(w => w.id)));
@@ -89,8 +154,14 @@ function pathInfo(){
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
   const openOff = {};   // pro Set: Units, die der Pfad (noch) nicht freigegeben hat; nur für Pfad-Runden, die eigene Auswahl bleibt unberührt
-  for (const d of pdecks) { const open = new Set(openSteps.filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
-  return { p, steps, stats, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
+  for (const d of new Set([...pdecks, ...reviewStats.map(s => s.deck)])) { const open = new Set([...openSteps, ...reviewStats].filter(s => s.deck === d).map(s => s.unit)); openOff[d] = new Set([...new Set(wordsOf(d).map(unitKey))].filter(u => !open.has(u))); }
+  // F123: Erkennung „zu leicht / zu schwer“ aus den ersten Antworten (progress.first_ok) und Stoff für einen Sprungtest in den nächsten Units
+  const sigUnits = stats.filter(s => !s.skipped && !s.hidden).map(s => ({ key: s.deck + "|" + s.unit, ...pathUnitStats(s.ws.map(w => ({ recognize: row(w, "recognize"), recall: row(w, "recall") }))) }));
+  const signal = pathSignal(sigUnits), later = [];
+  for (let k = curIdx + 1; k < stats.length; k++) { const x = stats[k]; if (x.deck !== cur.deck || x.skipped || x.hidden) break; later.push({ deck: x.deck, unit: x.unit, fresh: x.ws.filter(w => boxOf(w, "recognize") === 0) }); }
+  const jumpOk = !!pathJumpPlan(later, () => 0) && !prog.finished;
+  const skippedCount = stats.filter(x => x.skipped).length;
+  return { p, steps, stats, reviewStats, signal, later, jumpOk, skippedCount, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -145,8 +216,13 @@ function renderPath(){
   const state = pathCardState({ finished: i.finished, paused: i.paused, blocked: i.blocked });
   const pct = i.total ? Math.round(i.introduced / i.total * 100) : 0;
   h += '<span class="setBar" role="img" aria-label="' + pct + ' Prozent eingeführt"><i style="width:' + pct + '%"></i></span>';
+  const nn = pathNextNote();
+  if (nn) h += '<p class="feedback ok" id="pathAdvanced">' + esc(pathAdvancedText(nn.from, nn.to)) + ' <button type="button" class="btn ghost small" id="pathAdvancedOk">Okay</button></p>';
   if (state === "fertig") {
     h += '<p class="note">Geschafft! Du hast alle ' + i.steps.length + " Units dieses Pfads gelernt.</p>";
+    const why = pathAdvanceText(pathAdvanceWhy[i.p.id], parent ? "parent" : "kid");
+    if (why) h += '<p class="feedback info">' + esc(why) + "</p>";
+    else if (pathData.next) h += '<p class="note">Danach geht es mit „' + esc(pathData.next.title) + '“ weiter' + (pathNextHint(navigator.onLine, pendingCount()) === "wait" ? ", sobald du online bist." : ". Der nächste Pfad startet gleich …") + "</p>";
   } else {
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
@@ -177,9 +253,93 @@ function renderPath(){
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
       (!i.due && part ? (pathStageKind(part) === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
+  // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
+  if (state === "lern" && !i.blocked) {
+    const fs = pathFeedbackState(i.p, isoDay());
+    if (fs === "pending") h += '<p class="note" id="pathFeelNote">' + (i.p.feedback_source === "auto" || i.p.feedback_source === "test" ? (parent ? "Die App schlägt dir vor, den Pfad anzupassen. Das siehst du bei „Lernende“." : "Deine Eltern schauen, ob der Pfad gut zu dir passt.")
+      : "Du hast gemeldet: „" + esc(PATH_FEEDBACK_NAMES[i.p.feedback] || "") + "“. " + (parent ? "Vorschläge dazu findest du bei „Lernende“." : "Deine Eltern schauen sich das an.")) + "</p>";
+    else if (fs === "open" && i.p.feedback !== undefined) {
+      // F123: läuft es sehr gut, wird erst ein Sprungtest angeboten (nie eine Änderung ohne Test), außer er wurde gerade abgelehnt oder gemacht
+      const offer = i.signal && i.signal.kind === "easy" && i.jumpOk && pathData.limit == null && !i.paused && !pathJumpSnoozed();
+      if (offer) h += '<div class="feedback info" id="pathJumpBox">Du kommst richtig gut voran! Willst du testen, ob du ein Stück überspringen kannst? Der Test hat bis zu ' + PATH_JUMP_SIZE + " Wörter aus den nächsten Units, gibt keine Punkte und ändert nichts an deinen Stufen." +
+        ' <div class="row"><button type="button" class="btn small" id="pathJump">Sprungtest starten</button><button type="button" class="btn ghost small" id="pathJumpLater">Später</button></div></div>';
+      h += '<div class="row" id="pathFeelRow"><button type="button" class="btn ghost small" id="pathFeel">Zu leicht oder zu schwer?</button></div><p class="note" id="pathFeelMsg" role="status"></p>';
+    }
+  }
+  if (i.skippedCount && state !== "fertig") h += '<p class="note" id="pathSkippedNote">Übersprungen: ' + i.skippedCount + (i.skippedCount === 1 ? " Unit" : " Units") + ". Die Wörter darin bleiben neu und sind im freien Lernen da.</p>";
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
+  const fb = $("pathFeel"); if (fb) fb.onclick = pathFeelAsk;
+  const jb = $("pathJump"); if (jb) jb.onclick = startJump;
+  const jl = $("pathJumpLater"); if (jl) jl.onclick = () => { pathJumpSnooze(); renderPath(); };
+  pathReportAuto(i);
   const b = $("pathStart"); if (b) b.onclick = startPathToday;
+  const ok = $("pathAdvancedOk"); if (ok) ok.onclick = () => { LS.del("u." + user.id + ".pathnext"); renderPath(); };
+  // Feier beim ersten Zeigen
+  if (nn && !nn.shown) { LS.set("u." + user.id + ".pathnext", { ...nn, shown: true }); setTimeout(() => celebrate(starsHtml(3), "Pfad geschafft!", "Weiter mit „" + nn.to + "“"), 300); }
+}
+
+// F123: „zu schwer“ aus den ersten Antworten: die App meldet es den Eltern (nur ein Vorschlag), höchstens einmal am Tag und Pfad versucht,
+// und nie während eine Meldung wartet oder die Ruhezeit läuft (das prüft auch die Datenbank).
+async function pathReportAuto(i){
+  if (!user || !i || !i.ready || i.paused || !i.signal || i.signal.kind !== "hard" || i.p.feedback === undefined) return;
+  if (pathFeedbackState(i.p, isoDay()) !== "open") return;
+  const k = "u." + user.id + ".sigtry", mark = isoDay() + "|" + i.p.id;
+  if (LS.get(k, "") === mark) return;
+  LS.set(k, mark);
+  try {
+    const r = await sb.rpc("report_path_signal", { p_path: i.p.id, p_feedback: "hard", p_source: "auto", p_info: { rate: i.signal.rate, weight: i.signal.weight, units: i.signal.units } });
+    if (r.error) throw r.error;
+    if (r.data && r.data.ok) { pathData.path = { ...pathData.path, feedback: "hard", feedback_at: new Date().toISOString(), feedback_source: "auto" }; LS.set("u." + user.id + ".path", pathData); renderPath(); }
+  } catch (e) { LS.del(k); }   // offline oder Migration fehlt: beim nächsten Mal noch einmal
+}
+// Sprungtest abgelehnt oder gemacht: PATH_JUMP_PAUSE_DAYS Tage nicht wieder anbieten (nur auf diesem Gerät gemerkt)
+const pathJumpSnoozed = () => !!user && LS.get("u." + user.id + ".jumpsnooze", "") > isoDay();
+function pathJumpSnooze(){ if (user) LS.set("u." + user.id + ".jumpsnooze", pathAddDays(isoDay(), PATH_JUMP_PAUSE_DAYS)); }
+function startJump(){
+  const i = pathInfo(); if (!i || !i.jumpOk) return;
+  const plan = pathJumpPlan(i.later, Math.random); if (!plan) return;
+  if (deckId !== plan.units[0].deck) selectDeck(plan.units[0].deck);
+  start("jump", null, { deck: plan.units[0].deck, words: plan.words, units: plan.units, jump: true });
+}
+// Ergebnis des Sprungtests: bestanden wird den Eltern gemeldet (Vorschlag: Units überspringen), sonst passiert nichts. Danach Ruhe.
+async function finishJump(){
+  const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length, passed = pathJumpPassed(ok, n), units = S.path.units;
+  $("score").textContent = ok + " / " + n;
+  $("resultTitle").textContent = passed ? "Sprungtest geschafft!" : "Das war noch zu viel auf einmal";
+  $("resultRewards").innerHTML = ""; $("again").hidden = true;
+  const set = t => { $("resultList").textContent = t; };
+  set(passed ? "Du kennst schon viel aus den nächsten Units. Wir schicken deinen Eltern den Vorschlag, sie zu überspringen." : "Kein Problem, bleib bei deinem Pfad. Die Wörter lernst du Schritt für Schritt.");
+  S = null; show("result");
+  const i = pathInfo();
+  if (!passed) { pathJumpSnooze(); return; }
+  try {
+    const r = await sb.rpc("report_path_signal", { p_path: i.p.id, p_feedback: "easy", p_source: "test", p_info: { ok, total: n, units } });
+    if (r.error) throw r.error;
+    pathJumpSnooze();
+    if (r.data && r.data.ok) { pathData.path = { ...pathData.path, feedback: "easy", feedback_at: new Date().toISOString(), feedback_source: "test" }; LS.set("u." + user.id + ".path", pathData); }
+    else set("Du hast den Test geschafft! Deine Eltern haben aber gerade schon etwas zum Pfad vor sich. Frag sie, ob du ein Stück überspringen darfst.");
+  } catch (e) { set("Du hast den Test geschafft, aber das Ergebnis konnte nicht gesendet werden. Versuch den Test später noch einmal mit Internet."); }
+}
+
+// F122: Die Person meldet „zu leicht“ oder „zu schwer“. Es ändert sich nichts am Pfad; die Eltern entscheiden (Seite „Lernende“).
+function pathFeelAsk(){
+  const row = $("pathFeelRow"); if (!row) return;
+  row.innerHTML = "";
+  const add = (label, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.textContent = label; b.onclick = fn; row.append(b); };
+  add("Zu leicht", () => pathSendFeedback("easy")); add("Zu schwer", () => pathSendFeedback("hard")); add("Abbrechen", () => renderPath());
+}
+async function pathSendFeedback(v){
+  const i = pathInfo(), msg = $("pathFeelMsg"); if (!i) return;
+  const say = t => { if (msg) msg.textContent = t; };
+  try {
+    const r = await sb.rpc("set_path_feedback", { p_path: i.p.id, p_feedback: v });
+    if (r.error) throw r.error;
+    const x = r.data || {};
+    if (x.ok) { pathData.path = { ...pathData.path, feedback: v, feedback_at: new Date().toISOString() }; LS.set("u." + user.id + ".path", pathData); renderPath(); return; }
+    if (x.reason === "pending") { await loadPath(); renderPath(); return; }
+    say(x.reason === "cooldown" ? "Danke, das habt ihr gerade erst besprochen. Melde dich in ein paar Tagen noch einmal." : "Das geht bei diesem Pfad nicht.");
+  } catch (e) { say("Das geht nur mit Internet. Versuch es gleich noch einmal."); }
 }
 
 // "Heute lernen": erst wiederholen, was fällig ist, danach die neuen Wörter der Tagesportion.
@@ -188,7 +348,7 @@ function startPathToday(){
   applyPath();
   // Set mit Fälligem zuerst, sonst das Set der aktuellen Unit
   const variants = pathDueVariants(i.focus);   // F106: Schreiben aus/normal/viel
-  const withDue = i.stats.slice(0, i.cap).find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
+  const withDue = [...i.stats.slice(0, i.cap), ...i.reviewStats].find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
   const target = withDue ? withDue.deck : i.cur.deck;
   if (deckId !== target) selectDeck(target);
   // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl

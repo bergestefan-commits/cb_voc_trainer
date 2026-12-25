@@ -95,6 +95,17 @@ async function loadDecks(){
 }
 
 /* ---------- Daten laden ---------- */
+// Wörter je Set zählen, ohne die Wörter zu laden. Eine Zählanfrage pro Set (mit Filter auf das Set, so prüft die Datenbank
+// nur dessen Zeilen), unabhängig von der 1000-Zeilen-Grenze. Bei einem Fehler fehlt das Set in der Map (Anzeige "–", nie 0).
+let deckCounts = new Map();
+async function loadDeckCounts(){
+  const list = await Promise.all(decks.map(async d => {
+    const r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id);
+    return [d.id, r.error ? null : r.count];
+  }));
+  deckCounts = new Map(list.filter(x => x[1] !== null));
+}
+const countText = d => deckCounts.has(d.id) ? String(deckCounts.get(d.id)) : "–";
 // Alle Zeilen einer Tabelle holen (seitenweise über fetchAll aus js/shared/store.js). Wirft bei Fehlern.
 async function loadAll(table, cols, order){
   const r = await fetchAll(() => { let q = sb.from(table).select(cols); for (const o of order) q = q.order(o); return q; });

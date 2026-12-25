@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -1289,7 +1289,15 @@ function pathTemplateCheck(t, deckIds, opts){
     seen.add(deck + "|" + unit);
     steps.push({ deck, unit, typ });
   }
-  return { ok: true, problem: null, value: { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus } };
+  const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
+  // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
+  if (t.next_id !== undefined) {
+    const nx = t.next_id == null || t.next_id === "" ? null : String(t.next_id).trim();
+    if (nx && !/^[a-z0-9-]{1,40}$/.test(nx)) return bad("Der Folgepfad ist ungültig.");
+    if (nx && nx === id) return bad("Ein Pfad kann nicht auf sich selbst folgen.");
+    value.next_id = nx;
+  }
+  return { ok: true, problem: null, value };
 }
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
@@ -1364,6 +1372,179 @@ function pathReachText(r, daysLeft){
   if (daysLeft == null || r.all) return "";
   if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
   return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
+}
+
+/* ---------- Aufbauende Pfade („Danach weiter mit“) ---------- */
+// Pfad B folgt auf Pfad A, wenn A.next_id = B ist. Ist der letzte Schritt von A geschafft, startet die App B von selbst
+// (advance_path in der Datenbank). Die Wörter von A bleiben in der Wiederholung (learning_paths.review_templates).
+// Die Kette ab id: [id, Folgepfad, dessen Folgepfad …]; hört auf, wenn es nicht weitergeht oder ein Pfad zum zweiten Mal vorkäme.
+function pathChain(id, templates){
+  const by = new Map((templates || []).map(t => [t.id, t])), out = [], seen = new Set();
+  let cur = by.get(id);
+  while (cur && !seen.has(cur.id)) { out.push(cur); seen.add(cur.id); cur = cur.next_id ? by.get(cur.next_id) : null; }
+  return out;
+}
+const pathChainText = (id, templates) => pathChain(id, templates).map(t => t.title).join(" → ");
+// Was spricht gegen "Danach weiter mit"? "" = passt. o = { id, nextId, lang, owner (Konto oder null = zentral), templates }
+// (dieselben Regeln prüft die Datenbank beim Speichern: gleiche Sprache, zentral nur auf zentral, eigene nur auf zentral oder dieselbe Familie, kein Kreis)
+function pathNextProblem(o){
+  if (!o.nextId) return "";
+  const nx = (o.templates || []).find(t => t.id === o.nextId);
+  if (!nx) return "Den Folgepfad gibt es nicht (mehr).";
+  if (o.nextId === o.id) return "Ein Pfad kann nicht auf sich selbst folgen.";
+  if (o.lang && nx.lang && o.lang !== nx.lang) return "Der Folgepfad hat eine andere Sprache.";
+  if (!o.owner && nx.owner_account) return "Ein zentraler Pfad kann nur auf einen zentralen Pfad folgen.";
+  if (o.owner && nx.owner_account && nx.owner_account !== o.owner) return "Der Folgepfad gehört einer anderen Familie.";
+  if (o.id && pathChain(o.nextId, o.templates).some(t => t.id === o.id)) return "Die Pfade würden im Kreis laufen.";
+  return "";
+}
+const pathNextOptions = o => (o.templates || []).filter(t => t.id !== o.id && !pathNextProblem({ ...o, nextId: t.id }));
+// Was die Karte sagt, wenn der Pfad geschafft ist, der nächste aber nicht von selbst startet (reason aus advance_path). role: "parent" oder "kid".
+// Hinweis auf der geschafften Pfad-Karte: nur „wait“, wenn wirklich keine Verbindung da ist oder noch Lernstand wartet; sonst startet der Folgepfad gleich
+function pathNextHint(online, pending){ return (!online || pending > 0) ? "wait" : "soon"; }
+function pathAdvanceText(reason, role){
+  const kid = role !== "parent";
+  if (reason === "plan_limit") return kid ? "Den nächsten Pfad schaltet dein Elternteil frei." : "Für den nächsten Pfad braucht ihr einen größeren Tarif.";
+  if (reason === "not_visible") return kid ? "Der nächste Pfad ist für dich noch nicht freigeschaltet. Frag deine Eltern." : "Der Folgepfad ist für dieses Konto nicht sichtbar. Wähle bei den Lernenden einen anderen Pfad.";
+  if (reason === "other_language" || reason === "already_done" || reason === "no_next") return kid ? "Der nächste Pfad startet nicht von selbst. Frag deine Eltern." : "Der nächste Pfad startet nicht von selbst. Wähle bei den Lernenden einen neuen Pfad.";
+  return "";
+}
+// Glückwunsch, wenn die App den nächsten Pfad gestartet hat
+const pathAdvancedText = (from, to) => "Geschafft! Du hast „" + from + "“ abgeschlossen. Jetzt geht es mit „" + to + "“ weiter. Deine bisherigen Wörter kommen weiter zur Wiederholung dran.";
+const PATH_ADVANCED_DAYS = 3;   // so lange bleibt der Glückwunsch auf der Pfad-Karte stehen, wenn ihn niemand wegklickt
+
+/* ---------- F122: „Zu leicht / zu schwer“ im Lernpfad ---------- */
+// Die Person meldet, dass der Pfad zu leicht oder zu schwer ist (learning_paths.feedback 'easy' | 'hard'). Die App ändert nichts von selbst:
+// die Eltern (bei Erwachsenen sie selbst) entscheiden auf der Seite „Lernende“ und bekommen Vorschläge. Nach einer Entscheidung (übernommen
+// oder abgelehnt) ist PATH_FEEDBACK_DAYS Tage Ruhe, damit nichts ständig wiederkommt (dieselbe Zahl steht in set_path_feedback in SQL).
+const PATH_FEEDBACK_DAYS = 7;
+const PATH_FEEDBACK_NAMES = { easy: "zu leicht", hard: "zu schwer" };
+const PATH_DATE_SHIFT_DAYS = 14;   // Zieldatum so viele Tage verschieben
+function pathAddDays(iso, n){ const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const pathDateText = iso => iso.slice(8, 10) + "." + iso.slice(5, 7) + "." + iso.slice(0, 4);
+// Darf die Person gerade melden? row = { feedback, feedback_handled_at } (ISO-Zeit oder null), today = "JJJJ-MM-TT"
+// -> "pending" (eine Meldung wartet auf die Eltern) | "cooldown" (letzte Entscheidung weniger als 7 Tage her) | "open"
+function pathFeedbackState(row, today){
+  if (!row) return "open";
+  if (row.feedback) return "pending";
+  if (row.feedback_handled_at) {
+    const days = (new Date(today + "T12:00:00") - new Date(String(row.feedback_handled_at).slice(0, 10) + "T12:00:00")) / 86400000;
+    if (days < PATH_FEEDBACK_DAYS) return "cooldown";
+  }
+  return "open";
+}
+// Der Pfad eine Niveaustufe tiefer (dir -1) oder höher (+1): gleiche Sprache, bevorzugt gleiches Ziel (und beim Aufstieg der eingetragene Folgepfad),
+// sonst der erste in der Reihenfolge der Liste. Nur mit Niveau am aktuellen Pfad (eigene Pfade haben oft keins). null, wenn es keinen gibt.
+function pathLevelStep(tpl, templates, dir){
+  if (!tpl || !tpl.level) return null;
+  const i = WS_LEVELS.indexOf(tpl.level), want = i < 0 ? null : WS_LEVELS[i + dir];
+  if (!want) return null;
+  const c = (templates || []).filter(t => t.id !== tpl.id && t.lang === tpl.lang && t.level === want);
+  if (!c.length) return null;
+  const score = t => (dir > 0 && tpl.next_id === t.id ? 2 : 0) + (tpl.goal && t.goal === tpl.goal ? 1 : 0);
+  return c.map((t, k) => ({ t, k })).sort((a, b) => score(b.t) - score(a.t) || a.k - b.k)[0].t;
+}
+// Vorschläge für die Eltern. o = { feedback: 'easy'|'hard', tempo, target (Zieldatum oder null), today, tpl, templates }
+// -> Liste { kind: 'tempo'|'date'|'level', text, tempo? | date? | templateId?, title? } (die erste ist die zuerst gedachte Stufe:
+// erst weniger bzw. mehr neue Wörter, danach der Pfad eine Stufe tiefer bzw. höher). Leer, wenn nichts passt.
+function pathAdjustOptions(o){
+  const out = [], hard = o.feedback === "hard", future = pathDaysLeft(o.target, o.today) != null;
+  // F123: Nach einem bestandenen Sprungtest zuerst: die getesteten Units überspringen (o.skip = { units: [{deck, unit}] })
+  if (!hard && o.skip && o.skip.units && o.skip.units.length) {
+    const label = o.unitLabel || (u => unitText(u, []));
+    out.push({ kind: "skip", units: o.skip.units.map(u => ({ deck: u.deck, unit: u.unit })), text: "Die getesteten Units überspringen: " + o.skip.units.map(u => label(u.unit)).join(", ") });
+  }
+  if (future) {
+    // Mit Zieldatum richtet sich die Tagesportion nach dem Datum, das Tempo wirkt nicht: das Datum verschieben
+    const d = hard ? pathAddDays(o.target, PATH_DATE_SHIFT_DAYS) : pathAddDays(o.target, -PATH_DATE_SHIFT_DAYS);
+    if (hard || d >= pathAddDays(o.today, 7)) out.push({ kind: "date", date: d, text: "Zieldatum " + (hard ? "zwei Wochen später" : "zwei Wochen früher") + " (" + pathDateText(d) + ")" });
+  } else {
+    const order = ["locker", "normal", "intensiv"], i = order.indexOf(o.tempo), j = i + (hard ? -1 : 1);
+    if (i >= 0 && order[j]) out.push({ kind: "tempo", tempo: order[j], text: (hard ? "Weniger" : "Mehr") + " neue Wörter am Tag: Tempo „" + PATH_TEMPO_NAMES[order[j]].split(" (")[0].toLowerCase() + "“" });
+  }
+  const t = pathLevelStep(o.tpl, o.templates, hard ? -1 : 1);
+  if (t) out.push({ kind: "level", templateId: t.id, title: t.title, text: (hard ? "Eine Stufe leichter: " : "Eine Stufe höher: ") + "„" + t.title + "“" });
+  return out;
+}
+
+// Wert für progress.first_ok nach einer gewerteten Antwort: gibt es noch keine Antwort auf dieses Wort in dieser Richtung, zählt diese (richtig = 1,
+// sonst 0, auch „fast richtig“); sonst bleibt der Wert, wie er ist (auch leer = unbekannt, alte Zeilen werden nie nachgetragen).
+function firstOkOf(p, res){
+  if (p && p.first_ok != null) return p.first_ok;
+  if (p && ((p.right_count || 0) + (p.wrong_count || 0)) > 0) return null;
+  return res === "ok" ? 1 : 0;
+}
+/* ---------- F123: Der Pfad merkt, ob er zu leicht oder zu schwer ist ---------- */
+// Grundlage sind die ersten gewerteten Antworten auf Wörter (progress.first_ok, nur Antworten ab Version 0.94.0; ältere Zeilen sind leer und
+// zählen nicht). Tippen (Schreiben) wiegt doppelt, weil man dort nicht raten kann. Die App ändert den Pfad nie selbst: bei „zu schwer“
+// meldet sie es den Eltern (report_path_signal, Quelle 'auto'), bei „zu leicht“ bietet sie erst einen Sprungtest an; nur ein bestandener
+// Test wird gemeldet (Quelle 'test'). Beides geht durch dieselbe Ruhezeit wie der Knopf (PATH_FEEDBACK_DAYS).
+const PATH_FIRST_WEIGHT = { recognize: 1, recall: 2 };
+const PATH_SIGNAL_MIN_WORDS = 6;     // eine Unit zählt erst, wenn so viele Wörter begonnen sind
+const PATH_SIGNAL_MIN_WEIGHT = 12;   // „zu schwer“: so viel Gewicht an Antworten (über die letzten zwei Units)
+const PATH_UNIT_MIN_WEIGHT = 8;      // „zu leicht“: so viel Gewicht je Unit
+const PATH_EASY_RATE = 0.9;          // „zu leicht“: mindestens so viel sofort richtig, in den letzten zwei Units
+const PATH_HARD_RATE = 0.6;          // „zu schwer“: weniger als das sofort richtig …
+const PATH_STUCK_SHARE = 0.25;       // … und so viel Anteil der Wörter ist zurückgefallen (Erkennen auf Stufe 1 nach mindestens zwei Fehlern)
+const PATH_EASY_UNITS = 2;
+// Kennzahlen einer Unit. words = [{ recognize, recall }] mit den Zeilen { box, right_count, wrong_count, first_ok } oder leer.
+function pathUnitStats(words){
+  let weight = 0, right = 0, started = 0, stuck = 0;
+  for (const w of words) {
+    const g = w.recognize;
+    if (g && (g.box >= 1 || (g.right_count || 0) + (g.wrong_count || 0) > 0)) {
+      started++;
+      if (g.box <= 1 && (g.wrong_count || 0) >= 2) stuck++;
+    }
+    for (const dir of ["recognize", "recall"]) {
+      const r = w[dir];
+      if (r && (r.first_ok === 0 || r.first_ok === 1)) { weight += PATH_FIRST_WEIGHT[dir]; right += PATH_FIRST_WEIGHT[dir] * r.first_ok; }
+    }
+  }
+  return { started, weight, right, rate: weight ? right / weight : null, stuckShare: started ? stuck / started : 0 };
+}
+// Signal aus den Units in Pfad-Reihenfolge (jede { key, ...pathUnitStats }): "easy" | "hard" | null, dazu die Zahlen für die Meldung.
+function pathSignal(units){
+  const u = (units || []).filter(x => x.started >= PATH_SIGNAL_MIN_WORDS);
+  const last = u.slice(-PATH_EASY_UNITS);
+  if (last.length === PATH_EASY_UNITS && last.every(x => x.weight >= PATH_UNIT_MIN_WEIGHT && x.rate >= PATH_EASY_RATE)) {
+    const w = last.reduce((a, x) => a + x.weight, 0), r = last.reduce((a, x) => a + x.right, 0);
+    return { kind: "easy", rate: Math.round(r / w * 100), weight: w, units: last.map(x => x.key) };
+  }
+  const agg = last.length ? last : [];
+  const weight = agg.reduce((a, x) => a + x.weight, 0), right = agg.reduce((a, x) => a + x.right, 0);
+  const started = agg.reduce((a, x) => a + x.started, 0), stuck = agg.reduce((a, x) => a + x.stuckShare * x.started, 0);
+  if (agg.length && weight >= PATH_SIGNAL_MIN_WEIGHT && right / weight < PATH_HARD_RATE && started && stuck / started >= PATH_STUCK_SHARE)
+    return { kind: "hard", rate: Math.round(right / weight * 100), weight, units: agg.map(x => x.key) };
+  return null;
+}
+// Sprungtest: etwa 15 Wörter aus den nächsten Units, die die Person noch nicht kennt (Erkennen, Auswahl mit „Weiß ich nicht“).
+// Bestanden bei mindestens 80 % richtig. Ohne Punkte, ohne Stufen, die Wörter bleiben neu.
+const PATH_JUMP_SIZE = 15, PATH_JUMP_MIN = 8, PATH_JUMP_UNITS = 3, PATH_JUMP_PER_UNIT = 3, PATH_JUMP_PASS = 0.8, PATH_JUMP_PAUSE_DAYS = 7;
+// later = die noch nicht geschafften Schritte nach der aktuellen Unit, in Reihenfolge: [{ deck, unit, fresh: [Wörter, die noch neu sind] }]
+// -> { units: [{deck, unit}], words } oder null (zu wenig Stoff). Es werden nur zusammenhängende Units vom Anfang genommen, die je
+// mindestens PATH_JUMP_PER_UNIT neue Wörter haben, damit „überspringen“ auch wirklich getestet wurde; rnd = Zufall (0 <= x < 1).
+function pathJumpPlan(later, rnd){
+  const units = [];
+  for (const s of later || []) { if (units.length >= PATH_JUMP_UNITS || s.fresh.length < PATH_JUMP_PER_UNIT) break; units.push(s); }
+  if (!units.length) return null;
+  const pools = units.map(s => { const a = s.fresh.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor((rnd || Math.random)() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; });
+  const words = [];
+  for (let k = 0; words.length < PATH_JUMP_SIZE; k++) {
+    let any = false;
+    for (const p of pools) if (k < p.length && words.length < PATH_JUMP_SIZE) { words.push(p[k]); any = true; }
+    if (!any) break;
+  }
+  if (words.length < PATH_JUMP_MIN) return null;
+  return { units: units.map(s => ({ deck: s.deck, unit: s.unit })), words };
+}
+const pathJumpPassed = (ok, total) => total >= PATH_JUMP_MIN && ok / total >= PATH_JUMP_PASS;
+// Text für die Eltern zu einer Meldung (row = { feedback, feedback_source, feedback_info }), name = Anzeigename
+function pathReportText(row, name){
+  const info = row.feedback_info || {}, what = PATH_FEEDBACK_NAMES[row.feedback] || "";
+  if (row.feedback_source === "auto") return "Die App hat bei " + name + " gemerkt, dass der Pfad " + what + " sein könnte: nur " + (info.rate != null ? info.rate + " % " : "") + "der neuen Wörter waren gleich richtig.";
+  if (row.feedback_source === "test") return name + " hat den Sprungtest bestanden" + (info.total ? " (" + info.ok + " von " + info.total + " richtig)" : "") + ". Der Pfad scheint " + what + " zu sein.";
+  return name + " findet den Pfad " + what + ".";
 }
 
 /* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */

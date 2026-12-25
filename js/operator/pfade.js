@@ -36,7 +36,7 @@ function renderCentral(){
   centralRows.forEach((t, i) => {
     const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "central-" + t.id;
     const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
-    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) + "</span>" +
+    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) + (t.next_id && pathChain(t.id, centralRows).length > 1 ? "<br>Danach: " + esc(pathChain(t.id, centralRows).slice(1).map(x => x.title).join(" → ")) : "") + "</span>" +
       (hidden ? '<div class="feedback no">' + hidden + (hidden === 1 ? " Unit liegt" : " Units liegen") + " in einem Set, das nicht für alle sichtbar ist.</div>" : "");
     const bar = document.createElement("div"); bar.className = "row";
     const btn = (label, id, fn, cls, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.id = id; b.textContent = label; b.disabled = !!dis; b.onclick = fn; bar.append(b); return b; };
@@ -65,13 +65,13 @@ async function moveCentral(i, dir){
 
 function openEditor(tpl){
   peOpen({
-    host: $("editorHost"), data: peD, tpl, central: true,
+    host: $("editorHost"), data: peD, tpl, central: true, templates: centralRows,
     sort: centralRows.reduce((m, t) => Math.max(m, t.sort || 0), 0) + 1,
     running: [],
     onCancel: () => { $("editorHost").innerHTML = ""; },
     onSave: async (row, isNew) => {
       const { error } = isNew ? await sb.from("path_templates").insert(row)
-        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus }).eq("id", row.id);
+        : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus, ...(row.next_id !== undefined ? { next_id: row.next_id } : {}) }).eq("id", row.id);
       if (error) return error.code === "23505" ? "Diese Id gibt es schon." : "Konnte nicht speichern: " + error.message;
       $("editorHost").innerHTML = ""; await loadPaths();
       pmsg("„" + row.title + "“ gespeichert (" + row.steps.length + " Units).");
