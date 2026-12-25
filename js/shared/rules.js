@@ -1400,6 +1400,8 @@ function pathNextProblem(o){
 }
 const pathNextOptions = o => (o.templates || []).filter(t => t.id !== o.id && !pathNextProblem({ ...o, nextId: t.id }));
 // Was die Karte sagt, wenn der Pfad geschafft ist, der nächste aber nicht von selbst startet (reason aus advance_path). role: "parent" oder "kid".
+// Hinweis auf der geschafften Pfad-Karte: nur „wait“, wenn wirklich keine Verbindung da ist oder noch Lernstand wartet; sonst startet der Folgepfad gleich
+function pathNextHint(online, pending){ return (!online || pending > 0) ? "wait" : "soon"; }
 function pathAdvanceText(reason, role){
   const kid = role !== "parent";
   if (reason === "plan_limit") return kid ? "Den nächsten Pfad schaltet dein Elternteil frei." : "Für den nächsten Pfad braucht ihr einen größeren Tarif.";

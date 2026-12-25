@@ -73,3 +73,11 @@ test("Migration steht im Manifest und im Schema", () => {
   for (const needle of ["add column if not exists next_id", "function public.advance_path", "review_templates"]) assert.ok(schema.includes(needle), needle);
   assert.ok(fs.readFileSync(path.join(sup, "deploy", "probes.sql"), "utf8").includes("migration-pfad-ketten.sql"));
 });
+
+test("pathNextHint: Warte-Hinweis nur ohne Verbindung oder bei wartendem Lernstand", () => {
+  const ctx = {}; require("vm").createContext(ctx);
+  require("vm").runInContext(require("fs").readFileSync(__dirname + "/../js/shared/rules.js", "utf8"), ctx);
+  assert.equal(ctx.pathNextHint(true, 0), "soon");
+  assert.equal(ctx.pathNextHint(false, 0), "wait");
+  assert.equal(ctx.pathNextHint(true, 2), "wait");
+});

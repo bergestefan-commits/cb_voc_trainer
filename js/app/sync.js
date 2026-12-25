@@ -162,7 +162,7 @@ async function pushLook(){
 async function flush(){
   if (!user || flushing) return;
   pushLook();
-  if (!pendingCount()) { updateSync(); return; }
+  if (!pendingCount()) { updateSync(); pathAdvanceSoon(); return; }
   flushing = true;
   const uid = user.id;
   // first_ok geht immer mit (auch leer), damit alle Zeilen eines Stapels dieselben Spalten haben
@@ -178,6 +178,7 @@ async function flush(){
     { onConflict: "profile_id,badge_key", ignoreDuplicates: true });
   await pushPathDone();   // F87c: erledigte Übungsschritte des Lernpfads
   flushing = false; updateSync();
+  pathAdvanceSoon();   // letzter Pfad-Schritt gespeichert? Dann startet der Folgepfad gleich
 }
 function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, 1500); }
 // Wieder Internet: erst Wartendes hochladen, dann (nicht mitten in einer Runde) neue Vokabeln holen. Ersetzt den früheren Knopf "Neue Vokabeln laden".

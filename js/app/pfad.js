@@ -73,6 +73,19 @@ async function pathAutoAdvance(){
     return true;
   } catch (e) { delete pathAdvanceTried[id]; return false; }   // offline oder Migration fehlt: beim nächsten Laden noch einmal
 }
+// Direkt nach dem Speichern des letzten Schritts: Ist alles beim Server angekommen (nichts wartet mehr) und keine Runde läuft, wechselt der Pfad
+// sofort, ohne Neuladen. Ein Flag verhindert doppelte Aufrufe; pathAutoAdvance selbst läuft höchstens einmal je Pfad.
+let pathAdvanceBusy = false;
+async function pathAdvanceSoon(){
+  if (!user || S || pathAdvanceBusy || !navigator.onLine || pendingCount()) return false;
+  const i = pathInfo();
+  if (!i || !i.ready || !i.finished || i.paused || !pathData.tpl || !pathData.tpl.next_id || pathAdvanceTried[i.p.id]) return false;
+  pathAdvanceBusy = true;
+  try {
+    if (!await pathAutoAdvance()) { if (!S) renderHome(); return false; }
+    await refreshFromServer(); checkBadges(); afterLoad(); return true;
+  } catch (e) { return false; } finally { pathAdvanceBusy = false; }
+}
 // Glückwunsch zum geschafften Pfad (einmal als Feier, danach als Hinweis auf der Karte, bis ihn jemand wegklickt oder er alt wird)
 function pathNextNote(){
   if (!user) return null;
@@ -209,7 +222,7 @@ function renderPath(){
     h += '<p class="note">Geschafft! Du hast alle ' + i.steps.length + " Units dieses Pfads gelernt.</p>";
     const why = pathAdvanceText(pathAdvanceWhy[i.p.id], parent ? "parent" : "kid");
     if (why) h += '<p class="feedback info">' + esc(why) + "</p>";
-    else if (pathData.next) h += '<p class="note">Danach geht es mit „' + esc(pathData.next.title) + '“ weiter, sobald du online bist.</p>';
+    else if (pathData.next) h += '<p class="note">Danach geht es mit „' + esc(pathData.next.title) + '“ weiter' + (pathNextHint(navigator.onLine, pendingCount()) === "wait" ? ", sobald du online bist." : ". Der nächste Pfad startet gleich …") + "</p>";
   } else {
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
