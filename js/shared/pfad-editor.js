@@ -6,7 +6,9 @@
 async function peLoadData(){
   const d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");
   if (d.error) throw d.error;
-  const v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
+  let v = await fetchAll(() => sb.from("vocab").select("id,deck,unit,archived_at").order("id"));   // F133: archivierte Wörter zählen nicht
+  if (v.error && v.error.code === "42703") v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
+  else if (!v.error) v.data = v.data.filter(x => !x.archived_at);
   if (v.error) throw v.error;
   // ohne F11 (deck_units) leer, ohne F107 (migration-unit-themen.sql) fehlen nur Themen und Niveau
   let m = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort,topics,level").order("deck_id").order("unit"));

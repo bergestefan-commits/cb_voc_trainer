@@ -25,6 +25,8 @@
     <div class="tabs" role="group" aria-label="Ansicht">
       <button class="chip" type="button" id="tabBtnList" aria-pressed="true">Liste</button>
       <button class="chip" type="button" id="tabBtnImport" aria-pressed="false">Import</button>
+      <button class="chip" type="button" id="tabBtnArchive" aria-pressed="false">Archiv <span id="archiveCount"></span></button>
+      <button class="chip" type="button" id="tabBtnLog" aria-pressed="false">Verlauf</button>
     </div>
     <div id="tabList" style="display:flex;flex-direction:column;gap:18px">
     <section class="sheet">
@@ -39,6 +41,7 @@
           <button class="btn ghost" type="button" id="translateBtn" hidden>Sätze übersetzen</button>
         </div>
       </div>
+      <div id="lockBanner" hidden></div>
       <div class="row">
         <input class="textIn" id="vocabSearch" type="search" style="flex:1;min-width:160px" placeholder="Suchen (Fremdwort, Deutsch, Hinweis, Satz)" aria-label="Wörter suchen" autocomplete="off">
       </div>
@@ -70,6 +73,13 @@
           <tbody id="vocabBody"></tbody>
         </table>
       </div>
+      <div class="row" id="moveBar" hidden style="align-items:center">
+        <b id="moveCount"></b>
+        <label class="note" for="moveDeck">nach Set</label><select id="moveDeck" class="chip"></select>
+        <label class="note" for="moveUnit">Unit</label><input class="textIn" id="moveUnit" list="unitList" autocomplete="off" style="max-width:110px" maxlength="40" placeholder="Unit">
+        <button class="btn small" type="button" id="moveGo">Verschieben</button>
+        <button class="btn ghost small" type="button" id="moveClear">Auswahl aufheben</button>
+      </div>
       <div class="row" id="vocabPager" hidden>
         <button class="btn ghost small" type="button" id="pagePrev">Zurück</button>
         <span class="note" id="pageInfo" aria-live="polite"></span>
@@ -89,6 +99,21 @@
         Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort. Der <b>Satz auf Deutsch</b> ist die Übersetzung dazu (für das geplante Satz-Puzzle).</p>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
       <p class="note" data-feature="example_sentences" hidden><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert. <b>Sätze übersetzen</b> ergänzt die deutsche Übersetzung für Wörter, die einen Satz, aber noch keine Übersetzung haben; auch das siehst du erst in der Vorschau und speicherst nur, was du angehakt lässt. Beides zählt zum Kontingent „Beispielsätze“.</p>
+    </section>
+    </div>
+    <div id="tabArchive" style="display:flex;flex-direction:column;gap:18px" hidden>
+    <section class="sheet">
+      <h2>Archiv <span class="muted" id="archiveSet"></span></h2>
+      <p class="note">Archivierte Wörter sind aus der App verschwunden. Der Lernstand bleibt erhalten, und du kannst sie zurückholen. Endgültig löschen geht nur von hier und löscht auch den Lernstand.</p>
+      <div id="archiveBody" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div id="archiveMsg" class="note" aria-live="polite"></div>
+    </section>
+    </div>
+    <div id="tabLog" style="display:flex;flex-direction:column;gap:18px" hidden>
+    <section class="sheet">
+      <h2>Verlauf <span class="muted" id="logSet"></span></h2>
+      <p class="note">Jede Änderung an Wörtern und Units dieses Sets steht hier, die letzten 40 Änderungen. „Rückgängig“ stellt den früheren Stand her, solange die Wörter seitdem nicht erneut geändert wurden. Eine umbenannte Unit benennst du einfach zurück.</p>
+      <div id="logBody" style="display:flex;flex-direction:column;gap:8px"></div>
     </section>
     </div>
     <div id="tabImport" style="display:flex;flex-direction:column;gap:18px" hidden>
@@ -127,6 +152,7 @@
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
 <script src="js/shared/parent.js"></script>
+<script src="js/shared/inhalt.js"></script>
 <script src="js/admin/common.js"></script>
 <script src="js/admin/vokabeln.js"></script>
 </body>

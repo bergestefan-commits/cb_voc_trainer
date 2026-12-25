@@ -44,7 +44,11 @@ let hasExample = true, hasExampleDe = true;
 async function fetchVocab(){
   const q = cols => fetchAll(() => sb.from("vocab").select(cols).order("sort").order("id"));
   const base = "id,deck,unit,en,de,hint,sort";
-  let r = await q(base + ",example,example_de");
+  // F133: archivierte Wörter sehen nur Bearbeitende (RLS); die Lern-App zeigt sie nie. Ohne die Spalte (42703) wie vorher laden.
+  let r = await q(base + ",example,example_de,archived_at");
+  if (!r.error) { hasExample = true; hasExampleDe = true; r.data = (r.data || []).filter(v => !v.archived_at); return r; }
+  if (r.error.code !== "42703") return r;
+  r = await q(base + ",example,example_de");
   if (!r.error) { hasExample = true; hasExampleDe = true; return r; }
   if (r.error.code !== "42703") return r;   // anderer Fehler (z. B. offline): nichts umstellen
   hasExampleDe = false;

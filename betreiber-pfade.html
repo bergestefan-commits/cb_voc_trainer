@@ -33,6 +33,14 @@
       <div id="pathMsg" class="note" aria-live="polite"></div>
     </section>
 
+    <section class="sheet" id="pathLog">
+      <details class="pick" id="pathLogBox">
+        <summary class="textIn">Verlauf der zentralen Pfade</summary>
+        <p class="note">Jede Änderung an zentralen Pfaden steht hier. „Rückgängig“ stellt den früheren Stand wieder her, solange der Pfad seitdem nicht erneut geändert wurde. Zentrale Pfade sind gesperrt, bis du sie über „Zum Ändern entsperren“ für 30 Minuten öffnest; neue Pfade sind 30 Minuten offen.</p>
+        <div id="pathLogBody" style="display:flex;flex-direction:column;gap:8px"></div>
+      </details>
+    </section>
+
     <section class="sheet" id="pathImport">
       <details class="pick" id="pathFileBox">
         <summary class="textIn">Pfad-Datei einlesen (JSON)</summary>
@@ -61,6 +69,7 @@
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
 <script src="js/shared/parent.js"></script>
+<script src="js/shared/inhalt.js"></script>
 <script src="js/shared/pfad-editor.js"></script>
 <script src="js/operator/common.js"></script>
 <script src="js/operator/pfade.js"></script>

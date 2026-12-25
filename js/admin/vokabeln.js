@@ -12,17 +12,22 @@ function renderDeckSelects(){
   fill("importDeck", decks.filter(isEditable));
 }
 function decksLoaded(){ renderDeckSelects(); renderFilter(); renderVocab(); }
-function vocabLoaded(){ $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; renderFilter(); renderVocab(); }
+function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
+const TABS = { list: "tabList", import: "tabImport", archive: "tabArchive", log: "tabLog" };
+const TAB_BTN = { list: "tabBtnList", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
 function showTab(which){
-  $("tabList").hidden = which !== "list"; $("tabImport").hidden = which !== "import";
-  $("tabBtnList").setAttribute("aria-pressed", which === "list"); $("tabBtnImport").setAttribute("aria-pressed", which === "import");
-  try { history.replaceState(null, "", which === "import" ? "#import" : location.pathname); } catch (e) {}
+  for (const k of Object.keys(TABS)) { $(TABS[k]).hidden = k !== which; $(TAB_BTN[k]).setAttribute("aria-pressed", k === which); }
+  try { history.replaceState(null, "", which === "list" ? location.pathname : "#" + which); } catch (e) {}
+  if (which === "archive") renderArchive();
+  if (which === "log") paintLog();
 }
 $("tabBtnList").onclick = () => showTab("list");
 $("tabBtnImport").onclick = () => showTab("import");
+$("tabBtnArchive").onclick = () => showTab("archive");
+$("tabBtnLog").onclick = () => showTab("log");
 
 /* ---------- vocab table ---------- */
 function renderFilter(){
@@ -143,7 +148,7 @@ function renameUnit(deck, old, inp){
 }
 async function doRename(deck, old, neu){
   const { data, error } = await sb.rpc("rename_unit", { p_deck: deck, p_old: old, p_new: neu });
-  if (error) { alertMsg("Konnte nicht umbenennen: " + error.message); renderFilter(); return; }
+  if (error) { alertMsg("Konnte nicht umbenennen: " + contentErrorText(error)); renderFilter(); return; }
   for (const v of vocab) if (v.deck === deck && String(v.unit) === old) v.unit = neu;
   await loadUnitMeta();
   if ($("unitFilter").value === old) $("unitFilter").value = neu;
@@ -153,7 +158,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { vocabPage = 0; renderFilter(); renderVocab(); };
+$("deckFilter").onchange = () => { vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
@@ -191,24 +196,33 @@ function renderVocab(){
         const upd = { [field]: v };
         if (field === "example" && v === null && hasExampleDe) upd.example_de = null;   // ohne Satz keine Übersetzung (F91a)
         const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
-        if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + error.message); }
-        else { Object.assign(w, upd); inp.value = v || ""; if (upd.example_de === null && $("example_de-" + w.id)) $("example_de-" + w.id).value = ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); }
+        if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
+        else { Object.assign(w, upd); inp.value = v || ""; if (upd.example_de === null && $("example_de-" + w.id)) $("example_de-" + w.id).value = ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); if (field === "en" || field === "de") impactNote(w); }
       };
       td.append(inp); tr.append(td);
     }
     const td = document.createElement("td"); const del = document.createElement("button");
     if (!canEdit) { tr.append(td); body.append(tr); continue; }
-    del.className = "btn danger small"; del.id = "del-" + w.id;
-    del.textContent = pendingDelete === w.id ? "Wirklich?" : "Löschen";
+    const sel = document.createElement("input"); sel.type = "checkbox"; sel.id = "sel-" + w.id; sel.checked = selWords.has(w.id); sel.setAttribute("aria-label", "„" + w.en + "“ auswählen");
+    sel.onchange = () => { if (sel.checked) selWords.add(w.id); else selWords.delete(w.id); paintMoveBar(); };
+    del.className = "btn ghost small"; del.id = "del-" + w.id;
+    del.textContent = hasArchive ? "Archivieren" : (pendingDelete === w.id ? "Wirklich?" : "Löschen");
     del.onclick = async () => {
+      if (hasArchive) {   // F133: archivieren statt löschen, der Lernstand bleibt
+        const { error } = await sb.from("vocab").update({ archived_at: new Date().toISOString() }).eq("id", w.id);
+        if (error) { alertMsg("Konnte nicht archivieren: " + contentErrorText(error)); return; }
+        vocab = vocab.filter(x => x.id !== w.id); vocabArchived.push({ ...w, archived_at: new Date().toISOString() }); selWords.delete(w.id);
+        alertMsg("„" + w.en + "“ archiviert. Der Lernstand bleibt, du findest das Wort im Archiv."); renderArchiveCount(); renderFilter(); renderVocab(); return;
+      }
       if (pendingDelete !== w.id) { pendingDelete = w.id; renderVocab(); return; }
       pendingDelete = null;
       const { error } = await sb.from("vocab").delete().eq("id", w.id);
-      if (error) alertMsg("Konnte nicht löschen: " + error.message);
+      if (error) alertMsg("Konnte nicht löschen: " + contentErrorText(error));
       else { vocab = vocab.filter(x => x.id !== w.id); alertMsg("„" + w.en + "“ gelöscht. Der Lernstand dazu ist ebenfalls weg."); renderFilter(); renderVocab(); }
     };
-    td.append(del); tr.append(td); body.append(tr);
+    td.append(sel, " ", del); tr.append(td); body.append(tr);
   }
+  paintMoveBar();
 }
 // Vokabel-Id: "u<unit>-<wort>", bei Sets mit Kontopräfix (F42) mit dem Präfix davor, z. B. "a7f3-u3-chat"
 function newId(unit, en, taken, deck){
@@ -222,16 +236,97 @@ $("addForm").onsubmit = async e => {
   const deck = $("deckFilter").value;
   if (!deck) { alertMsg("Leg zuerst auf der Seite „Sets“ ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
-  const taken = new Set(vocab.map(v => v.id));
+  const taken = new Set(vocab.concat(vocabArchived).map(v => v.id));
   const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
   if (hasExample) row.example = example;
   if (hasExampleDe) row.example_de = example && exampleDe ? exampleDe : null;
   const { error } = await sb.from("vocab").insert(row);
-  if (error) { alertMsg("Konnte nicht hinzufügen: " + error.message); return; }
+  if (error) { alertMsg("Konnte nicht hinzufügen: " + contentErrorText(error)); return; }
   vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addExampleDe").value = ""; $("addEn").focus();
   alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab();
 };
 function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
+
+/* ---------- F133: Auswahl verschieben, Archiv, Verlauf, Sperre ---------- */
+const selWords = new Set();   // ausgewählte Wort-Ids (bleiben über Seiten hinweg ausgewählt)
+function paintMoveBar(){
+  const d = curDeck(), can = isEditable(d) && selWords.size > 0;
+  $("moveBar").hidden = !can;
+  if (!can) return;
+  $("moveCount").textContent = selWords.size + (selWords.size === 1 ? " Wort" : " Wörter") + " ausgewählt";
+  const cur = $("moveDeck").value, list = decks.filter(isEditable);
+  $("moveDeck").innerHTML = list.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("");
+  $("moveDeck").value = list.some(x => x.id === cur) ? cur : (d ? d.id : "");
+}
+$("moveClear").onclick = () => { selWords.clear(); renderVocab(); };
+$("moveGo").onclick = async () => {
+  const ids = [...selWords], deck = $("moveDeck").value, unit = $("moveUnit").value.trim();
+  const bad = unitNameProblem(unit);
+  if (bad) { alertMsg(bad); return; }
+  $("moveGo").disabled = true;
+  const { data, error } = await sb.rpc("move_words", { p_ids: ids, p_deck: deck, p_unit: unit });
+  $("moveGo").disabled = false;
+  if (error) { alertMsg("Konnte nicht verschieben: " + (error.code === "42883" || error.code === "PGRST202" ? "Führe zuerst supabase/migration-inhalte-schutz.sql im SQL Editor aus." : contentErrorText(error))); return; }
+  selWords.clear();
+  let m = data.moved + (data.moved === 1 ? " Wort" : " Wörter") + " verschoben. Der Lernstand bleibt.";
+  if (data.hidden) m += " " + data.hidden + (data.hidden === 1 ? " Kind sieht" : " Kinder sehen") + " das Set nicht (kein Zugriff zugewiesen), die Wörter fehlen dort, bis du es auf der Seite „Lernende“ zuweist.";
+  if (data.paths && data.paths.length) m += " Prüfe die Pfade: " + data.paths.join(", ") + " nutzen die alte Unit.";
+  await loadVocab(); alertMsg(m);
+};
+// Wie viele Personen Lernstand auf einem Wort haben (nur Zahl, nach dem Ändern von Fremdwort oder Deutsch)
+async function impactNote(w){
+  const r = await sb.rpc("content_impact", { p_deck: w.deck, p_ids: [w.id] });
+  if (r.error || !r.data || !r.data[0]) return;
+  const t = impactText(r.data[0], "diesem Wort");
+  if (t) alertMsg("„" + w.en + "“ gespeichert. " + t + " Prüfe, ob die Bedeutung noch passt. Eine Änderung findest du unter Verlauf.");
+}
+function renderArchiveCount(){
+  const n = vocabArchived.length;
+  $("tabBtnArchive").hidden = !hasArchive; $("tabBtnLog").hidden = !hasArchive;
+  $("archiveCount").textContent = n ? "(" + n + ")" : "";
+}
+let pendingPurge = null;
+function renderArchive(){
+  const deck = $("deckFilter").value, d = curDeck(), canEdit = isEditable(d), box = $("archiveBody");
+  $("archiveSet").textContent = d ? "(" + d.name + ")" : "";
+  const list = vocabArchived.filter(v => v.deck === deck);
+  box.innerHTML = list.length ? "" : '<p class="note">Im Archiv dieses Sets liegt nichts.</p>';
+  for (const w of list) {
+    const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center"; row.style.justifyContent = "space-between";
+    const t = document.createElement("div"); t.style.flex = "1";
+    t.innerHTML = "<b>" + esc(w.en) + "</b> · " + esc(w.de) + ' <span class="note">Unit ' + esc(w.unit) + ", archiviert am " + esc(new Date(w.archived_at).toLocaleDateString("de-DE")) + "</span>";
+    row.append(t);
+    if (canEdit) {
+      const back = document.createElement("button"); back.type = "button"; back.className = "btn ghost small"; back.id = "restore-" + w.id; back.textContent = "Zurückholen";
+      back.onclick = async () => {
+        const { error } = await sb.from("vocab").update({ archived_at: null }).eq("id", w.id);
+        if (error) { $("archiveMsg").textContent = "Konnte nicht zurückholen: " + contentErrorText(error); return; }
+        vocabArchived = vocabArchived.filter(x => x.id !== w.id); vocab.push({ ...w, archived_at: null });
+        $("archiveMsg").textContent = "„" + w.en + "“ ist wieder da, mit dem Lernstand."; renderArchiveCount(); renderFilter(); renderVocab(); renderArchive();
+      };
+      const del = document.createElement("button"); del.type = "button"; del.className = "btn danger small"; del.id = "purge-" + w.id;
+      del.textContent = pendingPurge && pendingPurge.id === w.id ? "Wirklich endgültig?" : "Endgültig löschen";
+      del.onclick = async () => {
+        if (!pendingPurge || pendingPurge.id !== w.id) {
+          const r = await sb.rpc("content_impact", { p_deck: w.deck, p_ids: [w.id] });
+          const t2 = r.data && r.data[0] ? impactText(r.data[0], "diesem Wort") : "";
+          pendingPurge = { id: w.id }; $("archiveMsg").textContent = (t2 ? t2 + " " : "") + "Endgültig löschen entfernt das Wort und den Lernstand. Das geht nicht zurück."; renderArchive(); return;
+        }
+        pendingPurge = null;
+        const { error } = await sb.from("vocab").delete().eq("id", w.id);
+        if (error) { $("archiveMsg").textContent = "Konnte nicht löschen: " + contentErrorText(error); renderArchive(); return; }
+        vocabArchived = vocabArchived.filter(x => x.id !== w.id); $("archiveMsg").textContent = "„" + w.en + "“ endgültig gelöscht."; renderArchiveCount(); renderArchive();
+      };
+      row.append(back, del);
+    }
+    box.append(row);
+  }
+}
+function paintLock(){ const d = curDeck(); if (d) ciBanner($("lockBanner"), "deck", d.id, paintLock); else $("lockBanner").hidden = true; }
+function paintLog(){
+  const d = curDeck(); $("logSet").textContent = d ? "(" + d.name + ")" : "";
+  if (d) ciRenderLog($("logBody"), { deck: d.id }, async () => { await loadVocab(); });
+}
 
 /* ---------- import ---------- */
 function parseImport(){
@@ -250,7 +345,7 @@ function parseImport(){
   const byKey = new Map(inDeck.map(v => [String(v.unit) + "|" + v.en.toLowerCase(), v]));
   const byEn = new Map();
   for (const v of inDeck) { const k = v.en.toLowerCase(); if (!byEn.has(k)) byEn.set(k, v); }
-  const taken = new Set(vocab.map(v => v.id));
+  const taken = new Set(vocab.concat(vocabArchived).map(v => v.id));
   const seen = new Set();
   let sort = nextSort();
   const out = [];
@@ -286,6 +381,7 @@ function parseImport(){
     }
     const elsewhere = byEn.get(en.toLowerCase());
     const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken, deck), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
+    if (hasArchive) row.archived_at = null;   // F133: ein Import holt ein archiviertes Wort mit gleicher Id zurück
     if (hasExample) row.example = newExample;
     if (hasExampleDe) row.example_de = newExample ? newExampleDe || null : null;
     out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
@@ -341,7 +437,7 @@ $("importBtn").onclick = async () => {
   $("importBtn").disabled = true;
   const { error } = await sb.from("vocab").upsert(rows, { onConflict: "id" });
   const msg = $("importMsg"); msg.hidden = false;
-  if (error) { msg.className = "feedback no"; msg.textContent = "Import fehlgeschlagen: " + error.message; $("importBtn").disabled = false; return; }
+  if (error) { msg.className = "feedback no"; msg.textContent = "Import fehlgeschlagen: " + contentErrorText(error); $("importBtn").disabled = false; return; }
   msg.className = "feedback ok"; msg.textContent = rows.length + " Vokabeln gespeichert. Die Kinder sehen sie beim nächsten Öffnen der App.";
   $("importText").value = ""; $("previewWrap").hidden = true; pendingImport = []; updateImportBtn();
   loadVocab();
@@ -482,7 +578,7 @@ $("translateBtn").onclick = async () => {
 
 /* ---------- boot ---------- */
 parentBoot({ page: "vokabeln", onReady: async profile => {
-  me = profile; showTab(location.hash === "#import" ? "import" : "list");
+  me = profile; showTab(TABS[location.hash.slice(1)] ? location.hash.slice(1) : "list");
   await loadDecks(); await loadVocab();
 } });
 
