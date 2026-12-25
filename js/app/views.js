@@ -321,9 +321,10 @@ function renderHome(){
   renderRewards();
   const free = freePool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
-  const dictOk = canSpeak && free >= DICT_MIN_WORDS;
+  const listenOff = listenPausedNow();
+  const dictOk = canSpeak && free >= DICT_MIN_WORDS && !listenOff;
   $("startDict").disabled = !dictOk;
-  $("dictNote").textContent = !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
+  $("dictNote").textContent = listenOff ? "Hör-Diktat pausiert bis " + listenPauseClock(listenPauseEnds()) + " Uhr. Danach geht es wieder." : !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
     : none ? "Wähle mindestens eine Unit."
     : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
     : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag.";
@@ -430,6 +431,13 @@ function renderList(){
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
+      // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
+      if (canSpeak) {
+        const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
+        en.onclick = () => speak(w.en); en.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); speak(w.en); } };
+        const ex = li.querySelector(".example");
+        if (ex) { const first = ex.firstChild; if (first && first.nodeType === 3) { const sp = document.createElement("span"); ex.replaceChild(sp, first); fillExample(sp, w.example); } }
+      }
       ul.append(li);
     }
     paint(isClosed);

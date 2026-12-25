@@ -59,7 +59,12 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .card .prompt{font-family:var(--display);font-weight:800;font-size:1.7rem;line-height:1.2;overflow-wrap:anywhere}
 .card .answer{font-family:var(--display);font-weight:600;font-size:1.35rem;color:var(--ink);overflow-wrap:anywhere}
 .progress{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
-.progress i{display:block;height:100%;background:var(--cover);width:0;transition:width .3s}
+.progress i{display:block;height:100%;background:var(--cover);width:0;transition:width .3s,background-color .3s}
+/* F108: Balken färbt sich bei richtigen Antworten in Folge (3 gelb, 5 orange, 10 rot) */
+.progress i.lv1{background:#e8b923}.progress i.lv2{background:#f08a24}.progress i.lv3{background:#e0492f}
+.comboPill{font-weight:800;font-size:.85rem;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--warn) 22%,var(--sheet));color:var(--fg);white-space:nowrap}
+.feedback .comboNote{display:block;font-weight:700;color:var(--warn);margin-top:4px}
+@media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 .textIn{width:100%;border:2px solid var(--line);border-radius:12px;padding:12px 14px;font-size:1.2rem;background:var(--paper)}
 .textIn:focus{border-color:var(--ink);outline:none}
 .field{display:flex;flex-direction:column;gap:4px;width:100%}
@@ -461,3 +466,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personInsight .legend i{display:inline-block;width:12px;height:12px;aspect-ratio:auto;margin-right:4px;vertical-align:middle}
 .cal i.future{opacity:.35}
 .c-done{background:#2e9e5b!important}.c-practiced{background:#9ad3b0!important}.c-joker{background:#f0b429!important}
+
+/* F112: antippbare Wörter (Beispielsatz, Fremdwort auf der Karte, Wörterliste) */
+.tapword{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;border-bottom:1px dotted var(--muted);border-radius:2px}
+.tapword:hover,.tapword:focus-visible{background:color-mix(in srgb,var(--ink) 12%,transparent);outline:none}
+.tappable{cursor:pointer}
+.tappable:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}

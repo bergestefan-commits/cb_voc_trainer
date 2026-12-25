@@ -19,7 +19,7 @@ function pickRound(kind, dir, path){
     const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
     return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
-  if (kind === "dictate") return dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
@@ -27,7 +27,7 @@ function pickRound(kind, dir, path){
 }
 function start(kind, dir, path){
   const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers() };
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
 }
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -39,6 +39,11 @@ $("startHard").onclick = () => start("hard");
 $("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
+// F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
+$("noListen").onclick = () => {
+  if (!S || S.kind !== "dictate") return;
+  setListenPause(true); S = null; flush(); show("practice"); renderHome();
+};
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
@@ -48,24 +53,34 @@ function renderCard(){
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
   $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  paintCombo();
+  // A3: Wenn die Wiederholung der falschen Karten beginnt, kurz sagen, was jetzt kommt
+  const rm = $("roundMsg"); rm.hidden = !(c.rep && !S.repeatNoted); if (c.rep && !S.repeatNoted) { rm.textContent = REPEAT_NOTE; S.repeatNoted = true; }
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
   S.answered = false; S.puzzle = null;
-  $("speakSlow").hidden = true;
+  $("speakSlow").hidden = true; $("noListen").hidden = true;
+  // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
+  tapPrompt(c.dir === "recognize" ? w.en : null);
   if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): deutschen Satz lesen, den Satz der Fremdsprache aus Wortkarten legen
     $("cardLabel").textContent = "Setz den Satz auf " + curDeck().lang_name + " zusammen.";
     $("prompt").textContent = w.example_de;
     $("speak").hidden = true;
     const t = puzzleTokens(w.example);
-    S.puzzle = { tokens: t.tokens, end: t.end, order: puzzleOrder(t.tokens, Math.random), placed: [] };
+    // F114: ein bis zwei falsche Karten aus anderen Sätzen des Sets; fehlen andere Sätze, bleibt es wie bisher
+    const others = words().filter(v => v.id !== w.id).flatMap(v => (puzzleTokens(v.example) || { tokens: [] }).tokens);
+    const decoys = puzzleDecoys(t.tokens, others, puzzleDecoyCount(t.tokens.length), Math.random);
+    S.puzzle = { tokens: t.tokens, end: t.end, cards: t.tokens.concat(decoys), extra: decoys.length, order: puzzleOrder(t.tokens, Math.random, decoys.length), placed: [] };
+    $("puzzleExtra").hidden = !decoys.length;
+    $("puzzleExtra").textContent = decoys.length === 1 ? "Eine Karte gehört nicht zum Satz." : decoys.length + " Karten gehören nicht zum Satz.";
     $("puzzleArea").hidden = false; paintPuzzle();
   } else if (c.dir === "dictate") {
     // Hör-Diktat (F51): Fremdwort hören und tippen, das Deutsche erscheint erst nach der Antwort
     $("cardLabel").textContent = "Hör gut zu und schreib das Wort auf " + curDeck().lang_name + ".";
     $("prompt").textContent = "🔊";
-    $("speak").hidden = false; $("speak").textContent = "▶ Nochmal anhören"; $("speakSlow").hidden = false;
+    $("speak").hidden = false; $("speak").textContent = "▶ Nochmal anhören"; $("speakSlow").hidden = false; $("noListen").hidden = false;
     $("writeForm").hidden = false;
     $("answer").placeholder = "Was hörst du? …";
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
@@ -98,12 +113,30 @@ function renderCard(){
   }
   showExample(c, false);
 }
+// F112: Wörter im Satz antippen und vorlesen. Nur dort, wo der Satz sowieso sichtbar ist (exampleVisible in rules.js),
+// und nur das angetippte Wort. Ohne Sprachausgabe bleibt es normaler Text.
+function fillExample(el, text){
+  el.textContent = "";
+  for (const p of sentenceParts(text)) {
+    if (!p.say || !canSpeak) { el.append(document.createTextNode(p.t)); continue; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "tapword"; b.textContent = p.t;
+    b.setAttribute("aria-label", p.say + " anhören");
+    b.onclick = () => speak(p.say, true);
+    el.append(b);
+  }
+}
+function tapPrompt(word){
+  const el = $("prompt"), on = !!word && canSpeak;
+  el.classList.toggle("tappable", on);
+  if (on) { el.setAttribute("role", "button"); el.tabIndex = 0; el.onclick = () => speak(word); el.onkeydown = e => { if (e.key === " ") { e.preventDefault(); speak(word); } }; }
+  else { el.removeAttribute("role"); el.removeAttribute("tabindex"); el.onclick = null; el.onkeydown = null; }
+}
 // F57: Beispielsatz zeigen, wenn exampleVisible (rules.js) es erlaubt; ohne Satz bleibt alles wie vorher
 function showExample(c, answered){
   if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
   const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
-  if (on) $("example").textContent = c.w.example;
+  if (on) fillExample($("example"), c.w.example);
   $("exampleSpeak").hidden = !on || !canSpeak;
 }
 // F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
@@ -111,7 +144,7 @@ function paintPuzzle(result){
   const P = S.puzzle, line = $("puzzleLine"), pool = $("puzzlePool");
   line.innerHTML = ""; pool.innerHTML = "";
   P.placed.forEach((slot, pos) => {
-    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[P.order[slot]];
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[P.order[slot]];
     if (result) { b.disabled = true; b.classList.add(result.wrong.includes(pos) ? "wrong" : "right"); }
     else b.onclick = () => { if (S.answered) return; P.placed.splice(pos, 1); paintPuzzle(); };
     line.append(b);
@@ -119,27 +152,43 @@ function paintPuzzle(result){
   if (P.end) { const e = document.createElement("span"); e.className = "puzzleEnd"; e.textContent = P.end; line.append(e); }
   P.order.forEach((tokenIdx, slot) => {
     if (P.placed.includes(slot)) return;
-    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.tokens[tokenIdx];
-    b.disabled = !!result;
-    b.onclick = () => { if (S.answered) return; P.placed.push(slot); paintPuzzle(); };
+    const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[tokenIdx];
+    b.disabled = !!result || P.placed.length >= P.tokens.length;   // F114: höchstens so viele Karten legen, wie der Satz Wörter hat
+    b.onclick = () => { if (S.answered || P.placed.length >= P.tokens.length) return; P.placed.push(slot); paintPuzzle(); };
     pool.append(b);
   });
-  $("puzzleCheck").disabled = !!result || P.placed.length < P.tokens.length;
+  $("puzzleCheck").disabled = !!result || P.placed.length !== P.tokens.length;
   $("puzzleReset").disabled = !!result || !P.placed.length;
   $("puzzleSkip").disabled = !!result;
 }
 $("puzzleReset").onclick = () => { if (S.answered || !S.puzzle) return; S.puzzle.placed = []; paintPuzzle(); };
 $("puzzleCheck").onclick = () => {
-  if (S.answered || !S.puzzle || S.puzzle.placed.length < S.puzzle.tokens.length) return;
-  const P = S.puzzle, placedTokens = P.placed.map(slot => P.tokens[P.order[slot]]);
+  if (S.answered || !S.puzzle || S.puzzle.placed.length !== S.puzzle.tokens.length) return;
+  const P = S.puzzle, placedTokens = P.placed.map(slot => P.cards[P.order[slot]]);
   const j = puzzleJudge(placedTokens, P.tokens);
   grade(j.res, j);
 };
 $("puzzleSkip").onclick = () => {
   if (S.answered || !S.puzzle) return;
-  const P = S.puzzle; P.placed = P.order.map((_, slot) => slot);   // alle Karten in den Platz, die Lösung zeigt der Hinweis
+  // Weiß ich nicht: die Karten des Satzes in richtiger Reihenfolge legen (falsche Karten bleiben liegen), die Lösung zeigt der Hinweis
+  const P = S.puzzle; P.placed = P.tokens.map((_, i) => P.order.indexOf(i));
   grade("no", { res: "no", wrong: P.placed.map((_, i) => i), skipped: true });
 };
+// F108: Rückmeldungs-Anfang wechselt, nie zweimal derselbe hintereinander; bei 5, 10 … in Folge eine Zwischenmeldung
+function praise(res){
+  const i = praiseIndex(res, S.praiseLast[res]); S.praiseLast[res] = i;
+  return praiseText(res, i);
+}
+function comboAfter(fb){
+  paintCombo();
+  const n = comboNote(S.combo);
+  if (n) fb.insertAdjacentHTML("beforeend", '<span class="comboNote">' + esc(n) + "</span>");
+}
+function paintCombo(){
+  const n = S.combo, lab = comboLabel(n);
+  $("combo").textContent = lab; $("combo").hidden = !lab;
+  $("bar").className = "lv" + comboLevel(n);
+}
 function markChoices(chosen){
   for (const b of $("choices").children) {
     b.disabled = true;
@@ -157,13 +206,15 @@ $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("
 function grade(res, puz){
   const c = S.round[S.i], w = c.w;
   S.answered = true;
+  S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
   if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
     paintPuzzle(puz);
     const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-    const msg = res === "ok" ? "Richtig!" : res === "near" ? "Fast! So steht der Satz hier:" : "Nicht ganz. So heißt der Satz:";
+    const msg = praise(res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
     fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
+    comboAfter(fb);
     $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
     showExample(c, true);
     record(c, res);
@@ -173,12 +224,13 @@ function grade(res, puz){
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
-  const msg = res === "ok" ? (check ? "Richtig! Das sitzt immer noch." : "Richtig!") : res === "near" ? "Fast! Achte auf die Schreibweise:" : "Nicht ganz. Richtig ist:";
+  const msg = praise(res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : " Richtig ist:");
   const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
   fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
     (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
+  comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);
   record(c, res);
@@ -186,7 +238,7 @@ function grade(res, puz){
 $("next").onclick = nextCard;
 document.addEventListener("keydown", e => {
   if ($("view-session").hidden || !S) return;
-  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next")) { e.preventDefault(); nextCard(); return; }
+  if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next") && !(document.activeElement && document.activeElement.matches(".tapword,#prompt"))) { e.preventDefault(); nextCard(); return; }
   // Zifferntasten 1–4 wählen beim Erkennen eine Antwort
   if (!$("mcBox").hidden && !S.answered && /^[1-9]$/.test(e.key)) {
     const b = $("choices").children[Number(e.key) - 1];

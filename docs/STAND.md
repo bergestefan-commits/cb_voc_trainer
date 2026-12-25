@@ -1268,3 +1268,29 @@ Auf der Seite „Lernende“ (admin.html) hat jede Kinderkarte einen aufklappbar
 - **Übungskalender:** `CAL_WEEKS` = 5 Wochen, Mo–So (`calendarOf`). Dunkelgrün = Tagesaufgabe geschafft, hellgrün = geübt (Punkte vorhanden), gelb = Joker, grau = nichts, blasse Zellen = Zukunft. Quelle sind `practice_days` und `deck_days`, die die Seite ohnehin lädt.
 - **Keine Migration, keine Function.** `loadAllProgress` lädt zusätzlich `wrong_count`, `right_count`. Für Erwachsene wird der Bereich nicht gezeigt.
 - Tests: `tests/rules.test.js` (`problemWordsOf`, `calendarOf`).
+
+## F108: Wechselnde Rückmeldungen und „x in Folge“ (0.88.0)
+
+- Der Anfang der Rückmeldung wechselt (z. B. „Super!“, „Genau!“, „Fast!“, „Ganz nah dran!“, „Noch nicht ganz.“), nie derselbe Text zweimal hintereinander. Lösung und Schreibweisen-Hinweis folgen unverändert; kein Text verrät die Antwort. Texte und `praiseIndex/praiseText` in `js/shared/rules.js`.
+- Zähler „N in Folge“ ab 3 richtigen Antworten in Folge (neben „Wiederholen · 2 von 10“); der Fortschrittsbalken wird ab 3 gelb, ab 5 orange, ab 10 rot (`comboLevel`). Ohne Animation, bei `prefers-reduced-motion` auch kein Übergang. Der Zähler gilt nur innerhalb einer Runde, wird bei einer nicht richtigen Antwort null und ändert weder Punkte noch Stufen.
+- Zwischenmeldungen: bei 5, 10, 15 … in Folge „N in Folge! Weiter so!“ in der Rückmeldung; beginnt die Wiederholung falscher Karten, steht einmal „Jetzt wiederholen wir, was noch nicht saß.“ über der Karte.
+- Test: `tests/ueben.test.js`. Keine Migration, keine Function.
+
+## F112: Tippen auf ein Wort spricht es aus (0.89.0)
+
+- Beispielsatz: jedes Wort ist antippbar und wird einzeln vorgelesen (`sentenceParts` in rules.js trennt Satzzeichen ab, getestet in `tests/ueben.test.js`; `fillExample` in session.js). Gilt für die Karte, wo der Satz ohnehin sichtbar ist (`exampleVisible`: bei neuen Wörtern und nach der Antwort), und in der Wörterliste.
+- Das Fremdwort auf der Erkennen-Karte (und in der Wörterliste) ist antippbar wie der Knopf „Anhören“. Bei Abrufen, Hör-Diktat und Satz-Puzzle ist nichts antippbar, solange die Antwort nicht sichtbar ist, es wird also nie eine Lösung verraten.
+- Ohne Sprachausgabe bleibt alles normaler Text. Per Tastatur erreichbar (Tab, Enter/Leertaste); Enter auf einem Wort springt nicht zur nächsten Karte. Keine Migration, keine Function.
+
+## F113: „Kann gerade nicht hören“ im Hör-Diktat (0.90.0)
+
+- Im Hör-Diktat gibt es den Knopf „🔇 Kann gerade nicht hören“. Er beendet die Runde (schon beantwortete Karten sind gespeichert) und pausiert alle Hörübungen für `LISTEN_PAUSE_MIN`=15 Minuten. Keine Strafe: Stufen, Punkte und Serie bleiben unberührt.
+- Die Pause steht nur im Gerät (`u.<uid>.nolisten`, Zeitpunkt; wird beim Abmelden mit den übrigen lokalen Daten gelöscht). Regeln `listenPauseUntil/listenPaused/listenPauseClock` in rules.js (getestet in `tests/ueben.test.js`).
+- Freies Hör-Diktat: Start gesperrt mit Hinweis „pausiert bis HH:MM Uhr“; auch die Ersatzrunde „Wörter vorziehen“ sieht das Diktat dann als nicht möglich.
+- Lernpfad: Solange die Pause läuft, entfällt der Diktat-Teil (`dictNeeded` false, wie ohne Sprachausgabe), der Pfad geht mit Puzzle oder der nächsten Unit weiter und hängt nie fest. Nach der Pause kommt das nicht erledigte Diktat wieder dran (die Pfadkarte kann dann zur früheren Unit zurückspringen, weil der Teil nicht als erledigt gespeichert wird). Die Pfad-Karte zeigt „Hör-Diktat pausiert bis …“. Keine Migration, keine Function.
+
+## F114: Falsche Karten im Satz-Puzzle (0.91.0)
+
+- Zur Wortbank kommen ein bis zwei Karten, die nicht zum Satz gehören (`puzzleDecoyCount`: 1 bei bis zu 4 Wörtern, sonst 2). Sie stammen aus anderen Beispielsätzen des Sets (`puzzleDecoys` in rules.js, getestet in `tests/ueben.test.js`). Ein Hinweis über dem Satz sagt, dass Karten zu viel sind.
+- Ein Ablenker sieht nie aus wie ein Wort des Satzes (Groß-/Kleinschreibung und Satzzeichen am Rand egal) und nie wie ein anderer Ablenker; so bleiben gleiche Karten austauschbar und andere richtig gelegte Reihenfolgen mit denselben Wörtern gelten weiter als richtig. Gewertet wird unverändert nur der Satz (`puzzleJudge`): ein Ablenker statt eines Satzworts ergibt „fast“, nie „richtig“.
+- Es lassen sich höchstens so viele Karten legen, wie der Satz Wörter hat; „Prüfen“ gilt erst dann. „Weiß ich nicht“ legt die richtigen Karten, die Ablenker bleiben liegen. Gibt es im Set keine passenden anderen Sätze, sieht das Puzzle aus wie vorher. Punkte, Tageslimit und Pfad-Schritt unverändert. Keine Migration, keine Function.

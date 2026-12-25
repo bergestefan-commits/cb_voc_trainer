@@ -175,15 +175,28 @@ function puzzleTokens(sentence){
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
-function puzzleOrder(tokens, rnd){
-  const n = tokens.length, idx = Array.from({ length: n }, (_, i) => i);
-  const same = o => o.every((k, i) => tokens[k] === tokens[i]);
+// F114: extra = Zahl der falschen Karten, sie haben die Indizes n … n+extra-1 (Karten = Wörter des Satzes + falsche Karten).
+function puzzleOrder(tokens, rnd, extra){
+  const n = tokens.length, m = n + (extra || 0), idx = Array.from({ length: m }, (_, i) => i);
+  const same = o => o.slice(0, n).every((k, i) => k < n && tokens[k] === tokens[i]);
   for (let tries = 0; tries < 30; tries++) {
     const o = idx.slice();
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
     if (!same(o)) return o;
   }
   return idx.slice().reverse();   // alle Wörter gleich (oder Pech): irgendeine Reihenfolge
+}
+// F114: falsche Karten (Ablenker) für ein Satz-Puzzle. Kandidaten kommen aus anderen Sätzen des Sets. Kein Kandidat darf wie ein
+// Wort des Satzes aussehen (Groß-/Kleinschreibung und Satzzeichen am Rand egal), sonst wären zwei Karten austauschbar und die
+// Wertung unfair; auch keine zwei gleichen Ablenker. Gewertet wird weiter nur die Reihenfolge der Satzwörter (puzzleJudge).
+const PUZZLE_DECOY_MAX = 2;
+const puzzleDecoyCount = n => n <= 4 ? 1 : PUZZLE_DECOY_MAX;
+const puzzleKey = t => String(t || "").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+function puzzleDecoys(tokens, candidates, count, rnd){
+  const bad = new Set(tokens.map(puzzleKey)), pool = [], seen = new Set();
+  for (const c of candidates || []) { const k = puzzleKey(c); if (!k || bad.has(k) || seen.has(k)) continue; seen.add(k); pool.push(c); }
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, Math.max(0, count));
 }
 // Bewertet die gelegte Reihenfolge. ok = genau der Satz; near = eine einzige Karte am falschen Platz (Rest in richtiger
 // Reihenfolge, z. B. zwei Nachbarn vertauscht); sonst no. wrong = Plätze, an denen eine falsche Karte liegt.
@@ -1351,4 +1364,53 @@ function pathReachText(r, daysLeft){
   if (daysLeft == null || r.all) return "";
   if (!r.steps) return "Bis zum Datum schaffst du den Pfad nicht. Ändere das Datum.";
   return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
+}
+
+/* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */
+// Nur die Anfänge der Rückmeldung wechseln; was danach kommt (Lösung, Hinweis zur Schreibweise) bleibt gleich.
+// Nichts davon verrät die Antwort. Zufall wird übergeben (rnd), damit die Regeln testbar bleiben.
+const PRAISE = {
+  ok: ["Richtig!", "Super!", "Gut gemacht!", "Genau!", "Stark!", "Prima!", "Top!", "Klasse!"],
+  near: ["Fast!", "Ganz nah dran!", "Knapp daneben!", "Beinahe!"],
+  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."]
+};
+// Index eines Texts für res; nie derselbe wie last (falls es mehrere gibt)
+function praiseIndex(res, last, rnd){
+  const n = (PRAISE[res] || PRAISE.no).length;
+  let i = Math.min(n - 1, Math.floor((rnd || Math.random)() * n));
+  if (n > 1 && i === last) i = (i + 1) % n;
+  return i;
+}
+function praiseText(res, idx){ const l = PRAISE[res] || PRAISE.no; return l[((idx % l.length) + l.length) % l.length]; }
+const COMBO_SHOW = 3;             // ab so vielen richtigen Antworten in Folge erscheint der Zähler
+const COMBO_STEPS = [3, 5, 10];   // Balkenfarbe: ab 3 gelb, ab 5 orange, ab 10 rot
+function comboLevel(n){ let l = 0; for (const s of COMBO_STEPS) if (n >= s) l++; return l; }
+function comboLabel(n){ return n >= COMBO_SHOW ? n + " in Folge" : ""; }
+// Zwischenmeldung beim Erreichen von 5, 10, 15 … richtigen Antworten in Folge
+function comboNote(n){ return n >= 5 && n % 5 === 0 ? n + " in Folge! Weiter so!" : ""; }
+// Meldung, wenn die Wiederholung falscher Karten beginnt (A3)
+const REPEAT_NOTE = "Jetzt wiederholen wir, was noch nicht saß.";
+
+/* ---------- F112: Wörter im Beispielsatz antippen ---------- */
+// Teilt einen Satz in Stücke {t, say}: say = das Wort ohne Satzzeichen am Rand (wird vorgelesen), bei Leerraum null.
+// Der Zusammenhang bleibt erhalten: alle t zusammen ergeben wieder den Satz.
+function sentenceParts(text){
+  const out = [];
+  for (const m of String(text || "").matchAll(/(\s+)|(\S+)/g)) {
+    if (m[1]) { out.push({ t: m[1], say: null }); continue; }
+    const say = m[2].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    out.push({ t: m[2], say: say || null });
+  }
+  return out;
+}
+
+/* ---------- F113: „Kann gerade nicht hören“ ---------- */
+// Pausiert das Hör-Diktat für LISTEN_PAUSE_MIN Minuten (nur im Gerät gemerkt). Keine Strafe: nichts wird zurückgesetzt.
+// Im Lernpfad entfällt der Diktat-Teil nur, solange die Pause läuft; danach kommt er wieder und der Pfad bleibt nie hängen.
+const LISTEN_PAUSE_MIN = 15;
+function listenPauseUntil(nowMs){ return new Date(nowMs + LISTEN_PAUSE_MIN * 60000).toISOString(); }
+function listenPaused(untilIso, nowMs){ const t = Date.parse(untilIso); return Number.isFinite(t) && t > nowMs; }
+function listenPauseClock(untilIso){
+  const d = new Date(untilIso); if (isNaN(d)) return "";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }

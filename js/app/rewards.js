@@ -56,6 +56,10 @@ function countDictation(res){
   addDeckPoints(pts);
   return pts;
 }
+// F113: Pause der Hörübungen (Zeitpunkt im Gerät, je Person)
+function listenPausedNow(){ return !!user && listenPaused(LS.get("u." + user.id + ".nolisten", null), Date.now()); }
+function listenPauseEnds(){ return user ? LS.get("u." + user.id + ".nolisten", null) : null; }
+function setListenPause(on){ if (user) { if (on) LS.set("u." + user.id + ".nolisten", listenPauseUntil(Date.now())); else LS.del("u." + user.id + ".nolisten"); } }
 function addDeckPoints(pts){
   const k = isoDay() + "|" + deckId;
   const x = { words: 0, points: 0, ...(deckDays[k] || {}) };

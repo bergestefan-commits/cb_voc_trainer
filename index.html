@@ -158,14 +158,17 @@
       <div class="topbar">
         <button class="btn ghost" id="quit">Beenden</button>
         <span class="muted" id="counter" style="font-variant-numeric:tabular-nums"></span>
+        <span class="comboPill" id="combo" hidden aria-live="polite"></span>
       </div>
       <div class="progress"><i id="bar"></i></div>
+      <div class="feedback info" id="roundMsg" hidden></div>
       <div class="card">
         <div class="label" id="cardLabel"></div>
         <div class="prompt" id="prompt"></div>
         <div class="hint" id="hint" hidden></div>
         <button class="speak" id="speak" hidden>▶ Anhören</button>
         <button class="speak" id="speakSlow" type="button" hidden>🐢 Langsam anhören</button>
+        <button class="speak" id="noListen" type="button" hidden>🔇 Kann gerade nicht hören</button>
         <div class="example" id="example" hidden></div>
         <button class="speak" id="exampleSpeak" hidden>▶ Satz anhören</button>
       </div>
@@ -177,6 +180,7 @@
         </div>
       </form>
       <div id="puzzleArea" hidden>
+        <div class="note" id="puzzleExtra" hidden></div>
         <div class="puzzleLine" id="puzzleLine" aria-label="Dein Satz" aria-live="polite"></div>
         <div class="puzzlePool" id="puzzlePool" role="group" aria-label="Wortkarten"></div>
         <div class="row" style="margin-top:10px">

@@ -53,7 +53,9 @@ function pathInfo(){
     st.dictPool = seen; st.puzzlePool = seen.filter(puzzleOk);
     // F106: Hören/Lesen "aus" lässt den Teil weg, "viel" verlangt eine zweite Runde
     st.dictRounds = focus.hoeren; st.puzzleRounds = focus.lesen;
-    st.dictNeeded = parts && focus.hoeren > 0 && canSpeak && seen.length >= DICT_MIN_WORDS;
+    // F113: Solange "Kann gerade nicht hören" läuft, entfällt der Diktat-Teil; danach kommt er wieder (der Pfad hängt nie fest)
+    st.dictWanted = parts && focus.hoeren > 0 && canSpeak && seen.length >= DICT_MIN_WORDS;
+    st.dictNeeded = st.dictWanted && !listenPausedNow();
     st.puzzleNeeded = parts && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
     st.dictDone2 = !!done[pathPartKey(s.deck, s.unit, "dictate2")]; st.puzzleDone2 = !!done[pathPartKey(s.deck, s.unit, "puzzle2")];
@@ -152,6 +154,7 @@ function renderPath(){
     if (!pathFocusIsNormal(i.focus)) h += '<p class="note">Schwerpunkte: ' + esc(pathFocusText(i.focus)) + "</p>";
     if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
     const part = !i.blocked && !i.paused && pathStageKind(c.stage) ? c.stage : null;
+    if (listenPausedNow() && c.dictWanted && !c.dictDone) h += '<p class="note">Hör-Diktat pausiert bis ' + listenPauseClock(listenPauseEnds()) + " Uhr. Danach kommt es wieder dran.</p>";
     if (part) h += '<p class="note">' + (pathStageKind(part) === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
     // Die Tagesportion ist eine Empfehlung: ist sie geschafft, geht "Noch mehr lernen" trotzdem (Obergrenze: Limit der Eltern und freigegebene Units)
     const pool = pathNewPool(c.deck).length, parentLeft = newLeftOf(newLimit(c.deck), newToday(c.deck));
