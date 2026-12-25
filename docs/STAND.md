@@ -1281,3 +1281,10 @@ Auf der Seite „Lernende“ (admin.html) hat jede Kinderkarte einen aufklappbar
 - Beispielsatz: jedes Wort ist antippbar und wird einzeln vorgelesen (`sentenceParts` in rules.js trennt Satzzeichen ab, getestet in `tests/ueben.test.js`; `fillExample` in session.js). Gilt für die Karte, wo der Satz ohnehin sichtbar ist (`exampleVisible`: bei neuen Wörtern und nach der Antwort), und in der Wörterliste.
 - Das Fremdwort auf der Erkennen-Karte (und in der Wörterliste) ist antippbar wie der Knopf „Anhören“. Bei Abrufen, Hör-Diktat und Satz-Puzzle ist nichts antippbar, solange die Antwort nicht sichtbar ist, es wird also nie eine Lösung verraten.
 - Ohne Sprachausgabe bleibt alles normaler Text. Per Tastatur erreichbar (Tab, Enter/Leertaste); Enter auf einem Wort springt nicht zur nächsten Karte. Keine Migration, keine Function.
+
+## F113: „Kann gerade nicht hören“ im Hör-Diktat (0.90.0)
+
+- Im Hör-Diktat gibt es den Knopf „🔇 Kann gerade nicht hören“. Er beendet die Runde (schon beantwortete Karten sind gespeichert) und pausiert alle Hörübungen für `LISTEN_PAUSE_MIN`=15 Minuten. Keine Strafe: Stufen, Punkte und Serie bleiben unberührt.
+- Die Pause steht nur im Gerät (`u.<uid>.nolisten`, Zeitpunkt; wird beim Abmelden mit den übrigen lokalen Daten gelöscht). Regeln `listenPauseUntil/listenPaused/listenPauseClock` in rules.js (getestet in `tests/ueben.test.js`).
+- Freies Hör-Diktat: Start gesperrt mit Hinweis „pausiert bis HH:MM Uhr“; auch die Ersatzrunde „Wörter vorziehen“ sieht das Diktat dann als nicht möglich.
+- Lernpfad: Solange die Pause läuft, entfällt der Diktat-Teil (`dictNeeded` false, wie ohne Sprachausgabe), der Pfad geht mit Puzzle oder der nächsten Unit weiter und hängt nie fest. Nach der Pause kommt das nicht erledigte Diktat wieder dran (die Pfadkarte kann dann zur früheren Unit zurückspringen, weil der Teil nicht als erledigt gespeichert wird). Die Pfad-Karte zeigt „Hör-Diktat pausiert bis …“. Keine Migration, keine Function.

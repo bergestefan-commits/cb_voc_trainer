@@ -321,9 +321,10 @@ function renderHome(){
   renderRewards();
   const free = freePool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
-  const dictOk = canSpeak && free >= DICT_MIN_WORDS;
+  const listenOff = listenPausedNow();
+  const dictOk = canSpeak && free >= DICT_MIN_WORDS && !listenOff;
   $("startDict").disabled = !dictOk;
-  $("dictNote").textContent = !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
+  $("dictNote").textContent = listenOff ? "Hör-Diktat pausiert bis " + listenPauseClock(listenPauseEnds()) + " Uhr. Danach geht es wieder." : !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
     : none ? "Wähle mindestens eine Unit."
     : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
     : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag.";

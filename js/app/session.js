@@ -19,7 +19,7 @@ function pickRound(kind, dir, path){
     const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
     return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
-  if (kind === "dictate") return dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
@@ -39,6 +39,11 @@ $("startHard").onclick = () => start("hard");
 $("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
+// F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
+$("noListen").onclick = () => {
+  if (!S || S.kind !== "dictate") return;
+  setListenPause(true); S = null; flush(); show("practice"); renderHome();
+};
 $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
@@ -55,7 +60,7 @@ function renderCard(){
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
   S.answered = false; S.puzzle = null;
-  $("speakSlow").hidden = true;
+  $("speakSlow").hidden = true; $("noListen").hidden = true;
   // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
   tapPrompt(c.dir === "recognize" ? w.en : null);
   if (c.dir === "puzzle") {
@@ -70,7 +75,7 @@ function renderCard(){
     // Hör-Diktat (F51): Fremdwort hören und tippen, das Deutsche erscheint erst nach der Antwort
     $("cardLabel").textContent = "Hör gut zu und schreib das Wort auf " + curDeck().lang_name + ".";
     $("prompt").textContent = "🔊";
-    $("speak").hidden = false; $("speak").textContent = "▶ Nochmal anhören"; $("speakSlow").hidden = false;
+    $("speak").hidden = false; $("speak").textContent = "▶ Nochmal anhören"; $("speakSlow").hidden = false; $("noListen").hidden = false;
     $("writeForm").hidden = false;
     $("answer").placeholder = "Was hörst du? …";
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;

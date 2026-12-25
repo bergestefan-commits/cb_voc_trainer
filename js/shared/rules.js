@@ -1390,3 +1390,14 @@ function sentenceParts(text){
   }
   return out;
 }
+
+/* ---------- F113: „Kann gerade nicht hören“ ---------- */
+// Pausiert das Hör-Diktat für LISTEN_PAUSE_MIN Minuten (nur im Gerät gemerkt). Keine Strafe: nichts wird zurückgesetzt.
+// Im Lernpfad entfällt der Diktat-Teil nur, solange die Pause läuft; danach kommt er wieder und der Pfad bleibt nie hängen.
+const LISTEN_PAUSE_MIN = 15;
+function listenPauseUntil(nowMs){ return new Date(nowMs + LISTEN_PAUSE_MIN * 60000).toISOString(); }
+function listenPaused(untilIso, nowMs){ const t = Date.parse(untilIso); return Number.isFinite(t) && t > nowMs; }
+function listenPauseClock(untilIso){
+  const d = new Date(untilIso); if (isNaN(d)) return "";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}

@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts })", ctx);
+const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -39,4 +39,20 @@ test("sentenceParts: Wörter ohne Satzzeichen, Leerraum bleibt, Satz bleibt zusa
 test("sentenceParts: leer und nur Satzzeichen", () => {
   assert.equal(R.sentenceParts("").length, 0); assert.equal(R.sentenceParts(null).length, 0);
   assert.equal(R.sentenceParts("...")[0].say, null);
+});
+
+test("Hör-Pause: 15 Minuten, danach wieder frei", () => {
+  const now = Date.UTC(2026, 11, 25, 10, 0, 0), until = R.listenPauseUntil(now);
+  assert.equal(R.LISTEN_PAUSE_MIN, 15);
+  assert.equal(Date.parse(until) - now, 15 * 60000);
+  assert.equal(R.listenPaused(until, now + 14 * 60000), true);
+  assert.equal(R.listenPaused(until, now + 15 * 60000), false);
+  assert.equal(R.listenPaused(null, now), false); assert.equal(R.listenPaused("quatsch", now), false);
+  assert.match(R.listenPauseClock(until), /^\d\d:\d\d$/); assert.equal(R.listenPauseClock("x"), "");
+});
+test("Pfad: Diktat-Teil entfällt, wenn er nicht gebraucht wird (Pause), und blockiert nie", () => {
+  const base = { total: 5, ok: 5, dictDone: false, dictRounds: 1, dictDone2: false, puzzleNeeded: true, puzzleDone: false, puzzleRounds: 1, puzzleDone2: false };
+  assert.equal(R.pathStage({ ...base, dictNeeded: true }), "dictate");
+  assert.equal(R.pathStage({ ...base, dictNeeded: false }), "puzzle");
+  assert.equal(R.pathStage({ ...base, dictNeeded: false, puzzleNeeded: false }), "done");
 });
