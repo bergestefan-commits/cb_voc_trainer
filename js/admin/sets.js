@@ -6,9 +6,8 @@ function decksLoaded(){
   loadWaiting();
   $("accountCodeLine").hidden = !myAccount; if (myAccount) { $("accountCode").textContent = myAccount.share_code; $("familyName").value = myAccount.name || ""; }
   renderDecks();
+  loadDeckCounts().then(renderDecks);   // Wortzahlen kommen als Zählung, nicht aus der geladenen Wortliste
 }
-function vocabLoaded(){ renderDecks(); }
-function vocabLoadError(){ renderDecks(); }
 
 let pendingDeckDelete = null;
 function tagHtml(text){
@@ -35,8 +34,8 @@ function renderDecks(){
       };
       td.append(inp); tr.append(td);
     }
-    const n = vocab.filter(v => v.deck === d.id).length;
-    const count = document.createElement("td"); count.className = "num"; count.textContent = n; tr.append(count);
+    const n = deckCounts.has(d.id) ? deckCounts.get(d.id) : 1;   // Zahl unbekannt: wie "nicht leer" behandeln
+    const count = document.createElement("td"); count.className = "num"; count.textContent = countText(d); tr.append(count);
     const st = document.createElement("td");
     if (hasSharing) {
       const label = deckBadge(d, true, namedCount(d), publisherName);
@@ -73,7 +72,7 @@ function renderDecks(){
   const named = new Set(shares.filter(x => x.account_id === me.account_id).map(x => x.deck_id));
   for (const d of others) {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + vocab.filter(v => v.deck === d.id).length +
+    tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + countText(d) +
       "</td><td>" + tagHtml(deckBadge(d, false, 0, publisherName)) + "</td>";
     const td = document.createElement("td");
     if (named.has(d.id)) {
@@ -96,7 +95,7 @@ function renderDecks(){
 async function hideShared(id, name){
   const { error } = await sb.from("deck_shares").delete().eq("deck_id", id).eq("account_id", me.account_id);
   if (error) { deckMsg("Konnte nicht ausblenden: " + error.message); return; }
-  deckMsg("Set „" + name + "“ ausgeblendet. Die Lernstände bleiben erhalten."); await loadDecks(); loadVocab();
+  deckMsg("Set „" + name + "“ ausgeblendet. Die Lernstände bleiben erhalten."); await loadDecks();
 }
 let waiting = [];
 async function loadWaiting(){
@@ -209,4 +208,4 @@ $("copyCode").onclick = async () => {
 };
 
 /* ---------- boot ---------- */
-parentBoot({ page: "sets", onReady: async profile => { me = profile; await loadDecks(); await loadVocab(); } });
+parentBoot({ page: "sets", onReady: async profile => { me = profile; await loadDecks(); } });
