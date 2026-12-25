@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead"];   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -1447,6 +1447,11 @@ function pathLevelStep(tpl, templates, dir){
 // erst weniger bzw. mehr neue Wörter, danach der Pfad eine Stufe tiefer bzw. höher). Leer, wenn nichts passt.
 function pathAdjustOptions(o){
   const out = [], hard = o.feedback === "hard", future = pathDaysLeft(o.target, o.today) != null;
+  // F123: Nach einem bestandenen Sprungtest zuerst: die getesteten Units überspringen (o.skip = { units: [{deck, unit}] })
+  if (!hard && o.skip && o.skip.units && o.skip.units.length) {
+    const label = o.unitLabel || (u => unitText(u, []));
+    out.push({ kind: "skip", units: o.skip.units.map(u => ({ deck: u.deck, unit: u.unit })), text: "Die getesteten Units überspringen: " + o.skip.units.map(u => label(u.unit)).join(", ") });
+  }
   if (future) {
     // Mit Zieldatum richtet sich die Tagesportion nach dem Datum, das Tempo wirkt nicht: das Datum verschieben
     const d = hard ? pathAddDays(o.target, PATH_DATE_SHIFT_DAYS) : pathAddDays(o.target, -PATH_DATE_SHIFT_DAYS);
@@ -1458,6 +1463,86 @@ function pathAdjustOptions(o){
   const t = pathLevelStep(o.tpl, o.templates, hard ? -1 : 1);
   if (t) out.push({ kind: "level", templateId: t.id, title: t.title, text: (hard ? "Eine Stufe leichter: " : "Eine Stufe höher: ") + "„" + t.title + "“" });
   return out;
+}
+
+// Wert für progress.first_ok nach einer gewerteten Antwort: gibt es noch keine Antwort auf dieses Wort in dieser Richtung, zählt diese (richtig = 1,
+// sonst 0, auch „fast richtig“); sonst bleibt der Wert, wie er ist (auch leer = unbekannt, alte Zeilen werden nie nachgetragen).
+function firstOkOf(p, res){
+  if (p && p.first_ok != null) return p.first_ok;
+  if (p && ((p.right_count || 0) + (p.wrong_count || 0)) > 0) return null;
+  return res === "ok" ? 1 : 0;
+}
+/* ---------- F123: Der Pfad merkt, ob er zu leicht oder zu schwer ist ---------- */
+// Grundlage sind die ersten gewerteten Antworten auf Wörter (progress.first_ok, nur Antworten ab Version 0.94.0; ältere Zeilen sind leer und
+// zählen nicht). Tippen (Schreiben) wiegt doppelt, weil man dort nicht raten kann. Die App ändert den Pfad nie selbst: bei „zu schwer“
+// meldet sie es den Eltern (report_path_signal, Quelle 'auto'), bei „zu leicht“ bietet sie erst einen Sprungtest an; nur ein bestandener
+// Test wird gemeldet (Quelle 'test'). Beides geht durch dieselbe Ruhezeit wie der Knopf (PATH_FEEDBACK_DAYS).
+const PATH_FIRST_WEIGHT = { recognize: 1, recall: 2 };
+const PATH_SIGNAL_MIN_WORDS = 6;     // eine Unit zählt erst, wenn so viele Wörter begonnen sind
+const PATH_SIGNAL_MIN_WEIGHT = 12;   // „zu schwer“: so viel Gewicht an Antworten (über die letzten zwei Units)
+const PATH_UNIT_MIN_WEIGHT = 8;      // „zu leicht“: so viel Gewicht je Unit
+const PATH_EASY_RATE = 0.9;          // „zu leicht“: mindestens so viel sofort richtig, in den letzten zwei Units
+const PATH_HARD_RATE = 0.6;          // „zu schwer“: weniger als das sofort richtig …
+const PATH_STUCK_SHARE = 0.25;       // … und so viel Anteil der Wörter ist zurückgefallen (Erkennen auf Stufe 1 nach mindestens zwei Fehlern)
+const PATH_EASY_UNITS = 2;
+// Kennzahlen einer Unit. words = [{ recognize, recall }] mit den Zeilen { box, right_count, wrong_count, first_ok } oder leer.
+function pathUnitStats(words){
+  let weight = 0, right = 0, started = 0, stuck = 0;
+  for (const w of words) {
+    const g = w.recognize;
+    if (g && (g.box >= 1 || (g.right_count || 0) + (g.wrong_count || 0) > 0)) {
+      started++;
+      if (g.box <= 1 && (g.wrong_count || 0) >= 2) stuck++;
+    }
+    for (const dir of ["recognize", "recall"]) {
+      const r = w[dir];
+      if (r && (r.first_ok === 0 || r.first_ok === 1)) { weight += PATH_FIRST_WEIGHT[dir]; right += PATH_FIRST_WEIGHT[dir] * r.first_ok; }
+    }
+  }
+  return { started, weight, right, rate: weight ? right / weight : null, stuckShare: started ? stuck / started : 0 };
+}
+// Signal aus den Units in Pfad-Reihenfolge (jede { key, ...pathUnitStats }): "easy" | "hard" | null, dazu die Zahlen für die Meldung.
+function pathSignal(units){
+  const u = (units || []).filter(x => x.started >= PATH_SIGNAL_MIN_WORDS);
+  const last = u.slice(-PATH_EASY_UNITS);
+  if (last.length === PATH_EASY_UNITS && last.every(x => x.weight >= PATH_UNIT_MIN_WEIGHT && x.rate >= PATH_EASY_RATE)) {
+    const w = last.reduce((a, x) => a + x.weight, 0), r = last.reduce((a, x) => a + x.right, 0);
+    return { kind: "easy", rate: Math.round(r / w * 100), weight: w, units: last.map(x => x.key) };
+  }
+  const agg = last.length ? last : [];
+  const weight = agg.reduce((a, x) => a + x.weight, 0), right = agg.reduce((a, x) => a + x.right, 0);
+  const started = agg.reduce((a, x) => a + x.started, 0), stuck = agg.reduce((a, x) => a + x.stuckShare * x.started, 0);
+  if (agg.length && weight >= PATH_SIGNAL_MIN_WEIGHT && right / weight < PATH_HARD_RATE && started && stuck / started >= PATH_STUCK_SHARE)
+    return { kind: "hard", rate: Math.round(right / weight * 100), weight, units: agg.map(x => x.key) };
+  return null;
+}
+// Sprungtest: etwa 15 Wörter aus den nächsten Units, die die Person noch nicht kennt (Erkennen, Auswahl mit „Weiß ich nicht“).
+// Bestanden bei mindestens 80 % richtig. Ohne Punkte, ohne Stufen, die Wörter bleiben neu.
+const PATH_JUMP_SIZE = 15, PATH_JUMP_MIN = 8, PATH_JUMP_UNITS = 3, PATH_JUMP_PER_UNIT = 3, PATH_JUMP_PASS = 0.8, PATH_JUMP_PAUSE_DAYS = 7;
+// later = die noch nicht geschafften Schritte nach der aktuellen Unit, in Reihenfolge: [{ deck, unit, fresh: [Wörter, die noch neu sind] }]
+// -> { units: [{deck, unit}], words } oder null (zu wenig Stoff). Es werden nur zusammenhängende Units vom Anfang genommen, die je
+// mindestens PATH_JUMP_PER_UNIT neue Wörter haben, damit „überspringen“ auch wirklich getestet wurde; rnd = Zufall (0 <= x < 1).
+function pathJumpPlan(later, rnd){
+  const units = [];
+  for (const s of later || []) { if (units.length >= PATH_JUMP_UNITS || s.fresh.length < PATH_JUMP_PER_UNIT) break; units.push(s); }
+  if (!units.length) return null;
+  const pools = units.map(s => { const a = s.fresh.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor((rnd || Math.random)() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; });
+  const words = [];
+  for (let k = 0; words.length < PATH_JUMP_SIZE; k++) {
+    let any = false;
+    for (const p of pools) if (k < p.length && words.length < PATH_JUMP_SIZE) { words.push(p[k]); any = true; }
+    if (!any) break;
+  }
+  if (words.length < PATH_JUMP_MIN) return null;
+  return { units: units.map(s => ({ deck: s.deck, unit: s.unit })), words };
+}
+const pathJumpPassed = (ok, total) => total >= PATH_JUMP_MIN && ok / total >= PATH_JUMP_PASS;
+// Text für die Eltern zu einer Meldung (row = { feedback, feedback_source, feedback_info }), name = Anzeigename
+function pathReportText(row, name){
+  const info = row.feedback_info || {}, what = PATH_FEEDBACK_NAMES[row.feedback] || "";
+  if (row.feedback_source === "auto") return "Die App hat bei " + name + " gemerkt, dass der Pfad " + what + " sein könnte: nur " + (info.rate != null ? info.rate + " % " : "") + "der neuen Wörter waren gleich richtig.";
+  if (row.feedback_source === "test") return name + " hat den Sprungtest bestanden" + (info.total ? " (" + info.ok + " von " + info.total + " richtig)" : "") + ". Der Pfad scheint " + what + " zu sein.";
+  return name + " findet den Pfad " + what + ".";
 }
 
 /* ---------- F108: wechselnde Rückmeldungen und „x in Folge“ ---------- */

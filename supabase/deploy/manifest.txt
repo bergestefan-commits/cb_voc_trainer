@@ -41,3 +41,4 @@ migration-pfad-gewichtung.sql
 migration-unit-themen.sql
 migration-pfad-ketten.sql
 migration-pfad-rueckmeldung.sql
+migration-pfad-anpassung.sql

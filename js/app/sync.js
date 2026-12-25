@@ -23,13 +23,18 @@ function upgradeRewards(k){
 }
 // F05: progress.checks (bestandene Langzeit-Checks) kommt mit migration-langzeit-check.sql. Fehlt die Spalte noch,
 // lädt die App ohne sie und lädt sie auch nicht hoch (dann zählt jeder Check wie der erste: 90 Tage).
-let hasChecks = true;
+let hasChecks = true, hasFirstOk = true;
 async function fetchProgress(){
   const q = cols => fetchAll(() => sb.from("progress").select(cols).eq("user_id", user.id).order("word_id").order("direction"));
   const base = "word_id,direction,box,right_count,wrong_count,last_seen";
-  const r = await q(base + ",checks");
-  if (!r.error) { hasChecks = true; return r; }
+  // F123: progress.first_ok kommt mit migration-pfad-anpassung.sql; fehlt die Spalte, wird sie weder geladen noch hochgeladen
+  let r = await q(base + ",checks,first_ok");
+  if (!r.error) { hasChecks = true; hasFirstOk = true; return r; }
   if (r.error.code !== "42703") return r;   // anderer Fehler (z. B. offline): nichts umstellen
+  hasFirstOk = false;
+  r = await q(base + ",checks");
+  if (!r.error) { hasChecks = true; return r; }
+  if (r.error.code !== "42703") return r;
   hasChecks = false;                        // 42703 = Spalte gibt es nicht
   return q(base);
 }
@@ -73,7 +78,7 @@ async function refreshFromServer(){
     access = {}; for (const r of a.data) access[r.deck_id] = { new_per_day: r.new_per_day };
     keepVisibleDecks();
     const fresh = {};
-    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen, checks: r.checks || 0 };
+    for (const r of pr.data) fresh[pkey(r.word_id, r.direction)] = { box: r.box, right_count: r.right_count, wrong_count: r.wrong_count, last_seen: r.last_seen, checks: r.checks || 0, first_ok: r.first_ok == null ? null : r.first_ok };
     for (const [k, r] of Object.entries(queue)) fresh[k] = r;   // unsaved local results win
     progress = fresh;
     const k = "u." + user.id + ".";
@@ -160,9 +165,10 @@ async function flush(){
   if (!pendingCount()) { updateSync(); return; }
   flushing = true;
   const uid = user.id;
+  // first_ok geht immer mit (auch leer), damit alle Zeilen eines Stapels dieselben Spalten haben
   await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction,
       box: r.box, right_count: r.right_count || 0, wrong_count: r.wrong_count || 0, last_seen: r.last_seen,
-      ...(hasChecks ? { checks: r.checks || 0 } : {}), updated_at: now }; },
+      ...(hasChecks ? { checks: r.checks || 0 } : {}), ...(hasFirstOk ? { first_ok: r.first_ok == null ? null : r.first_ok } : {}), updated_at: now }; },
     { onConflict: "user_id,word_id,direction" });
   await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
     { onConflict: "profile_id,datum" });

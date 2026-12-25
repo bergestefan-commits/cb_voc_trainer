@@ -22,6 +22,7 @@ function pickRound(kind, dir, path){
   if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
+  if (kind === "jump") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, Wörter vorher gewählt
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
@@ -48,7 +49,7 @@ $("quit").onclick = () => { S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
@@ -251,10 +252,11 @@ function record(c, res){
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
   // (auch bei den schwierigen Wörtern).
-  if (res !== "ok" && rep < MAX_REPEAT) S.round.push({ w, dir, rep: rep + 1 });
+  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump") S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
+  if (S.kind === "jump") return;   // F123: Sprungtest, nichts wird gespeichert (die Wörter bleiben neu), auch nicht für die Tagesaufgabe
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
   if (scored) {
@@ -269,7 +271,8 @@ function record(c, res){
       right_count: p.right_count + (res === "ok" ? 1 : 0),
       wrong_count: p.wrong_count + (res === "ok" ? 0 : 1),
       last_seen: now,
-      checks: step.checks
+      checks: step.checks,
+      first_ok: firstOkOf(p, res)   // F123: war die erste gewertete Antwort richtig? (Grundlage für „zu leicht / zu schwer“)
     };
     setRow(w, dir, r);
     // Schreiben deckt Erkennen mit ab: richtig geschrieben und Erkennen heute auch fällig → Erkennen +1,
@@ -290,6 +293,7 @@ function record(c, res){
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
+  if (S.kind === "jump") return finishJump();   // F123
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
   $("resultTitle").textContent = ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";

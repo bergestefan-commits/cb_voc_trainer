@@ -76,7 +76,7 @@ async function loadKids(){
     const lpBase = "id,profile_id,template_id,target_date,tempo,status";
     const [a, b, c] = await Promise.all([
       // ohne migration-pfad-ketten.sql / migration-pfad-rueckmeldung.sql fehlen die neuen Spalten (Fehler 42703)
-      (async () => { let r; for (const cols of [lpBase + ",review_templates,feedback,feedback_at,feedback_handled_at", lpBase + ",review_templates", lpBase]) { r = await sb.from("learning_paths").select(cols).neq("status", "ended"); if (!(r.error && r.error.code === "42703")) break; } return r; })(),
+      (async () => { let r; for (const cols of [lpBase + ",review_templates,feedback,feedback_at,feedback_handled_at,feedback_source,feedback_info,skipped", lpBase + ",review_templates,feedback,feedback_at,feedback_handled_at", lpBase + ",review_templates", lpBase]) { r = await sb.from("learning_paths").select(cols).neq("status", "ended"); if (!(r.error && r.error.code === "42703")) break; } return r; })(),
       selectTemplates(cols => sb.from("path_templates").select(cols).order("sort").order("title")),
       sb.rpc("my_path_units")
     ]);
@@ -229,8 +229,11 @@ function insightBlock(uid, ctx, x, counted){
 function pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload){
   const box = document.createElement("div"); box.className = "feedback info"; box.id = "pathFeedback-" + k.user_id;
   const days = cur.feedback_at ? Math.max(0, Math.round((Date.now() - Date.parse(cur.feedback_at)) / 86400000)) : 0;
-  const opts = pathAdjustOptions({ feedback: cur.feedback, tempo: cur.tempo, target: cur.target_date, today: isoDay(), tpl, templates: ctx.tpls });
-  box.innerHTML = "<b>" + esc(k.display_name) + "</b> findet den Pfad <b>" + esc(PATH_FEEDBACK_NAMES[cur.feedback]) + "</b>" + (days ? " (seit " + days + (days === 1 ? " Tag" : " Tagen") + ")" : "") + ". " +
+  // F123: nach einem bestandenen Sprungtest zuerst „Units überspringen“; nur Units, die zu diesem Pfad gehören und noch nicht übersprungen sind
+  const info = cur.feedback_info || {}, stepKeys = new Set(pathSteps(tpl).map(x => x.deck + "|" + x.unit)), had = new Set((cur.skipped || []).map(x => x.deck + "|" + x.unit));
+  const skipUnits = cur.feedback_source === "test" && Array.isArray(info.units) ? info.units.filter(u => u && stepKeys.has(u.deck + "|" + u.unit) && !had.has(u.deck + "|" + u.unit)) : [];
+  const opts = pathAdjustOptions({ feedback: cur.feedback, tempo: cur.tempo, target: cur.target_date, today: isoDay(), tpl, templates: ctx.tpls, skip: skipUnits.length ? { units: skipUnits } : null });
+  box.innerHTML = esc(pathReportText(cur, k.display_name)) + (days ? " (seit " + days + (days === 1 ? " Tag" : " Tagen") + ")" : "") + " " +
     (opts.length ? "Das könntest du tun:" : "Dafür gibt es gerade keinen passenden Vorschlag. Du kannst den Pfad unten ändern oder pausieren.");
   const bar = document.createElement("div"); bar.className = "row";
   const handled = () => ({ feedback: null, feedback_handled_at: new Date().toISOString() });
@@ -240,6 +243,7 @@ function pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload){
     b.onclick = () => run(b, async () => {
       if (o.kind === "tempo") return (await sb.from("learning_paths").update({ tempo: o.tempo, ...handled() }).eq("id", cur.id)).error;
       if (o.kind === "date") return (await sb.from("learning_paths").update({ target_date: o.date, ...handled() }).eq("id", cur.id)).error;
+      if (o.kind === "skip") return (await sb.from("learning_paths").update({ skipped: [...(cur.skipped || []), ...o.units], ...handled() }).eq("id", cur.id)).error;
       const nt = ctx.tpls.find(t => t.id === o.templateId); if (!nt) return { message: "Den Pfad gibt es nicht mehr." };
       return pathSwitchTo(cur, nt, k, isAdult);
     });
@@ -282,6 +286,14 @@ function pathBlock(k, isAdult, ctx){
   if (cur) {
     const steps = pathSteps(tpl);
     body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") + (pathFocusIsNormal(pathFocusOf(tpl)) ? "" : " · " + pathFocusText(pathFocusOf(tpl))) : "Vorlage nicht gefunden") + "</div>");
+    // F123: übersprungene Units (nach einem bestandenen Sprungtest); die Wörter bleiben neu, das Überspringen lässt sich zurücknehmen
+    if (cur.skipped && cur.skipped.length) {
+      const sk = document.createElement("div"); sk.className = "note"; sk.id = "pathSkipped-" + k.user_id;
+      sk.textContent = "Übersprungen: " + cur.skipped.map(x => unitText(x.unit, [])).join(", ") + ". Die Wörter darin bleiben neu und sind im freien Lernen da. ";
+      const undo = document.createElement("button"); undo.type = "button"; undo.className = "btn ghost small"; undo.id = "pathUnskip-" + k.user_id; undo.textContent = "Überspringen zurücknehmen";
+      undo.onclick = async () => { const { error } = await sb.from("learning_paths").update({ skipped: [] }).eq("id", cur.id); if (error) say("Konnte nicht speichern: " + error.message); else reload(); };
+      sk.append(undo); body.append(sk);
+    }
     // F122: Meldung „zu leicht / zu schwer“ mit Vorschlägen; die Eltern entscheiden
     if (cur.feedback) pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload);
     // Aufbauende Pfade: was nach diesem Pfad von selbst kommt
