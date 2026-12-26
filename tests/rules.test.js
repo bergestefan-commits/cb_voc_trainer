@@ -673,7 +673,7 @@ test("F44: Version des Datenschutztextes passt zur Seite und hat das erwartete F
   assert.ok(html.includes('id="privacyVersion">' + R.PRIVACY_VERSION + "<"), "datenschutz.html nennt eine andere Version als rules.js");
 });
 test("F44: Dateiname des Exports", () => {
-  assert.equal(R.exportFileName("2026-12-22"), "vokabelheft-daten-2026-12-22.json");
+  assert.equal(R.exportFileName("2026-12-22"), "wordopus-daten-2026-12-22.json");
 });
 test("F44: Rechtsseiten sind im Service Worker und im Footer verlinkt", () => {
   const sw = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");

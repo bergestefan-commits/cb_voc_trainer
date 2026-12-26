@@ -286,11 +286,11 @@
       // F78: deutsche Mailtexte (live im Dashboard unter Authentication → Emails einfügen, siehe README)
       "template": {
         "recovery": {
-          "subject": "Vokabelheft: neues Passwort wählen",
+          "subject": "Wordopus: neues Passwort wählen",
           "content_path": "./supabase/templates/recovery.html"
         },
         "magic_link": {
-          "subject": "Vokabelheft: dein Anmelde-Link",
+          "subject": "Wordopus: dein Anmelde-Link",
           "content_path": "./supabase/templates/magic_link.html"
         }
       },

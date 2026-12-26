@@ -8,7 +8,7 @@ const APP = ["./", "index.html", "admin.html", "sets.html", "vokabeln.html", "ra
              "js/shared/store.js", "js/shared/dates.js", "js/shared/rules.js", "js/shared/parent.js",
              "js/app/synonyms.js", "js/app/check.js", "js/app/model.js", "js/app/rewards.js", "js/app/sync.js",
              "js/app/views.js", "js/app/session.js", "js/app/pfad.js", "js/app/main.js", "js/admin/common.js", "js/admin/lernende.js", "js/admin/sets.js", "js/admin/vokabeln.js", "js/admin/ranglisten.js", "js/admin/pfade.js", "js/shared/pfad-editor.js", "js/operator/common.js", "js/operator/konten.js", "js/operator/einladungen.js", "js/operator/sets.js", "js/operator/pfade.js", "js/operator/system.js", "js/register/main.js", "js/start/main.js", "js/konto/main.js",
-             "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+             "manifest.webmanifest", "img/wordopus-figur.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

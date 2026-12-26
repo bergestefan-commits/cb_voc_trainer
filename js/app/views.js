@@ -283,7 +283,7 @@ function renderHome(){
   $("homeMain").hidden = !!empty; $("emptyHome").hidden = !empty;
   if (empty) {
     const parent = empty !== "kid";
-    $("emptyTitle").textContent = parent ? "Willkommen im Vokabelheft!" : "Noch kein Set da";
+    $("emptyTitle").textContent = parent ? "Willkommen bei Wordopus!" : "Noch kein Set da";
     $("emptyText").textContent = parent ? (empty === "parentNoWords" ? "Dein Set hat noch keine Wörter. Füge sie in der Verwaltung hinzu." : "Hier ist noch nichts zum Üben. Lege zuerst ein Set und Kinder an.") : "Deine Eltern haben dir noch kein Set freigeschaltet.";
     $("emptyAdmin").hidden = !parent;
     return;

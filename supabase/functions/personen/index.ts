@@ -214,7 +214,7 @@ Deno.serve(withCors(async (req) => {
         sets.push({ id: d.id, name: d.name, sprache: d.lang_name, sichtbarkeit: d.visibility, an_familien_weitergegeben: geteilt ?? 0,
           vokabeln: vokabeln.map((v) => ({ id: v.id, unit: v.unit, fremdsprache: v.en, deutsch: v.de, hinweis: v.hint ?? null, beispielsatz: v.example ?? null })) });
       }
-      return json({ ok: true, export: { erstellt_am: new Date().toISOString(), hinweis: "Alle Daten deines Vokabelheft-Kontos. Passwörter und PINs werden nicht gespeichert und sind nicht enthalten.", konto, personen, sets } });
+      return json({ ok: true, export: { erstellt_am: new Date().toISOString(), hinweis: "Alle Daten deines Wordopus-Kontos. Passwörter und PINs werden nicht gespeichert und sind nicht enthalten.", konto, personen, sets } });
     } catch (e) {
       console.error("daten_export:", JSON.stringify({ message: String((e as Error).message) }));
       return json({ error: "Die Daten konnten gerade nicht gesammelt werden. Versuch es später noch einmal." }, 500);

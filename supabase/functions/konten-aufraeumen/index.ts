@@ -35,14 +35,14 @@ const datum = (d: Date) => d.toLocaleDateString("de-DE", { day: "numeric", month
 export function mailText(name: string, tag: Date, site: string) {
   return `Hallo ${name},
 
-dein Vokabelheft-Konto wurde seit über 24 Monaten nicht benutzt: Niemand hat sich angemeldet oder geübt.
+dein Wordopus-Konto wurde seit über 24 Monaten nicht benutzt: Niemand hat sich angemeldet oder geübt.
 Deshalb löschen wir es am ${datum(tag)}, mit allen Kinder-Zugängen, dem Lernstand und deinen eigenen Sets.
 
 Möchtest du es behalten? Dann melde dich vor dem ${datum(tag)} einmal an: ${site}/admin.html
 Möchtest du vorher eine Kopie deiner Daten? Auf ${site}/konto.html gibt es unter „Meine Daten“ einen Download.
 Wenn das Konto gelöscht werden soll, musst du nichts tun.
 
-Dein Vokabelheft
+Dein Wordopus
 `;
 }
 
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     const to = String(body.test_mail).trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return json({ error: "Keine gültige E-Mail-Adresse." }, 400);
     try {
-      await sender()(to, "Probe: Erinnerungs-Mail des Vokabelhefts", "PROBE (kein echter Fall)\n\n" + mailText("Probe", loeschtag(new Date()), site));
+      await sender()(to, "Probe: Erinnerungs-Mail von Wordopus", "PROBE (kein echter Fall)\n\n" + mailText("Probe", loeschtag(new Date()), site));
     } catch (e) {
       console.error("konten_aufraeumen: Probe-Mail", JSON.stringify({ message: String((e as Error).message) }));
       return json({ error: "Die Probe-Mail konnte nicht gesendet werden. Prüfe SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS und SMTP_FROM.", detail: String((e as Error).message).slice(0, 200) }, 500);
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
           if (!mail || mail.toLowerCase().endsWith("." + KID_DOMAIN.split(".").pop()) || mail.toLowerCase().endsWith("@" + KID_DOMAIN)) continue;
           adressen++;
           if (dry) { gesendet++; continue; }
-          try { await send(mail, "Dein Vokabelheft-Konto wird bald gelöscht", mailText(p.display_name, tag, site)); gesendet++; }
+          try { await send(mail, "Dein Wordopus-Konto wird bald gelöscht", mailText(p.display_name, tag, site)); gesendet++; }
           catch (e) { console.error("konten_aufraeumen: Mail", JSON.stringify({ konto: z.account_id, message: String((e as Error).message) })); }
         }
         if (!adressen) { out.ohne_adresse++; continue; }
