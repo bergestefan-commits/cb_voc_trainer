@@ -233,7 +233,7 @@ function peOpen(o){
     const nextId = nextSel ? (nextSel.value || null) : undefined;
     const nextBad = nextSel ? pathNextProblem({ id, nextId, lang, owner: central ? null : o.accountId, templates: o.templates }) : "";
     if (nextBad) { msg.textContent = nextBad; return; }
-    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps, focus: Object.fromEntries(PATH_FOCUS_KEYS.map(k => [k, Number(focusSel[k].value)])), next_id: nextId }, data.decks.map(d => d.id), { own: !central });
+    const check = pathTemplateCheck({ id, title: title.value, lang, level: level.value || null, goal: goal.value || null, steps, focus: Object.fromEntries(PATH_FOCUS_KEYS.map(k => [k, Number(focusSel[k].value)])), next_id: nextId }, [...new Set([...data.decks.map(d => d.id), ...(o.tpl ? pathSteps(o.tpl).map(x => x.deck) : [])])], { own: !central });   // Sets, die der Pfad schon nutzt, bleiben erlaubt (z. B. noch nicht veröffentlicht)
     if (!check.ok) { msg.textContent = check.problem; return; }
     save.disabled = true; msg.textContent = "Speichert …";
     const row = { ...check.value, owner_account: central ? null : o.accountId, sort: o.tpl && !o.copy ? (o.tpl.sort || 0) : (o.sort || 0) };
