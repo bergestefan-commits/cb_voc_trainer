@@ -1637,7 +1637,7 @@ function contentLogLine(e){
     if (logSet(o, n, "title")) parts.push("Name " + logQ(o.title) + " → " + logQ(n.title));
     if (JSON.stringify(o.steps) !== JSON.stringify(n.steps)) parts.push("Schritte " + (Array.isArray(o.steps) ? o.steps.length : 0) + " → " + (Array.isArray(n.steps) ? n.steps.length : 0));
     if (logSet(o, n, "next_id")) parts.push("Folgepfad geändert");
-    if (JSON.stringify(o.focus) !== JSON.stringify(n.focus)) parts.push("Gewichtung geändert");
+    if (JSON.stringify(pathFocusOf({ focus: o.focus })) !== JSON.stringify(pathFocusOf({ focus: n.focus }))) parts.push("Gewichtung geändert");
     if (logSet(o, n, "level") || logSet(o, n, "goal") || logSet(o, n, "lang")) parts.push("Ziel oder Niveau geändert");
     return p + ": " + (parts.length ? parts.join(", ") : "geändert");
   }

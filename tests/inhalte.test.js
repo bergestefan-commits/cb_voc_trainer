@@ -66,3 +66,10 @@ test("Die Sperrzeit in der Migration passt zu LOCK_MINUTES", () => {
   assert.ok(sql.includes("interval '" + R.LOCK_MINUTES + " minutes'"));
   assert.ok(sql.includes("p_minutes, " + R.LOCK_MINUTES + ")"));
 });
+
+test("Protokollzeile: Name geändert und leere Gewichtung zu Standardwerten ist keine Gewichtungsänderung", () => {
+  const n = { lesen: 1, hoeren: 1, schreiben: 1 };
+  const line = R.contentLogLine({ tbl: "path_templates", op: "update", old: { title: "A", steps: [1], focus: null }, new: { title: "B", steps: [1], focus: n } });
+  assert.match(line, /Name/); assert.doesNotMatch(line, /Gewichtung/);
+  assert.match(R.contentLogLine({ tbl: "path_templates", op: "update", old: { title: "A", steps: [1], focus: null }, new: { title: "A", steps: [1], focus: { ...n, schreiben: 2 } } }), /Gewichtung/);
+});
