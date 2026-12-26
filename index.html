@@ -80,12 +80,12 @@
     <button id="tab-profile" data-view="profile" aria-current="false">Ich</button>
   </nav>
 
-  <section id="view-practice" class="sheet" hidden>
+  <section id="view-practice" class="plain" hidden>
     <div id="migrateBox" class="feedback info" hidden>
       <span>Auf diesem Gerät gibt es noch Lernstand aus der alten Version. Welcher gehört dir?</span>
       <div class="row" id="migrateChoices" style="margin-top:10px"></div>
     </div>
-    <div id="emptyHome" class="emptyHome" hidden>
+    <div id="emptyHome" class="emptyHome sheet" hidden>
       <h2 id="emptyTitle"></h2>
       <p id="emptyText"></p>
       <a class="btn green" id="emptyAdmin" href="admin.html" hidden style="text-decoration:none">Zur Verwaltung</a>
@@ -103,52 +103,45 @@
     </div>
     <div class="pathCard" id="pathCard" hidden></div>
     <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
-    <div class="unitBox">
-      <div class="label" id="unitHead">Welche Units übst du?</div>
-      <details class="pick" id="unitPick">
-        <summary class="textIn" id="unitSummary" aria-describedby="unitHead">Alle Units</summary>
-        <div class="pickList" id="unitChips"></div>
-      </details>
-      <div class="feedback no" id="unitWarn" hidden>Wähle mindestens eine Unit.</div>
-      <div class="note">Gilt für alle Übungen. Die Set-Karte oben zählt trotzdem alles, was fällig ist.</div>
-    </div>
-    <div class="stats">
-      <div class="statsHead" id="statsHead" hidden>In deiner Auswahl:</div>
-      <div><b id="st-due">0</b> heute fällig</div>
-      <div><b id="st-learning">0</b> im Kasten</div>
-      <div><b id="st-learned">0</b> gelernt</div>
-      <div><b id="st-new">0</b> noch neu</div>
-    </div>
-    <div class="dueBox">
-      <div class="label">Heute fällig</div>
-      <div class="dueBtns">
-        <button class="btn ghost hero" id="due-recall" data-dir="recall"><span id="dueN-recall">Schreiben</span><small id="dueS-recall"></small></button>
-        <button class="btn ghost hero" id="due-recognize" data-dir="recognize"><span id="dueN-recognize">Erkennen</span><small id="dueS-recognize"></small></button>
-        <button class="btn ghost hero" id="due-mixed" data-dir="mixed"><span id="dueN-mixed">Gemischt</span><small id="dueS-mixed"></small></button>
+    <div class="sheet heroCard" id="dueBox">
+      <div class="label" id="heroLabel">Heute dran</div>
+      <div class="heroNum"><b id="heroN">0</b><span id="heroUnit">Wörter</span></div>
+      <button class="btn green go" type="button" id="dueGo">Los geht’s</button>
+      <div class="segs" role="group" aria-label="Was möchtest du wiederholen?">
+        <button class="seg" id="due-mixed" data-dir="mixed"><span id="dueN-mixed">Gemischt</span><small class="sr" id="dueS-mixed"></small></button>
+        <button class="seg" id="due-recall" data-dir="recall"><span id="dueN-recall">Schreiben</span><small class="sr" id="dueS-recall"></small></button>
+        <button class="seg" id="due-recognize" data-dir="recognize"><span id="dueN-recognize">Erkennen</span><small class="sr" id="dueS-recognize"></small></button>
       </div>
       <button class="linkBtn" type="button" id="dueOther" hidden></button>
       <div class="note" id="dueNote"></div>
     </div>
-    <button class="btn ghost hero" id="startNew"><span>Neue Wörter lernen</span><small id="newSub"></small></button>
-    <div class="free">
-      <div class="label">Hör-Diktat</div>
-      <button class="btn ghost" id="startDict">Hör-Diktat</button>
-      <div class="note" id="dictNote"></div>
+    <div class="moreBox">
+      <div class="label">Mehr üben</div>
+      <div class="moreList">
+        <div class="moreItem"><button class="moreRow" id="startNew"><span><b>Neue Wörter lernen</b><small id="newSub"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem"><button class="moreRow" id="startDict"><span><b>Hör-Diktat</b><small id="dictNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem" id="puzzleFree" hidden><button class="moreRow" id="startPuzzle"><span><b>Satz-Puzzle</b><small id="puzzleNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem"><button class="moreRow" id="startHard"><span><b>Schwierige Wörter</b><small id="hardNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem" id="aheadFree" hidden><button class="moreRow" id="startAhead"><span><b>Wörter vorziehen</b><small id="aheadNote"></small></span><i aria-hidden="true">›</i></button></div>
+      </div>
     </div>
-    <div class="free" id="puzzleFree" hidden>
-      <div class="label">Satz-Puzzle</div>
-      <button class="btn ghost" id="startPuzzle">Satz-Puzzle</button>
-      <div class="note" id="puzzleNote"></div>
-    </div>
-    <div class="free">
-      <div class="label">Meine schwierigen Wörter</div>
-      <button class="btn ghost" id="startHard">Schwierige Wörter üben</button>
-      <div class="note" id="hardNote"></div>
-    </div>
-    <div class="free" id="aheadFree" hidden>
-      <div class="label">Wörter vorziehen</div>
-      <button class="btn ghost" id="startAhead">Wörter vorziehen</button>
-      <div class="note" id="aheadNote"></div>
+    <div class="sheet mineBox">
+      <div class="stats">
+        <div class="statsHead" id="statsHead" hidden>In deiner Auswahl:</div>
+        <div><b id="st-due">0</b>heute fällig</div>
+        <div><b id="st-learning">0</b>im Kasten</div>
+        <div><b id="st-learned">0</b>gelernt</div>
+        <div><b id="st-new">0</b>noch neu</div>
+      </div>
+      <div class="unitBox">
+        <div class="label" id="unitHead">Welche Units übst du?</div>
+        <details class="pick" id="unitPick">
+          <summary class="textIn" id="unitSummary" aria-describedby="unitHead">Alle Units</summary>
+          <div class="pickList" id="unitChips"></div>
+        </details>
+        <div class="feedback no" id="unitWarn" hidden>Wähle mindestens eine Unit.</div>
+        <div class="note">Gilt für alle Übungen. Die Set-Karte oben zählt trotzdem alles, was fällig ist.</div>
+      </div>
     </div>
     </div>
   </section>
