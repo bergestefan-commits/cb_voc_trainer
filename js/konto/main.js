@@ -79,7 +79,7 @@ pwForm("changeForm", "oldPw", "changePw", "changePw2", "changeMsg", "changeGo", 
 
 sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") { recoveringKonto = true; signedKonto = true; show("newpw"); } });
 
-$("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); signedKonto = false; $("who").textContent = "Vokabelheft"; history.replaceState(null, "", location.pathname); show("request", "magic"); };
+$("logoutBtn").onclick = async () => { await sb.auth.signOut({ scope: "local" }); signedKonto = false; $("who").textContent = "Wordopus"; history.replaceState(null, "", location.pathname); show("request", "magic"); };
 
 let justRecovered = false;
 async function showAccount(note){
@@ -259,7 +259,7 @@ $("delGo").onclick = async () => {
   const r = await callPersonen({ action: "konto_loeschen", password: $("delPw").value });
   if (r.error) { $("delPw").value = ""; syncDelBtn(); return say($("delMsg"), false, r.error); }
   await sb.auth.signOut({ scope: "local" }).catch(() => {});
-  signedKonto = false; $("who").textContent = "Vokabelheft";
+  signedKonto = false; $("who").textContent = "Wordopus";
   $("deletedText").textContent = r.data.ganz ? "Das Konto und alle Daten sind gelöscht. Danke, dass du dabei warst!" : "Deine Person ist gelöscht. Das Konto mit den anderen Eltern bleibt bestehen.";
   show("deleted");
 };

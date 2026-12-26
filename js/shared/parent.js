@@ -130,7 +130,7 @@ async function parentBoot(opts){
   };
   $("logoutBtn").onclick = async () => {
     await sb.auth.signOut({ scope: "local" }); LS.purgeUsers(null);
-    $("who").textContent = "Vokabelheft"; { const n = document.getElementById("mainNav"); if (n) n.remove(); }
+    $("who").textContent = "Wordopus"; { const n = document.getElementById("mainNav"); if (n) n.remove(); }
     document.body.classList.remove("hasNav"); parentShow("login");
   };
   // Alte Links aus Mails (F43) zeigten hierher: Passwort-Zurücksetzen liegt seit F78 auf konto.html.

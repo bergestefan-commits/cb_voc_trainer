@@ -1,16 +1,16 @@
 /* Vokabelheft – gemeinsame Styles für App und Admin-Seite */
 :root{
-  --paper:#faf8f4; --sheet:#ffffff; --ink:#1f2f86; --cover:#2f9a4f; --tab:#f3a59c;
-  --line:#e9e4da; --fg:#1b2033; --muted:#5d6681; --bad:#cf3f33; --warn:#b7791f;
-  --shadow:0 4px 24px rgba(40,45,80,.07),0 1px 3px rgba(40,45,80,.05); --shadow-sm:0 1px 8px rgba(40,45,80,.08);
+  --paper:#faf8f4; --sheet:#ffffff; --ink:#3b2fa6; --cover:#5b4bd6; --tab:#ff9a7a;
+  --line:#e8e5f0; --fg:#1b2033; --muted:#5d6681; --bad:#cf3f33; --warn:#b7791f;
+  --shadow:0 4px 24px rgba(40,30,100,.08),0 1px 3px rgba(40,30,100,.05); --shadow-sm:0 1px 8px rgba(40,30,100,.1);
   --r:24px; --r-md:18px; --r-sm:14px;
   --display:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --body:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
-  --paper:#11162a; --sheet:#1a2038; --ink:#9db0ff; --cover:#59c878; --tab:#f0a197;
-  --line:#2b3456; --fg:#e7ebf8; --muted:#9aa3c0; --bad:#ff7a6e; --warn:#f2b55a;
+  --paper:#14112b; --sheet:#1d1a38; --ink:#b9b0ff; --cover:#6a5be8; --tab:#ff9a7a;
+  --line:#2f2b55; --fg:#ece9fb; --muted:#a29fc4; --bad:#ff7a6e; --warn:#f2b55a;
   --shadow:0 4px 24px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.04); --shadow-sm:0 1px 8px rgba(0,0,0,.4); color-scheme:dark}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -311,14 +311,14 @@ table.helpLv th{text-align:left}
 #helpBox{display:flex;flex-direction:column;gap:4px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){.helpSec.hl{animation:none;background:color-mix(in srgb,#f2b01e 14%,var(--sheet))}}
 /* Freischaltungen pro Level (F31): Farbthemen. data-theme steht am <html> und an den Vorschau-Knöpfen. */
-[data-theme="heft"]{--paper:#faf8f4;--sheet:#ffffff;--ink:#1f2f86;--cover:#2f9a4f;--tab:#f3a59c;--line:#e9e4da}
+[data-theme="heft"]{--paper:#faf8f4;--sheet:#ffffff;--ink:#3b2fa6;--cover:#5b4bd6;--tab:#ff9a7a;--line:#e8e5f0}
 [data-theme="ozean"]{--paper:#f3f9fb;--sheet:#ffffff;--ink:#0b4f7a;--cover:#13809a;--tab:#8fd0de;--line:#dcebf0}
 [data-theme="beere"]{--paper:#fcf6f9;--sheet:#ffffff;--ink:#6e1a63;--cover:#a8317f;--tab:#f2a9cf;--line:#f0dde8}
 [data-theme="sonne"]{--paper:#fdf8f1;--sheet:#ffffff;--ink:#7a3500;--cover:#c2560c;--tab:#ffc96b;--line:#f2e5d0}
 [data-theme="nacht"]{--paper:#f6f4fc;--sheet:#ffffff;--ink:#33268a;--cover:#5640c2;--tab:#c3b3ff;--line:#e4dff5}
 [data-theme="gold"]{--paper:#fcf9ef;--sheet:#ffffff;--ink:#5e4500;--cover:#9a6f00;--tab:#f0c94f;--line:#efe5c4}
 @media (prefers-color-scheme:dark){
-  [data-theme="heft"]{--paper:#11162a;--sheet:#1a2038;--ink:#9db0ff;--cover:#59c878;--tab:#f0a197;--line:#2b3456}
+  [data-theme="heft"]{--paper:#14112b;--sheet:#1d1a38;--ink:#b9b0ff;--cover:#6a5be8;--tab:#ff9a7a;--line:#2f2b55}
   [data-theme="ozean"]{--paper:#0c1a22;--sheet:#12252f;--ink:#86cdf2;--cover:#3fb8cc;--tab:#6fc2d2;--line:#22404d}
   [data-theme="beere"]{--paper:#1b1020;--sheet:#26172c;--ink:#f19bd6;--cover:#d45aa8;--tab:#e58fbf;--line:#432a48}
   [data-theme="sonne"]{--paper:#1d140b;--sheet:#281c10;--ink:#ffb36b;--cover:#e07a2e;--tab:#f5b04a;--line:#4a3420}
@@ -536,3 +536,14 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 #view-result .btn{font-size:1.05rem;padding:16px 24px}
 #view-result .btn.ghost{background:transparent;color:var(--muted)}
 .card .speak{align-self:center}
+
+/* Wordopus: Figur (Platzhalter, später Scenario-Grafik: img/wordopus-figur.svg ersetzen) und Wortmarke */
+.mark{width:44px;height:44px;flex:none}
+.headBrand{display:flex;align-items:center;gap:12px;min-width:0}
+.loginFigure{display:block;width:104px;height:104px;margin:0 auto}
+.heroCard{position:relative}
+.heroFigure{position:absolute;right:18px;top:16px;width:64px;height:64px}
+.resultFigure{width:104px;height:104px}
+.wm{font-family:var(--display);font-weight:500;letter-spacing:-.02em}
+.wm b{font-weight:800;color:var(--cover)}
+.note a,.sheet p a{color:var(--ink)}

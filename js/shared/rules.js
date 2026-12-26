@@ -423,7 +423,7 @@ const UNLOCKS = [
   { level: 1,  kind: "avatar", id: "katze",   icon: "🐱", name: "Katze" },
   { level: 1,  kind: "avatar", id: "hund",    icon: "🐶", name: "Hund" },
   { level: 1,  kind: "avatar", id: "hase",    icon: "🐰", name: "Hase" },
-  { level: 1,  kind: "theme",  id: "heft",    name: "Heft" },
+  { level: 1,  kind: "theme",  id: "heft",    name: "Violett" },
   { level: 2,  kind: "theme",  id: "ozean",   name: "Ozean" },
   { level: 2,  kind: "avatar", id: "delfin",  icon: "🐬", name: "Delfin" },
   { level: 3,  kind: "title",  id: "woerterfan", name: "Wörterfan" },
@@ -624,8 +624,8 @@ function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
 const PRIVACY_VERSION = "2026-12-23";
 function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
-// F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
-function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }
+// F44: Dateiname des Datenexports, z. B. wordopus-daten-2026-12-22.json (day = isoDay-Text)
+function exportFileName(day){ return "wordopus-daten-" + String(day) + ".json"; }
 // F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
 function deleteWarning(info){
   if (!info.letzter) return "Du löschst nur deine eigene Person. Das Konto bleibt mit den anderen Eltern bestehen. Das kann man nicht rückgängig machen.";

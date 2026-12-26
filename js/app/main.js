@@ -61,7 +61,7 @@ $("logoutGo").onclick = async () => {
   user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; unitMeta = []; dueDir = "mixed"; access = {};
   days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; pathData = null; pathQueue = {}; rewardsFresh = false;
   look = { ...LOOK_DEFAULT }; lookDirty = false; applyLook();
-  $("hello").textContent = "Vokabelheft"; $("subline").textContent = "Vokabeln üben, Wort für Wort"; $("sync").hidden = true;
+  $("hello").textContent = "Wordopus"; $("subline").textContent = "Sprachen lernen, wie du sie brauchst"; $("sync").hidden = true;
   show("login");
 };
 

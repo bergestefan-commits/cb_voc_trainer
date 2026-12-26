@@ -167,9 +167,9 @@ function applyLook(){
   const l = user ? myLook() : LOOK_DEFAULT;
   try { document.documentElement.dataset.theme = l.theme; } catch (e) {}
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) { try { meta.content = getComputedStyle(document.documentElement).getPropertyValue("--cover").trim() || "#2f9a4f"; } catch (e) {} }
+  if (meta) { try { meta.content = getComputedStyle(document.documentElement).getPropertyValue("--cover").trim() || "#5b4bd6"; } catch (e) {} }
   if (!user) return;
   const av = l.avatar ? unlockById("avatar", l.avatar) : null, ti = l.title ? unlockById("title", l.title) : null;
-  $("hello").textContent = (av ? av.icon + " " : "") + (user.display_name ? "Hallo " + user.display_name + "!" : "Vokabelheft");
-  $("subline").textContent = ti ? ti.name : "Vokabeln üben, Wort für Wort";
+  $("hello").textContent = (av ? av.icon + " " : "") + (user.display_name ? "Hallo " + user.display_name + "!" : "Wordopus");
+  $("subline").textContent = ti ? ti.name : "Sprachen lernen, wie du sie brauchst";
 }

@@ -59,7 +59,7 @@ Deno.serve(withCors(async (req) => {
       quantity: 1,
       price_data: {
         currency: price.currency, unit_amount: price.amount_cents, recurring: { interval: price.interval },
-        product_data: { name: `Vokabelheft – ${price.label}` },
+        product_data: { name: `Wordopus – ${price.label}` },
       },
     }],
     metadata: meta,

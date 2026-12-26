@@ -4,7 +4,7 @@
 
 function paintBrand(){
   document.querySelectorAll("[data-brand]").forEach(el => { const v = BRAND[el.dataset.brand]; if (v) el.textContent = v; });
-  document.title = BRAND.name + " – Vokabeln aus dem eigenen Schulbuch";
+  document.title = BRAND.name + " – " + BRAND.slogan;
   const a = $("mailLink"); a.href = "mailto:" + BRAND.mail;
 }
 function paintMode(open){

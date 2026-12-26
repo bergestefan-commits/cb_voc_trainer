@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Vokabelheft: a vocabulary trainer for German speakers, originally English for kids; now supports multiple vocabulary sets ("decks") in any language, assigned per person. Static PWA hosted on GitHub Pages, data in Supabase (Ireland region). Kids log in with username + 6-digit PIN; only the admin edits vocabulary.
+Wordopus (formerly "Vokabelheft"; the old name remains in technical identifiers such as `vokabelheft.local`, `vokabelheft-db-v` and `publisher_name`): a vocabulary trainer for German speakers, originally English for kids; now supports multiple vocabulary sets ("decks") in any language, assigned per person. Static PWA hosted on GitHub Pages, data in Supabase (Ireland region). Kids log in with username + 6-digit PIN; only the admin edits vocabulary.
 
 ## Stack and constraints
 

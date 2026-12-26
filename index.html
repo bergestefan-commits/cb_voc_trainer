@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Vokabelheft</title>
+<title>Wordopus</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Vokabeln">
-<meta name="theme-color" content="#2f9a4f">
+<meta name="apple-mobile-web-app-title" content="Wordopus">
+<meta name="theme-color" content="#5b4bd6">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -44,15 +44,19 @@
 </div>
 <div class="wrap">
   <header>
-    <div>
-      <h1 id="hello">Vokabelheft</h1>
-      <div class="sub muted" id="subline">Vokabeln üben, Wort für Wort</div>
+    <div class="headBrand">
+      <img class="mark" src="img/wordopus-figur.svg" alt="" width="44" height="44">
+      <div>
+        <h1 id="hello">Wordopus</h1>
+        <div class="sub muted" id="subline">Sprachen lernen, wie du sie brauchst</div>
+      </div>
     </div>
     <button type="button" class="sync" id="sync" hidden aria-label="Speicherstatus und Abmelden"><i></i><span id="syncText"></span><span class="syncMore" aria-hidden="true">▾</span></button>
   </header>
 
   <!-- LOGIN -->
   <section id="view-login" class="sheet" hidden>
+    <img class="loginFigure" src="img/wordopus-figur.svg" alt="" width="104" height="104">
     <h2>Anmelden</h2>
     <form id="loginForm" class="row" autocomplete="on">
       <div class="field">
@@ -104,6 +108,7 @@
     <div class="pathCard" id="pathCard" hidden></div>
     <div class="setCards" id="setCards" role="group" aria-label="Vokabelsets"></div>
     <div class="sheet heroCard" id="dueBox">
+      <img class="heroFigure" src="img/wordopus-figur.svg" alt="" width="64" height="64">
       <div class="label" id="heroLabel">Heute dran</div>
       <div class="heroNum"><b id="heroN">0</b><span id="heroUnit">Wörter</span></div>
       <button class="btn green go" type="button" id="dueGo">Los geht’s</button>
@@ -192,6 +197,7 @@
   </section>
 
   <section id="view-result" class="sheet" hidden>
+    <img class="resultFigure" src="img/wordopus-figur.svg" alt="" width="104" height="104">
     <div class="big" id="score"></div>
     <h2 id="resultTitle"></h2>
     <div class="rewardLine" id="resultRewards"></div>
