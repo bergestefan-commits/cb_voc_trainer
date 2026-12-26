@@ -31,10 +31,12 @@ function start(kind, dir, path){
   S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
 }
+// Die Wahl oben (Gemischt / Schreiben / Erkennen) merkt sich nur die Variante, gestartet wird mit „Los geht’s“.
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
   dueDir = v; if (user) LS.set("u." + user.id + ".duedir", v);
-  start("due", v);
+  renderHome();
 };
+$("dueGo").onclick = () => start("due", $("dueGo").dataset.dir || dueDir);
 $("startNew").onclick = () => start("new");
 $("startHard").onclick = () => start("hard");
 $("startAhead").onclick = () => start("ahead");
