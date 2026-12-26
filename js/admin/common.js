@@ -100,7 +100,8 @@ async function loadDecks(){
 let deckCounts = new Map();
 async function loadDeckCounts(){
   const list = await Promise.all(decks.map(async d => {
-    const r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id);
+    let r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id).is("archived_at", null);
+    if (r.error && r.error.code === "42703") r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id);   // F133: ohne Archiv-Spalte
     return [d.id, r.error ? null : r.count];
   }));
   deckCounts = new Map(list.filter(x => x[1] !== null));
@@ -124,20 +125,29 @@ function deckStats(deckId, box){
 }
 let hasExample = true;   // F57: false, solange migration-beispielsatz.sql fehlt
 let hasExampleDe = true; // F91a: false, solange migration-satz-uebersetzung.sql fehlt
+let hasArchive = true;   // F133: false, solange migration-inhalte-schutz.sql fehlt
+let vocabArchived = [];  // F133: archivierte Wörter (nur die Bearbeitenden sehen sie, Lernstand bleibt)
 async function loadVocab(){
   let data;
-  try {
+  const tryLoad = async extra => {
     // F57: ohne migration-beispielsatz.sql gibt es die Spalte example noch nicht (42703): dann ohne sie laden
-    try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,example_de,sort", ["sort", "id"]); hasExample = true; hasExampleDe = true; }
+    try { const d = await loadAll("vocab", "id,deck,unit,en,de,hint,example,example_de,sort" + extra, ["sort", "id"]); hasExample = true; hasExampleDe = true; return d; }
     catch (error) {
       if (error.code !== "42703") throw error;
       hasExampleDe = false;
-      try { data = await loadAll("vocab", "id,deck,unit,en,de,hint,example,sort", ["sort", "id"]); hasExample = true; }
-      catch (error2) { if (error2.code !== "42703") throw error2; hasExample = false; data = await loadAll("vocab", "id,deck,unit,en,de,hint,sort", ["sort", "id"]); }
+      try { const d = await loadAll("vocab", "id,deck,unit,en,de,hint,example,sort" + extra, ["sort", "id"]); hasExample = true; return d; }
+      catch (error2) { if (error2.code !== "42703") throw error2; hasExample = false; return loadAll("vocab", "id,deck,unit,en,de,hint,sort" + extra, ["sort", "id"]); }
     }
+  };
+  try {
+    // F133: ohne migration-inhalte-schutz.sql gibt es archived_at noch nicht (42703): dann ohne Archiv laden
+    try { data = await tryLoad(",archived_at"); hasArchive = true; }
+    catch (error) { if (error.code !== "42703") throw error; hasArchive = false; data = await tryLoad(""); }
   }
   catch (error) { vocabLoadError(error.message); return; }
-  vocab = data; await loadUnitMeta(); vocabLoaded();
+  vocabArchived = hasArchive ? data.filter(v => v.archived_at) : [];
+  vocab = hasArchive ? data.filter(v => !v.archived_at) : data;
+  await loadUnitMeta(); vocabLoaded();
 }
 // Ranglisten-Daten (F30): groups = Gruppen des Kontos (eigene und fremde mit eigenen Mitgliedern), members = Mitglieder pro Gruppe
 // (fremde Familien sehen nur die eigenen Personen), ownPeople = Personen des eigenen Kontos.

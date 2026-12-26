@@ -42,3 +42,4 @@ migration-unit-themen.sql
 migration-pfad-ketten.sql
 migration-pfad-rueckmeldung.sql
 migration-pfad-anpassung.sql
+migration-inhalte-schutz.sql

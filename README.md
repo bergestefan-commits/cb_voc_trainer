@@ -563,3 +563,15 @@ Die Datenbank führt Buch: Tabelle `deploy.migrations` (nicht über die App erre
 - Preise: kein Abschnitt, solange `PRICES` in `brand.js` `null` ist. Mit der Bezahlung (F49) dort füllen.
 - Suchmaschinen: `start.html` hat `noindex`. Zum Freigeben die Zeile entfernen und `robots.txt` und `sitemap.xml` mit der Domain aus `BRAND.domain` anlegen (erst nach F88, Datenschutz-Prüfung, Rate Limits, endgültigem Namen).
 - Domain- oder Namenswechsel (F94, F95): `brand.js`, `start.html`, `manifest.webmanifest`, Icons; der Rest der Seite ist relativ.
+
+## Inhalte sicher ändern (F133, Stufe 1 und 2)
+
+Einmalig `supabase/migration-inhalte-schutz.sql` ausführen (läuft auch über „Live deployen“, steht in `supabase/deploy/manifest.txt`; keine Function nötig). Ohne die Migration läuft alles wie vorher, es fehlen nur die neuen Knöpfe. Konzept: `docs/` bzw. Projektordner `inhalte-freigabe/F133-spezifikation.md`.
+
+- **Archivieren statt Löschen** (vokabeln.html): „Archivieren“ nimmt ein Wort aus App, Pfaden und Zählung, der Lernstand bleibt. Reiter **Archiv**: zurückholen, oder endgültig löschen (zwei Klicks, mit Zahl der Betroffenen; löscht auch den Lernstand). Ein Wort mit Lernstand lässt sich nicht mehr direkt löschen (Datenbank-Trigger), Wörter ohne Lernstand schon. Ein Import holt ein archiviertes Wort mit gleicher Id zurück.
+- **Verlauf und Rückgängig** (Reiter **Verlauf** auf vokabeln.html, „Verlauf der zentralen Pfade“ auf betreiber-pfade.html): `content_log` hält jede Änderung an Wörtern, Units, Sets und Pfaden mit altem und neuem Wert fest. „Rückgängig“ geht, solange die Zeilen seitdem nicht erneut geändert wurden. Eine umbenannte Unit benennt man zurück. Der Lernstand eines endgültig gelöschten Worts kommt nicht zurück. Einträge werden nach 12 Monaten aufgeräumt.
+- **Betroffene**: nach dem Ändern von Fremdwort oder Deutsch und vor dem endgültigen Löschen zeigt die Seite, wie viele Personen und Familien Lernstand auf dem Wort haben (nur Zahlen).
+- **Wörter verschieben** (F131, vokabeln.html): Wörter ankreuzen, Set und Unit wählen, „Verschieben“. Wort-Ids und Lernstand bleiben. Die Meldung nennt Kinder ohne Zugriff auf das Ziel-Set und Pfade, die die alte Unit nutzen.
+- **Unit umbenennen** zieht jetzt Pfad-Schritte, den Diktat-/Puzzle-Stand (`path_done`) und übersprungene Units mit.
+- **Sperre**: Starter-Sets, Premium-Sets, vom Betreiber für alle freigegebene Sets und alle zentralen Lernpfade sind gesperrt. Änderungen lehnt die Datenbank ab (auch Import und Werkstatt), bis der Betreiber über „Zum Ändern entsperren“ für 30 Minuten öffnet (vokabeln.html bzw. betreiber-pfade.html). Neue zentrale Pfade und neu angelegte gesperrte Sets sind 30 Minuten offen, die Reihenfolge der Pfade lässt sich immer ändern. Private Sets (auch die der Familie des Betreibers) und Sets von Eltern bleiben frei. Im SQL Editor (ohne angemeldete Person) gilt die Sperre nicht.
+- Test: `psql … -f supabase/tests/inhalte-schutz.sql` (ändert nichts) und `node --test tests/inhalte.test.js`.

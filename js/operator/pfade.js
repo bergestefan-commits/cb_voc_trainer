@@ -7,6 +7,9 @@ const pmsg = t => { $("pathMsg").textContent = t; };
 
 function loadError(msg){ pmsg(msg); }
 async function pageLoaded(){ await loadPaths(); }
+// F133: Sperre und Verlauf der zentralen Pfade
+async function paintPathLog(){ ciRenderLog($("pathLogBody"), { path: true }, loadPaths); }
+$("pathLogBox").addEventListener("toggle", () => { if ($("pathLogBox").open) paintPathLog(); });
 
 async function loadPaths(){
   const t = await selectTemplates(cols => sb.from("path_templates").select(cols).is("owner_account", null).order("sort").order("title"));
@@ -23,6 +26,7 @@ async function loadPaths(){
   const u = await sb.rpc("path_usage");   // ohne migration-zentrale-pfade.sql fehlt die Zahl nur
   usage = new Map(u.error ? [] : u.data.map(r => [r.template_id, r]));
   $("newCentral").disabled = false;
+  await ciLoadLocks();
   renderCentral();
 }
 
@@ -46,10 +50,12 @@ function renderCentral(){
     const del = btn("Löschen", "centralDel-" + t.id, async () => {
       if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "Löschen"; }, 4000); return; }
       const { error } = await sb.from("path_templates").delete().eq("id", t.id);
-      if (error) { pmsg("„" + t.title + "“ konnte nicht gelöscht werden: " + error.message); del.dataset.armed = ""; del.textContent = "Löschen"; return; }
+      if (error) { pmsg("„" + t.title + "“ konnte nicht gelöscht werden: " + contentErrorText(error)); del.dataset.armed = ""; del.textContent = "Löschen"; return; }
       pmsg("„" + t.title + "“ gelöscht."); await loadPaths();
     }, "danger");
-    card.append(bar); box.append(card);
+    const lockBox = document.createElement("div"); lockBox.id = "lock-" + t.id; lockBox.hidden = true;
+    ciBanner(lockBox, "path", t.id, () => renderCentral());
+    card.append(lockBox, bar); box.append(card);
   });
 }
 // Reihenfolge tauschen: sort wird für alle neu durchnummeriert (1, 2, 3 …)
@@ -59,7 +65,7 @@ async function moveCentral(i, dir){
   const changed = order.map((t, k) => ({ t, sort: k + 1 })).filter(x => x.t.sort !== x.sort);
   const results = await Promise.all(changed.map(x => sb.from("path_templates").update({ sort: x.sort }).eq("id", x.t.id)));
   const bad = results.find(r => r.error);
-  pmsg(bad ? "Konnte die Reihenfolge nicht speichern: " + bad.error.message : "");
+  pmsg(bad ? "Konnte die Reihenfolge nicht speichern: " + contentErrorText(bad.error) : "");
   await loadPaths();
 }
 
@@ -72,7 +78,7 @@ function openEditor(tpl){
     onSave: async (row, isNew) => {
       const { error } = isNew ? await sb.from("path_templates").insert(row)
         : await sb.from("path_templates").update({ title: row.title, lang: row.lang, level: row.level, goal: row.goal, steps: row.steps, focus: row.focus, ...(row.next_id !== undefined ? { next_id: row.next_id } : {}) }).eq("id", row.id);
-      if (error) return error.code === "23505" ? "Diese Id gibt es schon." : "Konnte nicht speichern: " + error.message;
+      if (error) return error.code === "23505" ? "Diese Id gibt es schon." : "Konnte nicht speichern: " + contentErrorText(error);
       $("editorHost").innerHTML = ""; await loadPaths();
       pmsg("„" + row.title + "“ gespeichert (" + row.steps.length + " Units).");
       return null;
@@ -101,7 +107,7 @@ $("pathSave").onclick = async () => {
   const old = centralRows.find(x => x.id === t.id);
   const { error } = await sb.from("path_templates").upsert({ ...t, owner_account: null, sort: old ? old.sort : centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
   $("pathSave").disabled = false;
-  if (error) { msg.textContent = "Konnte nicht speichern: " + error.message + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
+  if (error) { msg.textContent = "Konnte nicht speichern: " + contentErrorText(error) + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
   msg.textContent = "„" + t.title + "“ gespeichert (" + t.steps.length + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
   await loadPaths();
 };

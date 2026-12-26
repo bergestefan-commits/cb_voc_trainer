@@ -1595,3 +1595,108 @@ function listenPauseClock(untilIso){
   const d = new Date(untilIso); if (isNaN(d)) return "";
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
+
+/* ---------- F133: Inhalte sicher ändern (Archiv, Verlauf, Sperre) ---------- */
+// Texte für das Änderungsprotokoll (content_log) und die Sperre. Rein, ohne DOM. Ein Eintrag hat tbl, op, old, new, note, at, tx.
+const LOCK_MINUTES = 30;              // so lange bleibt ein Set oder Pfad nach dem Entsperren offen (gleiche Zahl in migration-inhalte-schutz.sql)
+const LOG_GROUP_SHOW = 3;             // bis zu so viele Zeilen einer Änderung werden einzeln gezeigt
+const LOG_TABLE_NAME = { vocab: "Wort", deck_units: "Unit", decks: "Set", path_templates: "Pfad" };
+const logQ = s => "„" + String(s == null ? "" : s) + "“";
+function logSet(o, n, f){ return (o ? o[f] : null) !== (n ? n[f] : null); }
+// Eine Zeile Text zu einem Protokolleintrag.
+function contentLogLine(e){
+  const o = e.old || null, n = e.new || null, r = n || o || {};
+  if (e.tbl === "vocab") {
+    const w = logQ(r.en);
+    if (e.op === "insert") return "Wort " + w + " angelegt";
+    if (e.op === "delete") return "Wort " + w + " endgültig gelöscht";
+    if (logSet(o, n, "archived_at")) return "Wort " + w + (n.archived_at ? " archiviert" : " aus dem Archiv geholt");
+    if (logSet(o, n, "deck") || logSet(o, n, "unit")) return "Wort " + w + " verschoben nach Unit " + n.unit + (logSet(o, n, "deck") ? " (anderes Set)" : "");
+    const parts = [];
+    for (const [f, label] of [["en", "Fremdwort"], ["de", "Deutsch"], ["hint", "Hinweis"], ["example", "Satz"], ["example_de", "Übersetzung"]])
+      if (logSet(o, n, f)) parts.push(label + " " + logQ(o[f]) + " → " + logQ(n[f]));
+    return "Wort " + w + ": " + (parts.length ? parts.join(", ") : "geändert");
+  }
+  if (e.tbl === "deck_units") {
+    const u = "Unit " + r.unit;
+    if (e.op === "insert") return u + " angelegt" + (r.title ? " (" + r.title + ")" : "");
+    if (e.op === "delete") return u + " entfernt";
+    const parts = [];
+    if (logSet(o, n, "unit")) parts.push("Nummer " + o.unit + " → " + n.unit);
+    if (logSet(o, n, "title")) parts.push("Name " + logQ(o.title) + " → " + logQ(n.title));
+    if (logSet(o, n, "level")) parts.push("Niveau " + logQ(o.level) + " → " + logQ(n.level));
+    if (JSON.stringify(o.topics || []) !== JSON.stringify(n.topics || [])) parts.push("Themen geändert");
+    if (logSet(o, n, "sort")) parts.push("Reihenfolge geändert");
+    return u + ": " + (parts.length ? parts.join(", ") : "geändert");
+  }
+  if (e.tbl === "path_templates") {
+    const p = "Pfad " + logQ(r.title);
+    if (e.op === "insert") return p + " angelegt";
+    if (e.op === "delete") return p + " gelöscht";
+    const parts = [];
+    if (logSet(o, n, "title")) parts.push("Name " + logQ(o.title) + " → " + logQ(n.title));
+    if (JSON.stringify(o.steps) !== JSON.stringify(n.steps)) parts.push("Schritte " + (Array.isArray(o.steps) ? o.steps.length : 0) + " → " + (Array.isArray(n.steps) ? n.steps.length : 0));
+    if (logSet(o, n, "next_id")) parts.push("Folgepfad geändert");
+    if (JSON.stringify(o.focus) !== JSON.stringify(n.focus)) parts.push("Gewichtung geändert");
+    if (logSet(o, n, "level") || logSet(o, n, "goal") || logSet(o, n, "lang")) parts.push("Ziel oder Niveau geändert");
+    return p + ": " + (parts.length ? parts.join(", ") : "geändert");
+  }
+  if (e.tbl === "decks") {
+    const s = "Set " + logQ(r.name);
+    if (e.op === "insert") return s + " angelegt";
+    if (e.op === "delete") return s + " gelöscht";
+    const parts = [];
+    if (logSet(o, n, "name")) parts.push("Name " + logQ(o.name) + " → " + logQ(n.name));
+    if (logSet(o, n, "share_status")) parts.push("Freigabe " + logQ(o.share_status) + " → " + logQ(n.share_status));
+    if (logSet(o, n, "visibility")) parts.push("Sichtbarkeit " + logQ(o.visibility) + " → " + logQ(n.visibility));
+    if (logSet(o, n, "starter")) parts.push(n.starter ? "Starter-Set" : "kein Starter-Set mehr");
+    return s + ": " + (parts.length ? parts.join(", ") : "geändert");
+  }
+  return (LOG_TABLE_NAME[e.tbl] || e.tbl) + " geändert";
+}
+// Einträge (neueste zuerst) zu Änderungen zusammenfassen: alle Zeilen einer Transaktion sind eine Änderung.
+// undoable: mindestens eine Zeile ist Wort, Unit oder Pfad, nichts ist schon zurückgenommen, ein Umbenennen einer Unit nicht (das benennt man zurück).
+function contentLogGroups(entries){
+  const by = new Map();
+  for (const e of entries || []) { if (!by.has(e.tx)) by.set(e.tx, []); by.get(e.tx).push(e); }
+  return [...by.values()].map(list => {
+    const first = list[0], note = list.find(e => e.note) ? list.find(e => e.note).note : "";
+    const lines = list.map(contentLogLine);
+    const rows = list.filter(e => e.tbl !== "decks");
+    let summary;
+    if (note === "Unit umbenannt") {
+      const w = list.find(e => e.tbl === "vocab" && e.new && e.old), words = list.filter(e => e.tbl === "vocab").length;
+      summary = w ? "Unit " + w.old.unit + " → " + w.new.unit + " umbenannt (" + words + (words === 1 ? " Wort" : " Wörter") + ")" : "Unit umbenannt";
+    } else if (note === "Wörter verschoben") {
+      const n = list.filter(e => e.tbl === "vocab").length, w = list.find(e => e.tbl === "vocab" && e.new);
+      summary = n + (n === 1 ? " Wort" : " Wörter") + " verschoben" + (w ? " nach Unit " + w.new.unit : "");
+    } else if (list.length <= LOG_GROUP_SHOW) summary = lines.join("; ");
+    else summary = list.length + " Änderungen, z. B. " + lines[0];
+    return { tx: first.tx, at: first.at, actor: first.actor, count: list.length, summary, lines,
+      undone: list.every(e => e.undone_at),
+      undoable: note !== "Unit umbenannt" && rows.length > 0 && list.some(e => !e.undone_at && e.tbl !== "decks") };
+  });
+}
+// "noch 12 Minuten" für den Entsperr-Hinweis; null = nicht entsperrt
+function lockLeftMin(untilIso, nowMs){
+  const t = Date.parse(untilIso); if (!Number.isFinite(t) || t <= nowMs) return null;
+  return Math.max(1, Math.ceil((t - nowMs) / 60000));
+}
+function lockText(locked, untilIso, nowMs){
+  if (!locked) { const m = lockLeftMin(untilIso, nowMs); return m ? "Entsperrt, noch " + m + (m === 1 ? " Minute" : " Minuten") + "." : ""; }
+  return "Veröffentlicht und gesperrt. Zum Ändern entsperren (" + LOCK_MINUTES + " Minuten).";
+}
+// Meldung der Datenbank in kinderfreundliche Worte für Eltern und Betreiber
+function contentErrorText(err){
+  const c = err && err.code, m = (err && err.message) || "";
+  if (c === "VH003") return "Das ist veröffentlicht und gesperrt. Der Betreiber entsperrt es zuerst.";
+  if (c === "VH004") return "Das Wort hat Lernstand. Archiviere es zuerst.";
+  if (c === "VH005") return m;
+  return m;
+}
+// Hinweis, wie viele Lernende Lernstand auf Wörtern haben (aus content_impact)
+function impactText(im, what){
+  const p = (im && im.persons) || 0, f = (im && im.families) || 0;
+  if (!p) return "";
+  return p + (p === 1 ? " Person hat" : " Personen haben") + " Lernstand auf " + what + (f > 1 ? " (" + f + " Familien)" : "") + ".";
+}
