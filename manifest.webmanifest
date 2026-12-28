@@ -1,7 +1,7 @@
 {
-  "name": "Wordopus",
-  "short_name": "Wordopus",
-  "description": "Sprachen lernen, wie du sie brauchst: Vokabeln üben mit Karteikasten, für Englisch und andere Sprachen.",
+  "name": "Vokabelheft",
+  "short_name": "Vokabeln",
+  "description": "Vokabeln üben mit Karteikasten, für Englisch und andere Sprachen.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

@@ -537,13 +537,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 #view-result .btn.ghost{background:transparent;color:var(--muted)}
 .card .speak{align-self:center}
 
-/* Wordopus: Figur (Platzhalter, später Scenario-Grafik: img/wordopus-figur.svg ersetzen) und Wortmarke */
+/* Figur (Platzhalter, später Scenario-Grafik: img/figur.svg ersetzen) */
 .mark{width:44px;height:44px;flex:none}
 .headBrand{display:flex;align-items:center;gap:12px;min-width:0}
 .loginFigure{display:block;width:104px;height:104px;margin:0 auto}
 .heroCard{position:relative}
 .heroFigure{position:absolute;right:18px;top:16px;width:64px;height:64px}
 .resultFigure{width:104px;height:104px}
-.wm{font-family:var(--display);font-weight:500;letter-spacing:-.02em}
-.wm b{font-weight:800;color:var(--cover)}
 .note a,.sheet p a{color:var(--ink)}

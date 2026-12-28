@@ -1324,11 +1324,11 @@ Auf Stefans Wunsch („luftiger, weniger funktional“), Richtung A der Entwürf
 - **0.98.0 Lernkarte und Ergebnis:** Karte ohne Linienpapier, zentriert, ohne äußere Kartenfläche (`.session`), Antworten als einzelne Karten, Rückmeldung und „Weiter“ breit; Ergebnis zentriert mit gestapelten Knöpfen.
 - Platz für Grafiken (Schritt 4) ist noch nicht eingebaut: sie kommen von Stefan (Scenario). Der Name bleibt aus den Texten heraus nur, wo er ohnehin schon steht.
 
-## Umbenennung auf Wordopus (0.99.0)
+## Violett und Figur-Platzhalter (0.99.0)
 
-Name „Wordopus“, Untertitel „Sprachen lernen, wie du sie brauchst“ (Stefan, 26.12.2026). Baut auf dem Design „Luft“ (PR 101 bis 103) auf. Keine Migration.
+Der Name bleibt „Vokabelheft“ (Stefan, 28.12.2026: ein neuer Name wird noch gesucht). Dieser Stand nimmt nur das Aussehen mit. Baut auf dem Design „Luft“ (PR 101 bis 103) auf. Keine Migration, keine Function.
 
-- **Sichtbar geändert:** `BRAND` in brand.js, Titel und Kopfzeilen aller Seiten, Startseite (Überschrift = Untertitel, der alte Satz steht als Einleitung), Anmeldung, Manifest und Symbole (`icon-180/192/512.png`, violett mit weißer Figur), Mail-Vorlagen und Betreffzeilen, Texte der Functions (`konten-aufraeumen`, `personen`, Stripe-Produktname in `bezahlen`), Impressum und Datenschutzerklärung (nur der Name, `PRIVACY_VERSION` unverändert), Dateiname des Datenexports (`wordopus-daten-…`).
 - **Farben:** Hauptfarbe Violett (`--cover` #5b4bd6, dunkel #6a5be8, Text weiß 6,1:1 bzw. 4,9:1), Text-Violett `--ink`, Koralle `--tab`. Das Farbthema „heft“ heißt jetzt „Violett“ (die Kennung bleibt). Freigeschaltete Themen sind unverändert.
-- **Figur:** `img/wordopus-figur.svg` ist ein Platzhalter und wird später durch die Scenario-Grafik (gleicher Dateiname) ersetzt. Sie steht in der Kopfzeile, auf der Anmeldung, der Karte „Heute dran“ und dem Ergebnis.
-- **Absichtlich geblieben:** `vokabelheft.local` (Kinder-Anmeldung), Speicher-Präfix `vh.`, Cache-Name `vokabelheft-db-v…` in sw.js, `app_settings.publisher_name` (Standard „Vokabelheft“ in der Datenbank, änderbar auf betreiber-sets.html), Webadresse und Absender der Mails, Kommentare im Code.
+- **Symbol:** neue App-Symbole `icon-180/192/512.png` (violett mit weißer Figur), `theme-color` und Manifest-Farben.
+- **Figur:** `img/figur.svg` ist ein Platzhalter und wird später durch die Scenario-Grafik ersetzt (gleicher Dateiname). Sie steht in der Kopfzeile, auf der Anmeldung, der Karte „Heute dran“ und dem Ergebnis.
+- Name, Untertitel, Mails und Functions sind unverändert.

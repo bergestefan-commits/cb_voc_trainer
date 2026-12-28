@@ -170,6 +170,6 @@ function applyLook(){
   if (meta) { try { meta.content = getComputedStyle(document.documentElement).getPropertyValue("--cover").trim() || "#5b4bd6"; } catch (e) {} }
   if (!user) return;
   const av = l.avatar ? unlockById("avatar", l.avatar) : null, ti = l.title ? unlockById("title", l.title) : null;
-  $("hello").textContent = (av ? av.icon + " " : "") + (user.display_name ? "Hallo " + user.display_name + "!" : "Wordopus");
-  $("subline").textContent = ti ? ti.name : "Sprachen lernen, wie du sie brauchst";
+  $("hello").textContent = (av ? av.icon + " " : "") + (user.display_name ? "Hallo " + user.display_name + "!" : "Vokabelheft");
+  $("subline").textContent = ti ? ti.name : "Vokabeln üben, Wort für Wort";
 }
