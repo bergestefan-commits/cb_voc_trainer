@@ -623,3 +623,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .chNum{font-weight:700;font-size:.9rem}
 .storyText{font-size:1.15rem;line-height:1.7;margin:10px 0}
 .pathMissing{margin:6px 0}.pathMissing ul{margin:6px 0;padding-left:18px;max-height:220px;overflow:auto}
+/* F146a: Antwortverlauf je Person */
+.logBlock{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.logBlock label.check{display:inline-flex;gap:6px;align-items:center}
+.logConsent{margin:12px 0}

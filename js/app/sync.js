@@ -122,11 +122,46 @@ async function refreshFromServer(){
     // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
     if (await pathAutoAdvance()) return refreshFromServer();
     await refreshRewards();
+    await refreshLogOn();
     return true;
   } catch (e) { return false; }
 }
 
 /* ---------- saving progress (with offline queue) ---------- */
+// F146a: Antwortverlauf. Zeilen warten hier, bis sie hochgeladen sind; sie zählen nicht als „wartet auf Internet“ (Verlust wäre verschmerzbar).
+let answerLog = [], logOn = false, logFlushing = false;
+function saveAnswerLog(){ if (user) LS.set("u." + user.id + ".anslog", answerLog); }
+function newLogId(){
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+  const h = n => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return h(8) + "-" + h(4) + "-4" + h(3) + "-a" + h(3) + "-" + h(12);
+}
+// Darf dieses Gerät mitschreiben? Die Datenbank sagt es (Schalter der Eltern und bestätigte Datenschutz-Version); ohne Antwort gilt der letzte Stand.
+async function refreshLogOn(){
+  if (!user) return;
+  try {
+    const r = await sb.rpc("my_answer_log");
+    if (r.error) { if (["42883", "PGRST202"].includes(r.error.code)) logOn = false; else return; }
+    else logOn = r.data === true;
+    LS.set("u." + user.id + ".logon", logOn);
+    if (!logOn) { answerLog = []; saveAnswerLog(); }
+  } catch (e) {}
+}
+async function pushAnswerLog(){
+  if (!user || logFlushing || !answerLog.length) return;
+  if (!logOn) { answerLog = []; saveAnswerLog(); return; }
+  logFlushing = true;
+  const uid = user.id;
+  try {
+    while (answerLog.length && user && user.id === uid) {
+      const batch = answerLog.slice(0, ANSWER_LOG_BATCH);
+      const { error } = await sb.from("answer_log").upsert(batch.map(r => ({ ...r, user_id: uid })), { onConflict: "id", ignoreDuplicates: true });
+      if (error) { if (["42P01", "PGRST205"].includes(error.code)) { answerLog = []; saveAnswerLog(); } break; }   // Tabelle fehlt (Migration noch nicht gelaufen): nichts sammeln
+      const sent = new Set(batch.map(r => r.id));
+      answerLog = answerLog.filter(r => !sent.has(r.id)); saveAnswerLog();
+    }
+  } catch (e) {} finally { logFlushing = false; }
+}
 let flushing = false, flushTimer = null;
 function saveLocal(){
   if (!user) return;
@@ -193,7 +228,7 @@ let flushAgain = false;
 async function flush(){
   if (!user) return;
   if (flushing) { flushAgain = true; return; }   // läuft schon ein Speichern, danach noch einmal (sonst bliebe Neues ungespeichert und der Pfadwechsel aus)
-  pushLook();
+  pushLook(); pushAnswerLog();
   if (!pendingCount()) { updateSync(); pathAdvanceSoon(); return; }
   flushing = true;
   const uid = user.id;

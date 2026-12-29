@@ -31,7 +31,15 @@ function paintPersonGroups(){
 // Quelle ist profiles (Eltern lesen die Personen des eigenen Kontos).
 async function loadKids(){
   const body = $("kidsList");
-  const { data: people, error } = await sb.from("profiles").select("id,username,display_name,role").eq("account_id", me.account_id).order("display_name");
+  // F146a: Schalter für den Antwortverlauf; fehlt die Migration (Fehler 42703), entfällt der Block
+  let logCols = true, res = await sb.from("profiles").select("id,username,display_name,role,log_answers").eq("account_id", me.account_id).order("display_name");
+  if (res.error && res.error.code === "42703") { logCols = false; res = await sb.from("profiles").select("id,username,display_name,role").eq("account_id", me.account_id).order("display_name"); }
+  const { data: people, error } = res;
+  let logConfirmed = false;
+  if (logCols && !error) {
+    try { const r = await sb.from("profiles").select("consent_version").eq("id", me.id).maybeSingle(); logConfirmed = !!(r.data && r.data.consent_version && r.data.consent_version >= ANSWER_LOG_FROM); } catch (e) {}
+    paintLogConsent(logConfirmed);
+  } else paintLogConsent(true);
   if (error) { body.innerHTML = '<p class="muted">Konnte nicht geladen werden: ' + esc(error.message) + "</p>"; return; }
   let rows = [];
   try { rows = await loadAllProgress(); } catch (e) { alertMsg("Lernstand konnte nicht geladen werden: " + (e.message || e)); }
@@ -90,7 +98,7 @@ async function loadKids(){
   // F103: offene Einstiegsvorschläge aus dem Einstufungstest; fehlt die Migration, entfällt der Block
   const places = new Map();
   if (hasPaths) { try { const r = await sb.from("placements").select("id,profile_id,path_id,base_template,suggested_template,result,created_at").eq("status", "open"); if (!r.error) for (const x of r.data) places.set(x.profile_id, x); } catch (e) {} }
-  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths, places, series };
+  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths, places, series, logCols, logConfirmed };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
@@ -445,6 +453,47 @@ function pathBlock(k, isAdult, ctx){
   body.append(msg);
   return det;
 }
+// F146a: Antwortverlauf. Erst wenn ein Elternteil die Datenschutz-Version bestätigt hat, wird mitgeschrieben (prüft die Datenbank);
+// danach je Person ein Schalter und ein Knopf zum Löschen. Gespeichert werden nur Kennzahlen, kein getippter Text (datenschutz.html).
+function paintLogConsent(confirmed){
+  const el = $("logConsent"); if (!el) return;
+  el.innerHTML = "";
+  if (confirmed) return;
+  const box = document.createElement("div"); box.className = "card logConsent";
+  box.innerHTML = '<h3>Neu: Antwortverlauf</h3><p class="note">Damit die App lernen kann, was deinem Kind (und dir) wirklich hilft, kann sie für jede Antwort Zahlen speichern: Wort, Übungsart, richtig oder falsch, Abstand zur letzten Übung und Antwortzeit. <b>Getippter Text wird nicht gespeichert.</b> Nur du und die Person selbst sehen das, die Einträge werden nach 12 Monaten gelöscht. Du kannst es für jede Person ausschalten. Mehr in der <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a> (Version ' + esc(PRIVACY_VERSION) + '). Ohne deine Bestätigung wird nichts gespeichert.</p>';
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "Gelesen und einverstanden";
+  b.onclick = async () => {
+    b.disabled = true;
+    const { error } = await sb.rpc("confirm_privacy", { p_version: PRIVACY_VERSION });
+    if (error) { b.disabled = false; alertMsg("Das hat nicht geklappt. Bitte versuch es noch einmal."); return; }
+    alertMsg("Danke, der Antwortverlauf ist jetzt möglich."); loadKids();
+  };
+  box.append(b); el.append(box);
+}
+function logBlock(k, p, ctx){
+  const d = document.createElement("div"); d.className = "logBlock";
+  const on = p.log_answers !== false;
+  const lab = document.createElement("label"); lab.className = "check";
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = on;
+  lab.append(cb, document.createTextNode(" Antwortverlauf speichern"));
+  const note = document.createElement("span"); note.className = "note";
+  note.textContent = ctx.logConfirmed ? " Nur Kennzahlen, kein getippter Text." : " Wird erst gespeichert, wenn du oben die Datenschutzerklärung bestätigt hast.";
+  const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.textContent = "Gespeicherten Verlauf löschen";
+  let armed = false;
+  cb.onchange = async () => {
+    const { error } = await sb.rpc("set_log_answers", { p_person: k.user_id, p_on: cb.checked });
+    if (error) { cb.checked = !cb.checked; alertMsg("Das hat nicht geklappt."); } else { p.log_answers = cb.checked; alertMsg(cb.checked ? "Der Antwortverlauf wird gespeichert." : "Der Antwortverlauf ist aus. Schon Gespeichertes kannst du löschen."); }
+  };
+  del.onclick = async () => {
+    if (!armed) { armed = true; del.textContent = "Wirklich löschen?"; setTimeout(() => { armed = false; del.textContent = "Gespeicherten Verlauf löschen"; }, 4000); return; }
+    armed = false; del.disabled = true;
+    const { data, error } = await sb.rpc("delete_answer_log", { p_person: k.user_id });
+    del.disabled = false; del.textContent = "Gespeicherten Verlauf löschen";
+    alertMsg(error ? "Das Löschen hat nicht geklappt." : (data || 0) + " Einträge gelöscht.");
+  };
+  d.append(lab, note, document.createTextNode(" "), del);
+  return d;
+}
 function personCard(p, ctx){
   const k = { user_id: p.id, display_name: p.display_name, username: p.username, role: p.role, last_practice: ctx.lastSeen.get(p.id) || null };
   const isAdult = isParentRole(k.role);
@@ -490,6 +539,7 @@ function personCard(p, ctx){
   card.append(meta, stageBlock(counts));
   if (!isAdult) card.append(insightBlock(k.user_id, ctx, x, counted));
   if (ctx.hasPaths) card.append(pathBlock(k, isAdult, ctx));
+  if (ctx.logCols) card.append(logBlock(k, p, ctx));
 
   // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag" (aufklappbar)
   const det = document.createElement("details"); det.className = "personSets"; det.id = "sets-" + k.user_id;

@@ -184,13 +184,15 @@ Deno.serve(withCors(async (req) => {
       const personen: Record<string, unknown>[] = [];
       for (const p of leute ?? []) {
         if (p.role === "parent" && p.id !== me.id) { personen.push({ rolle: "parent", anzeigename: p.display_name, hinweis: "Weitere erwachsene Person im Konto. Ihre Daten gehören ihr und sind hier nicht enthalten." }); continue; }
-        const [fortschritt, tage, setTage, abzeichen, zuweisung, gruppen] = await Promise.all([
+        const [fortschritt, tage, setTage, abzeichen, zuweisung, gruppen, verlauf] = await Promise.all([
           alle("progress", "user_id", [p.id], ["word_id", "direction"]),
           alle("practice_days", "profile_id", [p.id], ["datum"]),
           alle("deck_days", "profile_id", [p.id], ["datum", "deck_id"]),
           alle("badges", "profile_id", [p.id], ["badge_key"]),
           alle("deck_access", "user_id", [p.id], ["deck_id"]),
           alle("rank_group_members", "profile_id", [p.id], ["group_id"]),
+          // F146a: Antwortverlauf; fehlt die Tabelle (Migration noch nicht gelaufen), ist die Liste leer
+          alle("answer_log", "user_id", [p.id], ["answered_at", "id"]).catch(() => [] as Record<string, unknown>[]),
         ]);
         const gids = gruppen.map((g) => String(g.group_id));
         const gr = gids.length ? await alle("rank_groups", "id", gids, ["id"]) : [];
@@ -202,7 +204,7 @@ Deno.serve(withCors(async (req) => {
           einwilligung_am: p.consent_at ?? null, einwilligung_version: p.consent_version ?? null,
           sets_zugewiesen: zuweisung.map((z) => z.deck_id),
           lernstand: drop(fortschritt, "user_id"), uebungstage: drop(tage, "profile_id"), punkte_je_set_und_tag: drop(setTage, "profile_id"),
-          abzeichen: drop(abzeichen, "profile_id"),
+          abzeichen: drop(abzeichen, "profile_id"), antwortverlauf: drop(verlauf, "user_id"),
           ranglisten: gr.map((g) => ({ name: g.name, set: g.deck_id ?? null, mitglied_seit: gruppen.find((m) => m.group_id === g.id)?.added_at ?? null })),
         });
       }

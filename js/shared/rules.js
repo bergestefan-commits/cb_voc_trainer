@@ -854,6 +854,43 @@ function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
 const PRIVACY_VERSION = "2026-12-29";
 function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
+// F146a: Antwortverlauf (Tabelle answer_log). Eine Zeile je gewerteter Antwort, nur Kennzahlen: kein getippter Text.
+// Läuft nur, wenn die Eltern die Datenschutz-Version ab ANSWER_LOG_FROM bestätigt haben und der Schalter der Person an ist (beides prüft die Datenbank, my_answer_log()).
+const ANSWER_LOG_FROM = "2026-12-29";   // gleiche Zahl wie answer_log_allowed() in SQL (Test vergleicht)
+const ANSWER_LOG_LOCAL_MAX = 1000;      // höchstens so viele Zeilen warten im Gerät (die ältesten fallen weg)
+const ANSWER_LOG_BATCH = 200;           // Zeilen je Upload
+const ANSWER_LOG_MS_MAX = 600;          // Antwortzeit in Zehntelsekunden, bei 60 s gekappt
+const ANSWER_LOG_KINDS = ["due", "new", "free", "hard", "dictate", "puzzle", "check", "ahead", "tempo"];   // Übungsarten, die protokolliert werden (nicht: Duell, Sprungtest, Einstufung, Paare finden)
+const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle"];
+// Grobe Fehlerart ohne Text: 0 richtig, 1 „weiß nicht“ oder leer, 2 Tippfehler (fast richtig), 3 falsch, 4 richtiges Wort, nur Akzent/Schreibweise (fast richtig)
+function answerErr(res, o){
+  o = o || {};
+  if (res === "ok") return 0;
+  if (o.skipped || o.empty) return 1;
+  if (res === "near") return o.accent ? 4 : 2;
+  return 3;
+}
+// Baut eine Zeile für answer_log (ohne user_id, das setzt das Speichern) oder null, wenn diese Antwort nicht protokolliert wird.
+// o: { id, wordId, dir, kind, res, err, givenId, before: {box,last_seen,checks}|null, afterBox, rep, ms, sess, pos, now: Date }
+function answerLogRow(o){
+  if (!o || !o.wordId || !ANSWER_LOG_KINDS.includes(o.kind) || !ANSWER_LOG_DIRS.includes(o.dir) || !["ok", "near", "no"].includes(o.res)) return null;
+  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall";
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
+  const boxBefore = progressDir ? (b ? b.box : 0) : null;
+  const gap = progressDir && b && b.last_seen ? clamp(dayNum(now) - dayNum(b.last_seen), 0, 3700) : null;
+  const late = progressDir && b && b.last_seen && b.box >= 1 && b.box <= LEARNED ? clamp(dayNum(now) - dueDayOf(b), -3700, 3700) : null;
+  return {
+    id: o.id, word_id: String(o.wordId).slice(0, 120), dir: o.dir, kind: o.kind, res: o.res,
+    err: [0, 1, 2, 3, 4].includes(o.err) ? o.err : answerErr(o.res),
+    given_id: o.givenId && o.givenId !== o.wordId ? String(o.givenId).slice(0, 120) : null,
+    box_before: boxBefore, box_after: progressDir ? (o.afterBox == null ? boxBefore : o.afterBox) : null,
+    gap_days: gap, late_days: late, rep: clamp(o.rep || 0, 0, 2),
+    ms: o.ms == null ? null : clamp(o.ms / 100, 0, ANSWER_LOG_MS_MAX),
+    sess: o.sess | 0, pos: clamp(o.pos || 0, 0, 1000), tz: clamp(-now.getTimezoneOffset(), -840, 840), answered_at: now.toISOString()
+  };
+}
+// Wartende Zeilen begrenzen: die ältesten fallen weg.
+function answerLogTrim(list){ return list.length > ANSWER_LOG_LOCAL_MAX ? list.slice(list.length - ANSWER_LOG_LOCAL_MAX) : list; }
 // F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
 function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }
 // F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".

@@ -51,6 +51,20 @@ function judge(input, en, english = isEnglish()){
   return "no";
 }
 
+// F146a: Hilfen für den Antwortverlauf. Kein DOM, der getippte Text wird nur verglichen, nie gespeichert.
+// Ist „fast richtig“ nur ein fehlender oder falscher Akzent (Schreibweise), nicht ein Tippfehler?
+function nearIsAccent(input, en, english = isEnglish()){
+  const a = norm(input, english); if (!a) return false;
+  const fa = foldAccents(a);
+  return [en, ...answerParts(en)].map(x => norm(x, english)).some(x => foldAccents(x) === fa);
+}
+// Entspricht die Eingabe genau einem anderen Wort der Sammlung (eine der Lösungen)? Dann dessen Id, sonst null (auch bei mehreren Treffern).
+function confusedWith(input, w, list, english = isEnglish()){
+  const a = norm(input, english); if (!a) return null;
+  const hits = list.filter(v => v.id !== w.id && !isCloze(v) && [v.en, ...answerParts(v.en)].map(x => norm(x, english)).includes(a));
+  return hits.length === 1 ? hits[0].id : null;
+}
+
 // F56: Zeigt bei „fast richtig“, welche Buchstaben abweichen. Vergleicht die Eingabe zeichenweise
 // (Groß-/Kleinschreibung egal) mit der ähnlichsten Lösung. Ergebnis: { typed, solution }, je eine Liste
 // von Stücken { t: Text, bad: Bool }; bad = falscher oder überzähliger Buchstabe (typed) bzw. fehlender oder

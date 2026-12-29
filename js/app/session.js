@@ -33,7 +33,7 @@ function pickRound(kind, dir, path){
 function start(kind, dir, path){
   resultAgain = null;
   const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
   if (kind === "tempo") startTempoClock();
 }
@@ -89,7 +89,7 @@ function renderCard(){
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true; $("matchArea").hidden = true;
   $("answer2").hidden = true; $("answer2").value = "";
-  S.answered = false; S.puzzle = null; S.match = null; $("prompt").closest(".card").hidden = false;
+  S.answered = false; S.t0 = Date.now(); S.picked = null; S.logInfo = null; S.puzzle = null; S.match = null; $("prompt").closest(".card").hidden = false;
   $("speakSlow").hidden = true; $("noListen").hidden = true;
   // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
   tapPrompt(c.dir === "recognize" && !isCloze(w) ? w.en : null);
@@ -182,7 +182,7 @@ function renderCard(){
       const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
       b.dataset.right = v.id === w.id ? "1" : "";
       b.textContent = v.de;
-      b.onclick = () => { if (S.answered) return; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
+      b.onclick = () => { if (S.answered) return; S.picked = v.id; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
       box.append(b);
     });
     $("mcSkip").disabled = false;
@@ -354,6 +354,7 @@ function grade(res, puz, skipped){
     comboAfter(fb);
     $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
     showExample(c, true);
+    S.logInfo = { err: answerErr(res, { skipped: !!sk }), given: null };
     record(c, res);
     return;
   }
@@ -375,6 +376,7 @@ function grade(res, puz, skipped){
   comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);
+  S.logInfo = answerInfo(c, res, skipped);
   record(c, res);
 }
 $("next").onclick = nextCard;
@@ -391,7 +393,33 @@ document.addEventListener("keydown", e => {
     if (b) { e.preventDefault(); b.click(); }
   }
 });
+// F146a: Fehlerart und verwechseltes Wort für den Antwortverlauf. Der getippte Text wird nur verglichen, nicht gespeichert.
+function answerInfo(c, res, skipped){
+  const typedDir = c.dir === "recall" || c.dir === "dictate", typed = typedDir ? String($("answer").value || "").trim() : "";
+  const plain = !isVerb(c.w) && !isCloze(c.w);
+  const accent = res === "near" && typedDir && plain && nearIsAccent(typed, c.w.en);
+  let given = null;
+  if (c.dir === "recognize") given = res === "ok" ? null : S.picked || null;
+  else if (res !== "ok" && typed && plain) given = confusedWith(typed, c.w, words());
+  return { err: answerErr(res, { skipped, empty: typedDir && !typed, accent }), given };
+}
+// F146a: record() merkt sich den Stand vor der Antwort und schreibt danach eine Zeile in den Antwortverlauf (Lernstand-Logik steht unverändert in recordCore).
 function record(c, res){
+  const p = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null;
+  const before = p ? { box: p.box, last_seen: p.last_seen, checks: p.checks || 0 } : null;
+  recordCore(c, res);
+  try { logAnswer(c, res, before); } catch (e) {}
+}
+function logAnswer(c, res, before){
+  if (!user || !logOn || !S || c.dir === "match") return;
+  const after = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null, info = S.logInfo || {};
+  S.logInfo = null;
+  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: S.kind, res, err: info.err, givenId: info.given, before,
+    afterBox: after ? after.box : null, rep: c.rep || 0, ms: S.t0 ? Date.now() - S.t0 : null, sess: S.sess, pos: S.i, now: new Date() });
+  if (!r) return;
+  answerLog.push(r); answerLog = answerLogTrim(answerLog); saveAnswerLog(); scheduleFlush();
+}
+function recordCore(c, res){
   const { w, dir, rep } = c;
   if (dir === "match") { S.results.push({ w, dir, res }); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F52: Übung, keine Stufen, keine Punkte, keine Wiederholung
   // Übungsrunden (schwierige Wörter, Diktat, Puzzle) verändern weder Stufe noch Datum
