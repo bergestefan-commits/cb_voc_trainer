@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -647,6 +647,23 @@ test("F52: Ergebnis je Wort und Wirkung auf die Ersatzrunde", () => {
   assert.equal(R.isPractice("match"), true);
   assert.equal(R.aheadOffered({ pool: 5, matchOk: true }), false);
   assert.equal(R.aheadOffered({ pool: 5 }), true);
+});
+
+test("F96: Tempo-Runde nimmt nur sichere Wörter, ab genug Wörtern, nie dasselbe Wort direkt hintereinander", () => {
+  const ws = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, box: i < 10 ? 5 : 2 }));
+  const box = w => w.box;
+  assert.equal(R.tempoCardsOf(ws.slice(0, 9), box, Math.random).length, 0);   // nur 9 sichere Wörter
+  const cards = R.tempoCardsOf(ws, box, Math.random);
+  assert.equal(cards.length, R.TEMPO_CARDS);
+  assert.ok(cards.every(c => c.dir === "recognize" && c.rep === 0 && c.w.box >= R.TEMPO_FROM));
+  for (let i = 1; i < cards.length; i++) assert.notEqual(cards[i].w.id, cards[i - 1].w.id);
+  assert.equal(R.isPractice("tempo"), true);
+});
+test("F96: Rekord erst ab der zweiten Runde, erster Wert zählt nicht als Rekord", () => {
+  same(R.tempoBest(0, 12), { best: 12, record: false, first: true });
+  same(R.tempoBest(12, 15), { best: 15, record: true, first: false });
+  same(R.tempoBest(15, 9), { best: 15, record: false, first: false });
+  same(R.tempoBest(undefined, 0), { best: 0, record: false, first: false });
 });
 
 /* ---------- Ranglisten-Gruppen (F30) ---------- */

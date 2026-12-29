@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "match", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -97,6 +97,21 @@ function hardCardsOf(entries, off){
 // keine Termine, keine Punkte (kein Punkte-Sammeln), sie zählt nur für Weg (c) wie die anderen Übungsrunden.
 const AHEAD_ROUND = 10;
 // entries: {w, unit, rgBox, rcBox, rgDay, rcDay, rcOpen} (Tage = dueDayOf). Schreiben, sobald freigeschaltet, sonst Erkennen.
+// F96: Karten einer Tempo-Runde: Erkennen-Karten der sicheren Wörter, gemischt; kommt das Wort zu oft vor, ist der Pool klein –
+// dann wiederholt sich die Reihenfolge, nie dasselbe Wort zweimal hintereinander. Zu wenige Wörter geben keine Runde.
+function tempoCardsOf(pool, recBox, rnd){
+  const ws = pool.filter(w => recBox(w) >= TEMPO_FROM);
+  if (ws.length < TEMPO_MIN_WORDS) return [];
+  const out = []; let last = null;
+  while (out.length < TEMPO_CARDS) {
+    const a = ws.map(w => ({ w, k: rnd() })).sort((x, y) => x.k - y.k).map(x => x.w);
+    if (a[0] === last && a.length > 1) a.push(a.shift());
+    for (const w of a) { if (out.length >= TEMPO_CARDS) break; out.push({ w, dir: "recognize", rep: 0 }); last = w; }
+  }
+  return out;
+}
+// Bestwert merken: old = bisher bester Wert (0 = noch keiner), ok = richtige Antworten dieser Runde.
+function tempoBest(old, ok){ const o = Math.max(0, Number(old) || 0); return { best: Math.max(o, ok), record: ok > o && o > 0, first: o === 0 && ok > 0 }; }
 // F52: Karten einer „Paare finden“-Runde. Eine Karte = ein Brett { w (erstes Wort), words: [Wörter], dir: "match", rep: 0 }.
 // Gewichteter Zufall wie beim Puzzle (niedrige Schreib-Stufe öfter). In einem Brett steht kein Wort doppelt und keine
 // zwei Wörter mit gleicher Bedeutung (keyOf(w) = Schlüssel der Bedeutung, sonst wären zwei Zuordnungen richtig).
@@ -131,7 +146,7 @@ function aheadCardsOf(entries, off, today){
   return out.sort((a, b) => a.day - b.day).slice(0, AHEAD_ROUND).map(c => ({ w: c.w, dir: c.dir }));
 }
 // Wird die Ersatzrunde angeboten? Nur, wenn nichts anderes zum Halten der Flamme bleibt.
-function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && !o.matchOk && o.pool > 0; }
+function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && !o.matchOk && !o.tempoOk && o.pool > 0; }
 
 /* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
 const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
@@ -184,6 +199,10 @@ const PUZZLE_ROUND = 6;
 const MATCH_PAIRS = 4;            // F52 Paare finden: Paare pro Brett (Tasten 1–4 links, 5–8 rechts)
 const MATCH_BOARDS = 3;           // Bretter pro Runde
 const MATCH_MIN_WORDS = 8;        // so viele eingeführte Wörter braucht der Start
+const TEMPO_SECONDS = 60;         // F96 Tempo-Runde: Dauer
+const TEMPO_FROM = 4;             // nur Wörter, die du beim Erkennen schon sicher kannst (Stufe ≥ 4): es geht ums Flüssigwerden, nicht ums Lernen
+const TEMPO_MIN_WORDS = 10;       // so viele solche Wörter braucht der Start
+const TEMPO_CARDS = 40;           // mehr Karten, als man in der Zeit schafft
 const PUZZLE_MIN_SENTENCES = 5;   // so viele passende Sätze braucht der Start
 const PUZZLE_MIN_TOKENS = 3, PUZZLE_MAX_TOKENS = 9;
 const PUZZLE_POINTS_DAY = 6;

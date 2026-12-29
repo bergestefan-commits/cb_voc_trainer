@@ -60,7 +60,7 @@ function renderRewards(){
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
-  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle, bei „Paare finden“, bei deinen schwierigen Wörtern oder bei „Wörter vorziehen“, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle, bei „Paare finden“, in der Tempo-Runde, bei deinen schwierigen Wörtern oder bei „Wörter vorziehen“, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
   if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
@@ -189,6 +189,10 @@ function helpHtml(inOverlay){
     sec("ahead", "⏩", "Wörter vorziehen",
       "<p>Ist heute nichts fällig und kannst du weder schwierige Wörter noch Hör-Diktat oder Satz-Puzzle üben, erscheint „Wörter vorziehen“. Du übst Wörter, die bald wieder dran wären.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen und Termine ändern sich nicht und es gibt keine Punkte. Hast du " + FREE_MIN_WORDS + " Wörter geübt, ist die Tagesaufgabe geschafft. Mehr als ein Mal am Tag bringt das nichts extra.</p>"),
+    sec("tempo", "⏱️", "Tempo-Runde",
+      "<p>Du hast " + TEMPO_SECONDS + " Sekunden Zeit und erkennst so viele Wörter wie möglich. Es kommen nur Wörter dran, die du schon sicher kannst: Ziel ist, sie schneller und ohne Nachdenken zu wissen.</p>" +
+      "<p>Nach deiner Antwort geht es sofort weiter, eine falsche Antwort zeigt kurz die richtige. Dein Rekord pro Set wird auf diesem Gerät gemerkt.</p>" +
+      "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("match", "🔗", "Paare finden",
       "<p>Links stehen Wörter auf " + (typeof curDeck === "function" && curDeck() ? curDeck().lang_name : "der Fremdsprache") + ", rechts die deutschen Bedeutungen. Tippe erst ein Wort und dann die Bedeutung dazu. Mit den Tasten 1 bis " + MATCH_PAIRS + " (links) und " + (MATCH_PAIRS + 1) + " bis " + (MATCH_PAIRS * 2) + " (rechts) geht es auch.</p>" +
       "<p>Eine Runde hat " + MATCH_BOARDS + " Bretter mit je " + MATCH_PAIRS + " Paaren, mit Wörtern, die du schon kennst. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
@@ -217,7 +221,7 @@ function helpHtml(inOverlay){
       "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
       "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
       "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
-      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“, im „Satz-Puzzle“, bei „Paare finden“ oder bei „Wörter vorziehen“.</li></ul>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“, im „Satz-Puzzle“, bei „Paare finden“, in der „Tempo-Runde“ oder bei „Wörter vorziehen“.</li></ul>" +
       "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
     sec("joker", JOKER_ICON, "Schilde (Joker)",
       "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
@@ -355,6 +359,11 @@ function renderHome(){
   const matchOk = !none && matchBoardsOf(freePool(), v => boxOf(v, "recall"), () => .5, w => senses(w.de)).length > 0 && free >= MATCH_MIN_WORDS;
   $("matchFree").hidden = !matchOk;
   $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";
+  // Tempo-Runde (F96): nur mit Wörtern, die schon sicher sitzen
+  const tempoOk = !none && tempoCardsOf(freePool(), v => boxOf(v, "recognize"), () => .5).length > 0;
+  $("tempoFree").hidden = !tempoOk;
+  const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
+  $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
@@ -365,7 +374,7 @@ function renderHome(){
   const left = newLeft(), fresh = newPool().length;
   // Ersatzrunde für die Flamme: nur, wenn sonst nichts fällig, nichts Neues da und weder Schwierige Wörter noch Diktat noch Puzzle gehen
   const ahead = aheadCards().length;
-  const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, matchOk, pool: ahead });
+  const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, matchOk, tempoOk, pool: ahead });
   $("aheadFree").hidden = !offer;
   $("aheadNote").textContent = "Heute ist nichts fällig. Übe Wörter, die bald dran wären (" + Math.min(ahead, AHEAD_ROUND) + " pro Runde): keine Punkte, aber die Flamme bleibt.";
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")

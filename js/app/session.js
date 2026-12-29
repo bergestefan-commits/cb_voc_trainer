@@ -21,6 +21,7 @@ function pickRound(kind, dir, path){
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
   if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "tempo") return tempoCardsOf(freePool(), v => boxOf(v, "recognize"), Math.random);   // F96
   if (kind === "match") return matchBoardsOf(freePool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
@@ -31,6 +32,23 @@ function start(kind, dir, path){
   const round = pickRound(kind, dir, path); if (!round.length) return;
   S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
+  if (kind === "tempo") startTempoClock();
+}
+// F96 Tempo-Runde: Uhr läuft ab der ersten Karte, bei Ablauf endet die Runde (schon beantwortete Karten zählen).
+function stopTempoClock(){ if (tempoTimer) { clearInterval(tempoTimer); tempoTimer = null; } }
+let tempoTimer = null;
+function startTempoClock(){
+  stopTempoClock();
+  const end = Date.now() + TEMPO_SECONDS * 1000, mine = S;
+  S.tempoEnd = end;
+  const tick = () => {
+    if (S !== mine || !S || S.kind !== "tempo") return stopTempoClock();
+    const left = Math.max(0, end - Date.now());
+    $("bar").style.width = (left / (TEMPO_SECONDS * 1000) * 100) + "%";
+    $("counter").textContent = "Tempo · noch " + Math.ceil(left / 1000) + " s · " + S.results.filter(r => r.res === "ok").length + " richtig";
+    if (!left) { stopTempoClock(); finish(); }
+  };
+  tempoTimer = setInterval(tick, 200); tick();
 }
 // Die Wahl oben (Gemischt / Schreiben / Erkennen) merkt sich nur die Variante, gestartet wird mit „Los geht’s“.
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -44,20 +62,23 @@ $("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
 $("startMatch").onclick = () => start("match");
+$("startTempo").onclick = () => start("tempo");
 // F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
 $("noListen").onclick = () => {
   if (!S || S.kind !== "dictate") return;
   setListenPause(true); S = null; flush(); show("practice"); renderHome();
 };
-$("quit").onclick = () => { S = null; flush(); show("practice"); };
+$("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
-  $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
-  $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
+    $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
+    $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  }
   paintCombo();
   // A3: Wenn die Wiederholung der falschen Karten beginnt, kurz sagen, was jetzt kommt
   const rm = $("roundMsg"); rm.hidden = !(c.rep && !S.repeatNoted); if (c.rep && !S.repeatNoted) { rm.textContent = REPEAT_NOTE; S.repeatNoted = true; }
@@ -256,7 +277,15 @@ $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
 $("skip").onclick = () => { if (!S.answered) grade("no", null, true); };
 $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no", null, true); };
-function grade(res, puz, skipped){   // skipped (F66): „Weiß ich nicht“ bekommt eine eigene, freundliche Meldung; Wertung bleibt „falsch“
+// F96: in der Tempo-Runde gibt es keine Pause: kurze Rückmeldung an den Knöpfen, dann geht es von selbst weiter.
+function tempoGrade(res){
+  const c = S.round[S.i], mine = S;
+  S.answered = true; S.combo = res === "ok" ? S.combo + 1 : 0;
+  record(c, res);
+  setTimeout(() => { if (S === mine && S.kind === "tempo" && S.answered) nextCard(); }, res === "ok" ? 250 : 1000);
+}
+function grade(res, puz, skipped){
+  if (S.kind === "tempo") return tempoGrade(res);   // skipped (F66): „Weiß ich nicht“ bekommt eine eigene, freundliche Meldung; Wertung bleibt „falsch“
   const c = S.round[S.i], w = c.w;
   S.answered = true;
   S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
@@ -310,7 +339,7 @@ function record(c, res){
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
   // (auch bei den schwierigen Wörtern).
-  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement") S.round.push({ w, dir, rep: rep + 1 });
+  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "tempo") S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
@@ -351,14 +380,22 @@ function record(c, res){
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
+  stopTempoClock();
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
-  $("resultTitle").textContent = ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";
+  let tempoLine = "";
+  if (S.kind === "tempo" && user) {   // F96: Bestwert pro Set merken
+    const key = "u." + user.id + ".tempobest." + deckId, t = tempoBest(LS.get(key, 0), ok);
+    LS.set(key, t.best);
+    tempoLine = t.record ? "Neuer Rekord: " + ok + " richtig!" : t.first ? "Das ist dein erster Wert: " + ok + " richtig." : "Dein Rekord: " + t.best + " richtig.";
+  }
+  $("resultTitle").textContent = S.kind === "tempo" ? ok + " richtig in " + TEMPO_SECONDS + " Sekunden. " + tempoLine : ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
+     S.kind === "tempo" ? "<br>Die Tempo-Runde ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist." :
      S.kind === "match" ? "<br>Paare finden ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist." :
      S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
