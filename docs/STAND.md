@@ -1364,3 +1364,9 @@ Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade oh
 ## Startseite: nur ein Symbol neben der Begrüßung (0.101.3)
 
 Neben „Hallo Mia!“ standen der Oktopus (Kopfzeile) und das selbst gewählte Symbol der Person. Der Oktopus ist aus der Kopfzeile entfernt; dort steht nur noch das eigene Symbol. Der Oktopus bleibt auf der Anmeldeseite, in der Karte „Heute dran“ und auf dem Ergebnis.
+
+## Menüleiste der Lern-App mit Symbolen und Verwaltung (0.101.4)
+
+- Die Leiste „Üben, Wörter, Ich“ hat jetzt schlichte Symbole mit dem Wort darunter (`index.html`, `#nav` in `style.css`).
+- **Verwaltung** ist ein vierter Punkt der Leiste (Symbol Regler, `#tab-admin`), sichtbar nur für Eltern und Einzelkonten (`isParentRole` in `show()`, views.js). Kinder sehen weiter drei Punkte.
+- Unter „Ich“ gibt es den Knopf „Zur Verwaltung“ nicht mehr. „Passwort ändern“ ist ein unauffälliger Link (`#kontoLink`, weiter nur für Eltern und Einzelkonten). Der Knopf „Zur Verwaltung“ auf der leeren Startseite (F75) bleibt.
