@@ -12,7 +12,7 @@ function renderDeckSelects(){
   fill("importDeck", decks.filter(isEditable));
 }
 function decksLoaded(){ renderDeckSelects(); renderFilter(); renderVocab(); }
-function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; renderFilter(); renderVocab(); }
+function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -167,7 +167,7 @@ function renderVocab(){
   const f = $("unitFilter").value, deck = $("deckFilter").value;
   const inDeck = vocab.filter(v => v.deck === deck);
   const q = ($("vocabSearch").value || "").trim().toLowerCase();
-  const matches = inDeck.filter(v => (!f || String(v.unit) === f) && (!q || [v.en, v.de, v.hint, v.example, v.example_de].some(x => (x || "").toLowerCase().includes(q))));
+  const matches = inDeck.filter(v => (!f || String(v.unit) === f) && (!q || [v.en, v.de, v.hint, v.example, v.example_de, formsText(v)].some(x => (x || "").toLowerCase().includes(q))));
   // F69b: höchstens VOCAB_PAGE Wörter pro Seite (die Karten am Handy werden sonst sehr lang)
   const pages = Math.max(1, Math.ceil(matches.length / VOCAB_PAGE));
   vocabPage = Math.min(vocabPage, pages - 1);
@@ -183,13 +183,24 @@ function renderVocab(){
   const body = $("vocabBody"); body.innerHTML = "";
   for (const w of list) {
     const tr = document.createElement("tr");
-    for (const field of hasExampleDe ? ["unit","en","de","hint","example","example_de"] : hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]) {
+    for (const field of (hasExampleDe ? ["unit","en","de","hint","example","example_de"] : hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]).concat(hasForms ? ["forms"] : [])) {
       const td = document.createElement("td"); const inp = document.createElement("input");
-      inp.value = w[field] || ""; inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field);
+      inp.value = field === "forms" ? formsText(w) : (w[field] || ""); inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field === "forms" ? "Verb-Formen" : field);
       if (field === "unit") inp.setAttribute("list", "unitList");
       if (!canEdit) { inp.disabled = true; td.append(inp); tr.append(td); continue; }   // geteilte Sets: nur lesen
-      if (field === "hint" || field === "example" || field === "example_de") inp.placeholder = "–";
+      if (field === "hint" || field === "example" || field === "example_de" || field === "forms") inp.placeholder = "–";
       if (field === "example" || field === "example_de") inp.maxLength = EXAMPLE_MAX;
+      if (field === "forms") {   // F06: „went – gone“; leer macht aus dem Verb wieder ein normales Wort
+        inp.onchange = async () => {
+          const f = parseForms(inp.value);
+          if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
+          const upd = { past: f ? f.past : null, participle: f ? f.participle : null };
+          const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
+          if (error) { inp.value = formsText(w); flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
+          else { Object.assign(w, upd); inp.value = formsText(w); flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); }
+        };
+        td.append(inp); tr.append(td); continue;
+      }
       inp.onchange = async () => {
         // Nur Hinweis und Beispielsatz dürfen leer sein (werden dann entfernt).
         const v = inp.value.trim() || (field === "hint" || field === "example" || field === "example_de" ? null : ""); if (v === "") { inp.value = w[field]; return; }
@@ -232,6 +243,8 @@ function newId(unit, en, taken, deck){
 }
 $("addForm").onsubmit = async e => {
   e.preventDefault();
+  const forms = hasForms ? parseForms($("addForms").value) : null;
+  if (forms === undefined) { alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); return; }
   const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null, exampleDe = $("addExampleDe").value.trim() || null;
   const deck = $("deckFilter").value;
   if (!deck) { alertMsg("Leg zuerst auf der Seite „Sets“ ein Vokabelset an."); return; }
@@ -240,9 +253,10 @@ $("addForm").onsubmit = async e => {
   const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
   if (hasExample) row.example = example;
   if (hasExampleDe) row.example_de = example && exampleDe ? exampleDe : null;
+  if (hasForms) { row.past = forms ? forms.past : null; row.participle = forms ? forms.participle : null; }
   const { error } = await sb.from("vocab").insert(row);
   if (error) { alertMsg("Konnte nicht hinzufügen: " + contentErrorText(error)); return; }
-  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addExampleDe").value = ""; $("addEn").focus();
+  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addExampleDe").value = ""; $("addForms").value = ""; $("addEn").focus();
   alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab();
 };
 function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
@@ -362,6 +376,7 @@ function parseImport(){
     // Übersetzung (F91a): fehlt das Feld, bleibt die vorhandene nur, solange der Satz derselbe ist; "" löscht sie.
     const newExampleDe = hasExampleDe ? importText(w.example_de, undefined, EXAMPLE_MAX) : null;
     const key = u + "|" + en.toLowerCase();
+    if (hasForms && importForms(w, null) === undefined) throw new Error("Für „" + en + "“ gehören past und participle zusammen (beide ausfüllen oder beide weglassen).");
     if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
     seen.add(key);
     const existing = (w.id && byId.get(w.id)) || byKey.get(key);
@@ -372,8 +387,10 @@ function parseImport(){
         : w.example_de !== undefined && w.example_de !== null ? newExampleDe
         : (existing.example || null) === example ? (existing.example_de || null) : null;
       const same = existing.en === en && existing.de === de && String(existing.unit) === u && (existing.hint || null) === hint &&
-        (!hasExample || (existing.example || null) === example) && (!hasExampleDe || (existing.example_de || null) === exampleDe);
+        (!hasExample || (existing.example || null) === example) && (!hasExampleDe || (existing.example_de || null) === exampleDe) &&
+        (!hasForms || formsText(existing) === formsText(importForms(w, existing) || {}));
       const row = { id: existing.id, deck, unit: u, en, de, hint, sort: existing.sort };
+      if (hasForms) { const f = importForms(w, existing); row.past = f ? f.past : null; row.participle = f ? f.participle : null; }
       if (hasExample) row.example = example;
       if (hasExampleDe) row.example_de = exampleDe;
       out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row });
@@ -384,6 +401,7 @@ function parseImport(){
     if (hasArchive) row.archived_at = null;   // F133: ein Import holt ein archiviertes Wort mit gleicher Id zurück
     if (hasExample) row.example = newExample;
     if (hasExampleDe) row.example_de = newExample ? newExampleDe || null : null;
+    if (hasForms) { const f = importForms(w, null); row.past = f ? f.past : null; row.participle = f ? f.participle : null; }
     out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
   }
   return out;
@@ -398,7 +416,7 @@ function renderPreview(){
         (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) + (p.old.example_de ? " – " + esc(p.old.example_de) : "") : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
     tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) + (isNewUnit(p.row) ? ' <span class="note">(neue Unit)</span>' : "") +
-      "</td><td>" + esc(p.row.en) + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
+      "</td><td>" + esc(p.row.en) + (p.row.past ? ' <span class="note">· ' + esc(formsText(p.row)) + "</span>" : "") + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
       cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");

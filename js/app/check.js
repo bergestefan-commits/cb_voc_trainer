@@ -133,3 +133,47 @@ function pickDistractors(w, lists, n, english){
   }
   return pick;
 }
+
+/* ---------- F06: unregelmäßige Verben ---------- */
+// Ein Verb ist ein Wort mit past (Simple Past) und participle (Past Participle); en ist die Grundform.
+// Beide Formen dürfen Alternativen mit " / " haben (got / gotten), geprüft wird wie bei judge().
+const isVerb = w => !!(w && String(w.past || "").trim() && String(w.participle || "").trim());
+const verbPair = w => String(w.past).trim() + " – " + String(w.participle).trim();
+// Aus der Grundform die „regelmäßige“ Form bilden, die Kinder gern fälschlich nehmen (go → goed, try → tried).
+function verbRegular(en){
+  const base = answerParts(en)[0] || String(en || ""), b = base.replace(/\([^)]*\)/g, " ").replace(/^to\s+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!b) return "";
+  const parts = b.split(" "), last = parts.pop();
+  const ed = /e$/.test(last) ? last + "d" : /[^aeiou]y$/.test(last) ? last.slice(0, -1) + "ied" : last + "ed";
+  return parts.concat(ed).join(" ");
+}
+// Beide Formen getippt: richtig nur, wenn beide stimmen; „fast richtig“, wenn nichts falsch und mindestens eine Form fast stimmt.
+function verbJudge(pastIn, partIn, w, english = isEnglish()){
+  const a = judge(pastIn, w.past, english), b = judge(partIn, w.participle, english);
+  if (a === "no" || b === "no") return "no";
+  return a === "ok" && b === "ok" ? "ok" : "near";
+}
+// Antworten für die Erkennen-Karte (Paare „went – gone“): die richtige plus bis zu n-1 falsche, gemischt per rnd.
+// Falsch sind: regelmäßig gebildet, vertauscht, nur eine Form falsch, Formen eines anderen Verbs. Nie dasselbe wie die richtige.
+function verbChoices(w, others, n, rnd = Math.random){
+  const right = verbPair(w), reg = verbRegular(w.en), p = answerParts(w.past)[0] || w.past, pp = answerParts(w.participle)[0] || w.participle;
+  const bad = [];
+  const add = s => { if (s && s !== right && !bad.includes(s) && !(isVerbPairEqual(s, w))) bad.push(s); };
+  if (reg) add(reg + " – " + reg);
+  add(pp + " – " + p);
+  if (reg) { add(p + " – " + reg); add(reg + " – " + pp); }
+  const pool = others.filter(v => v.id !== w.id && isVerb(v));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const fixed = bad.slice(0, 2), spare = bad.slice(2);
+  const extra = pool.map(v => verbPair(v)).concat(pool.map(v => p + " – " + (answerParts(v.participle)[0] || v.participle)));
+  const take = [];
+  for (const s of fixed.concat(extra, spare)) { if (take.length >= n - 1) break; if (s !== right && !take.includes(s)) take.push(s); }
+  const all = [right, ...take];
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return { right, list: all };
+}
+// Falsche Auswahl, die zufällig gleich der richtigen Lösung ist (Alternativen): nicht anbieten.
+function isVerbPairEqual(s, w){
+  const [a, b] = s.split(" – ");
+  return verbJudge(a, b, w, true) === "ok";
+}

@@ -475,6 +475,7 @@ function renderList(){
     for (const w of unitWords){
       const li = document.createElement("li");
       li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
+        (isVerb(w) ? ' <span class="note">· ' + esc(verbPair(w)) + "</span>" : "") +   // F06: Formen unregelmäßiger Verben
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";

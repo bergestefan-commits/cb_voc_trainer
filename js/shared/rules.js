@@ -632,6 +632,27 @@ function importText(raw, old, max){
   return max && t.length > max ? t.slice(0, max) : t;
 }
 
+// F06: Formen unregelmäßiger Verben (vocab.past / vocab.participle). Eingabe in der Verwaltung als „went – gone“
+// (Trennung durch „ – “, „ - “ oder „|“; Alternativen mit „ / “ bleiben in einer Form: „got – got / gotten“).
+const FORMS_MAX = 60;
+function parseForms(text){   // null = leer (keine Formen), undefined = nicht lesbar, sonst { past, participle }
+  const t = String(text || "").trim(); if (!t) return null;
+  const parts = t.split(/\s+[–—-]\s+|\s*\|\s*/).map(x => x.trim()).filter(Boolean);
+  if (parts.length !== 2 || parts.some(x => x.length > FORMS_MAX)) return undefined;
+  return { past: parts[0], participle: parts[1] };
+}
+const formsText = w => w && w.past && w.participle ? w.past + " – " + w.participle : "";
+// Import: fehlen past und participle ganz, bleiben die alten Formen; beide leer löscht sie; nur eine Form ist ein Fehler (undefined).
+function importForms(w, old){
+  const keep = old && old.past && old.participle ? { past: old.past, participle: old.participle } : null;
+  const has = k => w[k] !== undefined && w[k] !== null;
+  if (!has("past") && !has("participle")) return keep;
+  const p = String(w.past == null ? "" : w.past).trim(), q = String(w.participle == null ? "" : w.participle).trim();
+  if (!p && !q) return null;
+  if (!p || !q || p.length > FORMS_MAX || q.length > FORMS_MAX) return undefined;
+  return { past: p, participle: q };
+}
+
 // F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
 // gespeichertes Profil nicht neu vom Server geladen wurde.
 function isParentRole(role){ return role === "parent" || role === "admin"; }

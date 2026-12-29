@@ -85,6 +85,7 @@ function renderCard(){
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("example").hidden = true; $("exampleSpeak").hidden = true;
   $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true; $("matchArea").hidden = true;
+  $("answer2").hidden = true; $("answer2").value = "";
   S.answered = false; S.puzzle = null; S.match = null; $("prompt").closest(".card").hidden = false;
   $("speakSlow").hidden = true; $("noListen").hidden = true;
   // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
@@ -117,6 +118,15 @@ function renderCard(){
     $("answer").placeholder = "Was hörst du? …";
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => { $("answer").focus(); speak(w.en); }, 30);
+  } else if (c.dir === "recall" && isVerb(w)) {
+    // F06 Abrufen: Grundform und Deutsch sehen, Simple Past und Past Participle tippen
+    $("cardLabel").textContent = "Wie heißen Simple Past und Past Participle?";
+    $("prompt").textContent = w.en + " (" + w.de + ")";
+    $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
+    $("answer").placeholder = "Simple Past …"; $("answer2").placeholder = "Past Participle …"; $("answer2").hidden = false;
+    $("writeForm").hidden = false;
+    $("answer").value = ""; $("answer").disabled = false; $("answer2").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => $("answer").focus(), 30);
   } else if (c.dir === "recall") {
     // Abrufen: Deutsch sehen, Fremdwort tippen
     $("cardLabel").textContent = "Was heißt das auf " + curDeck().lang_name + "?";
@@ -129,11 +139,21 @@ function renderCard(){
     setTimeout(() => $("answer").focus(), 30);
   } else {
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
-    $("cardLabel").textContent = "Was heißt das auf Deutsch?";
-    $("prompt").textContent = w.en;
+    const verb = isVerb(w);   // F06: bei Verben stattdessen die richtigen Formen (Simple Past – Past Participle) auswählen
+    $("cardLabel").textContent = verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
+    $("prompt").textContent = verb ? w.en + " (" + w.de + ")" : w.en;
     $("speak").textContent = "▶ Anhören"; $("speak").hidden = !canSpeak;
     const box = $("choices"); box.innerHTML = "";
-    choicesFor(w).forEach((v, i) => {
+    if (verb) {
+      const vc = verbChoices(w, words(), MC_OPTIONS, Math.random);
+      vc.list.forEach((t, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+        b.dataset.right = t === vc.right ? "1" : "";
+        b.textContent = t;
+        b.onclick = () => { if (S.answered) return; markChoices(b); grade(t === vc.right ? "ok" : "no"); };
+        box.append(b);
+      });
+    } else choicesFor(w).forEach((v, i) => {
       const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
       b.dataset.right = v.id === w.id ? "1" : "";
       b.textContent = v.de;
@@ -274,7 +294,15 @@ function markChoices(chosen){
 $("speak").onclick = () => speak(S.round[S.i].w.en);
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
 $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
-$("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
+$("writeForm").onsubmit = e => {
+  e.preventDefault(); if (S.answered || !$("answer").value.trim()) return;
+  const c = S.round[S.i];
+  if (c.dir === "recall" && isVerb(c.w)) {   // F06: beide Formen nötig
+    if (!$("answer2").value.trim()) { $("answer2").focus(); return; }
+    grade(verbJudge($("answer").value, $("answer2").value, c.w)); return;
+  }
+  grade(judge($("answer").value, c.w.en));
+};
 $("skip").onclick = () => { if (!S.answered) grade("no", null, true); };
 $("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no", null, true); };
 // F96: in der Tempo-Runde gibt es keine Pause: kurze Rückmeldung an den Knöpfen, dann geht es von selbst weiter.
@@ -303,14 +331,16 @@ function grade(res, puz, skipped){
     record(c, res);
     return;
   }
-  $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
+  $("answer").disabled = true; $("answer2").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (skipped ? "skip" : res);   // F66: „Weiß ich nicht“ neutral statt rot
-  const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
+  const verbCard = isVerb(w) && (c.dir === "recall" || c.dir === "recognize");   // F06: die Lösung sind die beiden Formen
+  const solution = verbCard ? verbPair(w) : c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
   const msg = praise(skipped ? "skip" : res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : skipped ? " So heißt es:" : " Richtig ist:");
-  const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
+  const dm = res === "near" && !verbCard ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
+  const nearTyped = res === "near" && verbCard && c.dir === "recall" ? '<span class="typed muted">Du hast geschrieben: <b>' + esc($("answer").value.trim() + " – " + $("answer2").value.trim()) + "</b></span>" : "";
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
-  fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +
+  fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : nearTyped) +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
     (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
   comboAfter(fb);

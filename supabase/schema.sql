@@ -55,6 +55,13 @@ alter table public.vocab add constraint vocab_example_len check (example is null
 alter table public.vocab add column if not exists example_de text;
 alter table public.vocab drop constraint if exists vocab_example_de_len;
 alter table public.vocab add constraint vocab_example_de_len check (example_de is null or char_length(example_de) <= 200);
+-- F06: Unregelmäßige Verben (migration-verben.sql): Verb = Wort mit past und participle
+alter table public.vocab add column if not exists past text;
+alter table public.vocab add column if not exists participle text;
+alter table public.vocab drop constraint if exists vocab_forms_ok;
+alter table public.vocab add constraint vocab_forms_ok check (
+  (past is null) = (participle is null)
+  and (past is null or (char_length(btrim(past)) between 1 and 60 and char_length(btrim(participle)) between 1 and 60)));
 
 -- Lernstand: eine Zeile pro Kind, Wort und Richtung.
 -- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).
@@ -3219,7 +3226,7 @@ begin
         if not found or to_jsonb(v) is distinct from e.new then raise exception '%', conflict using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);
         update public.vocab set deck = rv.deck, unit = rv.unit, en = rv.en, de = rv.de, hint = rv.hint, example = rv.example,
-          example_de = rv.example_de, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
+          example_de = rv.example_de, past = rv.past, participle = rv.participle, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
       else
         if found then raise exception 'Das Wort gibt es schon wieder.' using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);

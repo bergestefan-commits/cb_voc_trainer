@@ -9,7 +9,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/app/synonyms.js", "js/app/check.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors, judge, answerParts, foreignAlts, diffMark })`, ctx);
+const C = vm.runInContext(`({ SYNONYMS, meanings, senses, pickDistractors, judge, answerParts, foreignAlts, diffMark, isVerb, verbPair, verbRegular, verbJudge, verbChoices })`, ctx);
 
 const overlap = (a, b) => { const s = new Set(C.senses(a)); return C.senses(b).some(m => s.has(m)); };
 const W = (id, en, de) => ({ id, en, de });
@@ -167,4 +167,49 @@ test("F16: fehlender oder falscher Akzent zählt als fast richtig", () => {
   assert.equal(C.judge("ècole", "école", false), "near");  // falscher Akzent
   assert.equal(C.judge("universita", "università", false), "near");
   assert.equal(C.judge("casa", "café", false), "no");
+});
+
+/* ---------- F06: unregelmäßige Verben ---------- */
+const V = (id, en, past, participle) => ({ id, en, de: "x", past, participle });
+const GO = V("go", "go", "went", "gone"), GET = V("get", "get", "got", "got / gotten");
+test("isVerb: nur mit beiden Formen", () => {
+  assert.equal(C.isVerb(GO), true);
+  assert.equal(C.isVerb({ id: "a", en: "dog", de: "Hund" }), false);
+  assert.equal(C.isVerb({ id: "a", en: "go", past: "went", participle: " " }), false);
+});
+test("verbRegular bildet die falsche regelmäßige Form", () => {
+  assert.equal(C.verbRegular("go"), "goed");
+  assert.equal(C.verbRegular("(to) like"), "liked");
+  assert.equal(C.verbRegular("try"), "tried");
+  assert.equal(C.verbRegular("play"), "played");
+  assert.equal(C.verbRegular("get up"), "get uped");
+});
+test("verbJudge: beide Formen müssen stimmen, Alternativen zählen", () => {
+  assert.equal(C.verbJudge("went", "gone", GO, true), "ok");
+  assert.equal(C.verbJudge("Went", " gone ", GO, true), "ok");
+  assert.equal(C.verbJudge("went", "went", GO, true), "no");
+  assert.equal(C.verbJudge("", "gone", GO, true), "no");
+  assert.equal(C.verbJudge("got", "gotten", GET, true), "ok");
+  assert.equal(C.verbJudge("got", "got", GET, true), "ok");
+  assert.equal(C.verbJudge("wennt", "gone", GO, true), "near");   // ein Tippfehler in einer Form: fast richtig
+  assert.equal(C.verbJudge("wennt", "gonne", GO, true), "near");
+  assert.equal(C.verbJudge("wennt", "xyz", GO, true), "no");      // eine Form ganz falsch: falsch
+});
+test("verbChoices: richtige Antwort dabei, keine Dopplung, nie eine zweite richtige", () => {
+  const others = [GO, GET, V("see", "see", "saw", "seen"), V("take", "take", "took", "taken")];
+  for (let k = 0; k < 20; k++) {
+    const r = C.verbChoices(GO, others, 4, Math.random);
+    assert.equal(r.right, "went – gone");
+    assert.equal(r.list.length, 4);
+    assert.equal(new Set(r.list).size, 4);
+    assert.ok(r.list.includes(r.right));
+    const ok = r.list.filter(s => { const [a, b] = s.split(" – "); return C.verbJudge(a, b, GO, true) === "ok"; });
+    assert.equal(ok.length, 1);
+  }
+});
+test("verbChoices: ohne andere Verben reichen die selbst gebildeten falschen Antworten", () => {
+  const r = C.verbChoices(GO, [], 4, () => 0.3);
+  assert.ok(r.list.length >= 3);
+  assert.ok(r.list.includes("goed – goed"));
+  assert.ok(r.list.includes("gone – went"));
 });

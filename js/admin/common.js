@@ -125,12 +125,18 @@ function deckStats(deckId, box){
 }
 let hasExample = true;   // F57: false, solange migration-beispielsatz.sql fehlt
 let hasExampleDe = true; // F91a: false, solange migration-satz-uebersetzung.sql fehlt
+let hasForms = true;     // F06: false, solange migration-verben.sql fehlt (past/participle)
 let hasArchive = true;   // F133: false, solange migration-inhalte-schutz.sql fehlt
 let vocabArchived = [];  // F133: archivierte Wörter (nur die Bearbeitenden sehen sie, Lernstand bleibt)
 async function loadVocab(){
   let data;
   const tryLoad = async extra => {
     // F57: ohne migration-beispielsatz.sql gibt es die Spalte example noch nicht (42703): dann ohne sie laden
+    try { const d = await loadAll("vocab", "id,deck,unit,en,de,hint,example,example_de,past,participle,sort" + extra, ["sort", "id"]); hasExample = true; hasExampleDe = true; hasForms = true; return d; }
+    catch (error0) {
+      if (error0.code !== "42703") throw error0;
+      hasForms = false;
+    }
     try { const d = await loadAll("vocab", "id,deck,unit,en,de,hint,example,example_de,sort" + extra, ["sort", "id"]); hasExample = true; hasExampleDe = true; return d; }
     catch (error) {
       if (error.code !== "42703") throw error;
