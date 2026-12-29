@@ -292,3 +292,25 @@ test("pathWordSits: erkannt und geschrieben, ohne Schreiben nur erkannt", () => 
   assert.equal(R.pathStage({ ...base, gateOk: true }), "dictate");   // früher geschaffte Unit bleibt geschafft
   assert.equal(R.pathStage({ ...base, ok: 9, gateOk: false }), "words");
 });
+
+// F143: fehlende Wörter
+test("pathMissing: Zähler, Reihenfolge, Texte", () => {
+  const R = vm.runInContext(`({ pathMissing, pathDayText, pathSitText, dayNum })`, ctx);
+  const t = R.dayNum("2026-12-29T12:00:00");
+  const iso = n => new Date(n * 86400000).toISOString();
+  const row = (box, ago) => ({ box, last_seen: iso(t - ago), checks: 0 });
+  const words = [
+    { label: "a", rec: row(2, 1), recall: row(2, 0) },   // sitzt
+    { label: "b", rec: row(2, 1), recall: row(1, 0) },   // schreiben, Box 1 -> morgen
+    { label: "c", rec: row(1, 0), recall: null },         // erkennen, morgen
+    { label: "d", rec: null, recall: null },              // neu
+    { label: "e", rec: row(3, 1), recall: null }          // schreiben, heute
+  ];
+  const m = R.pathMissing(words, true, t);
+  assert.equal(m.sit, 1); assert.equal(m.total, 5); assert.equal(m.need, 3);   // 80 % von 5 = 4
+  assert.equal(m.missing.map(x => x.label).join(""), "ebcd");
+  assert.equal(m.missing[0].need, "write"); assert.equal(m.missing[3].need, "new");
+  assert.equal(R.pathMissing(words, false, t).sit, 3);   // ohne Schreiben zählen b und e mit
+  assert.equal(R.pathDayText(t, t), "heute"); assert.equal(R.pathDayText(t + 1, t), "morgen"); assert.equal(R.pathDayText(t + 3, t), "in 3 Tagen");
+  assert.equal(R.pathSitText({ sit: 13, total: 20, need: 3 }, { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" }), "13 von 20 Wörtern sitzen, noch 3 bis zum Hör-Diktat");
+});

@@ -622,3 +622,4 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .chRow .bBar i{display:block;height:100%;background:#f2b01e;border-radius:4px}
 .chNum{font-weight:700;font-size:.9rem}
 .storyText{font-size:1.15rem;line-height:1.7;margin:10px 0}
+.pathMissing{margin:6px 0}.pathMissing ul{margin:6px 0;padding-left:18px;max-height:220px;overflow:auto}

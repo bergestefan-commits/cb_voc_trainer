@@ -274,6 +274,7 @@ function renderPath(){
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
       : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + (c.hidden ? "Set nicht freigeschaltet" : PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage]) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
     // F102: Grammatik-Schritt: kurze Erklärung der Eltern bzw. des Betreibers, dazu der Hinweis, dass hier Formen geübt werden
+    if (!i.blocked && !c.hidden && c.stage === "words" && c.total) h += pathMissingHtml(c, i.focus.schreiben > 0);
     if (!i.blocked && pathIsGrammar(c)) h += '<div class="pathExplain"><b>Grammatik</b>' + (c.erklaerung ? "<p>" + esc(c.erklaerung).replace(/\n/g, "<br>") + "</p>" : "") + "</div>";
     if (!pathFocusIsNormal(i.focus)) h += '<p class="note">Schwerpunkte: ' + esc(pathFocusText(i.focus)) + "</p>";
     if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
@@ -331,6 +332,18 @@ function renderPath(){
   if (nn && !nn.shown) { LS.set("u." + user.id + ".pathnext", { ...nn, shown: true }); setTimeout(() => celebrate(starsHtml(3), "Pfad geschafft!", "Weiter mit „" + nn.to + "“"), 300); }
 }
 
+// F143: Wie viele Wörter der aktuellen Unit sitzen, wie viele fehlen, und welche (aufklappbar, mit Tag der nächsten Wiederholung)
+function pathMissingHtml(c, writeOn){
+  const today = dayNum(Date.now()), m = pathMissing(c.ws.map(w => ({ label: w.en, rec: row(w, "recognize"), recall: row(w, "recall") })), writeOn, today);
+  const next = c.dictNeeded ? { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" } : c.puzzleNeeded ? { bis: "zum Satz-Puzzle", mit: "dem Satz-Puzzle" } : { bis: "zur nächsten Unit", mit: "der nächsten Unit" };
+  let h = '<p class="note" id="pathSit">' + esc(pathSitText(m, next)) + ".</p>";
+  if (m.missing.length) {
+    h += '<details class="pathMissing"><summary>Welche fehlen noch? (' + m.missing.length + ")</summary><ul>" +
+      m.missing.map(x => "<li><b>" + esc(x.label) + "</b> · " + PATH_NEED_TEXT[x.need] + (x.day != null ? ", wieder dran " + pathDayText(x.day, today) : "") + "</li>").join("") + "</ul>" +
+      '<p class="note">„Sitzt“ heißt: ' + (writeOn ? "du erkennst das Wort und hast es einmal richtig geschrieben." : "du erkennst das Wort sicher wieder.") + "</p></details>";
+  }
+  return h;
+}
 // F123: „zu schwer“ aus den ersten Antworten: die App meldet es den Eltern (nur ein Vorschlag), höchstens einmal am Tag und Pfad versucht,
 // und nie während eine Meldung wartet oder die Ruhezeit läuft (das prüft auch die Datenbank).
 async function pathReportAuto(i){

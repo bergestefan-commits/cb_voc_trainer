@@ -1565,6 +1565,35 @@ function pathStage(s){
   if (s.puzzleNeeded && s.puzzleRounds >= 2 && !s.puzzleDone2) return "puzzle2";
   return "done";
 }
+// F143: Welche Wörter einer Unit sitzen noch nicht? words = [{ label, rec, recall }] (rec/recall = Zeile der Richtung oder null),
+// today = dayNum von heute. Liefert { total, sit, need (so viele müssen noch sitzen, damit die Unit weiterführt), missing: [{ label, need, day }] }
+// need je Wort: "new" (noch nicht eingeführt), "recognize" (noch nicht sicher erkannt) oder "write" (noch nicht richtig geschrieben);
+// day = Tag der nächsten Wiederholung (dayNum), null bei "new". Reihenfolge: zuerst die, die als Erstes dran sind.
+function pathMissing(words, writeOn, today){
+  const list = words || [], out = [];
+  let sit = 0;
+  for (const w of list) {
+    const rb = w.rec ? w.rec.box : 0, cb = w.recall ? w.recall.box : 0;
+    if (pathWordSits(rb, cb, writeOn)) { sit++; continue; }
+    if (rb < 1) out.push({ label: w.label, need: "new", day: null });
+    else if (rb < PATH_UNLOCK_BOX) out.push({ label: w.label, need: "recognize", day: Math.max(today, dueDayOf(w.rec)) });
+    else out.push({ label: w.label, need: "write", day: w.recall && w.recall.box >= 1 ? Math.max(today, dueDayOf(w.recall)) : today });
+  }
+  out.sort((a, b) => (a.day == null) - (b.day == null) || (a.day || 0) - (b.day || 0) || String(a.label).localeCompare(String(b.label)));
+  return { total: list.length, sit, need: Math.max(0, Math.ceil(PATH_UNLOCK * list.length - 1e-9) - sit), missing: out };
+}
+function pathDayText(day, today){
+  if (day == null) return "noch nicht dran";
+  const d = day - today;
+  return d <= 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen";
+}
+const PATH_NEED_TEXT = { new: "noch nicht gelernt", recognize: "noch erkennen", write: "noch schreiben" };
+// "13 von 20 Wörtern sitzen, noch 3 bis zum Hör-Diktat"
+// next = { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" }
+function pathSitText(m, next){
+  const base = m.sit + " von " + m.total + (m.total === 1 ? " Wort sitzt" : " Wörtern sitzen");
+  return m.need > 0 ? base + ", noch " + m.need + " bis " + next.bis : base + ". Weiter geht es mit " + next.mit;
+}
 const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
 const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
 function pathProgress(stats){
