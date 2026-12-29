@@ -1546,6 +1546,10 @@ const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || PATH_S
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
 const PATH_UNLOCK_BOX = 2;
+// F144: Ein Wort „sitzt“ im Pfad, wenn es erkannt (Erkennen >= PATH_UNLOCK_BOX) UND einmal richtig geschrieben wurde (Schreiben >= PATH_WRITE_BOX).
+// Ist Schreiben im Pfad aus (writeOn false), reicht das Erkennen.
+const PATH_WRITE_BOX = 2;
+const pathWordSits = (recBox, recallBox, writeOn) => recBox >= PATH_UNLOCK_BOX && (!writeOn || recallBox >= PATH_WRITE_BOX);
 const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
 // F87c: Jede Unit hat drei Teile in fester Reihenfolge: Wörter (ab PATH_UNLOCK), Hör-Diktat, Satz-Puzzle. Ein Teil entfällt (gilt als
 // erledigt), wenn er nicht möglich ist: dictNeeded/puzzleNeeded false (keine Sprachausgabe, zu wenige Wörter oder Sätze), damit keine Unit hängen bleibt.
@@ -1553,7 +1557,8 @@ const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
 // s: { total, ok, dictNeeded, dictDone, dictRounds, dictDone2, puzzleNeeded, puzzleDone, puzzleRounds, puzzleDone2 } -> "words" | "dictate" | "dictate2" | "puzzle" | "puzzle2" | "done"
 // (Runden: 1 = wie bisher, 2 = F106 "viel"; 0 = aus gibt der Aufrufer als dictNeeded/puzzleNeeded = false weiter)
 function pathStage(s){
-  if (pathRatio(s) < PATH_UNLOCK) return "words";
+  // gateOk (F144) setzt der Aufrufer, wenn die Wörter-Schwelle anders entschieden ist (Übergang: früher geschaffte Units bleiben geschafft)
+  if (!(s.gateOk != null ? s.gateOk : pathRatio(s) >= PATH_UNLOCK)) return "words";
   if (s.dictNeeded && !s.dictDone) return "dictate";
   if (s.dictNeeded && s.dictRounds >= 2 && !s.dictDone2) return "dictate2";    // F106: Hören "viel" = zweite Runde
   if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";

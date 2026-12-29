@@ -279,3 +279,16 @@ test("F107: Units eines Sets behalten die Reihenfolge des Sets, Sets stehen nach
   // a enthält "begruessung" (wichtigstes Thema der Reise) und steht deshalb vor b; innerhalb jedes Sets gilt die Set-Reihenfolge
   assert.equal(JSON.stringify(r.steps.map(s => s.deck + s.unit)), JSON.stringify(["a1", "a2", "a3", "b1", "b2"]));
 });
+
+// F144: Wort sitzt = erkannt und einmal richtig geschrieben
+test("pathWordSits: erkannt und geschrieben, ohne Schreiben nur erkannt", () => {
+  const R = vm.runInContext(`({ pathWordSits, pathStage })`, ctx);
+  assert.equal(R.pathWordSits(2, 1, true), false);
+  assert.equal(R.pathWordSits(2, 2, true), true);
+  assert.equal(R.pathWordSits(1, 2, true), false);
+  assert.equal(R.pathWordSits(2, 0, false), true);
+  assert.equal(R.pathWordSits(1, 0, false), false);
+  const base = { total: 10, ok: 5, dictNeeded: true };
+  assert.equal(R.pathStage({ ...base, gateOk: true }), "dictate");   // früher geschaffte Unit bleibt geschafft
+  assert.equal(R.pathStage({ ...base, ok: 9, gateOk: false }), "words");
+});

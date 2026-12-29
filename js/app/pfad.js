@@ -123,10 +123,13 @@ function pathInfo(){
   // F123: übersprungene Units (nach bestandenem Sprungtest, von den Eltern bestätigt) gelten als geschafft, ihre Wörter bleiben neu:
   // sie kommen nicht in Pfad-Runden (weder neu noch fällig), sind aber im freien Lernen und in der Wörterliste da
   const skippedKeys = new Set((p.skipped || []).map(x => x.deck + "|" + x.unit));
-  const stats = steps.map(s => {
+  const stats = steps.map((s, si) => {
     const ws = vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit);
     const seen = ws.filter(w => boxOf(w, "recognize") >= 1);
-    const st = { ...s, ws, total: ws.length, intro: seen.length, ok: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
+    // F144: erkannt UND einmal richtig geschrieben (ohne Schreiben im Pfad reicht das Erkennen); recog = nur erkannt (Anzeige)
+    const writeOn = focus.schreiben > 0;
+    const st = { ...s, ws, total: ws.length, intro: seen.length, ok: ws.filter(w => pathWordSits(boxOf(w, "recognize"), boxOf(w, "recall"), writeOn)).length,
+      recog: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
     // F87c: Diktat braucht Sprachausgabe und genug eingeführte Wörter, Puzzle genug eingeführte Sätze; sonst entfällt der Teil
     st.dictPool = seen.filter(w => !isCloze(w)); st.puzzlePool = seen.filter(puzzleOk);
     // F106: Hören/Lesen "aus" lässt den Teil weg, "viel" verlangt eine zweite Runde
@@ -140,6 +143,10 @@ function pathInfo(){
     // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
     st.hidden = !decks.some(d => d.id === s.deck);
     st.skipped = skippedKeys.has(s.deck + "|" + s.unit);
+    // Übergang F144: Eine Unit, die nach der alten Regel (80 % erkannt) schon weiterführte (Diktat/Puzzle gemacht oder eine spätere Unit begonnen), bleibt geschafft
+    const anyLater = steps.slice(si + 1).some(x => vocab.some(v => v.deck === x.deck && unitKey(v) === x.unit && boxOf(v, "recognize") >= 1));
+    const legacy = pathRatio({ ok: st.recog, total: st.total }) >= PATH_UNLOCK && (st.dictDone || st.puzzleDone || st.dictDone2 || st.puzzleDone2 || anyLater);
+    st.gateOk = pathRatio(st) >= PATH_UNLOCK || legacy;
     st.stage = st.skipped ? "done" : st.hidden ? "hidden" : pathStage(st);
     return st;
   });
