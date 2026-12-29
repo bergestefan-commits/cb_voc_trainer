@@ -321,6 +321,11 @@ test("F31: ids sind eindeutig pro Art und passen zum Datenbank-Format", () => {
 test("F31: jedes Level von 2 bis 10 schaltet etwas frei", () => {
   for (let l = 2; l <= 10; l++) assert.ok(U.newUnlocks(l - 1, l).length > 0, "Level " + l);
 });
+test("F68: jedes Level bis 30 schaltet etwas frei, die Kurve selbst bleibt unverändert", () => {
+  for (let l = 2; l <= 30; l++) assert.ok(U.newUnlocks(l - 1, l).length > 0, "Level " + l);
+  assert.equal(R.levelOf(0), 1); assert.equal(R.levelOf(250), 2); assert.equal(R.levelOf(2500), 5);   // niemand verliert ein Level
+  assert.equal(R.levelStart(11), 13750);
+});
 test("F31: Standardfarbe gibt es ab Level 1, auf Level 1 gibt es Avatare", () => {
   assert.equal(U.unlockById("theme", U.LOOK_DEFAULT.theme).level, 1);
   assert.ok(U.unlockedFor(1, "avatar").length >= 2);
@@ -333,9 +338,10 @@ test("F31: newUnlocks zählt nur die neuen Level, auch bei Sprüngen", () => {
 });
 test("F31: nextUnlock nennt die nächste Stufe mit etwas Neuem", () => {
   const n = U.nextUnlock(10);
-  assert.equal(n.level, 12);
-  same(n.items.map(u => u.id), ["krone"]);
-  assert.equal(U.nextUnlock(20), null);
+  assert.equal(n.level, 11);
+  same(n.items.map(u => u.id), ["pinguin"]);
+  assert.equal(U.nextUnlock(11).level, 12); same(U.nextUnlock(11).items.map(u => u.id), ["krone"]);
+  assert.equal(U.nextUnlock(30), null);
 });
 test("F31: lookOf lässt nur Freigeschaltetes zu, sonst Standard", () => {
   same(U.lookOf({ avatar: "panda", theme: "ozean", title: "woerterfan" }, 3), { avatar: "panda", theme: "ozean", title: "woerterfan" });

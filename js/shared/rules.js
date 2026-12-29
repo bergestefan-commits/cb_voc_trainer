@@ -417,7 +417,7 @@ const SET_BADGES = [
 // Mit jedem Level wird etwas freigeschaltet: Avatare (Emoji fürs Profil, auch in der Rangliste),
 // Farben (Farbthema der App) und Titel. Keine Bonuspunkte. Ausgesucht wird im Reiter „Ich“.
 // Gespeichert wird nur die id (profiles.avatar / theme / title, Format ^[a-z0-9_]{1,24}$).
-// Level 1 bis 10 bringen jeweils etwas Neues, danach gibt es nur noch besondere Stufen.
+// Jedes Level von 2 bis 30 bringt etwas Neues (F68; vorher gab es ab Level 10 nur noch Level 12, 15 und 20).
 const UNLOCKS = [
   { level: 1,  kind: "avatar", id: "fuchs",   icon: "🦊", name: "Fuchs" },
   { level: 1,  kind: "avatar", id: "katze",   icon: "🐱", name: "Katze" },
@@ -442,11 +442,31 @@ const UNLOCKS = [
   { level: 9,  kind: "avatar", id: "rakete",  icon: "🚀", name: "Rakete" },
   { level: 10, kind: "title",  id: "vokabelprofi", name: "Vokabelprofi" },
   { level: 10, kind: "theme",  id: "gold",    name: "Gold" },
+  { level: 11, kind: "avatar", id: "pinguin", icon: "🐧", name: "Pinguin" },
   { level: 12, kind: "avatar", id: "krone",   icon: "👑", name: "Krone" },
+  { level: 13, kind: "theme",  id: "wald",    name: "Wald" },
+  { level: 14, kind: "avatar", id: "regenbogen", icon: "🌈", name: "Regenbogen" },
   { level: 15, kind: "title",  id: "wortgenie", name: "Wortgenie" },
   { level: 15, kind: "avatar", id: "stern",   icon: "🌟", name: "Stern" },
+  { level: 16, kind: "avatar", id: "komet",   icon: "☄️", name: "Komet" },
+  { level: 17, kind: "title",  id: "sprachheld", name: "Sprachheld" },
+  { level: 18, kind: "theme",  id: "koralle", name: "Koralle" },
+  { level: 19, kind: "avatar", id: "zauberer", icon: "🧙", name: "Zauberer" },
   { level: 20, kind: "title",  id: "legende", name: "Vokabel-Legende" },
-  { level: 20, kind: "avatar", id: "pokal",   icon: "🏆", name: "Pokal" }
+  { level: 20, kind: "avatar", id: "pokal",   icon: "🏆", name: "Pokal" },
+  // F68: auch hinter Level 20 gibt es mit jedem Level etwas Neues, bis Level 30
+  { level: 21, kind: "avatar", id: "adler",   icon: "🦅", name: "Adler" },
+  { level: 22, kind: "title",  id: "wortmeister", name: "Wortmeister" },
+  { level: 23, kind: "avatar", id: "planet",  icon: "🪐", name: "Planet" },
+  { level: 24, kind: "theme",  id: "polar",   name: "Polar" },
+  { level: 25, kind: "title",  id: "champion", name: "Vokabel-Champion" },
+  { level: 25, kind: "avatar", id: "diamant", icon: "💎", name: "Diamant" },
+  { level: 26, kind: "avatar", id: "roboter", icon: "🤖", name: "Roboter" },
+  { level: 27, kind: "title",  id: "sprachzauberer", name: "Sprachzauberer" },
+  { level: 28, kind: "avatar", id: "vulkan",  icon: "🌋", name: "Vulkan" },
+  { level: 29, kind: "avatar", id: "kristallkugel", icon: "🔮", name: "Kristallkugel" },
+  { level: 30, kind: "title",  id: "grossmeister", name: "Großmeister" },
+  { level: 30, kind: "avatar", id: "weltkugel", icon: "🌍", name: "Weltkugel" }
 ];
 const LOOK_KINDS = ["avatar", "theme", "title"];
 // Ohne Auswahl: kein Avatar, Farbe „Heft“, kein Titel.

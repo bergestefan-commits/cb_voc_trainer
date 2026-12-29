@@ -335,6 +335,9 @@ table.helpLv th{text-align:left}
 [data-theme="sonne"]{--paper:#fdf8f1;--sheet:#ffffff;--ink:#7a3500;--cover:#c2560c;--tab:#ffc96b;--line:#f2e5d0}
 [data-theme="nacht"]{--paper:#f6f4fc;--sheet:#ffffff;--ink:#33268a;--cover:#5640c2;--tab:#c3b3ff;--line:#e4dff5}
 [data-theme="gold"]{--paper:#fcf9ef;--sheet:#ffffff;--ink:#5e4500;--cover:#9a6f00;--tab:#f0c94f;--line:#efe5c4}
+[data-theme="wald"]{--paper:#f3f8f2;--sheet:#ffffff;--ink:#1f5a2a;--cover:#2f8a45;--tab:#a6dba0;--line:#dcebd9}
+[data-theme="koralle"]{--paper:#fdf5f3;--sheet:#ffffff;--ink:#8a2a1d;--cover:#d9533e;--tab:#ffb5a3;--line:#f4dcd6}
+[data-theme="polar"]{--paper:#f2f7fb;--sheet:#ffffff;--ink:#1d3f66;--cover:#3a78b5;--tab:#b5d6f2;--line:#d9e6f1}
 @media (prefers-color-scheme:dark){
   [data-theme="heft"]{--paper:#14112b;--sheet:#1d1a38;--ink:#b9b0ff;--cover:#6a5be8;--tab:#ff9a7a;--line:#2f2b55}
   [data-theme="ozean"]{--paper:#0c1a22;--sheet:#12252f;--ink:#86cdf2;--cover:#3fb8cc;--tab:#6fc2d2;--line:#22404d}
@@ -342,6 +345,9 @@ table.helpLv th{text-align:left}
   [data-theme="sonne"]{--paper:#1d140b;--sheet:#281c10;--ink:#ffb36b;--cover:#e07a2e;--tab:#f5b04a;--line:#4a3420}
   [data-theme="nacht"]{--paper:#0f0d22;--sheet:#1a1734;--ink:#b8a8ff;--cover:#8a75ff;--tab:#a493ff;--line:#312c57}
   [data-theme="gold"]{--paper:#17130a;--sheet:#221c0f;--ink:#f2cf5b;--cover:#c9971c;--tab:#e5b93a;--line:#3f3418}
+  [data-theme="wald"]{--paper:#0e1a11;--sheet:#14251a;--ink:#8fd99b;--cover:#3fa65a;--tab:#6fbf7e;--line:#244530}
+  [data-theme="koralle"]{--paper:#1e1210;--sheet:#2a1915;--ink:#ffa595;--cover:#e0654f;--tab:#e8917f;--line:#4a2d27}
+  [data-theme="polar"]{--paper:#0d1822;--sheet:#13232f;--ink:#9cc9f2;--cover:#4a8fd0;--tab:#7fb2e0;--line:#243a4d}
 }
 #lookBox{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .lookGroup{display:flex;flex-direction:column;gap:6px}
