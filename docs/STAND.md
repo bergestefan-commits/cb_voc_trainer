@@ -1368,3 +1368,9 @@ Neben „Hallo Mia!“ standen der Oktopus (Kopfzeile) und das selbst gewählte 
 ## Einheitlicher Pfeil bei ausklappbaren Bereichen (0.101.5)
 
 Bei „Lernpfad“ und „Sets“ in den Personenkarten (Seite Lernende) fehlte der Pfeil, weil die Zeile als Flex dargestellt wird; „Problemwörter und Übungstage“ und „Units benennen …“ (Vokabeln) hatten die Standard-Dreiecke des Browsers. Jetzt zeigen alle den gleichen kleinen Pfeil, der sich beim Aufklappen dreht. Nur `style.css`. Die Bereiche mit `.pick` (▾/▴) und die Hilfen (ⓘ) waren schon in Ordnung.
+
+## Menüleiste der Lern-App mit Symbolen und Verwaltung (0.101.4)
+
+- Die Leiste „Üben, Wörter, Ich“ hat jetzt schlichte Symbole mit dem Wort darunter (`index.html`, `#nav` in `style.css`).
+- **Verwaltung** ist ein vierter Punkt der Leiste (Symbol Regler, `#tab-admin`), sichtbar nur für Eltern und Einzelkonten (`isParentRole` in `show()`, views.js). Kinder sehen weiter drei Punkte.
+- Unter „Ich“ gibt es den Knopf „Zur Verwaltung“ nicht mehr. „Passwort ändern“ ist ein unauffälliger Link (`#kontoLink`, weiter nur für Eltern und Einzelkonten). Der Knopf „Zur Verwaltung“ auf der leeren Startseite (F75) bleibt.
