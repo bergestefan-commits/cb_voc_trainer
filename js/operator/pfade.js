@@ -40,7 +40,7 @@ function renderCentral(){
   centralRows.forEach((t, i) => {
     const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "central-" + t.id;
     const hidden = pathSteps(t).filter(s => !peDeckName(peD, s.deck)).length;
-    card.innerHTML = "<b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) + (t.next_id && pathChain(t.id, centralRows).length > 1 ? "<br>Danach: " + esc(pathChain(t.id, centralRows).slice(1).map(x => x.title).join(" → ")) : "") + "</span>" +
+    card.innerHTML = "<div><b>" + esc(t.title) + '</b><br><span class="note">' + esc(t.id) + " · " + esc(pathSummary(t)) + " · " + esc(usageText(t)) + (pathFocusIsNormal(pathFocusOf(t)) ? "" : "<br>" + esc(pathFocusText(pathFocusOf(t)))) + (t.next_id && pathChain(t.id, centralRows).length > 1 ? "<br>Danach: " + esc(pathChain(t.id, centralRows).slice(1).map(x => x.title).join(" → ")) : "") + "</span></div>" +
       (hidden ? '<div class="feedback no">' + hidden + (hidden === 1 ? " Unit liegt" : " Units liegen") + " in einem Set, das nicht für alle sichtbar ist.</div>" : "");
     const bar = document.createElement("div"); bar.className = "row";
     const btn = (label, id, fn, cls, dis) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.id = id; b.textContent = label; b.disabled = !!dis; b.onclick = fn; bar.append(b); return b; };
