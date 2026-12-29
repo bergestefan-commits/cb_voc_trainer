@@ -1364,3 +1364,7 @@ Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade oh
 ## Startseite: nur ein Symbol neben der Begrüßung (0.101.3)
 
 Neben „Hallo Mia!“ standen der Oktopus (Kopfzeile) und das selbst gewählte Symbol der Person. Der Oktopus ist aus der Kopfzeile entfernt; dort steht nur noch das eigene Symbol. Der Oktopus bleibt auf der Anmeldeseite, in der Karte „Heute dran“ und auf dem Ergebnis.
+
+## Einheitlicher Pfeil bei ausklappbaren Bereichen (0.101.5)
+
+Bei „Lernpfad“ und „Sets“ in den Personenkarten (Seite Lernende) fehlte der Pfeil, weil die Zeile als Flex dargestellt wird; „Problemwörter und Übungstage“ und „Units benennen …“ (Vokabeln) hatten die Standard-Dreiecke des Browsers. Jetzt zeigen alle den gleichen kleinen Pfeil, der sich beim Aufklappen dreht. Nur `style.css`. Die Bereiche mit `.pick` (▾/▴) und die Hilfen (ⓘ) waren schon in Ordnung.

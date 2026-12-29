@@ -555,3 +555,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 /* Lernpfade: die Boxen der einzelnen Pfade haben Abstand untereinander (Eltern und Betreiber) */
 #ownList,#centralList,#centralBody{display:flex;flex-direction:column;gap:14px}
 .pathItem,.pathEditor{box-shadow:var(--shadow-sm)}
+
+/* Ausklappbare Bereiche der Elternseiten haben alle den gleichen Pfeil (vorher fehlte er bei „Lernpfad“ und „Sets“, weil die Zeile als Flex dargestellt wird) */
+.personSets>summary,.personInsight>summary,#unitsBox>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}
+.personSets>summary::-webkit-details-marker,.personInsight>summary::-webkit-details-marker,#unitsBox>summary::-webkit-details-marker{display:none}
+.personSets>summary::before,.personInsight>summary::before,#unitsBox>summary::before{content:"▸";flex:none;color:var(--muted);font-weight:400;transition:transform .15s}
+.personSets[open]>summary::before,.personInsight[open]>summary::before,#unitsBox[open]>summary::before{transform:rotate(90deg)}
