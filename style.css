@@ -538,7 +538,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .card .speak{align-self:center}
 
 /* Figur (Platzhalter, später Scenario-Grafik: img/figur.svg ersetzen) */
-.mark{width:44px;height:44px;flex:none}
 .headBrand{display:flex;align-items:center;gap:12px;min-width:0}
 .loginFigure{display:block;width:104px;height:104px;margin:0 auto}
 .heroCard{position:relative}

@@ -1360,3 +1360,7 @@ Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade oh
 
 - **Lücke im Betreiber-Pfadkarten:** Titel und Zeile darunter lagen als getrennte Elemente direkt in der Spalte der Karte (Abstand 20 px je Element). Titel und Zeile stehen jetzt in einem gemeinsamen Block (`js/operator/pfade.js`).
 - **Alte style.css nach einem Merge:** nur die Kinder-App meldete den Service Worker an. Auf allen Eltern- und Betreiberseiten kam style.css deshalb bis zu 10 Minuten aus dem Browser-Cache von GitHub Pages. `parent.js` meldet den Service Worker jetzt auch dort an (er fragt je Aufruf beim Server nach). Gilt ab dem zweiten Aufruf einer Seite nach dieser Version.
+
+## Startseite: nur ein Symbol neben der Begrüßung (0.101.3)
+
+Neben „Hallo Mia!“ standen der Oktopus (Kopfzeile) und das selbst gewählte Symbol der Person. Der Oktopus ist aus der Kopfzeile entfernt; dort steht nur noch das eigene Symbol. Der Oktopus bleibt auf der Anmeldeseite, in der Karte „Heute dran“ und auf dem Ergebnis.
