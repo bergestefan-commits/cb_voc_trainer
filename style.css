@@ -127,14 +127,14 @@ ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;font-size:.95rem}
 th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-td input{width:100%;min-width:90px;border:2px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--paper);color:inherit;font:inherit;transition:border-color .3s}
+td input{width:100%;min-width:90px;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:5px 8px;background:var(--paper);color:inherit;font:inherit;transition:border-color .3s}
 td input.saved{border-color:var(--cover)}
 td input.failed{border-color:var(--bad)}
 td input[type=checkbox]{width:auto;min-width:0}
 .check{display:inline-flex;align-items:center;gap:4px;margin-right:12px;white-space:nowrap}
 td input:focus{border-color:var(--ink);background:var(--paper);outline:none}
 td.num{font-variant-numeric:tabular-nums}
-textarea{width:100%;min-height:140px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+textarea{width:100%;min-height:140px;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--paper);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .pick{margin-bottom:4px}
 .pick summary{cursor:pointer;list-style:none;font-size:1.05rem;padding:10px 40px 10px 14px;position:relative}
@@ -269,7 +269,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .kidSet .perDay{display:flex;align-items:center;gap:6px;margin-top:4px}
 .kidSet .perDay input{width:70px;min-width:0}
 /* Verwaltung: Gruppen "Kinder" / "Erwachsene" */
-tr.groupRow th{padding-top:16px;font-size:.85rem;color:var(--ink);border-bottom:2px solid var(--line)}
+tr.groupRow th{padding-top:16px;font-size:.85rem;color:var(--ink);border-bottom:1px solid var(--line)}
 tr.groupRow th .note{font-weight:400;letter-spacing:0;text-transform:none;margin-left:6px}
 tr.adultRow td{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
 /* Serien-Joker neben der Flamme */
@@ -353,7 +353,7 @@ table.helpLv th{text-align:left}
 .env-badge.live{background:#cf3f33;color:#fff}
 
 /* F42: Teilen-Dialoge und Set-Status in der Verwaltung */
-dialog{border:2px solid var(--line);border-radius:16px;padding:18px;max-width:min(520px,92vw);background:var(--paper);color:var(--ink)}
+dialog{border:0;box-shadow:var(--shadow);border-radius:var(--r);padding:18px;max-width:min(520px,92vw);background:var(--paper);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
 .plainList{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
 .plainList li{display:flex;gap:10px;align-items:center;justify-content:space-between}
@@ -402,7 +402,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personCard{border:0;box-shadow:var(--shadow-sm);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:12px;background:var(--sheet);min-width:0}
 .personCard.adult{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
 .personHead{display:flex;flex-direction:column;gap:4px}
-.personHead>input{width:100%;border:2px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--sheet);color:inherit;font:inherit;font-weight:800;font-size:1.1rem}
+.personHead>input{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;background:var(--sheet);color:inherit;font:inherit;font-weight:800;font-size:1.1rem}
 .personHead>input.saved{border-color:var(--cover)}
 .personMeta{display:flex;flex-wrap:wrap;gap:6px}
 .personMeta span{background:var(--sheet);border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:700}
@@ -412,11 +412,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personSetList input[type=checkbox]{width:22px;height:22px}
 
 @media (max-width:720px){
-  .mainNav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(var(--cols,5),1fr);gap:0;background:var(--sheet);border-top:2px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  .mainNav a{flex-direction:column;justify-content:center;gap:2px;min-height:58px;padding:6px 2px;border:0;border-radius:0;background:none;font-size:.72rem;text-align:center}
-  .mainNav a[aria-current="page"]{background:color-mix(in srgb,var(--cover) 18%,var(--sheet));color:var(--ink);box-shadow:inset 0 3px 0 var(--cover)}
+  .mainNav{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:2px;background:var(--sheet);border-radius:var(--r);box-shadow:var(--shadow);padding:6px}
+  .mainNav a{flex-direction:column;justify-content:center;gap:2px;min-height:54px;padding:6px 0;border:0;box-shadow:none;border-radius:var(--r-sm);background:none;font-size:.68rem;text-align:center;min-width:0}
+  .mainNav a[aria-current="page"]{background:color-mix(in srgb,var(--cover) 14%,var(--sheet));color:var(--ink);box-shadow:none}
   .mainNav .navIcon{font-size:1.25rem;line-height:1}
-  body.hasNav{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  body.hasNav{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   input,select,textarea{font-size:16px}   /* sonst zoomt iOS Safari beim Antippen */
   .btn.small{min-height:40px}
 }
@@ -427,14 +427,14 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 }
 .groupBox .check,.personSetList .check{white-space:normal;align-items:flex-start;overflow-wrap:anywhere}
 @media (max-width:720px){
-  body.hasNav .env-badge{bottom:calc(66px + env(safe-area-inset-bottom))}
+  body.hasNav .env-badge{bottom:calc(88px + env(safe-area-inset-bottom))}
 }
 
 /* F69b: Tabellen mit class="rt" werden am Handy zu Karten (Beschriftung per data-label, gesetzt in common.js) */
 @media (max-width:720px){
   table.rt,table.rt tbody{display:block}
   table.rt thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  table.rt tr{display:block;border:2px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px;background:var(--paper)}
+  table.rt tr{display:block;border:0;box-shadow:var(--shadow-sm);border-radius:var(--r-sm);padding:10px 14px;margin-bottom:12px;background:var(--sheet)}
   table.rt td{display:block;border:0;padding:4px 0}
   table.rt td[colspan]{padding:8px 0}
   table.rt td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -443,7 +443,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   table.rt td.num{text-align:left}
   table.rt td.actions .btn{margin:2px 6px 2px 0}
 }
-.codeCard .row>input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper);color:inherit;font:inherit}
+.codeCard .row>input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--paper);color:inherit;font:inherit}
 
 /* F69c: zweite Navigation der Betreiber-Seiten */
 @media (max-width:720px){
@@ -545,3 +545,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .heroFigure{position:absolute;right:18px;top:16px;width:64px;height:64px}
 .resultFigure{width:104px;height:104px}
 .note a,.sheet p a{color:var(--ink)}
+
+/* F69d: Erklärtexte der Elternseiten eingeklappt, damit die Seiten ruhig bleiben */
+.helpBox{margin:14px 0 4px}
+.helpBox summary{cursor:pointer;display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:99px;background:color-mix(in srgb,var(--cover) 9%,var(--sheet));color:var(--ink);font-weight:700;font-size:.9rem;list-style:none}
+.helpBox summary::-webkit-details-marker{display:none}
+.helpBox summary::before{content:"ⓘ";margin-right:6px}
+.helpBox[open] summary{margin-bottom:6px}
