@@ -3676,6 +3676,42 @@ update public.path_templates t set series_id = 'it-reise', stage_no = v.no
  where t.id = v.id and t.owner_account is null and t.series_id is null
    and exists (select 1 from public.path_series where id = 'it-reise');
 
+-- ========== Satz-Vorrat (wie migration-satz-vorrat.sql, F139; ohne die einmalige Übernahme der Beispielsätze) ==========
+create table if not exists public.vocab_sentences (
+  id         uuid primary key default gen_random_uuid(),
+  deck_id    text not null references public.decks(id) on delete cascade,
+  text       text not null check (char_length(btrim(text)) between 1 and 200),
+  text_de    text check (text_de is null or char_length(text_de) <= 200),
+  sort       int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists vocab_sentences_deck_idx on public.vocab_sentences (deck_id);
+
+create table if not exists public.sentence_words (
+  sentence_id uuid not null references public.vocab_sentences(id) on delete cascade,
+  word_id     text not null references public.vocab(id) on delete cascade,
+  primary key (sentence_id, word_id)
+);
+create index if not exists sentence_words_word_idx on public.sentence_words (word_id);
+
+alter table public.vocab_sentences enable row level security;
+alter table public.sentence_words enable row level security;
+drop policy if exists "vocab_sentences_read"  on public.vocab_sentences;
+drop policy if exists "vocab_sentences_write" on public.vocab_sentences;
+create policy "vocab_sentences_read" on public.vocab_sentences for select to authenticated
+  using (public.can_see_deck(deck_id) or public.can_review_deck(deck_id));
+create policy "vocab_sentences_write" on public.vocab_sentences for all to authenticated
+  using (public.can_edit_deck(deck_id)) with check (public.can_edit_deck(deck_id));
+drop policy if exists "sentence_words_read"  on public.sentence_words;
+drop policy if exists "sentence_words_write" on public.sentence_words;
+create policy "sentence_words_read" on public.sentence_words for select to authenticated
+  using (exists (select 1 from public.vocab_sentences s where s.id = sentence_id
+                 and (public.can_see_deck(s.deck_id) or public.can_review_deck(s.deck_id))));
+create policy "sentence_words_write" on public.sentence_words for all to authenticated
+  using (exists (select 1 from public.vocab_sentences s where s.id = sentence_id and public.can_edit_deck(s.deck_id)))
+  with check (exists (select 1 from public.vocab_sentences s, public.vocab v
+                      where s.id = sentence_id and v.id = word_id and v.deck = s.deck_id and public.can_edit_deck(s.deck_id)));
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;

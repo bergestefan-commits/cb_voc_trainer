@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
+const R = vm.runInContext("({ pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -94,4 +94,20 @@ test("F66: „Weiß ich nicht“ hat eigene Meldungen, getrennt von falsch, fast
   assert.ok(R.PRAISE.skip.length >= 2);
   for (const t of R.PRAISE.skip) assert.ok(!R.PRAISE.no.includes(t) && !R.PRAISE.near.includes(t) && !R.PRAISE.ok.includes(t));
   assert.equal(R.praiseText("skip", 0), R.PRAISE.skip[0]);
+});
+
+test("F139: pickSentence wechselt der Reihe nach und beachtet needDe", () => {
+  const list = [{ text: "A", text_de: "a" }, { text: "B", text_de: "" }, { text: "C", text_de: "c" }];
+  assert.equal(R.pickSentence(list, 0).text, "A");
+  assert.equal(R.pickSentence(list, 1).text, "B");
+  assert.equal(R.pickSentence(list, 3).text, "A");
+  assert.equal(R.pickSentence(list, 1, true).text, "C");
+  assert.equal(R.pickSentence([], 5), null);
+  assert.equal(R.pickSentence(null, 5), null);
+});
+test("F139: sentencesOfWord stellt example vor den Vorrat, ohne Doppelte", () => {
+  const w = { id: "x", example: "Hi", example_de: "Hallo" };
+  assert.equal(R.sentencesOfWord(w, { x: [{ text: "Yo", text_de: "Jo" }] }).length, 2);
+  assert.equal(R.sentencesOfWord(w, { x: [{ text: "Hi", text_de: "Hallo" }] }).length, 1);
+  assert.equal(R.sentencesOfWord({ id: "y" }, {}).length, 0);
 });

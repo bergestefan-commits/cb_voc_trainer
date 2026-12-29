@@ -10,6 +10,7 @@ let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen we
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
 let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+let sentenceBank = {};     // F139: Satz-Vorrat je Wort-Id: [{text, text_de}]; leer ohne Migration
 let unitMeta = [];          // F11: Namen und Reihenfolge der Units (deck_units: deck_id, unit, title, sort); leer ohne Migration
 let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
@@ -146,3 +147,6 @@ function ensureDeck(){
   if (!decks.some(d => d.id === deckId)) selectDeck(decks.length ? decks[0].id : null);
   else if (unitsFor !== deckId) selectDeck(deckId);
 }
+
+// F139: wie oft das Wort schon beantwortet wurde (beide Richtungen), steuert den Wechsel der Sätze
+function rowCount(w){ return ["recognize","recall"].reduce((n, d) => { const r = progress[pkey(w.id, d)]; return n + (r ? (r.right_count || 0) + (r.wrong_count || 0) : 0); }, 0); }

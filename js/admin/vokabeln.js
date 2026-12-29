@@ -602,6 +602,67 @@ $("translateBtn").onclick = async () => {
   msg.scrollIntoView({ block: "nearest" });
 };
 
+/* ---------- Satz-Vorrat erzeugen (F139, nur Betreiber) ---------- */
+const BANK_BATCH = 20;   // Wörter je Aufruf (je drei Sätze)
+let bankProp = null;     // { deckId, rows: [{ text, text_de, word_ids, use }] }
+function bankPaint(){
+  const list = $("bankList"); list.innerHTML = "";
+  $("bankApplyRow").hidden = !bankProp || !bankProp.rows.length;
+  if (!bankProp) return;
+  const name = id => { const v = vocab.find(x => x.id === id); return v ? v.en : id; };
+  bankProp.rows.forEach((r, i) => {
+    const l = document.createElement("label"); l.className = "note"; l.style.display = "block";
+    l.innerHTML = '<input type="checkbox" ' + (r.use ? "checked" : "") + ' data-i="' + i + '"> <b>' + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>";
+    l.querySelector("input").onchange = e => { r.use = e.target.checked; };
+    list.appendChild(l);
+  });
+}
+$("bankGo").onclick = async () => {
+  const msg = $("bankMsg"), deckId = $("deckFilter").value, f = $("unitFilter").value;
+  const deck = decks.find(d => d.id === deckId);
+  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f));
+  if (!deck || !todo.length) { msg.textContent = "Wähle ein Set mit Wörtern."; return; }
+  $("bankGo").disabled = true; bankProp = { deckId, rows: [] };
+  const seen = new Set(); let problem = "";
+  const batches = Math.ceil(todo.length / BANK_BATCH);
+  for (let i = 0; i < batches; i++) {
+    msg.textContent = "Satz-Vorrat: Paket " + (i + 1) + " von " + batches + " …";
+    const part = todo.slice(i * BANK_BATCH, (i + 1) * BANK_BATCH);
+    try {
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+      for (const s of data.sentences || []) {
+        const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
+        bankProp.rows.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true });
+      }
+    } catch (e) { problem = e.message || String(e); break; }
+  }
+  $("bankGo").disabled = false; paintFeatures();
+  msg.textContent = bankProp.rows.length ? bankProp.rows.length + " Sätze. Prüfe sie und speichere." + (problem ? " Achtung: " + problem : "") : (problem || "Claude hat keine Sätze geliefert.");
+  bankPaint();
+};
+$("bankDrop").onclick = () => { bankProp = null; $("bankMsg").textContent = ""; bankPaint(); };
+$("bankApply").onclick = async () => {
+  const msg = $("bankMsg"); if (!bankProp) return;
+  const rows = bankProp.rows.filter(r => r.use);
+  if (!rows.length) { msg.textContent = "Nichts angehakt."; return; }
+  $("bankApply").disabled = true; let n = 0;
+  try {
+    for (const r of rows) {
+      const ins = await sb.from("vocab_sentences").insert({ deck_id: bankProp.deckId, text: r.text, text_de: r.text_de }).select("id").single();
+      if (ins.error) throw ins.error;
+      const links = r.word_ids.map(w => ({ sentence_id: ins.data.id, word_id: w }));
+      const lk = await sb.from("sentence_words").insert(links);
+      if (lk.error) throw lk.error;
+      n++;
+    }
+    msg.textContent = n + " Sätze gespeichert."; bankProp = null; bankPaint();
+  } catch (e) {
+    msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";
+  }
+  $("bankApply").disabled = false;
+};
+
 /* ---------- boot ---------- */
 parentBoot({ page: "vokabeln", onReady: async profile => {
   me = profile; showTab(TABS[location.hash.slice(1)] ? location.hash.slice(1) : "list");

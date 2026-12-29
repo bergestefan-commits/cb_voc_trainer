@@ -100,6 +100,19 @@ async function refreshFromServer(){
       const um = await fetchAll(() => sb.from("deck_units").select("deck_id,unit,title,sort").order("deck_id").order("unit"));
       if (!um.error) { unitMeta = um.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "unitmeta", unitMeta); }
     } catch (e) {}
+    // F139: Satz-Vorrat; Fehler (Tabellen fehlen noch) stören nichts
+    try {
+      const [ss, sw] = await Promise.all([
+        fetchAll(() => sb.from("vocab_sentences").select("id,text,text_de,sort").order("id")),
+        fetchAll(() => sb.from("sentence_words").select("sentence_id,word_id").order("sentence_id").order("word_id"))]);
+      if (!ss.error && !sw.error) {
+        const byId = {}; for (const r of ss.data) byId[r.id] = r;
+        const bank = {};
+        for (const l of sw.data) { const s = byId[l.sentence_id]; if (s) (bank[l.word_id] = bank[l.word_id] || []).push({ text: s.text, text_de: s.text_de || "", sort: s.sort || 0 }); }
+        for (const id in bank) bank[id].sort((a, b) => a.sort - b.sort);
+        sentenceBank = bank; LS.set(k + "sentences", bank);
+      }
+    } catch (e) {}
     await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
     if (await pathAutoAdvance()) return refreshFromServer();

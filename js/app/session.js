@@ -99,9 +99,10 @@ function renderCard(){
   } else if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): deutschen Satz lesen, den Satz der Fremdsprache aus Wortkarten legen
     $("cardLabel").textContent = "Setz den Satz auf " + curDeck().lang_name + " zusammen.";
-    $("prompt").textContent = w.example_de;
+    const ps = c.s || (c.s = pickSentence(sentencesOfWord(w, sentenceBank).filter(s => puzzleTokens(s.text)), rowCount(w), true) || { text: w.example, text_de: w.example_de });
+    $("prompt").textContent = ps.text_de;
     $("speak").hidden = true;
-    const t = puzzleTokens(w.example);
+    const t = puzzleTokens(ps.text);
     // F114: ein bis zwei falsche Karten aus anderen Sätzen des Sets; fehlen andere Sätze, bleibt es wie bisher
     const others = words().filter(v => v.id !== w.id).flatMap(v => (puzzleTokens(v.example) || { tokens: [] }).tokens);
     const decoys = puzzleDecoys(t.tokens, others, puzzleDecoyCount(t.tokens.length), Math.random);
@@ -208,9 +209,10 @@ function tapPrompt(word){
 function showExample(c, answered){
   if (c.dir === "match") { $("example").hidden = true; $("exampleSpeak").hidden = true; return; }
   if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
-  const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
+  if (!c.s) c.s = pickSentence(sentencesOfWord(c.w, sentenceBank), rowCount(c.w));
+  const on = !!(c.s && c.s.text) && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
-  if (on) fillExample($("example"), c.w.example);
+  if (on) fillExample($("example"), c.s.text);
   $("exampleSpeak").hidden = !on || !canSpeak;
 }
 // F52: Paare finden. M.sel = { side: "l"|"r", id } = angetippte Karte, M.done = gefundene Wort-ids, M.errors = Wörter mit einer falschen Zuordnung.
@@ -314,7 +316,7 @@ function markChoices(chosen){
 }
 $("speak").onclick = () => { const w = S.round[S.i].w; if (isCloze(w)) speak(clozeFill(w), true); else speak(w.en); };   // F18: der ganze Satz mit Lösung
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
-$("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
+$("exampleSpeak").onclick = () => speak((S.round[S.i].s || S.round[S.i].w).text || S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => {
   e.preventDefault(); if (S.answered || !$("answer").value.trim()) return;
   const c = S.round[S.i];

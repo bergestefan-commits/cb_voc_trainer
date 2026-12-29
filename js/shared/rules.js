@@ -218,6 +218,19 @@ function puzzleTokens(sentence){
   return tokens.length >= PUZZLE_MIN_TOKENS && tokens.length <= PUZZLE_MAX_TOKENS ? { tokens, end } : null;
 }
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
+// F139: Satz-Vorrat. Mehrere Sätze je Wort; jedes Mal ein anderer, der Reihe nach.
+// list = [{text, text_de}], n = Zähler (z. B. bisherige Antworten), needDe = nur Sätze mit Übersetzung (Puzzle)
+function pickSentence(list, n, needDe){
+  const ok = (list || []).filter(s => s && String(s.text || "").trim() && (!needDe || String(s.text_de || "").trim()));
+  return ok.length ? ok[Math.abs(Math.floor(n || 0)) % ok.length] : null;
+}
+// Sätze eines Wortes: Vorrat zuerst, das alte Feld example nur, wenn es dort noch nicht steht
+function sentencesOfWord(w, bank){
+  const out = ((bank && bank[w.id]) || []).slice();
+  const ex = String(w.example || "").trim();
+  if (ex && !out.some(s => s.text === ex)) out.unshift({ text: ex, text_de: w.example_de || "" });
+  return out;
+}
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
 // F114: extra = Zahl der falschen Karten, sie haben die Indizes n … n+extra-1 (Karten = Wörter des Satzes + falsche Karten).
