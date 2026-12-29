@@ -1342,3 +1342,12 @@ Der Name bleibt „Vokabelheft“ (Stefan, 28.12.2026: ein neuer Name wird noch 
 - **Symbol:** neue App-Symbole `icon-180/192/512.png` (violett mit weißer Figur), `theme-color` und Manifest-Farben.
 - **Figur:** `img/figur.svg` ist ein Platzhalter und wird später durch die Scenario-Grafik ersetzt (gleicher Dateiname). Sie steht in der Kopfzeile, auf der Anmeldung, der Karte „Heute dran“ und dem Ergebnis.
 - Name, Untertitel, Mails und Functions sind unverändert.
+
+## Eltern- und Betreiberseiten im neuen Design (0.101.0)
+
+Schritt 5 des Designs „Luft“ (Stefan, 29.12.2026). Nur Gestaltung, keine Migration, keine Function, keine Regeländerung.
+
+- **Navigation am Handy:** schwebende Leiste mit Abstand zum Rand, Schatten statt Linie, aktiver Bereich als weiche Fläche; eine Zeile für alle Bereiche (`--cols` wird jetzt auch in `renderParentNav` gesetzt, vorher brach die Leiste bei sechs Einträgen in zwei Zeilen um).
+- **Felder, Tabellenkarten, Dialoge:** 1,5-px-Rahmen, Rundungen `--r-sm`, Tabellenzeilen am Handy als Karten mit Schatten, Dialoge ohne Rahmen.
+- **Erklärtexte:** die langen Hilfetexte auf Lernende, Sets, Vokabeln und Ranglisten sind eingeklappt („So funktioniert es“, `.helpBox`).
+- Gilt für Eltern- und Betreiberseiten, weil beide `style.css` und die gleiche Navigation nutzen.

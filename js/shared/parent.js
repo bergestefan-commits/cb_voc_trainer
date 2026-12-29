@@ -18,7 +18,7 @@ function renderParentNav(profile, pageId){
   const items = navItemsFor(profile);
   if (!items.length) return;
   const nav = document.createElement("nav");
-  nav.id = "mainNav"; nav.className = "mainNav"; nav.setAttribute("aria-label", "Bereiche");
+  nav.id = "mainNav"; nav.className = "mainNav"; nav.style.setProperty("--cols", items.length); nav.setAttribute("aria-label", "Bereiche");
   for (const it of items) {
     const a = document.createElement("a");
     a.href = it.href; a.id = "nav-" + it.id;
