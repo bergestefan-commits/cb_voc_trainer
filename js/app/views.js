@@ -70,6 +70,7 @@ function dayGoalText(h){
 // Eine Karte pro Set: fällige Wörter, Fortschritt, Punkte, Sterne. Tippen wählt das Set.
 function renderSets(){
   const box = $("setCards"); box.innerHTML = "";
+  box.className = "setCards" + (decks.length > 1 ? " multi" : "");   // nur bei mehreren Sets zeigt der Rahmen die Auswahl
   const from = weekStart();
   for (const d of decks) {
     const list = wordsOf(d.id), due = dueFor("mixed", list).length, sec = secureCount(list);
@@ -304,17 +305,24 @@ function renderHome(){
   $("st-new").textContent = chosenWords.filter(w => boxOf(w, "recognize") === 0).length;
   const L = curDeck().lang_name, NAMES = { recall: "Schreiben", recognize: "Erkennen", mixed: "Gemischt" };
   const SUBS = { recall: "Deutsch → " + L, recognize: L + " → Deutsch", mixed: "beide Richtungen" };
-  let anyN = 0;
+  let anyN = 0; const dueN = {};
   for (const v of DUE_DIRS) {
     const n = dueFor(v, null, unitsOff).length; anyN += n;
     const b = $("due-" + v);
     b.disabled = !n;   // bei leerer Auswahl ist n = 0
     // die zuletzt gewählte Variante ist hervorgehoben
-    b.className = "btn hero " + (v === dueDir && n ? "green" : "ghost");
-    b.setAttribute("aria-pressed", v === dueDir);
-    $("dueN-" + v).textContent = NAMES[v] + ": " + (n ? n + " fällig" : "nichts fällig");
+    dueN[v] = n;
+    b.title = SUBS[v];
+    $("dueN-" + v).textContent = NAMES[v] + " " + n;
     $("dueS-" + v).textContent = SUBS[v];
   }
+  // Hauptknopf: die zuletzt gewählte Variante; ist dort nichts fällig, die erste mit Fälligem
+  const goDir = dueN[dueDir] ? dueDir : (DUE_DIRS.find(v => dueN[v]) || dueDir);
+  for (const v of DUE_DIRS) { const b = $("due-" + v); b.className = "seg" + (v === goDir ? " on" : ""); b.setAttribute("aria-pressed", v === goDir); }
+  $("dueGo").dataset.dir = goDir; $("dueGo").disabled = !dueN[goDir];
+  $("heroLabel").textContent = "Heute dran · " + curDeck().name;
+  $("heroN").textContent = dueN[goDir];
+  $("heroUnit").textContent = dueN[goDir] === 1 ? "Wort" : "Wörter";
   // Fälliges in abgewählten Units nicht unbemerkt liegen lassen; Antippen wählt alle Units an.
   const other = dueElsewhere(dueEntries(), unitsOff);
   $("dueOther").hidden = !other;
@@ -331,27 +339,25 @@ function renderHome(){
   $("dictNote").textContent = listenOff ? "Hör-Diktat pausiert bis " + listenPauseClock(listenPauseEnds()) + " Uhr. Danach geht es wieder." : !canSpeak ? "Auf diesem Gerät gibt es keine Sprachausgabe."
     : none ? "Wähle mindestens eine Unit."
     : free < DICT_MIN_WORDS ? "Lerne erst " + DICT_MIN_WORDS + " Wörter kennen, dann kannst du hier Wörter hören und aufschreiben."
-    : "Du hörst " + DICT_ROUND + " Wörter und schreibst sie auf. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag.";
+    : "Hören und aufschreiben · Punkte für die ersten " + DICT_POINTS_DAY + " am Tag";
   // Satz-Puzzle (F91b): nur sichtbar, wenn genug Sätze mit deutscher Übersetzung zu eingeführten Wörtern da sind
   const puzzleN = freePool().filter(puzzleOk).length;
   $("puzzleFree").hidden = none || puzzleN < PUZZLE_MIN_SENTENCES;
   $("startPuzzle").disabled = puzzleN < PUZZLE_MIN_SENTENCES;
-  $("puzzleNote").textContent = "Du siehst einen deutschen Satz und legst den Satz auf " + curDeck().lang_name + " aus Wortkarten zusammen. Höchstens " + PUZZLE_ROUND +
-    " Sätze pro Runde. Zum Üben: Hier kannst du Punkte sammeln, und Fehler werfen deine Wörter nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag.";
+  $("puzzleNote").textContent = "Sätze auf " + curDeck().lang_name + " zusammensetzen · Punkte für die ersten " + PUZZLE_POINTS_DAY + " am Tag";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
   $("hardNote").textContent = none ? "Wähle mindestens eine Unit."
-    : !hard ? "Noch keine schwierigen Wörter. Hier landen Wörter, bei denen du dich vertan hast."
+    : !hard ? "Noch keine. Hier landen Wörter, bei denen du dich vertan hast."
     : (hard === 1 ? "1 Wort mit Fehlern" : hard + " Wörter mit Fehlern") +
-      (hard > HARD_ROUND ? ", du übst die " + HARD_ROUND + " schwierigsten" : "") + ". Das verändert deine Stufen nicht.";
+      (hard > HARD_ROUND ? ", die " + HARD_ROUND + " schwierigsten" : "") + " · ändert deine Stufen nicht";
   const left = newLeft(), fresh = newPool().length;
   // Ersatzrunde für die Flamme: nur, wenn sonst nichts fällig, nichts Neues da und weder Schwierige Wörter noch Diktat noch Puzzle gehen
   const ahead = aheadCards().length;
   const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, pool: ahead });
   $("aheadFree").hidden = !offer;
-  $("aheadNote").textContent = "Heute ist nichts fällig. Du übst Wörter, die bald wieder dran wären (" + Math.min(ahead, AHEAD_ROUND) + " pro Runde). " +
-    "Deine Stufen und Termine ändern sich nicht, Punkte gibt es nicht. Dafür hältst du deine Flamme.";
+  $("aheadNote").textContent = "Heute ist nichts fällig. Übe Wörter, die bald dran wären (" + Math.min(ahead, AHEAD_ROUND) + " pro Runde): keine Punkte, aber die Flamme bleibt.";
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
     : !left ? "Für heute geschafft, morgen geht's weiter"
     : left === Infinity ? "Noch " + fresh + (fresh === 1 ? " neues Wort" : " neue Wörter") + " · " + Math.min(fresh, NEW_ROUND) + " pro Runde"
