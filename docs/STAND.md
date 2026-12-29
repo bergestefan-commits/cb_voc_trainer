@@ -1398,3 +1398,7 @@ Name der Familie und Konto-Code stehen nur noch auf der Seite Konto (Abschnitt F
 ## Betreiberseiten: Abmelden als Text (0.103.2)
 
 Auf den Betreiberseiten steht oben rechts nur noch „Abmelden“ als schlichter Text (wie „gespeichert“ in der App, `.logoutText`). Die Knöpfe „Verwaltung“ und „Zur App“ sind weg; dorthin führt die obere App-Leiste (Üben, Wörter, Ich, Verwaltung). Die Seiten der Verwaltung haben ihre Knöpfe im Kopf (Betreiber, Zur App, Abmelden) unverändert.
+
+## Verwaltung: Kopfzeile aufgeräumt (0.103.3)
+
+Auf den Seiten der Verwaltung steht oben rechts nur noch „Abmelden“ als schlichter Text. „Zur App“ ist weg (dorthin führt die obere App-Leiste). „Betreiber“ ist der letzte Punkt der zweiten Menüebene und nur für den Betreiber sichtbar (`renderParentNav` in `parent.js`).
