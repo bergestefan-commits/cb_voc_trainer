@@ -348,6 +348,7 @@ function paintLog(){
 }
 
 /* ---------- import ---------- */
+let importSkipped = [];
 function parseImport(){
   let raw = $("importText").value.trim();
   raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -361,7 +362,10 @@ function parseImport(){
   if (!deck) throw new Error("Es gibt noch kein Vokabelset");
   const inDeck = vocab.filter(v => v.deck === deck);
   const byId = new Map(inDeck.map(v => [v.id, v]));
-  const byKey = new Map(inDeck.map(v => [String(v.unit) + "|" + v.en.toLowerCase(), v]));
+  // Lückensätze (F18) unterscheiden sich nur im Satz, die Lösung kann gleich sein: der Satz gehört zum Schlüssel.
+  const keyOf = (u, en, cloze) => String(u) + "|" + en.toLowerCase() + (cloze ? "|" + cloze.trim().toLowerCase() : "");
+  const byKey = new Map(inDeck.map(v => [keyOf(v.unit, v.en, v.cloze), v]));
+  importSkipped = [];
   const byEn = new Map();
   for (const v of inDeck) { const k = v.en.toLowerCase(); if (!byEn.has(k)) byEn.set(k, v); }
   const taken = new Set(vocab.concat(vocabArchived).map(v => v.id));
@@ -369,7 +373,7 @@ function parseImport(){
   let sort = nextSort();
   const out = [];
   for (const w of words) {
-    if (!w || !w.en || !w.de) continue;
+    if (!w || !w.en || !w.de) { importSkipped.push((w && (w.cloze || w.en || w.de) ? "„" + (w.cloze || w.en || w.de) + "“" : "ein leerer Eintrag") + " (en oder de fehlt)"); continue; }
     const u = String(w.unit != null && String(w.unit).trim() ? w.unit : unit).trim();
     if (!u) throw new Error("Für „" + w.en + "“ fehlt die Unit. Trag oben eine Unit ein.");
     const en = String(w.en).trim(), de = String(w.de).trim();
@@ -380,10 +384,11 @@ function parseImport(){
     const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
     // Übersetzung (F91a): fehlt das Feld, bleibt die vorhandene nur, solange der Satz derselbe ist; "" löscht sie.
     const newExampleDe = hasExampleDe ? importText(w.example_de, undefined, EXAMPLE_MAX) : null;
-    const key = u + "|" + en.toLowerCase();
+    const clozeIn = typeof w.cloze === "string" ? w.cloze.trim() : "";
+    const key = keyOf(u, en, clozeIn);
     if (hasForms && importForms(w, null) === undefined) throw new Error("Für „" + en + "“ gehören past und participle zusammen (beide ausfüllen oder beide weglassen).");
     if (hasCloze && importCloze(w.cloze, null) === undefined) throw new Error("Für „" + en + "“: " + clozeProblem(w.cloze));
-    if (seen.has(key)) continue; // doppelt in der Liste (z. B. zwei Fotos überlappen)
+    if (seen.has(key)) { importSkipped.push("„" + (clozeIn || en) + "“ (steht doppelt in der Liste)"); continue; } // z. B. zwei Fotos überlappen
     seen.add(key);
     const existing = (w.id && byId.get(w.id)) || byKey.get(key);
     if (existing) {
@@ -403,7 +408,7 @@ function parseImport(){
       out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row });
       continue;
     }
-    const elsewhere = byEn.get(en.toLowerCase());
+    const elsewhere = clozeIn ? null : byEn.get(en.toLowerCase());
     const row = { id: w.id && !taken.has(w.id) ? (taken.add(w.id), w.id) : newId(u, en, taken, deck), deck, unit: u, en, de, hint: newHint || null, sort: sort++ };
     if (hasArchive) row.archived_at = null;   // F133: ein Import holt ein archiviertes Wort mit gleicher Id zurück
     if (hasExample) row.example = newExample;
@@ -447,13 +452,14 @@ $("previewBtn").onclick = () => {
     const n = s => pendingImport.filter(p => p.status === s).length;
     msg.className = "feedback info"; msg.hidden = false;
     msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert" +
-      (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + ".";
+      (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + "." +
+      (importSkipped.length ? " Übersprungen (" + importSkipped.length + "): " + importSkipped.slice(0, 8).join(", ") + (importSkipped.length > 8 ? " …" : "") + "." : "");
     $("previewWrap").hidden = !pendingImport.length;
     updateImportBtn();
   } catch (e) {
     pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
     msg.className = "feedback no"; msg.hidden = false;
-    msg.textContent = "Das konnte ich nicht lesen: " + (e.message || e) + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint, example (Beispielsatz) und example_de (deutsche Übersetzung des Satzes).";
+    msg.textContent = "Das konnte ich nicht lesen: " + String(e.message || e).replace(/[.\s]+$/, "") + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint, example (Beispielsatz), example_de (deutsche Übersetzung des Satzes), past und participle (beide zusammen, für Verben) und cloze (Lückensatz mit ___).";
   }
 };
 $("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
