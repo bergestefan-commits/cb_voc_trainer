@@ -167,8 +167,19 @@ function pathInfo(){
   const introducedToday = [...seenToday].filter(id => withinIds.has(id)).length;
   const remaining = within.reduce((n, s) => n + s.total - s.intro, 0) + introducedToday;
   const daysLeft = pathDaysLeft(p.target_date, today);
-  const perDay = pathPerDay({ remaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
+  // F142: großer Pfad mit Etappen: das Datum gilt für den ganzen Weg. Die Portion rechnet die Wörter der folgenden Etappen (geschätzt) mit,
+  // heute einführen lässt sich aber nur, was in der laufenden Etappe liegt.
+  let wholeNeeds = null;
+  if (pathData.series && daysLeft != null) {
+    const smap = pathSeriesMap(pathData.stages, pathData.tpl.id, p.review_templates || [], prog.done, prog.finished);
+    const known = within.filter(s => s.total > 0), perUnit = known.length ? known.reduce((n, s) => n + s.total, 0) / known.length : 0;
+    if (smap) wholeNeeds = pathSeriesNeeds(smap, remaining - introducedToday, perUnit);
+  }
+  const wholeRemaining = wholeNeeds ? pathSeriesRemaining(wholeNeeds) + introducedToday : remaining;
+  const perDay0 = pathPerDay({ remaining: wholeRemaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
+  const perDay = wholeNeeds ? Math.min(perDay0, remaining) : perDay0;
   const reach = pathReach(within, daysLeft);
+  const seriesReach = wholeNeeds ? pathSeriesReach(wholeNeeds, daysLeft) : null;
   const pdecks = [...new Set(steps.map(s => s.deck))];   // (nicht "decks": so heißen die sichtbaren Sets in model.js)
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
@@ -180,7 +191,7 @@ function pathInfo(){
   for (let k = curIdx + 1; k < stats.length; k++) { const x = stats[k]; if (x.deck !== cur.deck || x.skipped || x.hidden) break; later.push({ deck: x.deck, unit: x.unit, fresh: x.ws.filter(w => boxOf(w, "recognize") === 0) }); }
   const jumpOk = !!pathJumpPlan(later, () => 0) && !prog.finished;
   const skippedCount = stats.filter(x => x.skipped).length;
-  return { p, steps, stats, reviewStats, signal, later, jumpOk, skippedCount, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
+  return { p, steps, stats, reviewStats, signal, later, jumpOk, skippedCount, focus, ready, prog, cap, blocked, curIdx, cur, perDay, recLeft, introducedToday, openOff, openSteps, daysLeft, reach, seriesReach, decks: pdecks, due, finished: prog.finished, paused: p.status === "paused",
     introduced: within.reduce((n, s) => n + s.intro, 0), total: within.reduce((n, s) => n + s.total, 0) };
 }
 
@@ -267,8 +278,8 @@ function renderPath(){
       (state === "pause" ? ", Pause: keine neuen Wörter" : ", " + (left ? left + (left === 1 ? " neues Wort" : " neue Wörter") + " empfohlen" : "empfohlene neue Wörter geschafft")) + ".</p>";
     if (!i.due && !left && !part && !c.hidden && state !== "pause") h += '<p class="note">Du hast dein Ziel für heute erreicht. ' + (more ? "Wenn du magst, lernst du einfach weiter." : "Morgen geht es weiter!") + "</p>";
     if (i.daysLeft != null) {
-      h += '<p class="note">Noch ' + i.daysLeft + (i.daysLeft === 1 ? " Tag" : " Tage") + " bis " + new Date(i.p.target_date + "T12:00:00").toLocaleDateString("de-DE") + ".</p>";
-      const warn = pathReachText(i.reach, i.daysLeft);
+      h += '<p class="note">Noch ' + i.daysLeft + (i.daysLeft === 1 ? " Tag" : " Tage") + " bis " + new Date(i.p.target_date + "T12:00:00").toLocaleDateString("de-DE") + (i.seriesReach ? " für den ganzen Weg" : "") + ".</p>";
+      const warn = i.seriesReach ? pathSeriesReachText(i.seriesReach, i.daysLeft) : pathReachText(i.reach, i.daysLeft);
       if (warn) h += '<p class="feedback no">' + esc(warn) + (parent ? "" : " Sprich mit deinen Eltern.") + "</p>";
     } else if (i.p.target_date) {
       h += '<p class="note">Das Zieldatum ist vorbei. Der Pfad läuft im gewählten Tempo weiter.</p>';

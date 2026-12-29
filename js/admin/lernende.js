@@ -378,7 +378,7 @@ function pathBlock(k, isAdult, ctx){
       const { error } = await sb.from("learning_paths").update({ tempo: t.value }).eq("id", cur.id);
       if (error) { say("Konnte nicht speichern: " + error.message); return; } cur.tempo = t.value; say("Tempo gespeichert.");
     };
-    row("Zieldatum", d); row("Tempo", t);
+    row(tpl && tpl.series_id ? "Zieldatum (ganzer Weg, alle Etappen)" : "Zieldatum", d); row("Tempo", t);
     const pause = document.createElement("button"); pause.type = "button"; pause.className = "btn ghost small"; pause.id = "pathPause-" + k.user_id;
     pause.textContent = cur.status === "paused" ? "Pause beenden" : "Pause (keine neuen Wörter)";
     pause.onclick = async () => {

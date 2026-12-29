@@ -1495,6 +1495,36 @@ function pathSeriesMap(stages, curId, reviewIds, curDone, finished){
   return { stages: out, no: ci + 1, count: list.length, cur: out[ci],
     doneUnits: counted.reduce((n, x) => n + x.done, 0), totalUnits: counted.reduce((n, x) => n + x.units, 0) };
 }
+// F142: Zieldatum für den ganzen Weg. Bei einem großen Pfad gilt das Datum für alle Etappen: die Tagesportion rechnet die noch nicht
+// eingeführten Wörter der laufenden Etappe und die der folgenden Etappen zusammen. Wörter späterer Etappen sieht die Person noch nicht
+// (ihre Sets sind noch nicht zugewiesen), sie werden deshalb geschätzt: Units der Etappe mal Wörter je Unit (Mittel der laufenden Etappe,
+// ohne Wert PATH_WORDS_PER_UNIT). Das ist eine Schätzung und wird so benannt.
+const PATH_WORDS_PER_UNIT = 12;
+// m = pathSeriesMap(...), curRemaining = noch nicht eingeführte Wörter der laufenden Etappe, perUnit = Mittel Wörter je Unit (0 = unbekannt).
+// Gibt Etappen { label, words, est } zurück: die laufende (echt) und alle folgenden (geschätzt), nie übersprungene oder geschaffte.
+function pathSeriesNeeds(m, curRemaining, perUnit){
+  if (!m) return [];
+  const pu = perUnit > 0 ? perUnit : PATH_WORDS_PER_UNIT, out = [];
+  for (const x of m.stages) {
+    if (x.state === "cur") out.push({ label: x.label, words: Math.max(0, curRemaining || 0), est: false });
+    else if (x.state === "todo") out.push({ label: x.label, words: Math.round(x.units * pu), est: true });
+  }
+  return out;
+}
+// Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
+const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
+// Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
+function pathSeriesReach(needs, daysLeft){
+  if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
+  let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
+  for (const x of needs) { if (x.words > cap) break; cap -= x.words; n++; label = x.label; }
+  return { all: n === needs.length, done: n, of: needs.length, label };
+}
+function pathSeriesReachText(r, daysLeft){
+  if (daysLeft == null || r.all) return "";
+  if (!r.done) return "Bis zum Datum schaffst du nach unserer Schätzung nicht einmal die laufende Etappe. Ändere das Datum.";
+  return "Bis zum Datum schaffst du nach unserer Schätzung bis " + r.label + " (" + r.done + " von " + r.of + " Etappen). Ändere das Datum oder das Tempo.";
+}
 const pathSeriesText = m => m ? "Etappe " + m.no + " von " + m.count + " · " + m.cur.label : "";
 const pathSeriesTotalText = m => m ? "Gesamt: " + m.doneUnits + " von " + m.totalUnits + (m.totalUnits === 1 ? " Unit" : " Units") : "";
 const PATH_STAGE_STATE_NAMES = { done: "geschafft", cur: "jetzt", todo: "kommt noch", skipped: "übersprungen" };

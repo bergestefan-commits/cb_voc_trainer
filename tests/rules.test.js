@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, weekReviewRange, weekReview, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, pathSeriesNeeds, pathSeriesRemaining, pathSeriesReach, pathSeriesReachText, pathSeriesMap, pathPerDay, PATH_PER_DAY_MAX, PATH_WORDS_PER_UNIT, weekReviewRange, weekReview, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -679,6 +679,32 @@ test("F119: Wochenzahlen zählen nur die Tage der Woche", () => {
   const badges = { streak_3: { earned_at: "2026-12-23T10:00:00Z" }, level_5: { earned_at: "2026-12-10T10:00:00Z" } };
   same(R.weekReview(range, days, pts, badges), { practiced: 3, done: 2, answers: 16, points: 170, newBadges: ["streak_3"] });
   same(R.weekReview(range, {}, {}, {}), { practiced: 0, done: 0, answers: 0, points: 0, newBadges: [] });
+});
+
+test("F142: Zieldatum gilt für den ganzen Weg: Wörter der folgenden Etappen zählen geschätzt mit", () => {
+  const stage = (id, level, n, no) => ({ id, level, title: id, stage_no: no, steps: Array.from({ length: n }, (_, i) => ({ deck: "d", unit: id + i })) });
+  const stages = [stage("a1", "A1", 3, 1), stage("a2", "A2", 4, 2), stage("b1", "B1", 5, 3)];
+  const m = R.pathSeriesMap(stages, "a1", [], 1, false);
+  const needs = R.pathSeriesNeeds(m, 20, 10);
+  same(needs, [{ label: "A1", words: 20, est: false }, { label: "A2", words: 40, est: true }, { label: "B1", words: 50, est: true }]);
+  assert.equal(R.pathSeriesRemaining(needs), 110);
+  assert.equal(R.pathSeriesNeeds(m, 0, 0)[1].words, 4 * R.PATH_WORDS_PER_UNIT);   // ohne Mittelwert: Annahme
+  same(R.pathSeriesNeeds(null, 5, 10), []);
+  // übersprungene und geschaffte Etappen zählen nicht
+  const m2 = R.pathSeriesMap(stages, "a2", ["a1"], 0, false);
+  same(R.pathSeriesNeeds(m2, 8, 10).map(x => x.label), ["A2", "B1"]);
+  // mit Zieldatum steigt die Tagesportion gegenüber „nur die laufende Etappe“
+  const own = R.pathPerDay({ remaining: 20, daysLeft: 20, tempo: "normal" }), whole = R.pathPerDay({ remaining: 110, daysLeft: 20, tempo: "normal" });
+  assert.ok(whole > own); assert.equal(whole, 6);
+});
+test("F142: Reicht die Zeit? Ehrlicher Hinweis, wie weit es bis zum Datum reicht", () => {
+  const needs = [{ label: "A1", words: 100 }, { label: "A2", words: 100 }, { label: "B1", words: 100 }];
+  const r = R.pathSeriesReach(needs, 14);   // 14 Tage × 15 = 210 Wörter
+  same(r, { all: false, done: 2, of: 3, label: "A2" });
+  assert.match(R.pathSeriesReachText(r, 14), /bis A2 \(2 von 3 Etappen\)/);
+  assert.match(R.pathSeriesReachText(R.pathSeriesReach(needs, 2), 2), /nicht einmal die laufende Etappe/);
+  assert.equal(R.pathSeriesReachText(R.pathSeriesReach(needs, 30), 30), "");   // 450 ≥ 300
+  assert.equal(R.pathSeriesReachText(R.pathSeriesReach(needs, null), null), "");   // ohne Datum keine Warnung
 });
 
 /* ---------- Ranglisten-Gruppen (F30) ---------- */
