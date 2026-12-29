@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -1595,6 +1595,25 @@ function pathSitText(m, next){
   return m.need > 0 ? base + ", noch " + m.need + " bis " + next.bis : base + ". Weiter geht es mit " + next.mit;
 }
 const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
+// F145: Lernerfolg im Pfad sichern
+// Hör-Diktat/Puzzle zählen als geschafft, wenn mindestens so viel richtig war (fast richtig = halb); sonst kommt die Runde einmal wieder (PATH_PART_RETRIES), danach geht es trotzdem weiter.
+const PATH_PART_PASS = 0.6, PATH_PART_RETRIES = 1;
+const pathPartPassed = (ok, near, n) => !n || (ok + 0.5 * (near || 0)) / n >= PATH_PART_PASS - 1e-9;
+// Tage, die eine Unit mit neuen Wörtern mindestens braucht, bevor die nächste aufgeht: Erkennen braucht ein Wiedersehen, Schreiben ein weiteres.
+const PATH_GATE_DAYS = 2, PATH_GATE_DAYS_NO_WRITE = 1;
+const pathGateDays = writeOn => writeOn ? PATH_GATE_DAYS : PATH_GATE_DAYS_NO_WRITE;
+// Unit-Check: 8 Wörter, 5 aus der geschafften Unit und 3 ältere; Etappen-Check: bis zu 20 Wörter quer durch die geschaffte Etappe, unter 75 % folgt eine Auffrischrunde.
+const UNIT_CHECK_NEW = 5, UNIT_CHECK_OLD = 3, UNIT_CHECK_MIN = 4, STAGE_CHECK_SIZE = 20, STAGE_CHECK_MIN = 10, STAGE_CHECK_PASS = 0.75;
+function checkShuffle(list, rnd){ const a = (list || []).slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor((rnd || Math.random)() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Wörter für den Unit-Check: fresh = eingeführte Wörter der Unit, older = eingeführte Wörter früherer Units. Fehlen ältere, füllen Wörter der Unit auf. null = zu wenig Stoff.
+function unitCheckPick(fresh, older, rnd){
+  const f = checkShuffle(fresh, rnd), o = checkShuffle(older, rnd), want = UNIT_CHECK_NEW + UNIT_CHECK_OLD;
+  const oldPart = o.slice(0, UNIT_CHECK_OLD), newPart = f.slice(0, want - oldPart.length);
+  const out = [...newPart, ...oldPart];
+  return newPart.length >= UNIT_CHECK_MIN ? checkShuffle(out, rnd) : null;
+}
+function stageCheckPick(words, rnd){ const w = words || []; return w.length >= STAGE_CHECK_MIN ? checkShuffle(w, rnd).slice(0, STAGE_CHECK_SIZE) : null; }
+const stageCheckPassed = (ok, n) => n > 0 && ok / n >= STAGE_CHECK_PASS - 1e-9;
 const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
 function pathProgress(stats){
   const n = stats.length;
@@ -1625,10 +1644,11 @@ function pathPerDay(o){
 }
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
-function pathReach(stats, daysLeft){
+// gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
+function pathReach(stats, daysLeft, gate){
   if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
   let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
-  for (const s of stats) { const need = Math.max(0, s.total - s.intro); if (need > cap) break; cap -= need; steps++; }
+  for (const s of stats) { const need = Math.max(0, s.total - s.intro), cost = need > 0 ? need + (gate || 0) * PATH_PER_DAY_MAX : 0; if (cost > cap) break; cap -= cost; steps++; }
   return { steps, of: stats.length, all: steps === stats.length };
 }
 // Zustand der Pfad-Karte: "fertig" | "pause" | "tarif" (Tarif-Grenze erreicht) | "lern".
@@ -1681,18 +1701,18 @@ function pathSeriesNeeds(m, curRemaining, perUnit){
   if (!m) return [];
   const pu = perUnit > 0 ? perUnit : PATH_WORDS_PER_UNIT, out = [];
   for (const x of m.stages) {
-    if (x.state === "cur") out.push({ label: x.label, words: Math.max(0, curRemaining || 0), est: false });
-    else if (x.state === "todo") out.push({ label: x.label, words: Math.round(x.units * pu), est: true });
+    if (x.state === "cur") out.push({ label: x.label, words: Math.max(0, curRemaining || 0), est: false, units: x.units - (x.done || 0) });
+    else if (x.state === "todo") out.push({ label: x.label, words: Math.round(x.units * pu), est: true, units: x.units });
   }
   return out;
 }
 // Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
 const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
 // Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
-function pathSeriesReach(needs, daysLeft){
+function pathSeriesReach(needs, daysLeft, gate){
   if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
   let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
-  for (const x of needs) { if (x.words > cap) break; cap -= x.words; n++; label = x.label; }
+  for (const x of needs) { const cost = x.words + (x.words > 0 ? (gate || 0) * PATH_PER_DAY_MAX * Math.max(1, x.units || 1) : 0); if (cost > cap) break; cap -= cost; n++; label = x.label; }
   return { all: n === needs.length, done: n, of: needs.length, label };
 }
 function pathSeriesReachText(r, daysLeft){

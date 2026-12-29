@@ -686,7 +686,7 @@ test("F142: Zieldatum gilt für den ganzen Weg: Wörter der folgenden Etappen z�
   const stages = [stage("a1", "A1", 3, 1), stage("a2", "A2", 4, 2), stage("b1", "B1", 5, 3)];
   const m = R.pathSeriesMap(stages, "a1", [], 1, false);
   const needs = R.pathSeriesNeeds(m, 20, 10);
-  same(needs, [{ label: "A1", words: 20, est: false }, { label: "A2", words: 40, est: true }, { label: "B1", words: 50, est: true }]);
+  same(needs, [{ label: "A1", words: 20, est: false, units: 2 }, { label: "A2", words: 40, est: true, units: 4 }, { label: "B1", words: 50, est: true, units: 5 }]);
   assert.equal(R.pathSeriesRemaining(needs), 110);
   assert.equal(R.pathSeriesNeeds(m, 0, 0)[1].words, 4 * R.PATH_WORDS_PER_UNIT);   // ohne Mittelwert: Annahme
   same(R.pathSeriesNeeds(null, 5, 10), []);

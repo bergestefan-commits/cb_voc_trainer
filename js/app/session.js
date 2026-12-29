@@ -25,11 +25,13 @@ function pickRound(kind, dir, path){
   if (kind === "match") return matchBoardsOf(wordPool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "duel") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F64
+  if (kind === "check") return ((path && path.cards) || []).map(c => ({ w: c.w, dir: c.dir, rep: 0 }));   // F145: Unit-/Etappen-Check, Karten vorher gewählt
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
 function start(kind, dir, path){
+  resultAgain = null;
   const round = pickRound(kind, dir, path); if (!round.length) return;
   S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
@@ -73,7 +75,7 @@ $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
@@ -396,12 +398,19 @@ function record(c, res){
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
   // (auch bei den schwierigen Wörtern).
-  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "tempo" && S.kind !== "duel") S.round.push({ w, dir, rep: rep + 1 });
+  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "check" && S.kind !== "tempo" && S.kind !== "duel") S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
   if (S.kind === "duel") return;   // F64: Duell, nichts wird gespeichert
   if (S.kind === "jump" || S.kind === "placement") return;   // F103 wie F123: Sprungtest, nichts wird gespeichert (die Wörter bleiben neu), auch nicht für die Tagesaufgabe
+  if (S.kind === "check") {   // F145: Check: richtige Antworten ändern nichts, falsche werfen das Wort auf Stufe 1 (kommt morgen wieder dran); die Auffrischrunde ändert nichts
+    if (res === "no" && !(S.path && S.path.refresh)) {
+      const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 }, step = stepOf(dir, p, "no");
+      setRow(w, dir, { box: step.box, right_count: p.right_count, wrong_count: p.wrong_count + 1, last_seen: new Date().toISOString(), checks: step.checks, first_ok: p.first_ok });
+    }
+    countFree(); saveLocal(); updateSync(); scheduleFlush(); return;
+  }
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
   if (scored) {
@@ -442,6 +451,7 @@ function finish(){
   if (S.kind === "duel") return finishDuel();   // F64
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
+  if (S.kind === "check") return finishCheck();   // F145
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
   let tempoLine = "";
@@ -491,13 +501,14 @@ function finish(){
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  if (S.path && S.path.kind) pathMarkDone(S.path);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt
+  if (S.path && S.path.kind) pathPartFinished(S.path, S.results);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt (F145: nur bei genug richtigen Antworten, sonst einmal wieder)
   const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
-$("again").onclick = () => { if (S) start(S.kind, S.dir); };
+let resultAgain = null;   // F145: eigene Folgerunde (Auffrischrunde nach dem Etappen-Check), wird bei jedem Start gelöscht
+$("again").onclick = () => { if (resultAgain) { const f = resultAgain; resultAgain = null; return f(); } if (S) start(S.kind, S.dir); };
 $("home").onclick = () => show("practice");
 
 // Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.

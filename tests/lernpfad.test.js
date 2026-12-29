@@ -314,3 +314,26 @@ test("pathMissing: Zähler, Reihenfolge, Texte", () => {
   assert.equal(R.pathDayText(t, t), "heute"); assert.equal(R.pathDayText(t + 1, t), "morgen"); assert.equal(R.pathDayText(t + 3, t), "in 3 Tagen");
   assert.equal(R.pathSitText({ sit: 13, total: 20, need: 3 }, { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" }), "13 von 20 Wörtern sitzen, noch 3 bis zum Hör-Diktat");
 });
+
+// F145: Lernerfolg sichern
+test("F145: Diktat/Puzzle nach Leistung, Unit-/Etappen-Check, Zeitbedarf", () => {
+  const R = vm.runInContext(`({ pathPartPassed, unitCheckPick, stageCheckPick, stageCheckPassed, pathReach, pathGateDays, pathSeriesReach, PATH_PART_RETRIES })`, ctx);
+  assert.equal(R.pathPartPassed(6, 0, 10), true); assert.equal(R.pathPartPassed(5, 0, 10), false);
+  assert.equal(R.pathPartPassed(4, 4, 10), true);   // fast richtig zählt halb: 6 von 10
+  assert.equal(R.pathPartPassed(0, 0, 0), true); assert.equal(R.PATH_PART_RETRIES, 1);
+  const mk = (p, n) => Array.from({ length: n }, (_, k) => p + k);
+  assert.equal(R.unitCheckPick(mk("a", 10), mk("o", 6), () => 0.3).length, 8);
+  assert.equal(R.unitCheckPick(mk("a", 10), mk("o", 6), () => 0.3).filter(x => x[0] === "o").length, 3);
+  assert.equal(R.unitCheckPick(mk("a", 10), [], () => 0.3).length, 8);   // ohne ältere füllt die Unit auf
+  assert.equal(R.unitCheckPick(mk("a", 3), mk("o", 6), () => 0.3), null);   // zu wenig aus der Unit
+  assert.equal(R.stageCheckPick(mk("w", 9), () => 0.5), null);
+  assert.equal(R.stageCheckPick(mk("w", 40), () => 0.5).length, 20);
+  assert.equal(R.stageCheckPassed(15, 20), true); assert.equal(R.stageCheckPassed(14, 20), false);
+  // Zeitbedarf: jede Unit mit neuen Wörtern kostet zusätzlich Wiedersehen-Tage
+  const st = [{ total: 20, intro: 0 }, { total: 20, intro: 0 }];
+  assert.equal(R.pathReach(st, 3).all, true);                                   // 40 Wörter ≤ 45
+  assert.equal(R.pathReach(st, 3, R.pathGateDays(true)).all, false);            // + 2 × 2 Tage
+  assert.equal(R.pathReach(st, 7, R.pathGateDays(true)).all, true);             // 40 + 60 = 100 ≤ 105
+  assert.equal(R.pathGateDays(false), 1);
+  assert.equal(R.pathSeriesReach([{ label: "A1", words: 30, units: 2 }], 3, 2).all, false);   // 30 + 60 > 45
+});
