@@ -95,7 +95,7 @@ function renderWeek(){
   const r = weekReview(range, days, pointsByDay(), badges);
   if (!r.practiced && !r.answers) { box.hidden = true; return; }
   const title = range.kind === "now" ? "Deine Woche" : "Deine letzte Woche";
-  const badgeNames = r.newBadges.map(k => { const def = BADGES.find(b => b.key === k) || SET_BADGES.find(b => k.startsWith(b.key + ":")); return def ? def.name : null; }).filter(Boolean);
+  const badgeNames = r.newBadges.map(k => { const def = BADGES.find(b => b.key === k) || SET_BADGES.find(b => k.startsWith(b.key + ":")) || periodBadgeInfo(k); return def ? def.name : null; }).filter(Boolean);
   box.innerHTML = '<div class="label">' + esc(title) + "</div>" +
     '<div class="weekStats"><div><b>' + r.practiced + " von 7</b><small>Tage geübt</small></div><div><b>" + r.answers.toLocaleString("de-DE") + "</b><small>Antworten</small></div><div><b>" + r.points.toLocaleString("de-DE") + "</b><small>Punkte</small></div><div><b>" + streak() + "</b><small>Tage Serie</small></div></div>" +
     (badgeNames.length ? '<div class="note">Neue Abzeichen: ' + esc(badgeNames.join(", ")) + "</div>" : "") +
@@ -103,6 +103,18 @@ function renderWeek(){
     '<button class="btn ghost small" type="button" id="weekClose">Schließen</button>';
   box.hidden = false;
   $("weekClose").onclick = () => { LS.set("u." + user.id + ".weekseen", range.start); box.hidden = true; };
+}
+// F68: Wochen-Challenge und Monatsziel als kleine Karte auf „Üben“ (nur mit Übung in den eigenen Tagen, sonst wäre es Rauschen für Neue)
+function renderChallenge(){
+  const box = $("challengeCard"); if (!box) return;
+  if (!user || !Object.keys(days).length) { box.hidden = true; return; }
+  const p = periodProgress(days, isoDay()), c = p.week.challenge, wdone = !!badges[p.week.key], mdone = !!badges[p.month.key];
+  const row = (title, cur, goal, done, note) => '<div class="chRow"><div><b>' + esc(title) + '</b><small>' + esc(done ? "Geschafft! Das Abzeichen liegt unter „Ich“." : note) + "</small></div>" +
+    '<span class="bBar" role="img" aria-label="' + cur + " von " + goal + '"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></span><span class="chNum">' + cur + " / " + goal + "</span></div>";
+  box.innerHTML = '<div class="label">Diese Woche</div>' +
+    row("Challenge: " + c.name, p.week.cur, p.week.goal, wdone, c.desc + (p.week.left ? " · noch " + p.week.left + (p.week.left === 1 ? " Tag" : " Tage") : " · heute ist der letzte Tag")) +
+    row("Monatsziel " + p.month.label, p.month.cur, p.month.goal, mdone, "Übe im Monat an " + p.month.goal + " Tagen");
+  box.hidden = false;
 }
 function renderBadges(){
   const box = $("badgeList"); box.innerHTML = "";
@@ -114,7 +126,15 @@ function renderBadges(){
       (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small>" + bar + "</span></div>";
   };
   const group = (title, html) => '<div class="badgeGroup"><div class="label">' + esc(title) + '</div><div class="badges">' + html + "</div></div>";
-  let html = group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
+  // F68: Monats- und Wochen-Abzeichen: die verdienten (neueste zuerst) und die laufenden mit Balken
+  const pp = periodProgress(days, isoDay());
+  const earnedP = Object.keys(badges).filter(k => periodBadgeInfo(k)).sort().reverse();
+  const openP = [{ key: pp.month.key, ...periodBadgeInfo(pp.month.key), cur: pp.month.cur, goal: pp.month.goal }, { key: pp.week.key, ...periodBadgeInfo(pp.week.key), cur: pp.week.cur, goal: pp.week.goal }].filter(x => !badges[x.key]);
+  const ptile = (x, on) => '<div class="badge' + (on ? "" : x.cur ? " part" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[x.icon] + "</span><span><b>" + esc(x.name) + "</b><small>" +
+    (on ? "seit " + new Date(badges[x.key].earned_at).toLocaleDateString("de-DE") : esc(x.desc)) + "</small>" +
+    (on ? "" : '<span class="bBar"><i style="width:' + Math.round(x.cur / x.goal * 100) + '%"></i></span><small>' + x.cur + " von " + x.goal + "</small>") + "</span></div>";
+  let html = group("Monate und Wochen", openP.map(x => ptile(x, false)).join("") + earnedP.map(k => ptile({ key: k, ...periodBadgeInfo(k) }, true)).join(""));
+  html += group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
   for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name, ctx.per.find(x => x.d.id === d.id))).join(""));
   box.innerHTML = html;
 }
@@ -263,7 +283,7 @@ function helpHtml(inOverlay){
       "<li>" + starsHtml(3) + " Du schreibst alle Wörter sicher: gelernt!</li></ul>" +
       "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
     sec("badges", "🏅", "Abzeichen",
-      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen.</p>" +
+      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen. Dazu kommen jede Woche eine neue Challenge und ein Monatsziel (an 20 Tagen im Monat üben).</p>" +
       "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst, und ein Balken zeigt, wie weit du schon bist.</p>" +
       (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
   ].join("");
@@ -359,6 +379,7 @@ function renderHome(){
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
   renderWeek();
+  renderChallenge();
   const free = wordPool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
   const listenOff = listenPausedNow();

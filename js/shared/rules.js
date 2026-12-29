@@ -459,6 +459,59 @@ function weekReview(range, days, pts, badges){
   return { practiced, done, answers, points, newBadges };
 }
 
+/* ---------- F68: Monatsabzeichen und Wochen-Challenge ---------- */
+// Monatsabzeichen: an MONTH_BADGE_DAYS Tagen im Kalendermonat geübt. Wochen-Challenge: jede Woche (Montag bis Sonntag) ein Sonderziel,
+// reihum eines von CHALLENGES; Ziel erreicht = Abzeichen. Schlüssel in `badges`: "month_JJJJ-MM" und "challenge_JJJJ-MM-TT" (Montag der Woche).
+// Es zählt jeder Tag mit mindestens einer gewerteten Antwort (oder geschaffter Tagesaufgabe). Vergeben wird nur für den laufenden und den
+// letzten Zeitraum (so bekommt ein spät synchronisiertes Gerät das Abzeichen noch, ältere Monate werden nicht nachträglich verteilt).
+const MONTH_BADGE_DAYS = 20;
+const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const CHALLENGES = [
+  { id: "schreiben", name: "Schreib-Woche", desc: "50 Antworten beim Schreiben in einer Woche", goal: 50, unit: "Schreib-Antworten", value: w => w.recall },
+  { id: "tage", name: "Sechs-Tage-Woche", desc: "In einer Woche an 6 Tagen üben", goal: 6, unit: "Tage", value: w => w.practiced },
+  { id: "antworten", name: "Viel-Antworten-Woche", desc: "150 Antworten in einer Woche", goal: 150, unit: "Antworten", value: w => w.answers }
+];
+const addIsoDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+// Montag der Woche, in der iso liegt
+function weekMondayOf(iso){ const wd = new Date(iso + "T12:00:00").getDay(); return addIsoDays(iso, -((wd + 6) % 7)); }
+// Welche Challenge in der Woche mit diesem Montag läuft (reihum, seit Montag 1970-01-05)
+function challengeOf(monday){
+  const weeks = Math.round((new Date(monday + "T12:00:00") - new Date("1970-01-05T12:00:00")) / (7 * 86400000));
+  return CHALLENGES[((weeks % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length];
+}
+const dayPracticed = r => !!r && ((r.words || 0) > 0 || !!r.qualified);
+function weekStatsOf(days, monday){
+  let practiced = 0, answers = 0, recall = 0;
+  for (let i = 0; i < 7; i++) { const r = (days || {})[addIsoDays(monday, i)]; if (!r) continue; if (dayPracticed(r)) practiced++; answers += r.words || 0; recall += r.recall_words || 0; }
+  return { practiced, answers, recall };
+}
+const monthDaysOf = (days, ym) => Object.entries(days || {}).filter(([d, r]) => d.slice(0, 7) === ym && dayPracticed(r)).length;
+const monthLabel = ym => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] + " " + ym.slice(0, 4);
+const prevMonthOf = ym => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0"); };
+// Anzeigeinfo zu einem Schlüssel "month_…" oder "challenge_…" (null bei anderen)
+function periodBadgeInfo(key){
+  let m = /^month_(\d{4}-\d{2})$/.exec(key);
+  if (m) return { icon: "trophy", name: "Monatsprofi " + monthLabel(m[1]), desc: "An " + MONTH_BADGE_DAYS + " Tagen im Monat geübt" };
+  m = /^challenge_(\d{4}-\d{2}-\d{2})$/.exec(key);
+  if (m) { const c = challengeOf(m[1]); return { icon: "star", name: c.name + " " + new Date(m[1] + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }), desc: c.desc }; }
+  return null;
+}
+// Abzeichen, die jetzt verdient sind: [{ key, icon, name, desc }]
+function periodBadgesEarned(days, today){
+  const out = [], ym = today.slice(0, 7), mon = weekMondayOf(today);
+  for (const m of [ym, prevMonthOf(ym)]) if (monthDaysOf(days, m) >= MONTH_BADGE_DAYS) out.push({ key: "month_" + m, ...periodBadgeInfo("month_" + m) });
+  for (const w of [mon, addIsoDays(mon, -7)]) { const c = challengeOf(w); if (c.value(weekStatsOf(days, w)) >= c.goal) out.push({ key: "challenge_" + w, ...periodBadgeInfo("challenge_" + w) }); }
+  return out;
+}
+// Stand der laufenden Zeiträume für die Anzeige
+function periodProgress(days, today){
+  const ym = today.slice(0, 7), mon = weekMondayOf(today), c = challengeOf(mon), cur = Math.min(c.goal, c.value(weekStatsOf(days, mon)));
+  return {
+    month: { key: "month_" + ym, label: monthLabel(ym), cur: Math.min(MONTH_BADGE_DAYS, monthDaysOf(days, ym)), goal: MONTH_BADGE_DAYS },
+    week: { key: "challenge_" + mon, challenge: c, cur, goal: c.goal, left: Math.max(0, 6 - ((new Date(today + "T12:00:00").getDay() + 6) % 7)) }   // left = Tage nach heute bis Sonntag
+  };
+}
+
 /* ---------- Abzeichen ---------- */
 // Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
 // F118: Abzeichen mit Fortschritt. value(c) = aktueller Stand, goal = Ziel (Zahl oder Funktion von c); ohne value gibt es keinen Balken.

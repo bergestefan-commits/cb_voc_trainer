@@ -116,6 +116,7 @@ function checkBadges(){
   };
   for (const def of BADGES) if (def.test(c)) earn(def.key, null, def);
   for (const x of c.per) for (const def of SET_BADGES) if (def.test(x)) earn(def.key + ":" + x.d.id, x.d.id, def, x.d.name);
+  for (const b of periodBadgesEarned(days, isoDay())) earn(b.key, null, { key: b.key, icon: b.icon, name: b.name, desc: b.desc });   // F68: Monat und Wochen-Challenge
   if (got.length) { saveLocal(); scheduleFlush(); }
   return got;
 }

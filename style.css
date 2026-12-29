@@ -611,3 +611,13 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .weekStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
 .weekStats b{display:block;font-size:1.3rem}
 .weekStats small{display:block;color:var(--muted);font-size:.8rem}
+
+/* F68: Wochen-Challenge und Monatsziel */
+.challengeCard{display:flex;flex-direction:column;gap:10px}
+.chRow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.chRow > div{grid-column:1 / -1}
+.chRow b{display:block}
+.chRow small{display:block;color:var(--muted);font-size:.82rem}
+.chRow .bBar{display:block;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 14%,var(--sheet));overflow:hidden}
+.chRow .bBar i{display:block;height:100%;background:#f2b01e;border-radius:4px}
+.chNum{font-weight:700;font-size:.9rem}
