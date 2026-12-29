@@ -1390,3 +1390,7 @@ Bei „Lernpfad“ und „Sets“ in den Personenkarten (Seite Lernende) fehlte 
 - Auf allen Eltern- und Betreiberseiten steht unter dem Kopf die gleiche Leiste wie in der Lern-App: Üben, Wörter, Ich, Verwaltung (`renderAppNav` in `parent.js`, `APP_NAV_ITEMS`, Stil `.appNav` in `style.css`). „Verwaltung“ ist der aktive Punkt, auch auf den Betreiberseiten.
 - Üben, Wörter und Ich führen in die App und öffnen gleich den passenden Reiter (`./#practice`, `./#list`, `./#profile`; `startView()` in `js/app/main.js` liest den Hash einmal und entfernt ihn).
 - Die Leisten der Verwaltung (Lernende, Sets, …) und des Betreiberbereichs bleiben als zweite Ebene darunter (am Handy unten, am Rechner eine Zeile darunter).
+
+## Sets: Familienbereich entfernt (0.103.1)
+
+Name der Familie und Konto-Code stehen nur noch auf der Seite Konto (Abschnitt Familie), nicht mehr oben auf der Seite Sets. Der Hinweis im Teilen-Dialog verweist auf „Konto“. Der eigene Code steht dort weiter im Teilen-Dialog (`shareOwnCode`).
