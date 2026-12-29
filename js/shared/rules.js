@@ -438,6 +438,27 @@ function jokerPlan(stateOf, knownDays, pointsByDay, today){
   return jokerStock(pointsByDay, isJoker, addDays(today, -1)) >= gap.length ? gap : [];
 }
 
+/* ---------- F119: Wochenrückblick ---------- */
+// Sonntags zeigt die App die Woche (Montag bis Sonntag), montags noch einmal die letzte, falls der Sonntag verpasst wurde.
+// today = "YYYY-MM-DD" (lokal). Gibt { start, end, kind: "now"|"last" } oder null zurück.
+function weekReviewRange(today){
+  const add = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const wd = new Date(today + "T12:00:00").getDay();   // 0 = Sonntag, 1 = Montag
+  if (wd === 0) return { start: add(today, -6), end: today, kind: "now" };
+  if (wd === 1) return { start: add(today, -7), end: add(today, -1), kind: "last" };
+  return null;
+}
+// Zahlen der Woche. days: "YYYY-MM-DD" -> {words, qualified}, pts: "YYYY-MM-DD" -> Punkte, badges: key -> {earned_at}.
+// Es zählt jeder Tag, an dem etwas beantwortet wurde (nicht nur geschaffte Tagesaufgaben).
+function weekReview(range, days, pts, badges){
+  const inWeek = d => d >= range.start && d <= range.end;
+  let practiced = 0, answers = 0, done = 0, points = 0;
+  for (const [d, r] of Object.entries(days || {})) if (inWeek(d)) { if ((r.words || 0) > 0 || r.qualified) practiced++; if (r.qualified) done++; answers += r.words || 0; }
+  for (const [d, n] of Object.entries(pts || {})) if (inWeek(d)) points += n || 0;
+  const newBadges = Object.entries(badges || {}).filter(([, b]) => b && b.earned_at && inWeek(String(b.earned_at).slice(0, 10))).map(([k]) => k);
+  return { practiced, done, answers, points, newBadges };
+}
+
 /* ---------- Abzeichen ---------- */
 // Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
 // F118: Abzeichen mit Fortschritt. value(c) = aktueller Stand, goal = Ziel (Zahl oder Funktion von c); ohne value gibt es keinen Balken.

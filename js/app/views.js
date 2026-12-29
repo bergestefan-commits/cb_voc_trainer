@@ -87,6 +87,23 @@ function renderSets(){
     box.append(b);
   }
 }
+// F119: Wochenrückblick am Sonntag (montags die letzte Woche), pro Woche einmal wegklickbar. Nur Zahlen aus den eigenen Tagen.
+function renderWeek(){
+  const box = $("weekCard"); if (!box) return;
+  const range = user ? weekReviewRange(isoDay()) : null;
+  if (!range || LS.get("u." + user.id + ".weekseen", "") === range.start) { box.hidden = true; return; }
+  const r = weekReview(range, days, pointsByDay(), badges);
+  if (!r.practiced && !r.answers) { box.hidden = true; return; }
+  const title = range.kind === "now" ? "Deine Woche" : "Deine letzte Woche";
+  const badgeNames = r.newBadges.map(k => { const def = BADGES.find(b => b.key === k) || SET_BADGES.find(b => k.startsWith(b.key + ":")); return def ? def.name : null; }).filter(Boolean);
+  box.innerHTML = '<div class="label">' + esc(title) + "</div>" +
+    '<div class="weekStats"><div><b>' + r.practiced + " von 7</b><small>Tage geübt</small></div><div><b>" + r.answers.toLocaleString("de-DE") + "</b><small>Antworten</small></div><div><b>" + r.points.toLocaleString("de-DE") + "</b><small>Punkte</small></div><div><b>" + streak() + "</b><small>Tage Serie</small></div></div>" +
+    (badgeNames.length ? '<div class="note">Neue Abzeichen: ' + esc(badgeNames.join(", ")) + "</div>" : "") +
+    '<div class="note">' + (r.practiced >= 5 ? "Stark, so macht man Fortschritte!" : r.practiced >= 3 ? "Gut gemacht! Nächste Woche geht noch ein Tag mehr." : "Jeder Tag zählt. Schön, dass du dabei warst!") + "</div>" +
+    '<button class="btn ghost small" type="button" id="weekClose">Schließen</button>';
+  box.hidden = false;
+  $("weekClose").onclick = () => { LS.set("u." + user.id + ".weekseen", range.start); box.hidden = true; };
+}
 function renderBadges(){
   const box = $("badgeList"); box.innerHTML = "";
   const ctx = badgeCtx();   // F118: Fortschrittsbalken bei Abzeichen, die noch fehlen
@@ -341,6 +358,7 @@ function renderHome(){
     : !anyN ? (other ? "In den gewählten Units ist alles wiederholt." : "Super, alles wiederholt!")
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
+  renderWeek();
   const free = freePool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
   const listenOff = listenPausedNow();
