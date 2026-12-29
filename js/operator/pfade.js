@@ -93,9 +93,11 @@ function renderSeries(){
     card.innerHTML = "<div><b>" + esc(s.title) + '</b><br><span class="note">' + esc(s.id) + " · " + esc(String(s.lang).toUpperCase()) + " · " + stg.length + (stg.length === 1 ? " Etappe" : " Etappen") + " · " + units + " Units · läuft bei " + run + (run === 1 ? " Person" : " Personen") + (s.description ? "<br>" + esc(s.description) : "") + "</span></div>";
     const det = document.createElement("details"); det.className = "pick"; det.id = "seriesStages-" + s.id;
     const sum = document.createElement("summary"); sum.className = "textIn"; sum.textContent = "Etappen (" + stg.length + ")"; det.append(sum);
+    const list = document.createElement("div"); list.className = "stageList"; det.append(list);
     stg.forEach((t, i) => {
-      const r = document.createElement("div"); r.className = "row"; r.style.alignItems = "center"; r.id = "stage-" + t.id;
-      const lab = document.createElement("span"); lab.textContent = (i + 1) + " · " + (t.level || "") + " · " + t.title + " · " + pathSteps(t).length + " Units · " + usageText(t); lab.style.flex = "1";
+      const r = document.createElement("div"); r.className = "stageRow"; r.id = "stage-" + t.id;
+      const lab = document.createElement("span"); lab.className = "stageLabel";
+      lab.innerHTML = "<b>" + (i + 1) + " · " + esc(t.level || t.title) + "</b><small>" + esc(t.title + " · " + pathSteps(t).length + " Units · " + usageText(t)) + "</small>";
       r.append(lab);
       const b = (label, id, fn, dis) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn ghost small"; x.id = id; x.textContent = label; x.disabled = !!dis; x.onclick = fn; r.append(x); };
       const ids = stg.map(x => x.id);
@@ -103,10 +105,10 @@ function renderSeries(){
       b("↓", "stageDown-" + t.id, () => { const o = ids.slice(); [o[i + 1], o[i]] = [o[i], o[i + 1]]; seriesOrder(s.id, o); }, i === stg.length - 1);
       b("Bearbeiten", "stageEdit-" + t.id, () => openEditor(t));
       b("Herausnehmen", "stageOut-" + t.id, () => seriesOrder(s.id, ids.filter(x => x !== t.id), "„" + t.title + "“ ist keine Etappe mehr."));
-      det.append(r);
+      list.append(r);
     });
     const free = centralRows.filter(t => !t.series_id && t.lang === s.lang);
-    const addRow = document.createElement("div"); addRow.className = "row"; addRow.style.alignItems = "center";
+    const addRow = document.createElement("div"); addRow.className = "stageAdd";
     const sel = document.createElement("select"); sel.id = "stageAddSel-" + s.id; sel.setAttribute("aria-label", "Pfad als Etappe hinzufügen");
     for (const t of free) sel.add(new Option(t.title + (t.level ? " (" + t.level + ")" : ""), t.id));
     const add = document.createElement("button"); add.type = "button"; add.className = "btn small"; add.id = "stageAdd-" + s.id; add.textContent = "Als letzte Etappe hinzufügen"; add.disabled = !free.length;

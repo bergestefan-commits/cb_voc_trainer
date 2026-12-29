@@ -380,8 +380,7 @@ function pathBlock(k, isAdult, ctx){
     const choices = pathChoices(ctx.tpls, ctx.series || []);
     const sel = document.createElement("select"); sel.id = "pathTpl-" + k.user_id;
     for (const c of choices) {
-      const units = (c.series ? c.stages : [c.template]).reduce((n, t) => n + pathSteps(t).length, 0);
-      sel.add(new Option(c.series ? c.series.title + " · " + c.stages.length + " Etappen · " + units + " Units" : c.title + " · " + pathSummary(c.template) + (c.template.owner_account ? " · eigener Pfad" : ""), c.key));
+      sel.add(new Option(c.series ? c.series.title + " (" + c.stages.length + " Etappen)" : c.title + " · " + pathSummary(c.template) + (c.template.owner_account ? " · eigener Pfad" : ""), c.key));
     }
     const at = document.createElement("select"); at.id = "pathAt-" + k.user_id;
     const atRow = document.createElement("label"); atRow.className = "note perDay"; atRow.append("Starten bei ", at);

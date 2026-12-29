@@ -1361,7 +1361,7 @@ Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade oh
 - **Lücke im Betreiber-Pfadkarten:** Titel und Zeile darunter lagen als getrennte Elemente direkt in der Spalte der Karte (Abstand 20 px je Element). Titel und Zeile stehen jetzt in einem gemeinsamen Block (`js/operator/pfade.js`).
 - **Alte style.css nach einem Merge:** nur die Kinder-App meldete den Service Worker an. Auf allen Eltern- und Betreiberseiten kam style.css deshalb bis zu 10 Minuten aus dem Browser-Cache von GitHub Pages. `parent.js` meldet den Service Worker jetzt auch dort an (er fragt je Aufruf beim Server nach). Gilt ab dem zweiten Aufruf einer Seite nach dieser Version.
 
-## F140: Großer Lernpfad mit Etappen (0.102.0)
+## F140: Großer Lernpfad mit Etappen (0.102.1)
 
 Die vier italienischen Pfade A1 bis B2 sind ein großer Pfad „Italienisch für die Reise“ mit vier Etappen (Stefan, 29.12.2026). Spezifikation: F140 im Projektordner.
 
