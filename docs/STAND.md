@@ -1315,6 +1315,16 @@ Vorbild ist die Spezifikation `F133-spezifikation.md`; umgesetzt sind **Stufe 1 
 
 **Festlegungen (Empfehlungen der Spezifikation, von Stefan mit „bitte umsetzen“ übernommen):** Endgültig löschen darf auch ein Elternteil aus dem Archiv, ohne 30-Tage-Automatik (Papierkorb-Frist entfällt); Unit umbenennen zieht Pfade mit; Warnung statt Auswahl bei geänderter Bedeutung eines Worts mit Lernstand.
 
+## F103: Einstufungstest (0.100.0)
+
+Vorbild ist die Spezifikation `F103-spezifikation.md` (Projektordner `f103/`). Vor dem ersten Üben findet eine Person heraus, bei welchem Pfad einer Kette sie einsteigt (z. B. Italienisch A1 bis B2).
+
+- **Angebot:** Karte „Wo steigst du ein?“ auf der Pfadkarte, nur bei einem frischen Pfad (kein Wort geübt) mit Folgepfad („Danach weiter mit“), ohne Tarifgrenze (`path_units` leer), mindestens zwei Niveaus mit je mindestens 6 noch neuen Wörtern, einmal je Pfadstart (eine Zeile `placements` je Pfad). Ohne die Migration erscheint nichts.
+- **Test:** Sitzungsart `placement` (Übungsart wie `jump`: nur Erkennen mit „Weiß ich nicht“, keine Punkte, keine Stufen, Wörter bleiben neu). Blöcke je Niveau mit 8 Wörtern aus allen Units des Niveaus (nur aus dem Set der ersten Unit, damit die Antworten aus demselben Set kommen). Bestanden ab 6 von 8 (`PLACEMENT_PASS` 0,75, mindestens `PLACEMENT_MIN` 6 Wörter). Zweiteilung: Start beim mittleren Niveau, höher bei bestanden, tiefer sonst, höchstens 3 Blöcke (24 Wörter). Annahme: wer ein Niveau kann, kann auch die darunter.
+- **Ergebnis:** Vorschlag = Niveau über dem höchsten bestandenen (höchstens das letzte), nichts bestanden = am Anfang bleiben. Der Text sagt ausdrücklich, dass nur der Wortschatz geprüft wurde (`PLACEMENT_NOTE`).
+- **Entscheidung:** Erwachsene (Eltern-Rolle) sehen sofort „Bei … starten“ / „Beim Anfang bleiben“ (`decide_placement`). Bei Kindern geht der Vorschlag an die Eltern („Lernende“, Box `placementBox`); das Kind kann nicht selbst entscheiden (auch die Datenbank lehnt das ab). Übernehmen beendet den bisherigen Pfad und startet den vorgeschlagenen mit Tempo und noch gültigem Zieldatum und weist die Sets zu; die Wörter darunter bleiben neu und sind im freien Lernen da, die Pfade darunter kommen nicht in die Wiederholung.
+- **Daten:** `migration-einstufung.sql` (Tabelle `placements`, `report_placement` rechnet den Vorschlag selbst nach, `decide_placement`, Hilfsfunktionen `start_path_row`/`path_chain_ids`; `advance_path` nutzt dieselbe Startlogik, Verhalten unverändert). Tests: `tests/einstufung.test.js`, `supabase/tests/einstufung.sql`.
+- **Grenzen:** Das Ergebnis ist nur so gut wie die Staffelung der Wörter nach Niveau; deshalb nur ein Vorschlag. Kette über mehrere Sets: nur Wörter des ersten Sets werden getestet. Stefan (mit Lernstand) bekommt den Test nicht angeboten. Noch offen: Tippen oder Hören als zweite Aufgabenart.
 ## Design „Luft“: ruhigere Gestaltung der Kinder-App (0.96.0 bis 0.98.0)
 
 Auf Stefans Wunsch („luftiger, weniger funktional“), Richtung A der Entwürfe. Nur Gestaltung, keine Migration, keine Function, keine Regeländerung. Drei aufeinander aufbauende PRs.

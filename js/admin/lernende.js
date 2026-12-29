@@ -85,7 +85,10 @@ async function loadKids(){
     tpls = b.data.slice().sort((x, y) => (x.owner_account ? 1 : 0) - (y.owner_account ? 1 : 0) || (x.sort || 0) - (y.sort || 0) || x.title.localeCompare(y.title));
     pathLimit = c.error || !c.data ? null : c.data.value;
   } catch (e) { hasPaths = false; }
-  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths };
+  // F103: offene Einstiegsvorschläge aus dem Einstufungstest; fehlt die Migration, entfällt der Block
+  const places = new Map();
+  if (hasPaths) { try { const r = await sb.from("placements").select("id,profile_id,path_id,base_template,suggested_template,result,created_at").eq("status", "open"); if (!r.error) for (const x of r.data) places.set(x.profile_id, x); } catch (e) {} }
+  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths, places };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
@@ -253,6 +256,27 @@ function pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload){
   no.onclick = () => run(no, async () => (await sb.from("learning_paths").update(handled()).eq("id", cur.id)).error);
   bar.append(no); box.append(bar); body.append(box);
 }
+// F103: Ergebnis des Einstufungstests. Der Test prüft nur den Wortschatz. Übernehmen beendet den bisherigen Pfad und startet den vorgeschlagenen
+// (decide_placement in der Datenbank), Ablehnen ändert nichts.
+function placementBox(body, k, pl, ctx, say, reload){
+  const box = document.createElement("div"); box.className = "feedback info"; box.id = "placement-" + k.user_id;
+  const chain = pathChain(pl.base_template, ctx.tpls), titleOf = id => { const t = ctx.tpls.find(x => x.id === id); return t ? (t.level || t.title) : "?"; };
+  const blocks = ((pl.result || {}).blocks || []).map(b => ({ idx: chain.findIndex(t => t.id === b.template), ok: b.ok, total: b.total })).filter(b => b.idx >= 0);
+  const out = placementOutcome(chain.length || 1, blocks), sug = ctx.tpls.find(t => t.id === pl.suggested_template);
+  box.append(document.createTextNode(k.display_name + " hat den Einstufungstest gemacht. " + (chain.length ? placementText(chain.length, out, chain.map(t => t.level || t.title), true) : "") + " " + PLACEMENT_NOTE + " "));
+  const bar = document.createElement("div"); bar.className = "row";
+  const run = async (btn, take) => {
+    btn.disabled = true;
+    const r = await sb.rpc("decide_placement", { p_id: pl.id, p_take: take, p_today: isoDay() });
+    if (r.error || !(r.data && r.data.ok)) { btn.disabled = false; say(r.error ? "Konnte nicht speichern: " + r.error.message : placementReasonText(r.data && r.data.reason)); if (!r.error && r.data && (r.data.reason === "stale" || r.data.reason === "not_open")) reload(); } else reload();
+  };
+  const yes = document.createElement("button"); yes.type = "button"; yes.className = "btn small"; yes.id = "placementTake-" + k.user_id;
+  yes.textContent = "Bei „" + (sug ? sug.title : titleOf(pl.suggested_template)) + "“ starten"; yes.onclick = () => run(yes, true);
+  const no = document.createElement("button"); no.type = "button"; no.className = "btn ghost small"; no.id = "placementNo-" + k.user_id;
+  no.textContent = "Pfad so lassen"; no.onclick = () => run(no, false);
+  bar.append(yes, no); box.append(bar); body.append(box);
+}
+const placementReasonText = r => r === "plan_limit" ? "Der Tarif schaltet diesen Pfad nicht ganz frei." : r === "stale" ? "Der Pfad läuft nicht mehr, der Vorschlag ist veraltet." : r === "not_open" ? "Darüber wurde schon entschieden." : "Das hat nicht geklappt.";
 // Den Pfad wechseln (nur auf Vorschlag): Sets zuweisen, alten Pfad beenden, neuen mit Tempo und noch gültigem Zieldatum starten. Der Lernstand
 // bleibt; die Units des alten Pfads kommen als Wiederholung weiter dran (review_templates, wenn die Spalte schon da ist).
 async function pathSwitchTo(cur, nt, k, isAdult){
@@ -296,6 +320,9 @@ function pathBlock(k, isAdult, ctx){
     }
     // F122: Meldung „zu leicht / zu schwer“ mit Vorschlägen; die Eltern entscheiden
     if (cur.feedback) pathFeedbackBox(body, k, isAdult, cur, tpl, ctx, say, reload);
+    // F103: Vorschlag aus dem Einstufungstest (nur solange er zum laufenden Pfad passt)
+    const pl = ctx.places && ctx.places.get(k.user_id);
+    if (pl && pl.path_id === cur.id) placementBox(body, k, pl, ctx, say, reload);
     // Aufbauende Pfade: was nach diesem Pfad von selbst kommt
     const chain = tpl && tpl.next_id ? pathChain(tpl.id, ctx.tpls).slice(1) : [];
     if (chain.length) body.insertAdjacentHTML("beforeend", '<div class="note" id="pathNext-' + k.user_id + '">Danach geht es von selbst weiter mit: ' + esc(chain.map(t => t.title).join(" → ")) + ".</div>");

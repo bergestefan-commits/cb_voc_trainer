@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -1539,6 +1539,55 @@ function pathJumpPlan(later, rnd){
   return { units: units.map(s => ({ deck: s.deck, unit: s.unit })), words };
 }
 const pathJumpPassed = (ok, total) => total >= PATH_JUMP_MIN && ok / total >= PATH_JUMP_PASS;
+
+/* ---------- F103: Einstufungstest ---------- */
+// Vor dem ersten Üben: je Niveau (= je Pfad der Kette) ein Block mit PLACEMENT_BLOCK neuen Wörtern (Erkennen, Auswahl mit „Weiß ich nicht“).
+// Ein Block gilt bei mindestens 75 % als bestanden. Zweiteilung: Start beim mittleren Niveau, dann je nach Ergebnis höher oder tiefer.
+// Ergebnis = Vorschlag für den Einstiegspfad (das Niveau über dem höchsten bestandenen). Misst nur den Wortschatz. Ohne Punkte, ohne Stufen.
+const PLACEMENT_BLOCK = 8, PLACEMENT_MIN = 6, PLACEMENT_PASS = 0.75, PLACEMENT_MAX_BLOCKS = 3;
+const placementPassed = (ok, total) => total >= PLACEMENT_MIN && ok / total >= PLACEMENT_PASS;
+// n Niveaus; testable = Indizes (aufsteigend) der Niveaus mit genug neuen Wörtern; blocks = [{ idx, ok, total }] schon gemachte Blöcke.
+// -> Index des nächsten Niveaus, das getestet wird, oder null (fertig). Annahme: Wer ein Niveau kann, kann auch die darunter.
+function placementNextIdx(n, testable, blocks){
+  const L = (testable || []).filter(i => i >= 0 && i < n), done = new Map((blocks || []).map(b => [b.idx, placementPassed(b.ok, b.total)]));
+  if ((blocks || []).length >= PLACEMENT_MAX_BLOCKS) return null;
+  let top = -1, low = L.length;   // Positionen in L: höchstes bestandenes, tiefstes nicht bestandenes
+  L.forEach((idx, pos) => { if (!done.has(idx)) return; if (done.get(idx)) top = Math.max(top, pos); else low = Math.min(low, pos); });
+  const lo = top + 1, hi = low - 1;
+  if (lo > hi) return null;
+  const startPos = Math.min(L.length - 1, Math.floor((L.length - 1) / 2));
+  if (!(blocks || []).length) return L[startPos];
+  return L[Math.floor((lo + hi) / 2)];
+}
+// Wörter eines Blocks: gleichmäßig aus allen Units des Niveaus; units = [{ deck, unit, fresh: [Wörter] }]. null = zu wenig neue Wörter.
+function placementPlan(units, rnd){
+  const r = rnd || Math.random;
+  const pools = (units || []).map(u => { const a = u.fresh.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; });
+  for (let i = pools.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pools[i], pools[j]] = [pools[j], pools[i]]; }
+  const words = [];
+  for (let k = 0; words.length < PLACEMENT_BLOCK; k++) {
+    let any = false;
+    for (const p of pools) if (k < p.length && words.length < PLACEMENT_BLOCK) { words.push(p[k]); any = true; }
+    if (!any) break;
+  }
+  return words.length >= PLACEMENT_MIN ? words : null;
+}
+// Ergebnis: höchstes bestandenes Niveau (idx) und Vorschlag. Kein Niveau bestanden -> Vorschlag 0 (am Anfang bleiben).
+// Dieselbe Rechnung macht report_placement in der Datenbank (höchster bestandener Index + 1, höchstens n - 1).
+function placementOutcome(n, blocks){
+  let top = -1;
+  for (const b of blocks || []) if (placementPassed(b.ok, b.total)) top = Math.max(top, b.idx);
+  const suggested = top < 0 ? 0 : Math.min(top + 1, n - 1);
+  return { top, suggested, all: top >= n - 1, none: top < 0 };
+}
+// Anzeige: titles = Namen der Niveaus (z. B. „A1“), sagt ehrlich, dass nur der Wortschatz geprüft wurde
+function placementText(n, out, titles, third){   // third = für die Eltern (dritte Person), sonst für die Person selbst
+  const t = i => titles[i] || ("Niveau " + (i + 1)), my = third ? "Der" : "Dein", you = third ? "Er oder sie kennt" : "Du kennst";
+  if (out.none) return my + " Wortschatz passt am besten zum Anfang (" + t(0) + "). Dort geht es los, Schritt für Schritt.";
+  if (out.all) return you + " schon fast alle Wörter bis " + t(n - 1) + "! Vorschlag: bei " + t(n - 1) + " starten und viel wiederholen.";
+  return my + " Wortschatz passt schon zu " + t(out.top) + ". Vorschlag: bei " + t(out.suggested) + " starten.";
+}
+const PLACEMENT_NOTE = "Der Test prüft nur deinen Wortschatz, nicht Hören, Sprechen, Schreiben oder Grammatik.";
 // Text für die Eltern zu einer Meldung (row = { feedback, feedback_source, feedback_info }), name = Anzeigename
 function pathReportText(row, name){
   const info = row.feedback_info || {}, what = PATH_FEEDBACK_NAMES[row.feedback] || "";
