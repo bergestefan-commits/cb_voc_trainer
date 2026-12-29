@@ -188,9 +188,43 @@ function kidTools(k){
 async function applyAccountType(){
   const r = await sb.from("accounts").select("type").eq("id", me.account_id).maybeSingle();
   const single = !!(r.data && r.data.type === "single");
+  $("inviteArea").hidden = single;   // Einzelkonten haben keine weiteren Eltern (F43)
+  if (!single) loadInvites(me);
   $("addKidForm").hidden = single; $("kidsHead").hidden = single;
   if (single) kidMsg("Dies ist ein Einzelkonto: Du lernst selbst und legst keine Kinder an.");
 }
+
+/* ---------- Elternteil einladen (früher auf konto.html) ---------- */
+const inviteMsg = t => { $("inviteMsg").textContent = t; };
+async function loadInvites(p){
+  const r = await sb.from("invites").select("code,uses,max_uses,expires_at,revoked,account_id,note").eq("account_id", p.account_id).order("created_at", { ascending: false });
+  const list = r.error ? [] : r.data;   // ohne migration-registrierung.sql (42P01) bleibt die Liste leer
+  $("inviteParent").hidden = !!r.error;
+  const ul = $("inviteList"); ul.innerHTML = "";
+  for (const i of list.filter(x => inviteStatus(x) === "offen")) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = i.code + " (gilt bis " + (i.expires_at ? new Date(i.expires_at).toLocaleDateString("de-DE") : "unbefristet") + ")";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Widerrufen";
+    b.onclick = async () => { b.disabled = true; await sb.rpc("revoke_invite", { p_code: i.code }); $("inviteBox").hidden = true; loadInvites(p); };
+    li.append(span, b); ul.append(li);
+  }
+}
+const inviteUrl = code => new URL("registrieren.html?code=" + encodeURIComponent(code), location.href).href;
+$("inviteParent").onclick = async () => {
+  $("inviteParent").disabled = true;
+  const { data, error } = await sb.rpc("create_invite", { p_kind: "parent", p_max_uses: 1, p_days: 14, p_note: null });
+  $("inviteParent").disabled = false;
+  if (error) { inviteMsg(/10 offene/.test(error.message || "") ? "Du hast schon 10 offene Codes. Widerrufe zuerst einen." : "Der Code konnte nicht erzeugt werden."); return; }
+  inviteMsg(""); $("inviteLink").textContent = inviteUrl(data); $("inviteBox").hidden = false;
+  loadInvites({ account_id: me.account_id });
+};
+$("inviteCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("inviteLink").textContent); $("inviteCopy").textContent = "Kopiert"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($("inviteLink")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+  setTimeout(() => { $("inviteCopy").textContent = "Kopieren"; }, 1500);
+};
+
 
 /* ---------- Personenkarte ---------- */
 // Aufgeklappt-Zustand der Set-Details pro Person; ohne eigene Wahl sind sie am Rechner offen, am Handy zu.

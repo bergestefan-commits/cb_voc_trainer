@@ -1402,3 +1402,7 @@ Auf den Betreiberseiten steht oben rechts nur noch „Abmelden“ als schlichter
 ## Verwaltung: Kopfzeile aufgeräumt (0.103.3)
 
 Auf den Seiten der Verwaltung steht oben rechts nur noch „Abmelden“ als schlichter Text. „Zur App“ ist weg (dorthin führt die obere App-Leiste). „Betreiber“ ist der letzte Punkt der zweiten Menüebene und nur für den Betreiber sichtbar (`renderParentNav` in `parent.js`).
+
+## Elternteil einladen auf „Lernende“ (0.103.4)
+
+Der Block „Elternteil einladen“ (Einladungslink, offene Links, Widerrufen) ist von konto.html auf admin.html („Lernende“) umgezogen, direkt unter der Überschrift und vor „Kinder“. Code steht jetzt in `js/admin/lernende.js` (`loadInvites`, Link erzeugen, Kopieren); Einzelkonten sehen ihn weiterhin nicht. Auf konto.html bleiben Familienname und Konto-Code.
