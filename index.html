@@ -78,9 +78,10 @@
   <section id="view-loading" class="sheet" hidden><p class="muted">Lade deine Vokabeln …</p></section>
 
   <nav aria-label="Bereiche" id="nav" hidden>
-    <button id="tab-practice" data-view="practice" aria-current="true">Üben</button>
-    <button id="tab-list" data-view="list" aria-current="false">Wörter</button>
-    <button id="tab-profile" data-view="profile" aria-current="false">Ich</button>
+    <button id="tab-practice" data-view="practice" aria-current="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg><span>Üben</span></button>
+    <button id="tab-list" data-view="list" aria-current="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8" fill="currentColor"/><circle cx="4" cy="12" r=".8" fill="currentColor"/><circle cx="4" cy="18" r=".8" fill="currentColor"/></svg><span>Wörter</span></button>
+    <button id="tab-profile" data-view="profile" aria-current="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6"/></svg><span>Ich</span></button>
+    <a id="tab-admin" href="admin.html" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Verwaltung</span></a>
   </nav>
 
   <section id="view-practice" class="plain" hidden>
@@ -231,10 +232,7 @@
       <ol class="ranking" id="rankingList"></ol>
     </div>
     <p id="profileSync"></p>
-    <div class="row">
-      <a class="btn green" id="adminLink" href="admin.html" hidden style="text-decoration:none">Zur Verwaltung</a>
-      <a class="btn ghost" id="kontoLink" href="konto.html" hidden style="text-decoration:none">Passwort ändern</a>
-    </div>
+    <p class="note" id="kontoLink" hidden><a href="konto.html">Passwort ändern</a></p>
     <p class="note">Zum Abmelden tippe oben auf „gespeichert“. Neue Vokabeln holt sich die App von selbst, sobald du sie öffnest.</p>
     <div id="lookBox">
       <h3>Mein Look</h3>

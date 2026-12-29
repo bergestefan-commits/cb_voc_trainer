@@ -16,6 +16,7 @@ const VIEWS = ["login","loading","practice","session","result","list","profile"]
 function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
+  $("tab-admin").hidden = !(user && isParentRole(user.role));   // Verwaltung nur für Eltern und Einzelkonten
   const tab = (view === "session" || view === "result") ? "practice" : view;
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === tab));
   if (view === "list") renderList();
@@ -474,7 +475,6 @@ function renderProfile(){
   $("profileUser").textContent = "Benutzername: " + (user.username || "");
   const n = pendingCount();
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
-  $("adminLink").hidden = !isParentRole(user.role);
   $("kontoLink").hidden = !isParentRole(user.role);   // F78: Eltern und Einzelkonten haben ein Passwort, Kinder nur eine PIN
   renderLook();
   renderBadges();
