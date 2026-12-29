@@ -72,10 +72,10 @@ function esc(s){ const d = document.createElement("div"); d.textContent = s == n
 // query() muss jedes Mal eine neue, eindeutig sortierte Abfrage bauen. Ergebnis wie bei Supabase: {data, error}.
 const PAGE = 1000;
 // F106: Lernpfad-Vorlagen lesen; ohne migration-pfad-gewichtung.sql (Fehler 42703) noch ohne die Spalte "focus", ohne
-// migration-pfad-ketten.sql ohne "next_id" (aufbauende Pfade). build(spalten) liefert die Abfrage, z. B. cols => sb.from("path_templates").select(cols).order("sort")
+// migration-pfad-ketten.sql ohne "next_id" (aufbauende Pfade), ohne migration-pfad-serien.sql ohne "series_id, stage_no" (große Pfade, F140). build(spalten) liefert die Abfrage, z. B. cols => sb.from("path_templates").select(cols).order("sort")
 async function selectTemplates(build){
   const base = "id,title,lang,level,goal,steps,owner_account,sort";
-  for (const cols of [base + ",focus,next_id", base + ",focus", base]) {
+  for (const cols of [base + ",focus,next_id,series_id,stage_no", base + ",focus,next_id", base + ",focus", base]) {
     const r = await build(cols);
     if (!(r.error && r.error.code === "42703")) return r;
   }

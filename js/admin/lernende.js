@@ -71,7 +71,7 @@ async function loadKids(){
   }
   for (const r of badgeRows || []) get(r.profile_id).badges++;
   // F87: Lernpfade der Personen und die Vorlagen; fehlt die Migration, entfällt der Block
-  let paths = new Map(), tpls = [], pathLimit = null, hasPaths = true;
+  let paths = new Map(), tpls = [], pathLimit = null, hasPaths = true, series = [];
   try {
     const lpBase = "id,profile_id,template_id,target_date,tempo,status";
     const [a, b, c] = await Promise.all([
@@ -85,10 +85,12 @@ async function loadKids(){
     tpls = b.data.slice().sort((x, y) => (x.owner_account ? 1 : 0) - (y.owner_account ? 1 : 0) || (x.sort || 0) - (y.sort || 0) || x.title.localeCompare(y.title));
     pathLimit = c.error || !c.data ? null : c.data.value;
   } catch (e) { hasPaths = false; }
+  // F140: große Pfade (Serien); fehlt die Migration, bleibt die Auswahl eine flache Liste
+  if (hasPaths) { try { const r = await sb.from("path_series").select("id,title,lang,goal,description,sort").order("sort").order("title"); if (!r.error) series = r.data || []; } catch (e) {} }
   // F103: offene Einstiegsvorschläge aus dem Einstufungstest; fehlt die Migration, entfällt der Block
   const places = new Map();
   if (hasPaths) { try { const r = await sb.from("placements").select("id,profile_id,path_id,base_template,suggested_template,result,created_at").eq("status", "open"); if (!r.error) for (const x of r.data) places.set(x.profile_id, x); } catch (e) {} }
-  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths, places };
+  const ctx = { boxes, progOf, lastSeen, by, hasRewards: !!deckRows, paths, tpls, pathLimit, hasPaths, places, series };
   const kids = people.filter(p => !isParentRole(p.role)), adults = people.filter(p => isParentRole(p.role));
   body.innerHTML = "";
   const group = (title, note) => {
@@ -297,7 +299,8 @@ function pathBlock(k, isAdult, ctx){
   det.open = openPersons.has("path-" + k.user_id) ? openPersons.get("path-" + k.user_id) : !!cur;
   det.addEventListener("toggle", () => openPersons.set("path-" + k.user_id, det.open));
   const sum = document.createElement("summary");
-  sum.textContent = "Lernpfad" + (cur ? ": " + (tpl ? tpl.title : "?") + (cur.status === "paused" ? " (Pause)" : "") : "");
+  const ser = tpl && tpl.series_id ? (ctx.series || []).find(x => x.id === tpl.series_id) : null;
+  sum.textContent = "Lernpfad" + (cur ? ": " + (ser ? ser.title : tpl ? tpl.title : "?") + (cur.status === "paused" ? " (Pause)" : "") : "");
   det.append(sum);
   const body = document.createElement("div"); body.className = "personSetList"; det.append(body);
   const msg = document.createElement("div"); msg.className = "note"; msg.setAttribute("role", "status");
@@ -310,6 +313,11 @@ function pathBlock(k, isAdult, ctx){
   if (cur) {
     const steps = pathSteps(tpl);
     body.insertAdjacentHTML("beforeend", '<div class="note">' + esc(tpl ? pathSummary(tpl) + (tpl.owner_account ? " · eigener Pfad" : "") + (pathFocusIsNormal(pathFocusOf(tpl)) ? "" : " · " + pathFocusText(pathFocusOf(tpl))) : "Vorlage nicht gefunden") + "</div>");
+    // F140: große Pfade zeigen die Etappe und den Gesamtweg
+    if (ser) {
+      const stg = pathStagesOf(ser.id, ctx.tpls), pm = pathSeriesMap(stg, tpl.id, cur.review_templates || [], 0, false);
+      if (pm) body.insertAdjacentHTML("beforeend", '<div class="note" id="pathStage-' + k.user_id + '">' + esc(pathSeriesText(pm) + " · " + stg.map(t => t.level || t.title).join(" → ")) + "</div>");
+    }
     // F123: übersprungene Units (nach einem bestandenen Sprungtest); die Wörter bleiben neu, das Überspringen lässt sich zurücknehmen
     if (cur.skipped && cur.skipped.length) {
       const sk = document.createElement("div"); sk.className = "note"; sk.id = "pathSkipped-" + k.user_id;
@@ -368,13 +376,29 @@ function pathBlock(k, isAdult, ctx){
   } else if (!ctx.tpls.length) {
     body.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Pfade vorhanden.</div>');
   } else {
+    // F140: große Pfade stehen als ein Eintrag in der Liste, die Etappen wählt man darunter ("Starten bei")
+    const choices = pathChoices(ctx.tpls, ctx.series || []);
     const sel = document.createElement("select"); sel.id = "pathTpl-" + k.user_id;
-    for (const t of ctx.tpls) sel.add(new Option(t.title + " · " + pathSummary(t) + (t.owner_account ? " · eigener Pfad" : ""), t.id));
+    for (const c of choices) {
+      const units = (c.series ? c.stages : [c.template]).reduce((n, t) => n + pathSteps(t).length, 0);
+      sel.add(new Option(c.series ? c.series.title + " · " + c.stages.length + " Etappen · " + units + " Units" : c.title + " · " + pathSummary(c.template) + (c.template.owner_account ? " · eigener Pfad" : ""), c.key));
+    }
+    const at = document.createElement("select"); at.id = "pathAt-" + k.user_id;
+    const atRow = document.createElement("label"); atRow.className = "note perDay"; atRow.append("Starten bei ", at);
+    const atNote = document.createElement("div"); atNote.className = "note";
+    const paintAt = () => {
+      const c = choices.find(x => x.key === sel.value); at.innerHTML = "";
+      const on = !!(c && c.series); atRow.hidden = atNote.hidden = !on;
+      if (on) { c.stages.forEach((t, n) => at.add(new Option("Etappe " + (n + 1) + (t.level ? " (" + t.level + ")" : "") + " · " + pathSteps(t).length + " Units", t.id)));
+        atNote.textContent = "Nicht sicher? Starte bei Etappe 1: dann bietet die App einen Einstufungstest an, der die passende Etappe vorschlägt."; }
+    };
+    sel.onchange = paintAt; paintAt();
     const d = dateIn(""), tp = tempoSel("normal");
-    row("Pfad", sel); row("Zieldatum (leer = ohne)", d); row("Tempo", tp);
+    row("Pfad", sel); body.append(atRow, atNote); row("Zieldatum (leer = ohne)", d); row("Tempo", tp);
     const go = document.createElement("button"); go.type = "button"; go.className = "btn green small"; go.id = "pathStart-" + k.user_id; go.textContent = "Pfad starten";
     go.onclick = async () => {
-      const t = ctx.tpls.find(x => x.id === sel.value); if (!t) return;
+      const c = choices.find(x => x.key === sel.value); if (!c) return;
+      const t = c.series ? c.stages.find(x => x.id === at.value) || c.stages[0] : c.template; if (!t) return;
       go.disabled = true;
       // Die Sets des Pfads werden automatisch zugewiesen: Kinder immer; Erwachsene nur, wenn sie schon eine Auswahl haben
       const aerr = await assignPathDecks([{ id: k.user_id, isAdult }], [...new Set(pathSteps(t).map(s => s.deck))]);

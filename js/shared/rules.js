@@ -1374,6 +1374,44 @@ function pathReachText(r, daysLeft){
   return "Bis zum Datum schaffst du " + (r.steps === 1 ? "nur Unit 1" : "Unit 1 bis " + r.steps) + " von " + r.of + ". Ändere das Datum oder das Tempo.";
 }
 
+/* ---------- Großer Pfad mit Etappen (F140) ---------- */
+// Ein großer Pfad (path_series, z. B. „Italienisch für die Reise“) besteht aus Etappen = zentralen Pfad-Vorlagen mit series_id + stage_no.
+// stages = [{ id, title, level, steps, stage_no }], curId = laufende Etappe, reviewIds = geschaffte Pfade (learning_paths.review_templates),
+// curDone = geschaffte Units der laufenden Etappe, finished = laufende Etappe ganz geschafft.
+// Etappen vor der laufenden, die nicht geschafft wurden (Einstieg per Einstufungstest), gelten als „übersprungen“ und zählen nicht zum Gesamtweg.
+function pathSeriesMap(stages, curId, reviewIds, curDone, finished){
+  const list = (stages || []).slice().sort((a, b) => (a.stage_no || 0) - (b.stage_no || 0));
+  const ci = list.findIndex(t => t.id === curId);
+  if (ci < 0) return null;
+  const rev = new Set(reviewIds || []);
+  const out = list.map((t, k) => {
+    const n = pathSteps(t).length;
+    const state = k === ci ? (finished ? "done" : "cur") : rev.has(t.id) ? "done" : k < ci ? "skipped" : "todo";
+    return { id: t.id, label: t.level || "Etappe " + (k + 1), title: t.title, state, units: n, done: state === "done" ? n : k === ci ? Math.min(n, Math.max(0, curDone || 0)) : 0 };
+  });
+  const counted = out.filter(x => x.state !== "skipped");
+  return { stages: out, no: ci + 1, count: list.length, cur: out[ci],
+    doneUnits: counted.reduce((n, x) => n + x.done, 0), totalUnits: counted.reduce((n, x) => n + x.units, 0) };
+}
+const pathSeriesText = m => m ? "Etappe " + m.no + " von " + m.count + " · " + m.cur.label : "";
+const pathSeriesTotalText = m => m ? "Gesamt: " + m.doneUnits + " von " + m.totalUnits + (m.totalUnits === 1 ? " Unit" : " Units") : "";
+const PATH_STAGE_STATE_NAMES = { done: "geschafft", cur: "jetzt", todo: "kommt noch", skipped: "übersprungen" };
+// Etappen eines großen Pfads in der Reihenfolge (leer, wenn der Pfad zu keinem großen Pfad gehört)
+const pathStagesOf = (seriesId, templates) => !seriesId ? [] : (templates || []).filter(t => t.series_id === seriesId).sort((a, b) => (a.stage_no || 0) - (b.stage_no || 0));
+// Auswahl für Eltern: große Pfade als ein Eintrag (Etappen zusammengefasst), einzelne Pfade wie bisher.
+// Ergebnis: [{ key, title, series (oder null), template (Pfad bei Einzelpfaden), stages }]
+function pathChoices(templates, series){
+  const out = [], seen = new Set();
+  for (const t of templates || []) {
+    if (t.series_id && (series || []).some(s => s.id === t.series_id)) {
+      if (seen.has(t.series_id)) continue; seen.add(t.series_id);
+      const s = series.find(x => x.id === t.series_id);
+      out.push({ key: "s:" + s.id, title: s.title, series: s, template: null, stages: pathStagesOf(s.id, templates) });
+    } else out.push({ key: "t:" + t.id, title: t.title, series: null, template: t, stages: [] });
+  }
+  return out;
+}
+
 /* ---------- Aufbauende Pfade („Danach weiter mit“) ---------- */
 // Pfad B folgt auf Pfad A, wenn A.next_id = B ist. Ist der letzte Schritt von A geschafft, startet die App B von selbst
 // (advance_path in der Datenbank). Die Wörter von A bleiben in der Wiederholung (learning_paths.review_templates).

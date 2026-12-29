@@ -28,6 +28,13 @@
         <button class="btn" type="button" id="newCentral" disabled>Neuer Pfad</button>
       </div>
       <p class="note">Diese Pfade sehen alle Familien und können sie bei ihren Lernenden starten. Sie nutzen nur Sets, die alle sehen können (Starter-Sets, freigegebene Sets) oder Premium-Sets. Die Reihenfolge hier ist die Reihenfolge in der Auswahl der Eltern. Ein Pfad, der noch läuft, lässt sich ändern (gilt sofort, der Lernstand der Wörter bleibt), aber erst löschen, wenn er überall beendet ist.</p>
+      <div class="row" style="justify-content:space-between">
+        <h3>Große Pfade mit Etappen</h3>
+        <button class="btn ghost small" type="button" id="newSeries" disabled>Neuer großer Pfad</button>
+      </div>
+      <p class="note">Ein großer Pfad fasst aufeinander aufbauende Pfade zu Etappen zusammen (zum Beispiel A1 bis B2). Eltern sehen nur den großen Pfad und starten bei einer Etappe. Die Reihenfolge der Etappen bestimmt, welcher Pfad von selbst folgt. Zuordnen und Umsortieren ist ohne Entsperren möglich.</p>
+      <div id="seriesBody"></div>
+      <h3>Einzelne Pfade</h3>
       <div id="centralBody"></div>
       <div id="editorHost"></div>
       <div id="pathMsg" class="note" aria-live="polite"></div>
