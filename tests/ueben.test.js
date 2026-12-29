@@ -89,3 +89,9 @@ test("F114: andere richtige Reihenfolgen bei gleichen Wörtern gelten weiter, Ab
   assert.equal(R.puzzleJudge(["the", "red", "dog", "cat"], t).res, "near");    // Ablenker statt eines Worts: nie ok
   assert.equal(R.puzzleJudge(["dog", "red", "red", "cat"], t).res, "near");
 });
+
+test("F66: „Weiß ich nicht“ hat eigene Meldungen, getrennt von falsch, fast und richtig", () => {
+  assert.ok(R.PRAISE.skip.length >= 2);
+  for (const t of R.PRAISE.skip) assert.ok(!R.PRAISE.no.includes(t) && !R.PRAISE.near.includes(t) && !R.PRAISE.ok.includes(t));
+  assert.equal(R.praiseText("skip", 0), R.PRAISE.skip[0]);
+});

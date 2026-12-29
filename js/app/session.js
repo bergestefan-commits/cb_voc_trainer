@@ -204,9 +204,9 @@ $("speak").onclick = () => speak(S.round[S.i].w.en);
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
 $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
-$("skip").onclick = () => { if (!S.answered) grade("no"); };
-$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
-function grade(res, puz){
+$("skip").onclick = () => { if (!S.answered) grade("no", null, true); };
+$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no", null, true); };
+function grade(res, puz, skipped){   // skipped (F66): „Weiß ich nicht“ bekommt eine eigene, freundliche Meldung; Wertung bleibt „falsch“
   const c = S.round[S.i], w = c.w;
   S.answered = true;
   S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
@@ -215,7 +215,8 @@ function grade(res, puz){
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
     paintPuzzle(puz);
     const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-    const msg = praise(res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
+    const sk = skipped || (puz && puz.skipped);
+    const msg = praise(sk ? "skip" : res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
     fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
     comboAfter(fb);
     $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
@@ -227,7 +228,7 @@ function grade(res, puz){
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
-  const msg = praise(res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : " Richtig ist:");
+  const msg = praise(skipped ? "skip" : res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : skipped ? " So heißt es:" : " Richtig ist:");
   const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
   fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +

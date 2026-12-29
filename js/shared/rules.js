@@ -1640,7 +1640,8 @@ function pathReportText(row, name){
 const PRAISE = {
   ok: ["Richtig!", "Super!", "Gut gemacht!", "Genau!", "Stark!", "Prima!", "Top!", "Klasse!"],
   near: ["Fast!", "Ganz nah dran!", "Knapp daneben!", "Beinahe!"],
-  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."]
+  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."],
+  skip: ["Kein Problem.", "Macht nichts.", "Alles gut.", "Das lernst du jetzt."]   // F66: nach „Weiß ich nicht“, nichts war falsch geantwortet
 };
 // Index eines Texts für res; nie derselbe wie last (falls es mehrere gibt)
 function praiseIndex(res, last, rnd){
