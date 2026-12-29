@@ -1351,3 +1351,7 @@ Schritt 5 des Designs „Luft“ (Stefan, 29.12.2026). Nur Gestaltung, keine Mig
 - **Felder, Tabellenkarten, Dialoge:** 1,5-px-Rahmen, Rundungen `--r-sm`, Tabellenzeilen am Handy als Karten mit Schatten, Dialoge ohne Rahmen.
 - **Erklärtexte:** die langen Hilfetexte auf Lernende, Sets, Vokabeln und Ranglisten sind eingeklappt („So funktioniert es“, `.helpBox`).
 - Gilt für Eltern- und Betreiberseiten, weil beide `style.css` und die gleiche Navigation nutzen.
+
+## Lernpfade: Abstand zwischen den Pfad-Boxen (0.101.1)
+
+Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade ohne Abstand untereinander. Die Listen sind jetzt eine Spalte mit Abstand, die Boxen haben den leichten Schatten. Nur `style.css`.
