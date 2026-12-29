@@ -96,7 +96,7 @@ async function showAccount(note){
   if (note) say($("changeMsg"), true, note); else $("changeMsg").hidden = true;
 }
 
-/* ---------- Familie (F69): Name, Konto-Code, Eltern einladen ---------- */
+/* ---------- Familie (F69): Name, Konto-Code (Eltern einladen: seit 0.103.4 auf Lernende) ---------- */
 // Früher oben in der Verwaltung (Sets, Lernende). Ohne migration-sets-eigentuemer.sql (accounts.share_code fehlt) bleibt der Abschnitt aus.
 let familyAcc = null;
 async function loadFamily(p){
@@ -108,8 +108,6 @@ async function loadFamily(p){
   loadBilling().then(afterCheckout);
   $("familySection").hidden = false;
   $("familyName").value = familyAcc.name || ""; $("accountCode").textContent = familyAcc.share_code || "";
-  $("inviteArea").hidden = familyAcc.type === "single";   // Einzelkonten haben keine weiteren Eltern (F43)
-  loadInvites(p);
 }
 /* ---------- Mein Tarif (F46a) ---------- */
 // Ohne migration-tarife.sql (my_plan fehlt) bleibt der Abschnitt aus.
@@ -199,36 +197,6 @@ $("copyCode").onclick = async () => {
   catch (e) { $("copyCode").textContent = "Markiere den Code und kopiere ihn"; }
   setTimeout(() => { $("copyCode").textContent = "Kopieren"; }, 2000);
 };
-const inviteMsg = t => { $("inviteMsg").textContent = t; };
-async function loadInvites(p){
-  const r = await sb.from("invites").select("code,uses,max_uses,expires_at,revoked,account_id,note").eq("account_id", p.account_id).order("created_at", { ascending: false });
-  const list = r.error ? [] : r.data;   // ohne migration-registrierung.sql (42P01) bleibt die Liste leer
-  $("inviteParent").hidden = !!r.error;
-  const ul = $("inviteList"); ul.innerHTML = "";
-  for (const i of list.filter(x => inviteStatus(x) === "offen")) {
-    const li = document.createElement("li");
-    const span = document.createElement("span");
-    span.textContent = i.code + " (gilt bis " + (i.expires_at ? new Date(i.expires_at).toLocaleDateString("de-DE") : "unbefristet") + ")";
-    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Widerrufen";
-    b.onclick = async () => { b.disabled = true; await sb.rpc("revoke_invite", { p_code: i.code }); $("inviteBox").hidden = true; loadInvites(p); };
-    li.append(span, b); ul.append(li);
-  }
-}
-const inviteUrl = code => new URL("registrieren.html?code=" + encodeURIComponent(code), location.href).href;
-$("inviteParent").onclick = async () => {
-  $("inviteParent").disabled = true;
-  const { data, error } = await sb.rpc("create_invite", { p_kind: "parent", p_max_uses: 1, p_days: 14, p_note: null });
-  $("inviteParent").disabled = false;
-  if (error) { inviteMsg(/10 offene/.test(error.message || "") ? "Du hast schon 10 offene Codes. Widerrufe zuerst einen." : "Der Code konnte nicht erzeugt werden."); return; }
-  inviteMsg(""); $("inviteLink").textContent = inviteUrl(data); $("inviteBox").hidden = false;
-  loadInvites({ account_id: familyAcc.id });
-};
-$("inviteCopy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("inviteLink").textContent); $("inviteCopy").textContent = "Kopiert"; }
-  catch (e) { const r = document.createRange(); r.selectNodeContents($("inviteLink")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
-  setTimeout(() => { $("inviteCopy").textContent = "Kopieren"; }, 1500);
-};
-
 /* ---------- Konto löschen (F83) ---------- */
 // Alles passiert in der Edge Function "personen": Passwort prüfen, dann Person bzw. (als letzter Elternteil) Konto, Kinder und Sets.
 const callPersonen = async body => {
