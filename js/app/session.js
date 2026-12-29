@@ -251,7 +251,7 @@ function matchFinish(){
   const M = S.match, sec = Math.max(1, Math.round((Date.now() - M.t0) / 1000));
   S.answered = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (M.mistakes ? "near" : "ok");
-  fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
+  fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") + "." : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
   S.combo = M.mistakes ? 0 : S.combo + 1; paintCombo();
   $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0 }, x.res);
