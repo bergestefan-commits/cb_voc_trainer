@@ -39,6 +39,8 @@ function renderParentNav(profile, pageId){
   const old = document.getElementById("mainNav"); if (old) old.remove();
   const items = navItemsFor(profile);
   if (!items.length) return;
+  // Der Betreiber kommt von hier in seinen Bereich: letzter Punkt, nur für ihn sichtbar
+  if (profile.is_operator) items.push({ id: "betreiber", href: "betreiber.html", label: "Betreiber", icon: "🏢" });
   const nav = document.createElement("nav");
   nav.id = "mainNav"; nav.className = "mainNav"; nav.style.setProperty("--cols", items.length); nav.setAttribute("aria-label", "Bereiche");
   for (const it of items) {
