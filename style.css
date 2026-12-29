@@ -159,14 +159,8 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 /* Karteikasten: Startbildschirm */
 .actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media (max-width:520px){.actions{grid-template-columns:1fr}}
-.dueBox{display:flex;flex-direction:column;gap:8px}
-.dueBtns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-@media (max-width:520px){.dueBtns{grid-template-columns:1fr}}
-.dueBtns .btn.hero{font-size:1.05rem}
 .btn.hero{border-radius:var(--r-md);display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
 .btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
-.free{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
-.free .btn{align-self:flex-start}
 /* Stufen-Verteilung (admin.html) */
 .stages{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);min-width:160px}
 .stages i{display:block;height:100%}
@@ -256,7 +250,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .pathCard p{margin:0}
 .setCards{display:grid;gap:10px}
 .setCard{width:100%;text-align:left;border:0;box-shadow:var(--shadow-sm);background:var(--sheet);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:6px;color:var(--fg)}
-.setCard[aria-pressed="true"]{box-shadow:var(--shadow-sm),inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 8%,var(--sheet))}
+.setCards.multi .setCard[aria-pressed="true"]{box-shadow:var(--shadow-sm),inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 8%,var(--sheet))}
 .setHead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .setHead b{font-family:var(--display);font-size:1.15rem;color:var(--ink);overflow-wrap:anywhere}
 .dueTag{font-weight:800;color:var(--cover);white-space:nowrap}
@@ -476,3 +470,44 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .tapword:hover,.tapword:focus-visible{background:color-mix(in srgb,var(--ink) 12%,transparent);outline:none}
 .tappable{cursor:pointer}
 .tappable:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+
+/* Design „Luft“, Schritt 2: Start „Üben“ – eine Hauptaktion, der Rest ruhig darunter */
+.plain{display:flex;flex-direction:column;gap:24px;min-width:0}
+.plain[hidden]{display:none}
+#homeMain{display:flex;flex-direction:column;gap:24px}
+.rewards{gap:10px 12px}
+.rewards .flame,.rewards .joker{background:var(--sheet);box-shadow:var(--shadow-sm);border-radius:99px;padding:7px 14px}
+.rewards .flame.lit{color:#e8590c}
+.rewards .level{flex:1 1 190px;background:var(--sheet);box-shadow:var(--shadow-sm);border-radius:var(--r-sm);padding:8px 14px}
+.rewards .lvlHead .note{font-size:.78rem}
+.dayGoal{padding:0 4px}
+.setCard{gap:8px}
+.heroCard{gap:6px;padding:28px 24px}
+.heroNum{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
+.heroNum b{font-family:var(--display);font-size:3.4rem;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--fg);font-variant-numeric:tabular-nums}
+.heroNum span{font-size:1.1rem;font-weight:600;color:var(--muted)}
+.heroCard .go{font-size:1.1rem;padding:17px 24px}
+.heroCard .go:disabled{box-shadow:none}
+.segs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.seg{border:0;border-radius:99px;padding:8px 10px;font-weight:700;font-size:.82rem;white-space:nowrap;background:color-mix(in srgb,var(--ink) 6%,var(--sheet));color:var(--muted)}
+.seg.on{background:color-mix(in srgb,var(--ink) 14%,var(--sheet));color:var(--ink)}
+.seg:disabled{opacity:.45;cursor:default}
+.heroCard .note,.heroCard .linkBtn{margin-top:6px}
+.moreBox{display:flex;flex-direction:column;gap:8px}
+.moreBox>.label{padding:0 4px}
+.moreList{background:var(--sheet);box-shadow:var(--shadow);border-radius:var(--r);overflow:hidden}
+.moreItem+.moreItem,.moreItem:not([hidden])~.moreItem{border-top:1px solid var(--line)}
+.moreRow{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:16px 20px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.moreRow:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.moreRow span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.moreRow b{font-weight:700;font-size:1.05rem;color:var(--fg)}
+.moreRow small{font-size:.85rem;color:var(--muted);line-height:1.35}
+.moreRow i{font-style:normal;font-size:1.5rem;color:var(--muted);opacity:.6}
+.moreRow:disabled{opacity:.45;cursor:default}
+.moreRow:not(:disabled):active{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
+.mineBox{gap:22px}
+.stats{gap:6px 22px}
+.stats>div{display:flex;flex-direction:column;font-size:.82rem;color:var(--muted);line-height:1.25}
+.stats b{font-size:1.5rem;font-weight:700}
+.stats .statsHead{flex-basis:100%}
+.unitBox{gap:8px}
