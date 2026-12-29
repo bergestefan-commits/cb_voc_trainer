@@ -89,14 +89,16 @@ function renderSets(){
 }
 function renderBadges(){
   const box = $("badgeList"); box.innerHTML = "";
-  const tile = (key, def, deckName) => {
-    const b = badges[key];
-    return '<div class="badge' + (b ? "" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
-      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small></span></div>";
+  const ctx = badgeCtx();   // F118: Fortschrittsbalken bei Abzeichen, die noch fehlen
+  const tile = (key, def, deckName, x) => {
+    const b = badges[key], pr = b ? null : badgeProgress(def, x || ctx);
+    const bar = pr ? '<span class="bBar" role="img" aria-label="' + pr.cur + " von " + pr.goal + '"><i style="width:' + pr.pct + '%"></i></span><small>' + pr.cur.toLocaleString("de-DE") + " von " + pr.goal.toLocaleString("de-DE") + "</small>" : "";
+    return '<div class="badge' + (b ? "" : pr && pr.cur > 0 ? " part" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
+      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small>" + bar + "</span></div>";
   };
   const group = (title, html) => '<div class="badgeGroup"><div class="label">' + esc(title) + '</div><div class="badges">' + html + "</div></div>";
   let html = group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
-  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name)).join(""));
+  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name, ctx.per.find(x => x.d.id === d.id))).join(""));
   box.innerHTML = html;
 }
 // F30: Die Rangliste gibt es nur in Gruppen. Die Person kann in mehreren sein; bei mehr als einer wählt sie oben per Reiter
@@ -238,7 +240,7 @@ function helpHtml(inOverlay){
       "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
     sec("badges", "🏅", "Abzeichen",
       "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen.</p>" +
-      "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst.</p>" +
+      "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst, und ein Balken zeigt, wie weit du schon bist.</p>" +
       (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
   ].join("");
 }

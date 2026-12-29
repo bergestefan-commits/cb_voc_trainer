@@ -395,23 +395,37 @@ function jokerPlan(stateOf, knownDays, pointsByDay, today){
 
 /* ---------- Abzeichen ---------- */
 // Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
+// F118: Abzeichen mit Fortschritt. value(c) = aktueller Stand, goal = Ziel (Zahl oder Funktion von c); ohne value gibt es keinen Balken.
 const BADGES = [
-  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7 },
-  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30 },
-  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100 },
+  { key: "streak_3",   icon: "flame", name: "Drei Tage dabei",  desc: "3 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 3, value: c => c.best, goal: 3 },
+  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7, value: c => c.best, goal: 7 },
+  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30, value: c => c.best, goal: 30 },
+  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100, value: c => c.best, goal: 100 },
+  // Punkte-Abzeichen (F118): c.points = Gesamtpunkte (alle Sets + Tagesboni)
+  { key: "points_100",   icon: "check", name: "100 Punkte",    desc: "100 Punkte sammeln",    test: c => c.points >= 100,   value: c => c.points, goal: 100 },
+  { key: "points_1000",  icon: "check", name: "1.000 Punkte",  desc: "1.000 Punkte sammeln",  test: c => c.points >= 1000,  value: c => c.points, goal: 1000 },
+  { key: "points_10000", icon: "check", name: "10.000 Punkte", desc: "10.000 Punkte sammeln", test: c => c.points >= 10000, value: c => c.points, goal: 10000 },
   // Level-Abzeichen (F33): c.level = Level aus den Gesamtpunkten (alle Sets + Tagesboni)
-  ...LEVEL_BADGES.map(n => ({ key: "level_" + n, icon: "level", name: "Level " + n, desc: "Level " + n + " erreichen", test: c => c.level >= n })),
-  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2 },
-  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500 }
+  ...LEVEL_BADGES.map(n => ({ key: "level_" + n, icon: "level", name: "Level " + n, desc: "Level " + n + " erreichen", test: c => c.level >= n, value: c => c.level, goal: n })),
+  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2, value: c => c.langs3, goal: 2 },
+  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500, value: c => c.secure, goal: 500 }
 ];
 const SET_BADGES = [
   { key: "set_first_unit_3stars", icon: "star",  name: "Erste Unit geschafft", desc: "Eine Unit mit 3 Sternen", test: x => x.stars.some(n => n === 3) },
-  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1) },
-  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50 },
-  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100 },
-  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250 },
-  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3) }
+  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1), value: x => x.stars.filter(n => n >= 1).length, goal: x => x.stars.length },
+  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50, value: x => x.secure, goal: 50 },
+  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100, value: x => x.secure, goal: 100 },
+  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250, value: x => x.secure, goal: 250 },
+  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3), value: x => x.stars.filter(n => n === 3).length, goal: x => x.stars.length }
 ];
+// Fortschritt zu einem Abzeichen: { cur, goal, pct } (cur höchstens goal) oder null, wenn es keinen Balken gibt.
+function badgeProgress(def, c){
+  if (!def || typeof def.value !== "function") return null;
+  const goal = typeof def.goal === "function" ? def.goal(c) : def.goal;
+  if (!(goal > 0)) return null;
+  const cur = Math.max(0, Math.min(def.value(c) || 0, goal));
+  return { cur, goal, pct: Math.round(cur / goal * 100) };
+}
 
 /* ---------- Freischaltungen pro Level (F31) ---------- */
 // Mit jedem Level wird etwas freigeschaltet: Avatare (Emoji fürs Profil, auch in der Rangliste),
