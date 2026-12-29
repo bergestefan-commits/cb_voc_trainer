@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -625,6 +625,30 @@ test("F118: Abzeichen zeigen Fortschritt zum Ziel", () => {
   assert.equal(R.badgeProgress(sd("set_first_unit_3stars"), x), null);   // ohne Balken
   assert.equal(R.badgeProgress(sd("set_complete"), { stars: [], secure: 0 }), null);   // kein Ziel, kein Balken
 });
+test("F52: Paare finden bildet volle Bretter ohne doppelte Wörter oder Bedeutungen", () => {
+  const ws = Array.from({ length: 14 }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + (i % 12) }));   // w12 hat dieselbe Bedeutung wie w0, w13 wie w1
+  const boards = R.matchBoardsOf(ws, () => 3, () => .5, w => w.de);
+  assert.equal(boards.length, R.MATCH_BOARDS);
+  const seen = new Set();
+  for (const b of boards) {
+    assert.equal(b.dir, "match"); assert.equal(b.words.length, R.MATCH_PAIRS); assert.equal(b.w, b.words[0]);
+    assert.equal(new Set(b.words.map(w => w.de)).size, R.MATCH_PAIRS);   // nie zwei gleiche Bedeutungen in einem Brett
+    for (const w of b.words) { assert.ok(!seen.has(w.id)); seen.add(w.id); }
+  }
+});
+test("F52: zu wenige Wörter geben keine Runde, nur volle Bretter zählen", () => {
+  const mk = n => Array.from({ length: n }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + i }));
+  assert.equal(R.matchBoardsOf(mk(3), () => 1, () => .5).length, 0);
+  assert.equal(R.matchBoardsOf(mk(9), () => 1, () => .5).length, 2);   // 9 Wörter = 2 volle Bretter
+});
+test("F52: Ergebnis je Wort und Wirkung auf die Ersatzrunde", () => {
+  const ws = [{ id: "a" }, { id: "b" }];
+  same(R.matchResultOf(ws, new Set(["b"])).map(x => x.res), ["ok", "no"]);
+  assert.equal(R.isPractice("match"), true);
+  assert.equal(R.aheadOffered({ pool: 5, matchOk: true }), false);
+  assert.equal(R.aheadOffered({ pool: 5 }), true);
+});
+
 /* ---------- Ranglisten-Gruppen (F30) ---------- */
 test("F30: Grenzen der Beta", () => {
   assert.equal(R.GROUP_MAX_MEMBERS, 30);

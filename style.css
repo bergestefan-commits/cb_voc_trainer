@@ -90,6 +90,10 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .tile{border:0;box-shadow:var(--shadow-sm);background:var(--sheet);border-radius:14px;padding:10px 14px;font-weight:700;font-size:1.05rem;min-height:48px;overflow-wrap:anywhere}
 .tile:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--ink)}
 .tile.wrong{box-shadow:inset 0 0 0 2px var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
+.matchCols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.matchCol{display:flex;flex-direction:column;gap:8px}
+.matchTile{min-height:56px;text-align:center}
+.tile.picked{box-shadow:inset 0 0 0 3px var(--ink);background:color-mix(in srgb,var(--ink) 10%,var(--sheet))}
 .tile.right{box-shadow:inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 18%,var(--sheet))}
 .tile:disabled{cursor:default}
 .puzzleEnd{font-weight:700;font-size:1.05rem}

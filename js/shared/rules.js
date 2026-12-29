@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "match", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -97,6 +97,29 @@ function hardCardsOf(entries, off){
 // keine Termine, keine Punkte (kein Punkte-Sammeln), sie zählt nur für Weg (c) wie die anderen Übungsrunden.
 const AHEAD_ROUND = 10;
 // entries: {w, unit, rgBox, rcBox, rgDay, rcDay, rcOpen} (Tage = dueDayOf). Schreiben, sobald freigeschaltet, sonst Erkennen.
+// F52: Karten einer „Paare finden“-Runde. Eine Karte = ein Brett { w (erstes Wort), words: [Wörter], dir: "match", rep: 0 }.
+// Gewichteter Zufall wie beim Puzzle (niedrige Schreib-Stufe öfter). In einem Brett steht kein Wort doppelt und keine
+// zwei Wörter mit gleicher Bedeutung (keyOf(w) = Schlüssel der Bedeutung, sonst wären zwei Zuordnungen richtig).
+// Nur volle Bretter zählen; weniger als ein volles Brett gibt eine leere Runde.
+function matchBoardsOf(pool, recallBox, rnd, keyOf){
+  const ranked = pool.map(w => ({ w, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - recallBox(w))) })).sort((a, b) => b.k - a.k).map(x => x.w);
+  const boards = [], used = new Set();
+  for (let b = 0; b < MATCH_BOARDS; b++) {
+    const words = [], keys = new Set();
+    for (const w of ranked) {
+      if (words.length >= MATCH_PAIRS) break;
+      if (used.has(w.id)) continue;
+      const ks = [].concat(keyOf ? keyOf(w) : w.de).map(String);
+      if (ks.some(k => keys.has(k)) || keys.has("en:" + w.en)) continue;
+      ks.forEach(k => keys.add(k)); keys.add("en:" + w.en); words.push(w);
+    }
+    if (words.length < MATCH_PAIRS) break;
+    words.forEach(w => used.add(w.id)); boards.push({ w: words[0], words, dir: "match", rep: 0 });
+  }
+  return boards;
+}
+// Ergebnis je Wort eines Bretts: „richtig“, wenn es nie in einer falschen Zuordnung vorkam. errors = Menge von Wort-ids.
+const matchResultOf = (words, errors) => words.map(w => ({ w, res: errors.has(w.id) ? "no" : "ok" }));
 // Nur Karten, die noch nicht fällig sind (today = dayNum); die am frühesten fälligen zuerst.
 function aheadCardsOf(entries, off, today){
   const out = [];
@@ -108,7 +131,7 @@ function aheadCardsOf(entries, off, today){
   return out.sort((a, b) => a.day - b.day).slice(0, AHEAD_ROUND).map(c => ({ w: c.w, dir: c.dir }));
 }
 // Wird die Ersatzrunde angeboten? Nur, wenn nichts anderes zum Halten der Flamme bleibt.
-function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && o.pool > 0; }
+function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && !o.matchOk && o.pool > 0; }
 
 /* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
 const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
@@ -158,6 +181,9 @@ function dictCardsOf(pool, recallBox, rnd){
 // F91b: Satz-Puzzle. Das Kind sieht den deutschen Satz (vocab.example_de) und setzt den Satz der Fremdsprache (vocab.example)
 // aus Wortkarten zusammen. Punkte wie beim Diktat, nur für die ersten PUZZLE_POINTS_DAY Sätze je Tag und Set.
 const PUZZLE_ROUND = 6;
+const MATCH_PAIRS = 4;            // F52 Paare finden: Paare pro Brett (Tasten 1–4 links, 5–8 rechts)
+const MATCH_BOARDS = 3;           // Bretter pro Runde
+const MATCH_MIN_WORDS = 8;        // so viele eingeführte Wörter braucht der Start
 const PUZZLE_MIN_SENTENCES = 5;   // so viele passende Sätze braucht der Start
 const PUZZLE_MIN_TOKENS = 3, PUZZLE_MAX_TOKENS = 9;
 const PUZZLE_POINTS_DAY = 6;
