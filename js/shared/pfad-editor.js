@@ -95,7 +95,8 @@ function peOpen(o){
   box.append(lh, list);
   const info = document.createElement("p"); info.className = "note"; box.append(info);
   // Aufbauende Pfade: „Danach weiter mit“ = der Pfad, der nach dem letzten Schritt von selbst startet (nur gleiche Sprache, kein Kreis)
-  const hasNext = !!(o.templates && o.templates.some(t => "next_id" in t));
+  // F140: Etappen eines großen Pfads bekommen ihren Folgepfad aus der Reihenfolge der Etappen (Betreiber-Seite), nicht aus diesem Feld
+  const hasNext = !!(o.templates && o.templates.some(t => "next_id" in t)) && !(o.tpl && o.tpl.series_id && !o.copy);
   let nextSel = null, nextInfo = null, paintNext = () => {};
   if (hasNext) {
     nextSel = document.createElement("select"); nextSel.id = "peNext";

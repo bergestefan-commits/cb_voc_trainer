@@ -251,6 +251,19 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .pathHead{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .pathNow{margin:0;font-weight:600}
 .pathCard p{margin:0}
+.pathStages{list-style:none;margin:6px 0;padding:0;display:flex;gap:6px;flex-wrap:wrap}
+.pathStages .stage{flex:1 1 70px;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:var(--r-md);background:var(--sheet);font-size:.85rem}
+.pathStages .stage span{font-size:.75rem;opacity:.75}
+.pathStages .stage.cur{outline:2px solid var(--cover)}
+.pathStages .stage.done b::before{content:"✓ "}
+.pathStages .stage.todo,.pathStages .stage.skipped{opacity:.6}
+.pathStages .stage.skipped b{text-decoration:line-through}
+.stageList{display:flex;flex-direction:column;padding:4px 14px 10px}
+.stageRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.stageRow:first-child{border-top:0}
+.stageRow .stageLabel{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
+.stageRow .stageLabel small{display:block;color:var(--muted)}
+.stageAdd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
 .setCards{display:grid;gap:10px}
 .setCard{width:100%;text-align:left;border:0;box-shadow:var(--shadow-sm);background:var(--sheet);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:6px;color:var(--fg)}
 .setCards.multi .setCard[aria-pressed="true"]{box-shadow:var(--shadow-sm),inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 8%,var(--sheet))}

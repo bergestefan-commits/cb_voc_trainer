@@ -25,7 +25,7 @@ async function loadPath(){
     let tpl = null, next = null, review = [];
     if (r.data) {
       const tc = "id,title,lang,level,goal,steps";
-      const t = await pathSelectTry([tc + ",focus,next_id", tc + ",focus", tc], c => sb.from("path_templates").select(c).eq("id", r.data.template_id).maybeSingle());
+      const t = await pathSelectTry([tc + ",focus,next_id,series_id", tc + ",focus,next_id", tc + ",focus", tc], c => sb.from("path_templates").select(c).eq("id", r.data.template_id).maybeSingle());
       if (t.error) throw t.error;
       tpl = t.data;
       // Aufbauende Pfade: Titel des Folgepfads und die schon geschafften Pfade (ihre Units bleiben in der Wiederholung); Fehler stören nichts
@@ -33,6 +33,15 @@ async function loadPath(){
         if (tpl && tpl.next_id) { const n = await sb.from("path_templates").select("id,title").eq("id", tpl.next_id).maybeSingle(); if (!n.error && n.data) next = n.data; }
         const ids = (r.data.review_templates || []).filter(Boolean);
         if (ids.length) { const rv = await sb.from("path_templates").select("id,title,steps").in("id", ids); if (!rv.error) review = rv.data || []; }
+      } catch (e) {}
+    }
+    // F140: großer Pfad (Serie) mit seinen Etappen; Fehler (Migration fehlt) lassen die Karte wie bisher
+    let series = null, stages = [];
+    if (r.data && tpl && tpl.series_id) {
+      try {
+        const sr = await sb.from("path_series").select("id,title").eq("id", tpl.series_id).maybeSingle();
+        const st = await sb.from("path_templates").select("id,title,level,steps,stage_no").eq("series_id", tpl.series_id).order("stage_no");
+        if (!sr.error && sr.data && !st.error && (st.data || []).length) { series = sr.data; stages = st.data; }
       } catch (e) {}
     }
     // F103: Kette ab diesem Pfad (für den Einstufungstest) und der Test dieses Pfads; fehlt die Migration, wird der Test nicht angeboten
@@ -57,7 +66,7 @@ async function loadPath(){
       for (const [k, q] of Object.entries(pathQueue)) { if (q.path_id === r.data.id) done[k] = q.done_at; else delete pathQueue[k]; }
       savePathQueue();
     }
-    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done, chain, placement, placeOk };
+    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done, chain, placement, placeOk, series, stages };
     LS.set("u." + user.id + ".path", pathData);
   } catch (e) {}
 }
@@ -212,13 +221,22 @@ function pathNewLeft(id){
 // Gehört dieses Set zum Pfad?
 function pathHasDeck(id){ const i = pathInfo(); return !!(i && i.ready && i.decks.includes(id)); }
 
+// F140: Wegleiste (Etappen mit Stand) und Gesamtfortschritt des großen Pfads
+function pathSeriesHtml(m){
+  const lis = m.stages.map(x => '<li class="stage ' + x.state + '"' + (x.state === "cur" ? ' aria-current="step"' : "") + "><b>" + esc(x.label) + "</b><span>" +
+    esc(x.state === "cur" ? "Unit " + Math.min(x.units, x.done + 1) + " von " + x.units : PATH_STAGE_STATE_NAMES[x.state]) + "</span></li>").join("");
+  return '<div class="pathSeries" id="pathSeries"><p class="note">' + esc(pathSeriesText(m)) + '</p><ol class="pathStages" aria-label="Etappen">' + lis + "</ol>" +
+    '<p class="note" id="pathSeriesTotal">' + esc(pathSeriesTotalText(m)) + "</p></div>";
+}
 function renderPath(){
   const box = $("pathCard"), i = pathInfo();
   box.hidden = !i;
   if (!i) return;
   const parent = isParentRole(user.role);
-  const title = pathData.tpl.title;
+  const map = pathData.series ? pathSeriesMap(pathData.stages, pathData.tpl.id, (pathData.path && pathData.path.review_templates) || [], i.prog.done, i.finished) : null;
+  const title = map ? pathData.series.title : pathData.tpl.title;
   let h = '<div class="pathHead"><b>Dein Pfad: ' + esc(title) + "</b>" + (i.paused ? '<span class="dueTag">Pause</span>' : "") + "</div>";
+  if (map) h += pathSeriesHtml(map);
   if (!i.ready) {
     h += '<p class="note">Die Sets für diesen Pfad sind noch nicht für dich freigeschaltet.' + (parent ? "" : " Frag deine Eltern.") + "</p>";
     box.innerHTML = h; return;

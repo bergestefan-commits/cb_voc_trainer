@@ -2,7 +2,7 @@
 // Den Editor liefert js/shared/pfad-editor.js. Gestartet werden Pfade bei den Lernenden (lernende.js).
 // Braucht vorher: js/shared/parent.js, pfad-editor.js und js/admin/common.js.
 
-let peD = null, pfadeRows = [], pfadeRunning = new Map(), pfadeLimit = null;
+let peD = null, pfadeRows = [], pfadeRunning = new Map(), pfadeLimit = null, pfadeSeries = [];
 const pfadeSay = t => { $("pfadeMsg").textContent = t; };
 
 async function loadPfade(){
@@ -14,6 +14,9 @@ async function loadPfade(){
   }
   try { peD = await peLoadData(); } catch (e) { pfadeSay("Sets konnten nicht geladen werden: " + e.message); return; }
   pfadeRows = t.data;
+  // F140: große Pfade; ohne migration-pfad-serien.sql bleibt die Liste flach
+  const sr = await sb.from("path_series").select("id,title,lang,goal,description,sort").order("sort").order("title");
+  pfadeSeries = sr.error ? [] : sr.data;
   const [lp, pr, lim] = await Promise.all([
     sb.from("learning_paths").select("id,profile_id,template_id,status").neq("status", "ended"),
     sb.from("profiles").select("id,display_name,role"),
@@ -69,7 +72,22 @@ function renderPfade(){
   for (const t of mine) own.append(pfadeCard(t, true));
   const others = pfadeRows.filter(t => !t.owner_account);
   if (!others.length) central.innerHTML = '<p class="muted">Noch keine Pfade vom Betreiber.</p>';
-  for (const t of others) central.append(pfadeCard(t, false));
+  // F140: große Pfade als eine Karte mit ihren Etappen, einzelne Pfade wie bisher
+  for (const c of pathChoices(others, pfadeSeries)) {
+    if (!c.series) { central.append(pfadeCard(c.template, false)); continue; }
+    const units = c.stages.reduce((n, t) => n + pathSteps(t).length, 0), run = c.stages.reduce((n, t) => n + (pfadeRunning.get(t.id) || []).length, 0);
+    const card = document.createElement("div"); card.className = "sheet pathItem"; card.id = "pfadSeries-" + c.series.id;
+    card.innerHTML = "<div><b>" + esc(c.series.title) + '</b><br><span class="note">' + esc([pathGoalName(c.series.goal), String(c.series.lang).toUpperCase(), c.stages.length + " Etappen", units + " Units"].filter(Boolean).join(" · ")) + (run ? " · läuft bei " + run + (run === 1 ? " Person" : " Personen") : "") + (c.series.description ? "<br>" + esc(c.series.description) : "") + "</span></div>";
+    const det = document.createElement("details"); det.className = "pick"; det.id = "pfadStages-" + c.series.id;
+    det.innerHTML = '<summary class="textIn">Etappen ansehen</summary>';
+    for (const [n, t] of c.stages.entries()) {
+      const r = document.createElement("div"); r.className = "row"; r.style.alignItems = "center";
+      const lab = document.createElement("span"); lab.style.flex = "1"; lab.textContent = (n + 1) + " · " + (t.level || "") + " · " + pathSteps(t).length + " Units";
+      const cp = document.createElement("button"); cp.type = "button"; cp.className = "btn ghost small"; cp.id = "pfadCopy-" + t.id; cp.textContent = "Als eigenen Pfad kopieren"; cp.onclick = () => openPfadEditor(t, true);
+      r.append(lab, cp); det.append(r);
+    }
+    card.append(det); central.append(card);
+  }
 }
 
 function openPfadEditor(tpl, copy){

@@ -1361,6 +1361,16 @@ Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade oh
 - **Lücke im Betreiber-Pfadkarten:** Titel und Zeile darunter lagen als getrennte Elemente direkt in der Spalte der Karte (Abstand 20 px je Element). Titel und Zeile stehen jetzt in einem gemeinsamen Block (`js/operator/pfade.js`).
 - **Alte style.css nach einem Merge:** nur die Kinder-App meldete den Service Worker an. Auf allen Eltern- und Betreiberseiten kam style.css deshalb bis zu 10 Minuten aus dem Browser-Cache von GitHub Pages. `parent.js` meldet den Service Worker jetzt auch dort an (er fragt je Aufruf beim Server nach). Gilt ab dem zweiten Aufruf einer Seite nach dieser Version.
 
+## F140: Großer Lernpfad mit Etappen (0.102.1)
+
+Die vier italienischen Pfade A1 bis B2 sind ein großer Pfad „Italienisch für die Reise“ mit vier Etappen (Stefan, 29.12.2026). Spezifikation: F140 im Projektordner.
+
+- **Daten** (`migration-pfad-serien.sql`): Tabelle `path_series`, `path_templates.series_id/stage_no`; `next_id` wird aus der Reihenfolge der Etappen gesetzt, deshalb laufen automatischer Wechsel, Einstufungstest, Sprungtest und Rückmeldung unverändert. Lernstand und laufende Pfade bleiben unberührt (kein Eingriff in `learning_paths`, `progress`, `path_done`, `placements`). Die Migration fasst die vier italienischen Pfade selbst zusammen.
+- **Lernende:** Wegleiste (✓ A1 · ● A2 · ○ B1 · ○ B2) und „Gesamt: 13 von 40 Units“. Etappen vor dem Einstieg per Test gelten als „übersprungen“ und zählen nicht mit.
+- **Eltern:** Die Auswahl zeigt den großen Pfad als einen Eintrag, darunter „Starten bei“ (Etappe). Laufender Pfad: „Etappe 2 von 4“.
+- **Betreiber:** Karte je großem Pfad, Etappen eingeklappt, Reihenfolge, Hinzufügen und Herausnehmen ohne Entsperren.
+- **Festlegungen:** nur zentrale Pfade (eigene große Pfade der Eltern später), Zieldatum weiter je Etappe, Gratis-Grenze weiter je Etappe, Titel der Etappen unverändert.
+
 ## Startseite: nur ein Symbol neben der Begrüßung (0.101.3)
 
 Neben „Hallo Mia!“ standen der Oktopus (Kopfzeile) und das selbst gewählte Symbol der Person. Der Oktopus ist aus der Kopfzeile entfernt; dort steht nur noch das eigene Symbol. Der Oktopus bleibt auf der Anmeldeseite, in der Karte „Heute dran“ und auf dem Ergebnis.
