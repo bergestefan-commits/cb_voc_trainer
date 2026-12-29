@@ -4,7 +4,6 @@
 function deckLoadError(msg){ $("decksBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 function decksLoaded(){
   loadWaiting();
-  $("accountCodeLine").hidden = !myAccount; if (myAccount) { $("accountCode").textContent = myAccount.share_code; $("familyName").value = myAccount.name || ""; }
   renderDecks();
   loadDeckCounts().then(renderDecks);   // Wortzahlen kommen als Zählung, nicht aus der geladenen Wortliste
 }
@@ -163,13 +162,6 @@ async function renderShareList(){
     li.append(b); ul.append(li);
   }
 }
-$("saveFamilyName").onclick = async () => {
-  const name = $("familyName").value.trim(), msg = $("familyNameMsg");
-  if (!name) { msg.textContent = "Bitte einen Namen eingeben."; return; }
-  const { data, error } = await sb.rpc("rename_account", { p_name: name });
-  if (error) { msg.textContent = (error.code === "42883" || error.code === "PGRST202") ? "Das geht erst nach dem Datenbank-Update (migration-familienname.sql)." : "Konnte nicht speichern: " + error.message; return; }
-  if (myAccount) myAccount.name = data; $("familyName").value = data; msg.textContent = "Gespeichert: " + data;
-};
 async function refreshShares(){
   const sh = await sb.from("deck_shares").select("deck_id,account_id"); shares = sh.data || []; renderDecks();
 }
@@ -200,12 +192,6 @@ async function setShareStatus(d, status){
   deckMsg(status === "requested" ? "Antrag gesendet. Der Betreiber prüft das Set." : status === "approved" ? "Das Set ist jetzt für alle sichtbar." : "Das Set ist wieder privat.");
   await loadDecks(); loadKids();
 }
-
-$("copyCode").onclick = async () => {
-  try { await navigator.clipboard.writeText($("accountCode").textContent); $("copyCode").textContent = "Kopiert"; }
-  catch (e) { $("copyCode").textContent = "Markiere den Code und kopiere ihn"; }
-  setTimeout(() => { $("copyCode").textContent = "Kopieren"; }, 2000);
-};
 
 /* ---------- boot ---------- */
 parentBoot({ page: "sets", onReady: async profile => { me = profile; await loadDecks(); } });
