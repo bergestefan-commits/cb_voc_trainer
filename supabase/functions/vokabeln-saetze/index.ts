@@ -165,7 +165,7 @@ Deno.serve(withCors(async (req) => {
 
   if (more || story) {   // F139/F97: nur der Betreiber löst den Vorrat aus (Stefans Entscheidung); der Rest prüft use_feature
     const { data: isOp } = await sb.rpc("is_operator");
-    if (isOp !== true) return json({ error: "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
+    if (isOp !== true) return json({ error: story ? "Geschichten erzeugt nur der Betreiber." : "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
   }
   const model = await modelFor(sb);
   // Erst jetzt zählen (Eingaben sind geprüft); ohne Erfolg gibt es den Versuch zurück.
