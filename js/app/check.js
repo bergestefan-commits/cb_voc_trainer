@@ -33,11 +33,16 @@ function answerParts(en){
     }
   return [...new Set(out)].filter(Boolean);
 }
+// F16: Akzente und Sonderzeichen weglassen (é → e, ñ → n, ç → c, ü → u), um fehlende oder falsche Akzente zu erkennen.
+function foldAccents(s){ return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"); }
 function judge(input, en, english = isEnglish()){
   const a = norm(input, english); if (!a) return "no";
   // Der ganze Text zählt auch (wer alles schreibt, hat recht), dazu jede einzelne Lösung.
   const alts = [en, ...answerParts(en)].map(x => norm(x, english));
   if (alts.includes(a)) return "ok";
+  // F16: Stimmt die Antwort bis auf fehlende oder falsche Akzente, zählt sie als „fast richtig“ (auch bei kurzen Wörtern wie „sì“ oder mehreren Akzenten).
+  const fa = foldAccents(a);
+  if (alts.some(x => foldAccents(x) === fa)) return "near";
   // "Fast richtig" misst die Länge an der Alternative, die am nächsten liegt, nicht am ganzen Text.
   for (const x of alts) {
     const d = lev(a, x);

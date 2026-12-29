@@ -155,3 +155,16 @@ test("diffMark: überzähliger Buchstabe, Großschreibung egal, wählt ähnlichs
   assert.equal(flat(C.diffMark("larg", "big / large", true).solution), "larg[e]");
 });
 test("diffMark: leere Eingabe gibt null", () => { assert.equal(C.diffMark("  ", "house", true), null); });
+
+/* ---------- F16: Akzent-Toleranz ---------- */
+test("F16: fehlender oder falscher Akzent zählt als fast richtig", () => {
+  assert.equal(C.judge("cafe", "café", false), "near");
+  assert.equal(C.judge("più", "più", false), "ok");
+  assert.equal(C.judge("piu", "più", false), "near");
+  assert.equal(C.judge("si", "sì", false), "near");        // kurzes Wort, sonst „falsch“
+  assert.equal(C.judge("a", "à", false), "near");
+  assert.equal(C.judge("manana", "mañana", false), "near");
+  assert.equal(C.judge("ècole", "école", false), "near");  // falscher Akzent
+  assert.equal(C.judge("universita", "università", false), "near");
+  assert.equal(C.judge("casa", "café", false), "no");
+});
