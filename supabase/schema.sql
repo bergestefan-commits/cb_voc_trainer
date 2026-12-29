@@ -62,6 +62,11 @@ alter table public.vocab drop constraint if exists vocab_forms_ok;
 alter table public.vocab add constraint vocab_forms_ok check (
   (past is null) = (participle is null)
   and (past is null or (char_length(btrim(past)) between 1 and 60 and char_length(btrim(participle)) between 1 and 60)));
+-- F18: Grammatik-Lückentexte (migration-luecken.sql): cloze = Satz mit Lücke "___", en = Lösung
+alter table public.vocab add column if not exists cloze text;
+alter table public.vocab drop constraint if exists vocab_cloze_ok;
+alter table public.vocab add constraint vocab_cloze_ok check (
+  cloze is null or (char_length(cloze) <= 200 and position('___' in cloze) > 0));
 
 -- Lernstand: eine Zeile pro Kind, Wort und Richtung.
 -- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).
@@ -3226,7 +3231,7 @@ begin
         if not found or to_jsonb(v) is distinct from e.new then raise exception '%', conflict using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);
         update public.vocab set deck = rv.deck, unit = rv.unit, en = rv.en, de = rv.de, hint = rv.hint, example = rv.example,
-          example_de = rv.example_de, past = rv.past, participle = rv.participle, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
+          example_de = rv.example_de, past = rv.past, participle = rv.participle, cloze = rv.cloze, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
       else
         if found then raise exception 'Das Wort gibt es schon wieder.' using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);

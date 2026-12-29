@@ -653,6 +653,22 @@ function importForms(w, old){
   return { past: p, participle: q };
 }
 
+// F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.
+// clozeProblem: Text mit dem Grund, warum der Satz nicht geht, oder "" (leer ist erlaubt = kein Lückensatz).
+function clozeProblem(text){
+  const t = String(text || "").trim(); if (!t) return "";
+  if (!t.includes("___")) return "Im Satz fehlt die Lücke ___ (drei Unterstriche).";
+  if (t.length > EXAMPLE_MAX) return "Der Satz ist zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).";
+  return "";
+}
+// Import: fehlt das Feld, bleibt der alte Satz; "" löscht ihn; undefined = der Satz geht nicht (clozeProblem).
+function importCloze(raw, old){
+  if (raw === undefined || raw === null) return old || null;
+  const t = String(raw).trim();
+  if (!t) return null;
+  return clozeProblem(t) ? undefined : t;
+}
+
 // F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
 // gespeichertes Profil nicht neu vom Server geladen wurde.
 function isParentRole(role){ return role === "parent" || role === "admin"; }

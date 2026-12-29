@@ -46,3 +46,4 @@ migration-inhalte-schutz.sql
 migration-einstufung.sql
 migration-pfad-serien.sql
 migration-verben.sql
+migration-luecken.sql

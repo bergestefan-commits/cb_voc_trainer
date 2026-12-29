@@ -359,7 +359,7 @@ function renderHome(){
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
   renderWeek();
-  const free = freePool().length;
+  const free = wordPool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
   const listenOff = listenPausedNow();
   const dictOk = canSpeak && free >= DICT_MIN_WORDS && !listenOff;
@@ -374,11 +374,11 @@ function renderHome(){
   $("startPuzzle").disabled = puzzleN < PUZZLE_MIN_SENTENCES;
   $("puzzleNote").textContent = "Sätze auf " + curDeck().lang_name + " zusammensetzen · Punkte für die ersten " + PUZZLE_POINTS_DAY + " am Tag";
   // Paare finden (F52): braucht ein paar eingeführte Wörter, geht auch ohne Sprachausgabe
-  const matchOk = !none && matchBoardsOf(freePool(), v => boxOf(v, "recall"), () => .5, w => senses(w.de)).length > 0 && free >= MATCH_MIN_WORDS;
+  const matchOk = !none && matchBoardsOf(wordPool(), v => boxOf(v, "recall"), () => .5, w => senses(w.de)).length > 0 && free >= MATCH_MIN_WORDS;
   $("matchFree").hidden = !matchOk;
   $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";
   // Tempo-Runde (F96): nur mit Wörtern, die schon sicher sitzen
-  const tempoOk = !none && tempoCardsOf(freePool(), v => boxOf(v, "recognize"), () => .5).length > 0;
+  const tempoOk = !none && tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), () => .5).length > 0;
   $("tempoFree").hidden = !tempoOk;
   const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
@@ -475,7 +475,8 @@ function renderList(){
     for (const w of unitWords){
       const li = document.createElement("li");
       li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
-        (isVerb(w) ? ' <span class="note">· ' + esc(verbPair(w)) + "</span>" : "") +   // F06: Formen unregelmäßiger Verben
+        (isVerb(w) ? ' <span class="note">· ' + esc(verbPair(w)) + "</span>" : "") +
+        (isCloze(w) ? '<div class="note">' + esc(w.cloze) + "</div>" : "") +   // F18: der Satz mit Lücke (die Lösung steht vorn)   // F06: Formen unregelmäßiger Verben
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";

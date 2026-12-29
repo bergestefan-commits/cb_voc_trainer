@@ -177,3 +177,27 @@ function isVerbPairEqual(s, w){
   const [a, b] = s.split(" – ");
   return verbJudge(a, b, w, true) === "ok";
 }
+
+/* ---------- F18: Lückentexte (und unregelmäßige Plurale) ---------- */
+// Ein Lückensatz ist ein Wort mit cloze (Satz mit Lücke "___"); en ist die Lösung, de die deutsche Übersetzung, hint der Hinweis nach einem Fehler.
+const GAP = "___";
+const isCloze = w => !!(w && String(w.cloze || "").includes(GAP) && String(w.en || "").trim());
+const clozeAnswer = w => answerParts(w.en)[0] || String(w.en).trim();   // die Lösung, die angezeigt wird (bei Alternativen die erste)
+// Satz mit der Lösung statt der Lücke (nur die erste Lücke wird gefüllt);
+// ein Klammerhinweis direkt hinter der Lücke, z. B. „(go)“, fällt dabei weg
+const clozeFill = w => String(w.cloze).replace(/___(\s*\([^)]*\))?/, () => clozeAnswer(w));
+// Auswahl-Antworten für die Erkennen-Karte: die richtige Lösung plus bis zu n-1 Lösungen anderer Lückensätze,
+// bevorzugt aus derselben Unit (Thema); nie eine, die auch als richtig gilt (judge) oder doppelt ist.
+function clozeChoices(w, others, n, rnd = Math.random, english = true){
+  const right = clozeAnswer(w), u = String(w.unit);
+  const shuffled = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pool = others.filter(v => v.id !== w.id && isCloze(v));
+  const take = [];
+  for (const v of shuffled(pool.filter(x => String(x.unit) === u)).concat(shuffled(pool.filter(x => String(x.unit) !== u)))) {
+    if (take.length >= n - 1) break;
+    const t = clozeAnswer(v);
+    if (t === right || take.includes(t) || judge(t, w.en, english) === "ok") continue;
+    take.push(t);
+  }
+  return { right, list: shuffled([right, ...take]) };
+}

@@ -46,7 +46,11 @@ async function fetchVocab(){
   const base = "id,deck,unit,en,de,hint,sort";
   // F133: archivierte Wörter sehen nur Bearbeitende (RLS); die Lern-App zeigt sie nie. Ohne die Spalte (42703) wie vorher laden.
   // F06: past/participle (unregelmäßige Verben, migration-verben.sql); fehlen sie (42703), geht es ohne Formen weiter wie bisher
-  let r = await q(base + ",example,example_de,past,participle,archived_at");
+  // F18: dazu cloze (Lückensätze, migration-luecken.sql); ohne die Spalte geht es mit den Formen weiter
+  let r = await q(base + ",example,example_de,past,participle,cloze,archived_at");
+  if (!r.error) { hasExample = true; hasExampleDe = true; r.data = (r.data || []).filter(v => !v.archived_at); return r; }
+  if (r.error.code !== "42703") return r;
+  r = await q(base + ",example,example_de,past,participle,archived_at");
   if (!r.error) { hasExample = true; hasExampleDe = true; r.data = (r.data || []).filter(v => !v.archived_at); return r; }
   if (r.error.code !== "42703") return r;
   r = await q(base + ",example,example_de,archived_at");

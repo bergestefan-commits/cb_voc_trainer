@@ -128,11 +128,11 @@ function pathInfo(){
     const seen = ws.filter(w => boxOf(w, "recognize") >= 1);
     const st = { ...s, ws, total: ws.length, intro: seen.length, ok: ws.filter(w => boxOf(w, "recognize") >= PATH_UNLOCK_BOX).length };
     // F87c: Diktat braucht Sprachausgabe und genug eingeführte Wörter, Puzzle genug eingeführte Sätze; sonst entfällt der Teil
-    st.dictPool = seen; st.puzzlePool = seen.filter(puzzleOk);
+    st.dictPool = seen.filter(w => !isCloze(w)); st.puzzlePool = seen.filter(puzzleOk);
     // F106: Hören/Lesen "aus" lässt den Teil weg, "viel" verlangt eine zweite Runde
     st.dictRounds = focus.hoeren; st.puzzleRounds = focus.lesen;
     // F113: Solange "Kann gerade nicht hören" läuft, entfällt der Diktat-Teil; danach kommt er wieder (der Pfad hängt nie fest)
-    st.dictWanted = parts && focus.hoeren > 0 && canSpeak && seen.length >= DICT_MIN_WORDS;
+    st.dictWanted = parts && focus.hoeren > 0 && canSpeak && st.dictPool.length >= DICT_MIN_WORDS;
     st.dictNeeded = st.dictWanted && !listenPausedNow();
     st.puzzleNeeded = parts && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];

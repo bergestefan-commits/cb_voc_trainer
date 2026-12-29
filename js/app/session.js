@@ -19,10 +19,10 @@ function pickRound(kind, dir, path){
     const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
     return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
-  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool.filter(w => !isCloze(w)) : wordPool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
-  if (kind === "tempo") return tempoCardsOf(freePool(), v => boxOf(v, "recognize"), Math.random);   // F96
-  if (kind === "match") return matchBoardsOf(freePool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
+  if (kind === "tempo") return tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), Math.random);   // F96
+  if (kind === "match") return matchBoardsOf(wordPool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
@@ -89,7 +89,7 @@ function renderCard(){
   S.answered = false; S.puzzle = null; S.match = null; $("prompt").closest(".card").hidden = false;
   $("speakSlow").hidden = true; $("noListen").hidden = true;
   // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
-  tapPrompt(c.dir === "recognize" ? w.en : null);
+  tapPrompt(c.dir === "recognize" && !isCloze(w) ? w.en : null);
   if (c.dir === "match") {
     // Paare finden (F52): links Fremdwörter, rechts deutsche Bedeutungen, Paare antippen (Tasten 1–4 links, 5–8 rechts)
     $("prompt").closest(".card").hidden = true; $("speak").hidden = true;
@@ -118,6 +118,16 @@ function renderCard(){
     $("answer").placeholder = "Was hörst du? …";
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => { $("answer").focus(); speak(w.en); }, 30);
+  } else if (c.dir === "recall" && isCloze(w)) {
+    // F18 Abrufen: Satz mit Lücke sehen, die Lösung tippen (Übersetzung als Hilfe)
+    $("cardLabel").textContent = "Was gehört in die Lücke?";
+    $("prompt").textContent = w.cloze;
+    if (w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
+    $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
+    $("answer").placeholder = "In die Lücke …";
+    $("writeForm").hidden = false;
+    $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => $("answer").focus(), 30);
   } else if (c.dir === "recall" && isVerb(w)) {
     // F06 Abrufen: Grundform und Deutsch sehen, Simple Past und Past Participle tippen
     $("cardLabel").textContent = "Wie heißen Simple Past und Past Participle?";
@@ -139,12 +149,23 @@ function renderCard(){
     setTimeout(() => $("answer").focus(), 30);
   } else {
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
-    const verb = isVerb(w);   // F06: bei Verben stattdessen die richtigen Formen (Simple Past – Past Participle) auswählen
-    $("cardLabel").textContent = verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
-    $("prompt").textContent = verb ? w.en + " (" + w.de + ")" : w.en;
-    $("speak").textContent = "▶ Anhören"; $("speak").hidden = !canSpeak;
+    const cloze = isCloze(w);   // F18: Lückensatz, aus Lösungen anderer Sätze die richtige wählen
+    const verb = !cloze && isVerb(w);   // F06: bei Verben stattdessen die richtigen Formen (Simple Past – Past Participle) auswählen
+    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
+    $("prompt").textContent = cloze ? w.cloze : verb ? w.en + " (" + w.de + ")" : w.en;
+    if (cloze && w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
+    $("speak").textContent = "▶ Anhören"; $("speak").hidden = cloze || !canSpeak;
     const box = $("choices"); box.innerHTML = "";
-    if (verb) {
+    if (cloze) {
+      const cc = clozeChoices(w, words(), MC_OPTIONS, Math.random, isEnglish());
+      cc.list.forEach((t, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+        b.dataset.right = t === cc.right ? "1" : "";
+        b.textContent = t;
+        b.onclick = () => { if (S.answered) return; markChoices(b); grade(t === cc.right ? "ok" : "no"); };
+        box.append(b);
+      });
+    } else if (verb) {
       const vc = verbChoices(w, words(), MC_OPTIONS, Math.random);
       vc.list.forEach((t, i) => {
         const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
@@ -291,7 +312,7 @@ function markChoices(chosen){
   }
   $("mcSkip").disabled = true;
 }
-$("speak").onclick = () => speak(S.round[S.i].w.en);
+$("speak").onclick = () => { const w = S.round[S.i].w; if (isCloze(w)) speak(clozeFill(w), true); else speak(w.en); };   // F18: der ganze Satz mit Lösung
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
 $("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => {
@@ -334,7 +355,9 @@ function grade(res, puz, skipped){
   $("answer").disabled = true; $("answer2").disabled = true; $("check").disabled = true; $("skip").disabled = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (skipped ? "skip" : res);   // F66: „Weiß ich nicht“ neutral statt rot
   const verbCard = isVerb(w) && (c.dir === "recall" || c.dir === "recognize");   // F06: die Lösung sind die beiden Formen
-  const solution = verbCard ? verbPair(w) : c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
+  const clozeCard = isCloze(w) && (c.dir === "recall" || c.dir === "recognize");   // F18: Lösung = das Wort für die Lücke; danach steht der ganze Satz da
+  if (clozeCard) $("prompt").textContent = clozeFill(w);
+  const solution = verbCard ? verbPair(w) : clozeCard ? w.en : c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
   const msg = praise(skipped ? "skip" : res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : skipped ? " So heißt es:" : " Richtig ist:");
   const dm = res === "near" && !verbCard ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
@@ -342,7 +365,8 @@ function grade(res, puz, skipped){
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
   fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : nearTyped) +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
-    (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
+    (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "") +
+    (clozeCard && res !== "ok" && w.hint ? '<span class="muted">Hinweis: ' + esc(w.hint) + "</span>" : "");   // F18: Hinweis nach falscher Antwort
   comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);

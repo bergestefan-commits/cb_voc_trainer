@@ -2,7 +2,7 @@
 // Braucht vorher: js/shared/*.
 
 let user = null;         // {id, username, display_name, role, account_id} (account_id wird nur gespeichert, noch nicht benutzt)
-let vocab = [];          // [{id, deck, unit, en, de, hint, example, example_de, past, participle, sort}] (past/participle nur bei Verben, F06) – alle Sets, die der Nutzer sehen darf
+let vocab = [];          // [{id, deck, unit, en, de, hint, example, example_de, past, participle, cloze, sort}] (past/participle nur bei Verben, F06) – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
 let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen, checks}
@@ -74,6 +74,8 @@ function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id))
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
+// Wörter für Hör-Diktat, Paare finden und Tempo (F51, F52, F96): Lückensätze (F18) haben als Lösung ein einzelnes Wort ohne Bedeutung dazu (de ist der Satz) und bleiben draußen.
+function wordPool(){ return freePool().filter(v => !isCloze(v)); }
 // Meine schwierigen Wörter (F08): Wörter der gewählten Units mit den meisten Fehlern (hardCardsOf in rules.js).
 function hardEntries(list){
   return (list || words()).map(w => {

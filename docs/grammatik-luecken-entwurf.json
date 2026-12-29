@@ -1,0 +1,299 @@
+{
+ "_hinweis": "ENTWURF von Claude (F18), noch von Stefan gegenzulesen. Nicht aus einem Schulbuch abgeschrieben. Import: Verwaltung > Vokabeln > Import in ein eigenes Set (z. B. „Grammatik Englisch“). Unit-Namen: 1 = Present simple: he/she/it; 2 = Simple Past: unregelmäßige Verben; 3 = Simple Past: regelmäßige Verben; 4 = Unregelmäßige Plurale; 5 = a, an, some, is, are; 6 = Fragen und Verneinung (do, does, did). Je Satz: cloze = Satz mit Lücke, en = Lösung, de = Übersetzung, hint = Hinweis nach falscher Antwort.",
+ "words": [
+  {
+   "unit": "1",
+   "cloze": "She ___ (go) to school by bus.",
+   "en": "goes",
+   "de": "Sie fährt mit dem Bus zur Schule.",
+   "hint": "he/she/it: Bei Verben auf -o, -s, -sh, -ch hängt man -es an."
+  },
+  {
+   "unit": "1",
+   "cloze": "He ___ (play) football on Saturdays.",
+   "en": "plays",
+   "de": "Er spielt samstags Fußball.",
+   "hint": "he/she/it bekommt ein -s."
+  },
+  {
+   "unit": "1",
+   "cloze": "My mum ___ (watch) TV in the evening.",
+   "en": "watches",
+   "de": "Meine Mama schaut abends fern.",
+   "hint": "Verben auf -ch bekommen -es."
+  },
+  {
+   "unit": "1",
+   "cloze": "The baby ___ (cry) a lot.",
+   "en": "cries",
+   "de": "Das Baby weint viel.",
+   "hint": "Konsonant + y wird zu -ies."
+  },
+  {
+   "unit": "1",
+   "cloze": "Our teacher ___ (have) a red car.",
+   "en": "has",
+   "de": "Unser Lehrer hat ein rotes Auto.",
+   "hint": "have wird bei he/she/it zu has."
+  },
+  {
+   "unit": "1",
+   "cloze": "It ___ (rain) a lot in Scotland.",
+   "en": "rains",
+   "de": "In Schottland regnet es viel.",
+   "hint": "he/she/it bekommt ein -s."
+  },
+  {
+   "unit": "1",
+   "cloze": "She ___ (fly) to Spain every summer.",
+   "en": "flies",
+   "de": "Sie fliegt jeden Sommer nach Spanien.",
+   "hint": "Konsonant + y wird zu -ies."
+  },
+  {
+   "unit": "1",
+   "cloze": "Tom never ___ (do) his homework on Fridays.",
+   "en": "does",
+   "de": "Tom macht freitags nie seine Hausaufgaben.",
+   "hint": "do wird bei he/she/it zu does."
+  },
+  {
+   "unit": "2",
+   "cloze": "Yesterday we ___ (go) to the zoo.",
+   "en": "went",
+   "de": "Gestern sind wir in den Zoo gegangen.",
+   "hint": "Simple Past von go ist unregelmäßig."
+  },
+  {
+   "unit": "2",
+   "cloze": "I ___ (see) a big dog in the park.",
+   "en": "saw",
+   "de": "Ich habe einen großen Hund im Park gesehen.",
+   "hint": "Simple Past von see: saw."
+  },
+  {
+   "unit": "2",
+   "cloze": "She ___ (eat) an apple at lunch.",
+   "en": "ate",
+   "de": "Sie aß mittags einen Apfel.",
+   "hint": "Simple Past von eat: ate."
+  },
+  {
+   "unit": "2",
+   "cloze": "They ___ (buy) new shoes last week.",
+   "en": "bought",
+   "de": "Sie haben letzte Woche neue Schuhe gekauft.",
+   "hint": "Simple Past von buy: bought."
+  },
+  {
+   "unit": "2",
+   "cloze": "He ___ (take) the bus to school.",
+   "en": "took",
+   "de": "Er nahm den Bus zur Schule.",
+   "hint": "Simple Past von take: took."
+  },
+  {
+   "unit": "2",
+   "cloze": "We ___ (have) pizza for dinner.",
+   "en": "had",
+   "de": "Wir hatten Pizza zum Abendessen.",
+   "hint": "Simple Past von have: had."
+  },
+  {
+   "unit": "2",
+   "cloze": "My brother ___ (write) a long letter.",
+   "en": "wrote",
+   "de": "Mein Bruder schrieb einen langen Brief.",
+   "hint": "Simple Past von write: wrote."
+  },
+  {
+   "unit": "2",
+   "cloze": "I ___ (be) at home yesterday.",
+   "en": "was",
+   "de": "Ich war gestern zu Hause.",
+   "hint": "Simple Past von be: was (I/he/she/it) oder were (you/we/they)."
+  },
+  {
+   "unit": "3",
+   "cloze": "We ___ (walk) to the park yesterday.",
+   "en": "walked",
+   "de": "Wir sind gestern zum Park gelaufen.",
+   "hint": "Regelmäßig: Verb + -ed."
+  },
+  {
+   "unit": "3",
+   "cloze": "She ___ (like) the film a lot.",
+   "en": "liked",
+   "de": "Der Film hat ihr sehr gefallen.",
+   "hint": "Endet das Verb auf -e, kommt nur -d dazu."
+  },
+  {
+   "unit": "3",
+   "cloze": "The boy ___ (try) to open the door.",
+   "en": "tried",
+   "de": "Der Junge versuchte, die Tür zu öffnen.",
+   "hint": "Konsonant + y wird zu -ied."
+  },
+  {
+   "unit": "3",
+   "cloze": "I ___ (stop) at the red light.",
+   "en": "stopped",
+   "de": "Ich hielt an der roten Ampel an.",
+   "hint": "Kurzer Vokal + Konsonant: der Konsonant wird verdoppelt."
+  },
+  {
+   "unit": "3",
+   "cloze": "They ___ (play) in the garden.",
+   "en": "played",
+   "de": "Sie spielten im Garten.",
+   "hint": "Vokal + y bleibt: Verb + -ed."
+  },
+  {
+   "unit": "3",
+   "cloze": "He ___ (help) his dad with the car.",
+   "en": "helped",
+   "de": "Er half seinem Vater mit dem Auto.",
+   "hint": "Regelmäßig: Verb + -ed."
+  },
+  {
+   "unit": "4",
+   "cloze": "one mouse, two ___",
+   "en": "mice",
+   "de": "eine Maus, zwei Mäuse",
+   "hint": "Unregelmäßiger Plural: mouse – mice."
+  },
+  {
+   "unit": "4",
+   "cloze": "one child, two ___",
+   "en": "children",
+   "de": "ein Kind, zwei Kinder",
+   "hint": "Unregelmäßiger Plural: child – children."
+  },
+  {
+   "unit": "4",
+   "cloze": "one foot, two ___",
+   "en": "feet",
+   "de": "ein Fuß, zwei Füße",
+   "hint": "Unregelmäßiger Plural: foot – feet."
+  },
+  {
+   "unit": "4",
+   "cloze": "one tooth, two ___",
+   "en": "teeth",
+   "de": "ein Zahn, zwei Zähne",
+   "hint": "Unregelmäßiger Plural: tooth – teeth."
+  },
+  {
+   "unit": "4",
+   "cloze": "one man, two ___",
+   "en": "men",
+   "de": "ein Mann, zwei Männer",
+   "hint": "Unregelmäßiger Plural: man – men."
+  },
+  {
+   "unit": "4",
+   "cloze": "one woman, two ___",
+   "en": "women",
+   "de": "eine Frau, zwei Frauen",
+   "hint": "Unregelmäßiger Plural: woman – women."
+  },
+  {
+   "unit": "4",
+   "cloze": "one sheep, two ___",
+   "en": "sheep",
+   "de": "ein Schaf, zwei Schafe",
+   "hint": "sheep bleibt im Plural gleich."
+  },
+  {
+   "unit": "4",
+   "cloze": "one person, two ___",
+   "en": "people",
+   "de": "eine Person, zwei Personen",
+   "hint": "Meist sagt man people statt persons."
+  },
+  {
+   "unit": "5",
+   "cloze": "I have ___ apple in my bag.",
+   "en": "an",
+   "de": "Ich habe einen Apfel in meiner Tasche.",
+   "hint": "Vor einem Vokal-Laut steht an."
+  },
+  {
+   "unit": "5",
+   "cloze": "She is ___ teacher.",
+   "en": "a",
+   "de": "Sie ist Lehrerin.",
+   "hint": "Vor einem Konsonant-Laut steht a."
+  },
+  {
+   "unit": "5",
+   "cloze": "Can I have ___ water, please?",
+   "en": "some",
+   "de": "Kann ich bitte etwas Wasser haben?",
+   "hint": "Bei nicht zählbaren Dingen sagt man some."
+  },
+  {
+   "unit": "5",
+   "cloze": "There ___ two cats in the garden.",
+   "en": "are",
+   "de": "Im Garten sind zwei Katzen.",
+   "hint": "Plural: there are."
+  },
+  {
+   "unit": "5",
+   "cloze": "There ___ a book on the table.",
+   "en": "is",
+   "de": "Auf dem Tisch liegt ein Buch.",
+   "hint": "Singular: there is."
+  },
+  {
+   "unit": "5",
+   "cloze": "My parents ___ at work today.",
+   "en": "are",
+   "de": "Meine Eltern sind heute bei der Arbeit.",
+   "hint": "they / Plural: are."
+  },
+  {
+   "unit": "6",
+   "cloze": "___ you like pizza?",
+   "en": "Do",
+   "de": "Magst du Pizza?",
+   "hint": "Fragen im Simple Present beginnen mit do (I/you/we/they)."
+  },
+  {
+   "unit": "6",
+   "cloze": "___ she live in Berlin?",
+   "en": "Does",
+   "de": "Wohnt sie in Berlin?",
+   "hint": "Bei he/she/it beginnt die Frage mit does."
+  },
+  {
+   "unit": "6",
+   "cloze": "___ they go to school yesterday?",
+   "en": "Did",
+   "de": "Sind sie gestern zur Schule gegangen?",
+   "hint": "Fragen im Simple Past beginnen mit did."
+  },
+  {
+   "unit": "6",
+   "cloze": "He ___ like fish. (not)",
+   "en": "doesn't",
+   "de": "Er mag keinen Fisch.",
+   "hint": "Verneinung bei he/she/it: doesn't + Grundform."
+  },
+  {
+   "unit": "6",
+   "cloze": "I ___ see him yesterday. (not)",
+   "en": "didn't",
+   "de": "Ich habe ihn gestern nicht gesehen.",
+   "hint": "Verneinung im Simple Past: didn't + Grundform."
+  },
+  {
+   "unit": "6",
+   "cloze": "We ___ have a car. (not)",
+   "en": "don't",
+   "de": "Wir haben kein Auto.",
+   "hint": "Verneinung bei I/you/we/they: don't + Grundform."
+  }
+ ]
+}
