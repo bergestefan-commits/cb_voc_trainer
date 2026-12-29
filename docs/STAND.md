@@ -1394,3 +1394,7 @@ Bei „Lernpfad“ und „Sets“ in den Personenkarten (Seite Lernende) fehlte 
 ## Sets: Familienbereich entfernt (0.103.1)
 
 Name der Familie und Konto-Code stehen nur noch auf der Seite Konto (Abschnitt Familie), nicht mehr oben auf der Seite Sets. Der Hinweis im Teilen-Dialog verweist auf „Konto“. Der eigene Code steht dort weiter im Teilen-Dialog (`shareOwnCode`).
+
+## Betreiberseiten: Abmelden als Text (0.103.2)
+
+Auf den Betreiberseiten steht oben rechts nur noch „Abmelden“ als schlichter Text (wie „gespeichert“ in der App, `.logoutText`). Die Knöpfe „Verwaltung“ und „Zur App“ sind weg; dorthin führt die obere App-Leiste (Üben, Wörter, Ich, Verwaltung). Die Seiten der Verwaltung haben ihre Knöpfe im Kopf (Betreiber, Zur App, Abmelden) unverändert.
