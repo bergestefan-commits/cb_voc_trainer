@@ -219,7 +219,7 @@ function paintPuzzle(result){
   line.innerHTML = ""; pool.innerHTML = "";
   P.placed.forEach((slot, pos) => {
     const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[P.order[slot]];
-    if (result) { b.disabled = true; b.classList.add(result.wrong.includes(pos) ? "wrong" : "right"); }
+    if (result) { b.disabled = true; b.classList.add(result.skipped ? "shown" : result.wrong.includes(pos) ? "wrong" : "right"); }
     else b.onclick = () => { if (S.answered) return; P.placed.splice(pos, 1); paintPuzzle(); };
     line.append(b);
   });
@@ -293,8 +293,8 @@ function grade(res, puz, skipped){
     // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
     paintPuzzle(puz);
-    const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
     const sk = skipped || (puz && puz.skipped);
+    const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (sk ? "skip" : res);
     const msg = praise(sk ? "skip" : res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
     fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
     comboAfter(fb);
@@ -304,7 +304,7 @@ function grade(res, puz, skipped){
     return;
   }
   $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
-  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
+  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (skipped ? "skip" : res);   // F66: „Weiß ich nicht“ neutral statt rot
   const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
   const msg = praise(skipped ? "skip" : res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : skipped ? " So heißt es:" : " Richtig ist:");
