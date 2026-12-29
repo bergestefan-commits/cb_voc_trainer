@@ -35,6 +35,16 @@ async function loadPath(){
         if (ids.length) { const rv = await sb.from("path_templates").select("id,title,steps").in("id", ids); if (!rv.error) review = rv.data || []; }
       } catch (e) {}
     }
+    // F103: Kette ab diesem Pfad (für den Einstufungstest) und der Test dieses Pfads; fehlt die Migration, wird der Test nicht angeboten
+    let chain = [], placement = null, placeOk = false;
+    if (r.data && tpl && tpl.next_id) {
+      try {
+        const ct = await sb.from("path_templates").select("id,title,level,lang,steps,next_id").eq("lang", tpl.lang);
+        if (!ct.error) chain = pathChain(tpl.id, ct.data || []).map(t => ({ id: t.id, title: t.title, level: t.level, steps: t.steps }));
+        const pl = await sb.from("placements").select("id,path_id,status,suggested_template,result").eq("path_id", r.data.id).maybeSingle();
+        if (!pl.error) { placeOk = true; placement = pl.data || null; }
+      } catch (e) {}
+    }
     const lim = await sb.rpc("my_path_units");
     const limit = lim.error ? (pathData ? pathData.limit : null) : (lim.data && lim.data.value != null ? lim.data.value : null);
     let payments = false;
@@ -47,7 +57,7 @@ async function loadPath(){
       for (const [k, q] of Object.entries(pathQueue)) { if (q.path_id === r.data.id) done[k] = q.done_at; else delete pathQueue[k]; }
       savePathQueue();
     }
-    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done };
+    pathData = { path: r.data || null, tpl, next, review, limit, payments, parts, done, chain, placement, placeOk };
     LS.set("u." + user.id + ".path", pathData);
   } catch (e) {}
 }
@@ -255,6 +265,7 @@ function renderPath(){
   }
   // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
   if (state === "lern" && !i.blocked) {
+    h += placementCardHtml(i, parent);
     const fs = pathFeedbackState(i.p, isoDay());
     if (fs === "pending") h += '<p class="note" id="pathFeelNote">' + (i.p.feedback_source === "auto" || i.p.feedback_source === "test" ? (parent ? "Die App schlägt dir vor, den Pfad anzupassen. Das siehst du bei „Lernende“." : "Deine Eltern schauen, ob der Pfad gut zu dir passt.")
       : "Du hast gemeldet: „" + esc(PATH_FEEDBACK_NAMES[i.p.feedback] || "") + "“. " + (parent ? "Vorschläge dazu findest du bei „Lernende“." : "Deine Eltern schauen sich das an.")) + "</p>";
@@ -271,6 +282,9 @@ function renderPath(){
   box.innerHTML = h;
   const fb = $("pathFeel"); if (fb) fb.onclick = pathFeelAsk;
   const jb = $("pathJump"); if (jb) jb.onclick = startJump;
+  const pb = $("placeStart"); if (pb) pb.onclick = startPlacement;
+  const pt = $("placeTake"); if (pt) pt.onclick = () => placementDecide(true);
+  const pk = $("placeKeep"); if (pk) pk.onclick = () => placementDecide(false);
   const jl = $("pathJumpLater"); if (jl) jl.onclick = () => { pathJumpSnooze(); renderPath(); };
   pathReportAuto(i);
   const b = $("pathStart"); if (b) b.onclick = startPathToday;
@@ -381,4 +395,96 @@ async function pushPathDone(){
     const { error } = await sb.from("path_done").upsert(keys.map(k => sent[k]), { onConflict: "path_id,deck_id,unit,kind", ignoreDuplicates: true });
     if (!error) { for (const k of keys) if (pathQueue[k] === sent[k]) delete pathQueue[k]; savePathQueue(); }
   } catch (e) {}
+}
+
+// ---------- F103: Einstufungstest ----------
+// Vor dem ersten Üben: je Niveau der Pfadkette ein Block mit neuen Wörtern (Erkennen), Zweiteilung (placementNextIdx in rules.js).
+// Ergebnis = Vorschlag für den Einstiegspfad. Es wird nichts gespeichert außer dem Ergebnis (report_placement); Erwachsene entscheiden selbst,
+// bei Kindern die Eltern auf „Lernende“. Der Test prüft nur den Wortschatz.
+// Niveaus der Kette mit den noch neuen Wörtern (nur aus dem Set der ersten Unit, damit die Auswahlantworten aus demselben Set kommen)
+function placementLevels(){
+  const chain = pathData && pathData.chain || [];
+  const deck = chain.length && pathSteps(chain[0]).length ? pathSteps(chain[0])[0].deck : null;
+  const levels = chain.map((t, idx) => ({
+    idx, id: t.id, name: t.level || t.title,
+    units: pathSteps(t).filter(s => s.deck === deck).map(s => ({ deck: s.deck, unit: s.unit, fresh: vocab.filter(v => v.deck === s.deck && unitKey(v) === s.unit && boxOf(v, "recognize") === 0 && !row(v, "recall")) }))
+  }));
+  const testable = levels.filter(l => placementPlan(l.units, () => 0)).map(l => l.idx);
+  return { deck, levels, testable };
+}
+// Nur bei einem frischen Pfad (noch kein Wort geübt), ohne Tarifgrenze, einmal je Pfadstart, mit mindestens zwei testbaren Niveaus
+function placementCanOffer(i){
+  if (!i || !pathData || !pathData.placeOk || pathData.placement || (pathData.chain || []).length < 2 || pathData.limit != null || i.paused || i.finished || i.blocked) return false;
+  if (!i.stats.every(s => s.intro === 0 && s.ok === 0)) return false;
+  return placementLevels().testable.length >= 2;
+}
+function placementCardHtml(i, parent){
+  const pl = pathData && pathData.placement;
+  if (pl && pl.status === "open") {
+    const t = ((pathData.chain || []).find(c => c.id === pl.suggested_template) || {}).title || "";
+    if (!parent) return '<p class="note" id="placeNote">Dein Einstufungstest ist angekommen. Deine Eltern entscheiden, ob du bei „' + esc(t) + '“ startest.</p>';
+    return '<div class="feedback info" id="placeBox">' + esc(placementOpenText()) + ' <div class="row"><button type="button" class="btn small" id="placeTake">Bei „' + esc(t) + '“ starten</button><button type="button" class="btn ghost small" id="placeKeep">Beim Anfang bleiben</button></div><p class="note" id="placeMsg" role="status"></p></div>';
+  }
+  if (!placementCanOffer(i)) return "";
+  return '<div class="feedback info" id="placeOffer">Wo steigst du ein? Mit dem Einstufungstest (etwa 4 Minuten) finden wir heraus, welcher Pfad zu deinem Wortschatz passt. Er gibt keine Punkte und ändert nichts an deinen Stufen. ' + esc(PLACEMENT_NOTE) + ' <div class="row"><button type="button" class="btn small" id="placeStart">Einstufungstest starten</button></div></div>';
+}
+// Text zum gespeicherten Ergebnis (offener Vorschlag)
+function placementOpenText(){
+  const pl = pathData.placement, chain = pathData.chain || [], blocks = (((pl || {}).result || {}).blocks || []).map(b => ({ idx: chain.findIndex(c => c.id === b.template), ok: b.ok, total: b.total })).filter(b => b.idx >= 0);
+  return placementText(chain.length, placementOutcome(chain.length, blocks), chain.map(c => c.level || c.title)) + " " + PLACEMENT_NOTE;
+}
+function startPlacement(){
+  const i = pathInfo(); if (!i || !placementCanOffer(i)) return;
+  const pl = placementLevels(), idx = placementNextIdx(pl.levels.length, pl.testable, []); if (idx == null) return;
+  const words = placementPlan(pl.levels[idx].units, Math.random); if (!words) return;
+  if (deckId !== pl.deck) selectDeck(pl.deck);
+  start("placement", null, { deck: pl.deck, words, placement: { levels: pl.levels, testable: pl.testable, blocks: [], idx, pathId: i.p.id } });
+}
+// Ein Block ist zu Ende: nächstes Niveau testen oder das Ergebnis zeigen
+function placementBlockDone(){
+  const P = S.path.placement, ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
+  P.blocks.push({ idx: P.idx, ok, total: n });
+  const next = placementNextIdx(P.levels.length, P.testable, P.blocks);
+  const words = next != null ? placementPlan(P.levels[next].units, Math.random) : null;
+  if (words) {
+    P.idx = next; S.path.words = words;
+    S.round = pickRound("placement", null, S.path); S.i = 0; S.results = []; S.answered = false;
+    return renderCard();
+  }
+  return finishPlacement();
+}
+async function finishPlacement(){
+  const P = S.path.placement, n = P.levels.length, out = placementOutcome(n, P.blocks), names = P.levels.map(l => l.name);
+  const ok = P.blocks.reduce((a, b) => a + b.ok, 0), tot = P.blocks.reduce((a, b) => a + b.total, 0), parent = isParentRole(user.role);
+  $("score").textContent = ok + " / " + tot;
+  $("resultTitle").textContent = "Einstufungstest fertig"; $("resultRewards").innerHTML = ""; $("again").hidden = true;
+  const set = t => { $("resultList").textContent = t; };
+  const text = placementText(n, out, names) + " " + PLACEMENT_NOTE;
+  set(text);
+  S = null; show("result");
+  try {
+    const r = await sb.rpc("report_placement", { p_path: P.pathId, p_result: { blocks: P.blocks.map(b => ({ template: P.levels[b.idx].id, ok: b.ok, total: b.total })) } });
+    if (r.error) throw r.error;
+    const d = r.data || {};
+    if (!d.ok) { set(d.reason === "already" ? "Für diesen Pfad gab es schon einen Einstufungstest." : text); return; }
+    pathData.placement = { id: d.id, path_id: P.pathId, status: d.status, suggested_template: d.suggested, result: { blocks: P.blocks.map(b => ({ template: P.levels[b.idx].id, ok: b.ok, total: b.total })) } };
+    LS.set("u." + user.id + ".path", pathData);
+    if (d.status === "same") set(text + " Du bleibst bei deinem Pfad.");
+    else if (!parent) set(text + " Wir schicken deinen Eltern den Vorschlag. Bis sie entscheiden, kannst du ganz normal weiterlernen.");
+    else { set(text); $("resultRewards").innerHTML = '<div class="row"><button type="button" class="btn small" id="placeTakeR">Bei „' + esc((pathData.chain.find(c => c.id === d.suggested) || {}).title || "") + '“ starten</button><button type="button" class="btn ghost small" id="placeKeepR">Beim Anfang bleiben</button></div>'; $("placeTakeR").onclick = () => placementDecide(true); $("placeKeepR").onclick = () => placementDecide(false); }
+  } catch (e) { set(text + " Das Ergebnis konnte nicht gesendet werden. Mach den Test später noch einmal mit Internet."); }
+}
+// Erwachsene übernehmen den Vorschlag oder lassen den Pfad so
+async function placementDecide(take){
+  const pl = pathData && pathData.placement, msg = $("placeMsg"), say = t => { if (msg) msg.textContent = t; };
+  if (!pl) return;
+  try {
+    const r = await sb.rpc("decide_placement", { p_id: pl.id, p_take: take, p_today: isoDay() });
+    if (r.error) throw r.error;
+    const d = r.data || {};
+    if (!d.ok) { say(d.reason === "plan_limit" ? "Der Tarif schaltet diesen Pfad nicht ganz frei." : "Das hat nicht geklappt."); if (d.reason === "stale" || d.reason === "not_open") { await loadPath(); show("practice"); renderHome(); } return; }
+    if (take) { await loadPath(); await refreshFromServer(); checkBadges(); afterLoad(); }
+    else { pathData.placement = { ...pl, status: "declined" }; LS.set("u." + user.id + ".path", pathData); }
+    show("practice"); renderHome();
+  } catch (e) { say("Das ging gerade nicht. Versuch es mit Internet noch einmal."); }
 }
