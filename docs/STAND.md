@@ -1384,3 +1384,9 @@ Bei „Lernpfad“ und „Sets“ in den Personenkarten (Seite Lernende) fehlte 
 - Die Leiste „Üben, Wörter, Ich“ hat jetzt schlichte Symbole mit dem Wort darunter (`index.html`, `#nav` in `style.css`).
 - **Verwaltung** ist ein vierter Punkt der Leiste (Symbol Regler, `#tab-admin`), sichtbar nur für Eltern und Einzelkonten (`isParentRole` in `show()`, views.js). Kinder sehen weiter drei Punkte.
 - Unter „Ich“ gibt es den Knopf „Zur Verwaltung“ nicht mehr. „Passwort ändern“ ist ein unauffälliger Link (`#kontoLink`, weiter nur für Eltern und Einzelkonten). Der Knopf „Zur Verwaltung“ auf der leeren Startseite (F75) bleibt.
+
+## Dieselbe Menüleiste in Verwaltung und Betreiberbereich (0.103.0)
+
+- Auf allen Eltern- und Betreiberseiten steht unter dem Kopf die gleiche Leiste wie in der Lern-App: Üben, Wörter, Ich, Verwaltung (`renderAppNav` in `parent.js`, `APP_NAV_ITEMS`, Stil `.appNav` in `style.css`). „Verwaltung“ ist der aktive Punkt, auch auf den Betreiberseiten.
+- Üben, Wörter und Ich führen in die App und öffnen gleich den passenden Reiter (`./#practice`, `./#list`, `./#profile`; `startView()` in `js/app/main.js` liest den Hash einmal und entfernt ihn).
+- Die Leisten der Verwaltung (Lernende, Sets, …) und des Betreiberbereichs bleiben als zweite Ebene darunter (am Handy unten, am Rechner eine Zeile darunter).

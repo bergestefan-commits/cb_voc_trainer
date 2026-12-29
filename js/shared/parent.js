@@ -12,6 +12,28 @@ function parentShow(which){
   $("logoutBtn").hidden = which === "login";
 }
 
+// Obere Leiste wie in der Lern-App (Üben, Wörter, Ich, Verwaltung): führt aus Verwaltung und Betreiber zurück in die App. Die Leiste der
+// Verwaltung (PARENT_NAV) bzw. der Betreiber-Seiten (OPERATOR_NAV) bleibt darunter als zweite Ebene. "Verwaltung" ist hier der aktive Punkt.
+const APP_NAV_ITEMS = [
+  { id: "practice", label: "Üben", href: "./#practice", svg: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>' },
+  { id: "list", label: "Wörter", href: "./#list", svg: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8" fill="currentColor"/><circle cx="4" cy="12" r=".8" fill="currentColor"/><circle cx="4" cy="18" r=".8" fill="currentColor"/>' },
+  { id: "profile", label: "Ich", href: "./#profile", svg: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6"/>' },
+  { id: "admin", label: "Verwaltung", href: "admin.html", svg: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' },
+];
+function renderAppNav(){
+  const old = document.getElementById("appNav"); if (old) old.remove();
+  const nav = document.createElement("nav");
+  nav.id = "appNav"; nav.className = "appNav"; nav.setAttribute("aria-label", "App");
+  for (const it of APP_NAV_ITEMS) {
+    const a = document.createElement("a"); a.href = it.href; a.id = "appnav-" + it.id;
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + it.svg + "</svg>";
+    const tx = document.createElement("span"); tx.textContent = it.label; a.append(tx);
+    if (it.id === "admin") a.setAttribute("aria-current", "page");
+    nav.append(a);
+  }
+  document.querySelector("header").insertAdjacentElement("afterend", nav);
+}
+
 // Navigation: auf dem Handy eine feste Leiste unten, am Rechner eine Leiste unter dem Kopf. pageId = id aus PARENT_NAV (rules.js).
 function renderParentNav(profile, pageId){
   const old = document.getElementById("mainNav"); if (old) old.remove();
@@ -31,6 +53,7 @@ function renderParentNav(profile, pageId){
   const header = document.querySelector("header");
   header.insertAdjacentElement("afterend", nav);
   document.body.classList.add("hasNav");
+  renderAppNav();
   // Betreiber-Link nur für den Betreiber (steht im Kopf der Seite)
   for (const el of document.querySelectorAll(".operator-only")) el.hidden = !profile.is_operator;
   paintFeatures(profile);
@@ -84,6 +107,7 @@ function renderOperatorNav(profile, pageId){
   }
   document.querySelector("header").insertAdjacentElement("afterend", nav);
   document.body.classList.add("hasNav");
+  renderAppNav();
 }
 
 function parentInject(){

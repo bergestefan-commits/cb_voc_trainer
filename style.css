@@ -579,3 +579,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personSets>summary::-webkit-details-marker,.personInsight>summary::-webkit-details-marker,#unitsBox>summary::-webkit-details-marker{display:none}
 .personSets>summary::before,.personInsight>summary::before,#unitsBox>summary::before{content:"▸";flex:none;color:var(--muted);font-weight:400;transition:transform .15s}
 .personSets[open]>summary::before,.personInsight[open]>summary::before,#unitsBox[open]>summary::before{transform:rotate(90deg)}
+
+/* Obere App-Leiste auf den Eltern- und Betreiberseiten (gleiches Aussehen wie #nav in der Lern-App) */
+.appNav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;border-radius:var(--r)}
+.appNav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;border-radius:var(--r-md);padding:9px 4px 8px;font:inherit;font-size:.78rem;font-weight:700;color:var(--muted);text-decoration:none;min-height:56px;min-width:0}
+.appNav a[aria-current="page"]{background:var(--ink);color:var(--sheet)}
