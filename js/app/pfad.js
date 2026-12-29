@@ -132,9 +132,9 @@ function pathInfo(){
     // F106: Hören/Lesen "aus" lässt den Teil weg, "viel" verlangt eine zweite Runde
     st.dictRounds = focus.hoeren; st.puzzleRounds = focus.lesen;
     // F113: Solange "Kann gerade nicht hören" läuft, entfällt der Diktat-Teil; danach kommt er wieder (der Pfad hängt nie fest)
-    st.dictWanted = parts && focus.hoeren > 0 && canSpeak && st.dictPool.length >= DICT_MIN_WORDS;
+    st.dictWanted = parts && !pathIsGrammar(s) && focus.hoeren > 0 && canSpeak && st.dictPool.length >= DICT_MIN_WORDS;
     st.dictNeeded = st.dictWanted && !listenPausedNow();
-    st.puzzleNeeded = parts && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
+    st.puzzleNeeded = parts && !pathIsGrammar(s) && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
     st.dictDone2 = !!done[pathPartKey(s.deck, s.unit, "dictate2")]; st.puzzleDone2 = !!done[pathPartKey(s.deck, s.unit, "puzzle2")];
     // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
@@ -266,6 +266,8 @@ function renderPath(){
     const c = i.cur, label = unitText(c.unit, unitMetaOf(c.deck));
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
       : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + (c.hidden ? "Set nicht freigeschaltet" : PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage]) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
+    // F102: Grammatik-Schritt: kurze Erklärung der Eltern bzw. des Betreibers, dazu der Hinweis, dass hier Formen geübt werden
+    if (!i.blocked && pathIsGrammar(c)) h += '<div class="pathExplain"><b>Grammatik</b>' + (c.erklaerung ? "<p>" + esc(c.erklaerung).replace(/\n/g, "<br>") + "</p>" : "") + "</div>";
     if (!pathFocusIsNormal(i.focus)) h += '<p class="note">Schwerpunkte: ' + esc(pathFocusText(i.focus)) + "</p>";
     if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
     const part = !i.blocked && !i.paused && pathStageKind(c.stage) ? c.stage : null;

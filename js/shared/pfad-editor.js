@@ -42,7 +42,7 @@ const peUnitLabel = (data, deck, unit) => unitText(unit, data.meta.filter(r => r
 //   onSave(row, isNew) -> Promise<string|null> (Fehlertext oder null), onCancel() }
 function peOpen(o){
   const host = o.host, data = o.data, central = !!o.central, isNew = !o.tpl || !!o.copy;
-  let steps = o.tpl ? pathSteps(o.tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: "vokabeln" })) : [];
+  let steps = o.tpl ? pathSteps(o.tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: s.typ || "vokabeln", ...(s.erklaerung ? { erklaerung: s.erklaerung } : {}) })) : [];
   host.innerHTML = "";
   const box = document.createElement("div"); box.className = "sheet pathEditor";
   const h = document.createElement("h3"); h.textContent = isNew ? (o.copy ? "Kopie als eigener Pfad" : "Neuer Pfad") : "Pfad bearbeiten";
@@ -188,6 +188,19 @@ function peOpen(o){
       btn("↑", "Nach oben", () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; paintAll(); }, i === 0);
       btn("↓", "Nach unten", () => { [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; paintAll(); }, i === steps.length - 1);
       btn("✕", "Entfernen", () => { steps.splice(i, 1); paintAll(); });
+      // F102: Schritt als Grammatik kennzeichnen (Unit mit Verben oder Lückensätzen) und eine kurze Erklärung dazu schreiben
+      const gl = document.createElement("label"); gl.className = "note"; gl.style.cssText = "display:block;margin-top:4px";
+      const gc = document.createElement("input"); gc.type = "checkbox"; gc.id = "peGram-" + i; gc.checked = s.typ === "grammatik";
+      gc.onchange = () => { s.typ = gc.checked ? "grammatik" : "vokabeln"; if (!gc.checked) delete s.erklaerung; paintSteps(); };
+      gl.append(gc, " Grammatik (ohne Hör-Diktat und Satz-Puzzle, mit Erklärung)");
+      li.append(gl);
+      if (s.typ === "grammatik") {
+        const ex = document.createElement("textarea"); ex.className = "textIn"; ex.id = "peExplain-" + i; ex.rows = 2; ex.maxLength = PATH_EXPLAIN_MAX;
+        ex.placeholder = "Kurze Erklärung für die Karte, z. B. „he/she/it bekommt ein -s.“ (optional)"; ex.value = s.erklaerung || "";
+        ex.setAttribute("aria-label", "Erklärung für diesen Grammatik-Schritt");
+        ex.oninput = () => { if (ex.value.trim()) s.erklaerung = ex.value; else delete s.erklaerung; };
+        li.append(ex);
+      }
       list.append(li);
     });
   }

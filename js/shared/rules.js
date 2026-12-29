@@ -1422,11 +1422,18 @@ function pathTemplateCheck(t, deckIds, opts){
   for (let i = 0; i < t.steps.length; i++) {
     const s = t.steps[i] || {}, deck = String(s.deck == null ? "" : s.deck).trim(), unit = String(s.unit == null ? "" : s.unit).trim(), typ = s.typ || "vokabeln";
     if (!deck || !unit) return bad("Schritt " + (i + 1) + ": Set und Unit fehlen.");
-    if (typ !== "vokabeln") return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird noch nicht unterstützt.");
+    if (!PATH_STEP_TYPES.includes(typ)) return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird nicht unterstützt.");
+    // F102: ein Grammatik-Schritt darf eine kurze Erklärung haben (steht auf der Pfad-Karte); bei Vokabel-Schritten fällt sie weg
+    let explain = "";
+    if (typ === "grammatik" && s.erklaerung != null) {
+      if (typeof s.erklaerung !== "string") return bad("Schritt " + (i + 1) + ": Die Erklärung muss ein Text sein.");
+      explain = s.erklaerung.trim();
+      if (explain.length > PATH_EXPLAIN_MAX) return bad("Schritt " + (i + 1) + ": Die Erklärung ist zu lang (höchstens " + PATH_EXPLAIN_MAX + " Zeichen).");
+    }
     if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
     if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
     seen.add(deck + "|" + unit);
-    steps.push({ deck, unit, typ });
+    steps.push(explain ? { deck, unit, typ, erklaerung: explain } : { deck, unit, typ });
   }
   const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
   // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
@@ -1438,7 +1445,11 @@ function pathTemplateCheck(t, deckIds, opts){
   }
   return { ok: true, problem: null, value };
 }
-const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
+// F102: Schritt-Typen. "grammatik" = Unit mit Verben oder Lückensätzen (F06/F18), dazu eine kurze Erklärung (erklaerung); Hör-Diktat und Satz-Puzzle entfallen dort.
+const PATH_STEP_TYPES = ["vokabeln", "grammatik"];
+const PATH_EXPLAIN_MAX = 600;
+const pathIsGrammar = s => !!s && s.typ === "grammatik";
+const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || PATH_STEP_TYPES.includes(s.typ));
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
 const PATH_UNLOCK_BOX = 2;

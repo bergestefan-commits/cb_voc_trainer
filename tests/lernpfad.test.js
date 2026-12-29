@@ -28,7 +28,7 @@ test("Pfad-Datei: Fehler werden benannt", () => {
   assert.match(bad(t => t.steps = []).problem, /Schritt/);
   assert.match(bad(t => t.steps[1].deck = "x").problem, /Schritt 2.*gibt es nicht/);
   assert.match(bad(t => t.steps[1].unit = "1").problem, /schon im Pfad/);
-  assert.match(bad(t => t.steps[0].typ = "grammatik").problem, /noch nicht/);
+  assert.match(bad(t => t.steps[0].typ = "video").problem, /nicht unterstützt/);   // F102: "grammatik" ist seit 0.112.0 erlaubt
   assert.equal(R.pathTemplateCheck(null).ok, false);
   assert.equal(R.pathTemplateCheck(good()).ok, true);   // ohne Set-Liste nur die Form
 });

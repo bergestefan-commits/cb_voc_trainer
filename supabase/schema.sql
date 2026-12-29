@@ -2645,7 +2645,8 @@ begin
   end if;
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
-       or coalesce(s->>'typ', 'vokabeln') <> 'vokabeln' then
+       or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');
@@ -2786,7 +2787,8 @@ begin
   end if;
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
-       or coalesce(s->>'typ', 'vokabeln') <> 'vokabeln' then
+       or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');
