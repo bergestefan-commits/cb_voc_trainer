@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -239,6 +239,24 @@ function pickStory(stories, deckId, seen){
   const sn = seen || {};
   const fresh = l.find(s => !sn[s.id]);
   return fresh || l.slice().sort((a, b) => sn[a.id] - sn[b.id])[0];
+}
+// F64: Freunde-Duelle
+const DUEL_CARDS = 10;
+const DUEL_EMOJIS = [
+  { id: "applaus", glyph: "👏", label: "Applaus" }, { id: "muskel", glyph: "💪", label: "Stark" }, { id: "herz", glyph: "❤️", label: "Herz" },
+  { id: "lachen", glyph: "😄", label: "Lachen" }, { id: "daumen", glyph: "👍", label: "Daumen hoch" }, { id: "stern", glyph: "⭐", label: "Stern" }];
+// zufällige 10 verschiedene Wörter mit deutscher Bedeutung; zu wenige → null
+function duelWordsOf(pool, rnd){
+  const ok = (pool || []).filter(w => w && String(w.en || "").trim() && String(w.de || "").trim());
+  if (ok.length < DUEL_CARDS) return null;
+  return ok.map(w => ({ w, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, DUEL_CARDS).map(x => x.w);
+}
+// Zeile für ein Duell aus Sicht der Person (Felder wie my_duels() in der Datenbank)
+function duelResultText(d){
+  if (d.status === "declined") return d.i_challenged ? "wollte nicht spielen." : "du hast abgelehnt.";
+  if (d.status === "open") return d.i_challenged ? "du hast " + d.my_score + " von " + DUEL_CARDS + ", jetzt ist die andere Person dran." : "wartet auf dich.";
+  const a = d.my_score, b = d.other_score;
+  return (a > b ? "Gewonnen" : a < b ? "Verloren" : "Unentschieden") + " (" + a + " zu " + b + ")";
 }
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
@@ -834,7 +852,7 @@ function pinProblem(s){ return !pinOk(s) ? PIN_HINT : pinWeak(s) ? PIN_WEAK_HINT
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // F44: Version des Datenschutztextes (muss mit der Angabe in datenschutz.html übereinstimmen; ein Test prüft das).
 // Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
-const PRIVACY_VERSION = "2026-12-23";
+const PRIVACY_VERSION = "2026-12-29";
 function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
 // F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
 function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }

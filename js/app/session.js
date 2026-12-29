@@ -24,6 +24,7 @@ function pickRound(kind, dir, path){
   if (kind === "tempo") return tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), Math.random);   // F96
   if (kind === "match") return matchBoardsOf(wordPool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
+  if (kind === "duel") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F64
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
@@ -72,7 +73,7 @@ $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
@@ -395,10 +396,11 @@ function record(c, res){
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
   // (auch bei den schwierigen Wörtern).
-  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "tempo") S.round.push({ w, dir, rep: rep + 1 });
+  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "tempo" && S.kind !== "duel") S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
+  if (S.kind === "duel") return;   // F64: Duell, nichts wird gespeichert
   if (S.kind === "jump" || S.kind === "placement") return;   // F103 wie F123: Sprungtest, nichts wird gespeichert (die Wörter bleiben neu), auch nicht für die Tagesaufgabe
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
@@ -437,6 +439,7 @@ function record(c, res){
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
   stopTempoClock();
+  if (S.kind === "duel") return finishDuel();   // F64
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;

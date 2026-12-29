@@ -129,6 +129,7 @@
         <div class="moreItem"><button class="moreRow" id="startDict"><span><b>Hör-Diktat</b><small id="dictNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="puzzleFree" hidden><button class="moreRow" id="startPuzzle"><span><b>Satz-Puzzle</b><small id="puzzleNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="tempoFree" hidden><button class="moreRow" id="startTempo"><span><b>Tempo-Runde</b><small id="tempoNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem" id="duelFree" hidden><button class="moreRow" id="startDuel"><span><b>Duell mit Freunden</b><small>10 Wörter, dieselben für beide · nur mit Freunden aus deiner Rangliste</small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="storyFree" hidden><button class="moreRow" id="startStory"><span><b>Geschichte lesen</b><small id="storyNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="matchFree" hidden><button class="moreRow" id="startMatch"><span><b>Paare finden</b><small id="matchNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem"><button class="moreRow" id="startHard"><span><b>Schwierige Wörter</b><small id="hardNote"></small></span><i aria-hidden="true">›</i></button></div>
@@ -209,6 +210,12 @@
     </div>
   </section>
 
+  <section id="view-duel" class="sheet" hidden>
+    <h2>Duelle</h2>
+    <p class="note">Du und ein Freund aus deiner Rangliste-Gruppe spielen dieselben 10 Wörter, nacheinander. Es gibt keinen Chat, nur ein paar Emojis. Deine Eltern können die Duelle sehen. Stufen und Punkte ändern sich nicht.</p>
+    <div id="duelBody"></div>
+    <div class="row"><button class="btn ghost" type="button" id="duelBack">Zurück</button></div>
+  </section>
   <section id="view-story" class="sheet" hidden>
     <h2 id="storyTitle"></h2>
     <p class="note" id="storyHint">Lies die Geschichte. Tipp auf ein Wort, dann hörst du es.</p>
@@ -290,6 +297,7 @@
 <script src="js/app/views.js"></script>
 <script src="js/app/session.js"></script>
 <script src="js/app/pfad.js"></script>
+<script src="js/app/duell.js"></script>
 <script src="js/app/main.js"></script>
 </body>
 </html>

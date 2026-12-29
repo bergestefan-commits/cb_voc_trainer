@@ -12,7 +12,7 @@ const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe u
 function unitLabel(u){ return unitText(u, unitMetaOf(deckId)); }
 
 /* ---------- views ---------- */
-const VIEWS = ["login","loading","practice","session","result","list","profile","story"];
+const VIEWS = ["login","loading","practice","session","result","list","profile","story","duel"];
 function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
@@ -400,6 +400,7 @@ function renderHome(){
   const matchOk = !none && matchBoardsOf(wordPool(), v => boxOf(v, "recall"), () => .5, w => senses(w.de)).length > 0 && free >= MATCH_MIN_WORDS;
   $("matchFree").hidden = !matchOk;
   const nextStory = pickStory(stories, deckId, LS.get("u." + user.id + ".storyseen", {}));   // F97
+  $("duelFree").hidden = !(user && user.role === "kid");   // F64: nur Kinder
   $("storyFree").hidden = none || !nextStory;
   $("storyNote").textContent = nextStory ? "Eine kurze Geschichte aus „" + nextStory.title + "“ · ändert deine Stufen nicht" : "";
   $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";

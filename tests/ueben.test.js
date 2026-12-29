@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ pickStory, pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
+const R = vm.runInContext("({ duelWordsOf, duelResultText, DUEL_EMOJIS, DUEL_CARDS, pickStory, pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -119,4 +119,21 @@ test("F97: pickStory nimmt nur freigegebene, erst ungelesene, dann die am längs
   assert.equal(R.pickStory(l, "d", { a: 9, c: 5 }).id, "c");
   assert.equal(R.pickStory(l, "z", {}), null);
   assert.equal(R.pickStory([{ id: "b", deck_id: "d", status: "draft" }], "d", {}), null);
+});
+
+test("F64: duelWordsOf nimmt 10 verschiedene Wörter, zu wenige geben null", () => {
+  const pool = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + i }));
+  const w = R.duelWordsOf(pool, () => 0.5);
+  assert.equal(w.length, 10);
+  assert.equal(new Set(w.map(x => x.id)).size, 10);
+  assert.equal(R.duelWordsOf(pool.slice(0, 9), Math.random), null);
+  assert.equal(R.duelWordsOf(pool.map(x => ({ ...x, de: "" })), Math.random), null);
+});
+test("F64: duelResultText und feste Emojis", () => {
+  assert.match(R.duelResultText({ status: "done", my_score: 7, other_score: 5 }), /Gewonnen \(7 zu 5\)/);
+  assert.match(R.duelResultText({ status: "done", my_score: 4, other_score: 5 }), /Verloren/);
+  assert.match(R.duelResultText({ status: "done", my_score: 5, other_score: 5 }), /Unentschieden/);
+  assert.match(R.duelResultText({ status: "open", i_challenged: false }), /wartet auf dich/);
+  assert.equal(R.DUEL_EMOJIS.length, 6);
+  assert.equal(R.DUEL_CARDS, 10);
 });

@@ -50,3 +50,4 @@ migration-luecken.sql
 migration-pfad-grammatik.sql
 migration-satz-vorrat.sql
 migration-geschichten.sql
+migration-duelle.sql

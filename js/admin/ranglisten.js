@@ -152,5 +152,21 @@ $("joinGo").onclick = async () => {
   const nm = joinPreview.name; resetJoin(); $("joinCode").value = ""; gmsg("Beigetreten: „" + nm + "“."); await loadGroups();
 };
 
+/* ---------- Duelle der Kinder (F64) ---------- */
+async function loadDuels(){
+  try {
+    const r = await sb.rpc("duels_of_account");
+    if (r.error || !(r.data || []).length) return;   // Migration fehlt oder keine Duelle: Abschnitt bleibt weg
+    $("duelSection").hidden = false;
+    const list = $("duelList"); list.innerHTML = "";
+    for (const d of r.data) {
+      const p = document.createElement("div"); p.className = "note";
+      const res = d.status === "declined" ? "abgelehnt" : d.status === "open" ? "offen" : d.kid_score + " zu " + d.other_score;
+      p.textContent = new Date(d.created_at).toLocaleDateString("de-DE") + " · " + d.kid_name + (d.kid_challenged ? " forderte " : " wurde herausgefordert von ") + d.other_name + " (" + d.group_name + "): " + res;
+      list.appendChild(p);
+    }
+  } catch (e) {}
+}
+
 /* ---------- boot ---------- */
-parentBoot({ page: "ranglisten", onReady: async profile => { me = profile; await loadDecks(); await loadGroups(); } });
+parentBoot({ page: "ranglisten", onReady: async profile => { me = profile; await loadDecks(); await loadGroups(); loadDuels(); } });
