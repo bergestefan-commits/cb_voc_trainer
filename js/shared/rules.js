@@ -423,7 +423,7 @@ const UNLOCKS = [
   { level: 1,  kind: "avatar", id: "katze",   icon: "🐱", name: "Katze" },
   { level: 1,  kind: "avatar", id: "hund",    icon: "🐶", name: "Hund" },
   { level: 1,  kind: "avatar", id: "hase",    icon: "🐰", name: "Hase" },
-  { level: 1,  kind: "theme",  id: "heft",    name: "Heft" },
+  { level: 1,  kind: "theme",  id: "heft",    name: "Violett" },
   { level: 2,  kind: "theme",  id: "ozean",   name: "Ozean" },
   { level: 2,  kind: "avatar", id: "delfin",  icon: "🐬", name: "Delfin" },
   { level: 3,  kind: "title",  id: "woerterfan", name: "Wörterfan" },

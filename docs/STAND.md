@@ -1323,3 +1323,12 @@ Auf Stefans Wunsch („luftiger, weniger funktional“), Richtung A der Entwürf
 - **0.97.0 Start „Üben“:** Karte „Heute dran“ mit großer Zahl und Knopf „Los geht’s“ (`dueGo`); Gemischt/Schreiben/Erkennen sind eine Auswahl (`.seg`), die nur die Variante merkt (`duedir`) und erst mit „Los geht’s“ startet; ist bei der gewählten Variante nichts fällig, nimmt der Knopf die erste mit Fälligem. Weitere Übungen als Liste „Mehr üben“ (`.moreRow`, IDs und Hinweis-Elemente bleiben). Zahlen und Unit-Auswahl in einer Karte. Der Auswahlrahmen der Set-Karte erscheint nur bei mehreren Sets (`.setCards.multi`).
 - **0.98.0 Lernkarte und Ergebnis:** Karte ohne Linienpapier, zentriert, ohne äußere Kartenfläche (`.session`), Antworten als einzelne Karten, Rückmeldung und „Weiter“ breit; Ergebnis zentriert mit gestapelten Knöpfen.
 - Platz für Grafiken (Schritt 4) ist noch nicht eingebaut: sie kommen von Stefan (Scenario). Der Name bleibt aus den Texten heraus nur, wo er ohnehin schon steht.
+
+## Violett und Figur-Platzhalter (0.99.0)
+
+Der Name bleibt „Vokabelheft“ (Stefan, 28.12.2026: ein neuer Name wird noch gesucht). Dieser Stand nimmt nur das Aussehen mit. Baut auf dem Design „Luft“ (PR 101 bis 103) auf. Keine Migration, keine Function.
+
+- **Farben:** Hauptfarbe Violett (`--cover` #5b4bd6, dunkel #6a5be8, Text weiß 6,1:1 bzw. 4,9:1), Text-Violett `--ink`, Koralle `--tab`. Das Farbthema „heft“ heißt jetzt „Violett“ (die Kennung bleibt). Freigeschaltete Themen sind unverändert.
+- **Symbol:** neue App-Symbole `icon-180/192/512.png` (violett mit weißer Figur), `theme-color` und Manifest-Farben.
+- **Figur:** `img/figur.svg` ist ein Platzhalter und wird später durch die Scenario-Grafik ersetzt (gleicher Dateiname). Sie steht in der Kopfzeile, auf der Anmeldung, der Karte „Heute dran“ und dem Ergebnis.
+- Name, Untertitel, Mails und Functions sind unverändert.
