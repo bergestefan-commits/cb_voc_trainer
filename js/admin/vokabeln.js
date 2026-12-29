@@ -669,10 +669,60 @@ $("bankApply").onclick = async () => {
   $("bankApply").disabled = false;
 };
 
+/* ---------- Geschichten (F97): Betreiber lässt Entwurf schreiben, Eltern/Betreiber prüfen und geben frei ---------- */
+let storyRows = [];
+async function storyLoad(){
+  const deckId = $("deckFilter").value; storyRows = [];
+  try {
+    const r = await sb.from("stories").select("id,unit,title,text,text_de,status").eq("deck_id", deckId).order("created_at");
+    if (!r.error) storyRows = r.data || [];
+  } catch (e) {}
+  storyPaint();
+}
+function storyPaint(){
+  const list = $("storyList"); list.innerHTML = "";
+  $("storyBox").hidden = !storyRows.length;
+  for (const st of storyRows) {
+    const d = document.createElement("div"); d.className = "note";
+    d.innerHTML = "<b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i><br>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span><br>";
+    const mk = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = label; b.onclick = fn; d.appendChild(b); d.appendChild(document.createTextNode(" ")); };
+    mk(st.status === "approved" ? "Zurück zum Entwurf" : "Freigeben", async () => {
+      const r = await sb.from("stories").update({ status: st.status === "approved" ? "draft" : "approved" }).eq("id", st.id);
+      if (r.error) { $("bankMsg").textContent = "Fehler: " + r.error.message; return; }
+      storyLoad();
+    });
+    let armed = false;
+    mk("Löschen", async function(){
+      if (!armed) { armed = true; this.textContent = "Wirklich?"; return; }
+      await sb.from("stories").delete().eq("id", st.id); storyLoad();
+    });
+    list.appendChild(d);
+  }
+}
+$("deckFilter").addEventListener("change", storyLoad);
+$("storyGo").onclick = async () => {
+  const msg = $("bankMsg"), deckId = $("deckFilter").value, f = $("unitFilter").value;
+  const deck = decks.find(d => d.id === deckId);
+  if (!deck || !f) { msg.textContent = "Wähle ein Set und eine Unit."; return; }
+  const words = vocab.filter(v => v.deck === deckId && String(v.unit) === f).slice(0, 30);
+  if (!words.length) { msg.textContent = "Die Unit hat keine Wörter."; return; }
+  $("storyGo").disabled = true; msg.textContent = "Claude schreibt die Geschichte …";
+  try {
+    const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "geschichte", words: words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+    if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+    const st = data.story;
+    const ins = await sb.from("stories").insert({ deck_id: deckId, unit: f, title: st.title, text: st.text, text_de: st.text_de, status: "draft" });
+    if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
+    msg.textContent = "Entwurf gespeichert. Lies ihn unten durch und gib ihn frei.";
+    await storyLoad();
+  } catch (e) { msg.textContent = e.message || String(e); }
+  $("storyGo").disabled = false; paintFeatures();
+};
+
 /* ---------- boot ---------- */
 parentBoot({ page: "vokabeln", onReady: async profile => {
   me = profile; showTab(TABS[location.hash.slice(1)] ? location.hash.slice(1) : "list");
-  await loadDecks(); await loadVocab();
+  await loadDecks(); await loadVocab(); storyLoad();
 } });
 
 /* ---------- F110: Niveau und Themen per KI vorschlagen (nur Betreiber, nur eigene Sets) ---------- */

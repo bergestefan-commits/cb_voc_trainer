@@ -3712,6 +3712,28 @@ create policy "sentence_words_write" on public.sentence_words for all to authent
   with check (exists (select 1 from public.vocab_sentences s, public.vocab v
                       where s.id = sentence_id and v.id = word_id and v.deck = s.deck_id and public.can_edit_deck(s.deck_id)));
 
+-- ========== F97: Geschichten (identisch mit migration-geschichten.sql) ==========
+create table if not exists public.stories (
+  id         uuid primary key default gen_random_uuid(),
+  deck_id    text not null references public.decks(id) on delete cascade,
+  unit       text not null,
+  title      text not null check (char_length(btrim(title)) between 1 and 80),
+  text       text not null check (char_length(btrim(text)) between 1 and 1200),
+  text_de    text check (text_de is null or char_length(text_de) <= 1500),
+  status     text not null default 'draft' check (status in ('draft','approved')),
+  created_at timestamptz not null default now()
+);
+create index if not exists stories_deck_idx on public.stories (deck_id);
+
+alter table public.stories enable row level security;
+drop policy if exists "stories_read"  on public.stories;
+drop policy if exists "stories_write" on public.stories;
+create policy "stories_read" on public.stories for select to authenticated
+  using ((status = 'approved' and (public.can_see_deck(deck_id) or public.can_review_deck(deck_id))) or public.can_edit_deck(deck_id));
+create policy "stories_write" on public.stories for all to authenticated
+  using (public.can_edit_deck(deck_id)) with check (public.can_edit_deck(deck_id));
+
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;

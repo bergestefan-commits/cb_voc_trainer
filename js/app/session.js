@@ -516,3 +516,26 @@ function speak(text, whole, rate){
     const v = voices.find(v => same(v.lang) === lang.toLowerCase()) || voices.find(v => same(v.lang).startsWith(short)); if (v) u.voice = v;
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
 }
+
+/* ---------- Geschichte lesen (F97) ---------- */
+// Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen; die Übersetzung erscheint erst nach dem Lesen.
+// Zählt wie freies Üben (Weg c), keine Stufen, keine Punkte.
+let curStory = null;
+$("startStory").onclick = () => {
+  const k = "u." + user.id + ".storyseen";
+  curStory = pickStory(stories, deckId, LS.get(k, {}));
+  if (!curStory) return;
+  $("storyTitle").textContent = curStory.title;
+  fillExample($("storyText"), curStory.text);
+  $("storyDe").textContent = curStory.text_de || ""; $("storyDe").hidden = true;
+  $("storyShowDe").hidden = !curStory.text_de; $("storyDone").hidden = !!curStory.text_de;
+  $("storyListen").hidden = !canSpeak;
+  show("story");
+};
+$("storyListen").onclick = () => speak(curStory.text, true);
+$("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
+$("storyDone").onclick = () => {
+  const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
+  if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); countFree(); }
+  curStory = null; show("practice");
+};

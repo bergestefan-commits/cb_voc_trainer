@@ -38,11 +38,17 @@
           <button class="btn ghost" type="button" id="exampleBtn" data-feature="example_sentences" hidden>Beispielsätze ergänzen</button>
           <button class="btn ghost" type="button" id="translateBtn" hidden>Sätze übersetzen</button>
         </div>
+        <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
+          <h4 class="smallH">Geschichten (F97)</h4>
+          <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast.</p>
+          <div id="storyList" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
         <div class="operator-only" hidden id="bankBox"><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           <h4 class="smallH">Satz-Vorrat (F139)</h4>
           <p class="note">Claude schreibt zu jedem Wort der gewählten Unit (oder des Sets) drei Sätze. Du siehst sie erst durch und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
           <div class="row" style="align-items:center">
             <button class="btn ghost small" type="button" id="bankGo">Satz-Vorrat erzeugen</button>
+            <button class="btn ghost small" type="button" id="storyGo">Geschichte zur Unit schreiben lassen</button>
             <span class="note" id="bankMsg" role="status"></span>
           </div>
           <div id="bankList" style="display:flex;flex-direction:column;gap:6px"></div>

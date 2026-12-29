@@ -129,6 +129,7 @@
         <div class="moreItem"><button class="moreRow" id="startDict"><span><b>Hör-Diktat</b><small id="dictNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="puzzleFree" hidden><button class="moreRow" id="startPuzzle"><span><b>Satz-Puzzle</b><small id="puzzleNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="tempoFree" hidden><button class="moreRow" id="startTempo"><span><b>Tempo-Runde</b><small id="tempoNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem" id="storyFree" hidden><button class="moreRow" id="startStory"><span><b>Geschichte lesen</b><small id="storyNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="matchFree" hidden><button class="moreRow" id="startMatch"><span><b>Paare finden</b><small id="matchNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem"><button class="moreRow" id="startHard"><span><b>Schwierige Wörter</b><small id="hardNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="aheadFree" hidden><button class="moreRow" id="startAhead"><span><b>Wörter vorziehen</b><small id="aheadNote"></small></span><i aria-hidden="true">›</i></button></div>
@@ -208,6 +209,17 @@
     </div>
   </section>
 
+  <section id="view-story" class="sheet" hidden>
+    <h2 id="storyTitle"></h2>
+    <p class="note" id="storyHint">Lies die Geschichte. Tipp auf ein Wort, dann hörst du es.</p>
+    <div id="storyText" class="storyText"></div>
+    <div id="storyDe" class="storyText muted" hidden></div>
+    <div class="row">
+      <button class="btn ghost" type="button" id="storyListen">▶ Vorlesen</button>
+      <button class="btn" type="button" id="storyShowDe">Ich habe gelesen – auf Deutsch zeigen</button>
+      <button class="btn green" type="button" id="storyDone" hidden>Fertig</button>
+    </div>
+  </section>
   <section id="view-result" class="sheet" hidden>
     <img class="resultFigure" src="img/figur.svg" alt="" width="104" height="104">
     <div class="big" id="score"></div>

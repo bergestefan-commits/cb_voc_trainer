@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
+const R = vm.runInContext("({ pickStory, pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -110,4 +110,13 @@ test("F139: sentencesOfWord stellt example vor den Vorrat, ohne Doppelte", () =>
   assert.equal(R.sentencesOfWord(w, { x: [{ text: "Yo", text_de: "Jo" }] }).length, 2);
   assert.equal(R.sentencesOfWord(w, { x: [{ text: "Hi", text_de: "Hallo" }] }).length, 1);
   assert.equal(R.sentencesOfWord({ id: "y" }, {}).length, 0);
+});
+
+test("F97: pickStory nimmt nur freigegebene, erst ungelesene, dann die am längsten nicht gelesene", () => {
+  const l = [{ id: "a", deck_id: "d", status: "approved" }, { id: "b", deck_id: "d", status: "draft" }, { id: "c", deck_id: "d", status: "approved" }, { id: "x", deck_id: "e", status: "approved" }];
+  assert.equal(R.pickStory(l, "d", {}).id, "a");
+  assert.equal(R.pickStory(l, "d", { a: 5 }).id, "c");
+  assert.equal(R.pickStory(l, "d", { a: 9, c: 5 }).id, "c");
+  assert.equal(R.pickStory(l, "z", {}), null);
+  assert.equal(R.pickStory([{ id: "b", deck_id: "d", status: "draft" }], "d", {}), null);
 });

@@ -231,6 +231,15 @@ function sentencesOfWord(w, bank){
   if (ex && !out.some(s => s.text === ex)) out.unshift({ text: ex, text_de: w.example_de || "" });
   return out;
 }
+// F97: welche freigegebene Geschichte als Nächstes kommt: erst die noch nicht gelesenen, dann die am längsten nicht gelesene.
+// stories = [{id, deck_id, status}], seen = { id: Zeitstempel }
+function pickStory(stories, deckId, seen){
+  const l = (stories || []).filter(s => s.deck_id === deckId && s.status === "approved");
+  if (!l.length) return null;
+  const sn = seen || {};
+  const fresh = l.find(s => !sn[s.id]);
+  return fresh || l.slice().sort((a, b) => sn[a.id] - sn[b.id])[0];
+}
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
 // F114: extra = Zahl der falschen Karten, sie haben die Indizes n … n+extra-1 (Karten = Wörter des Satzes + falsche Karten).

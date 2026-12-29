@@ -11,6 +11,7 @@ let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units 
 let unitsFor = null;        // für welches Set unitsOff geladen ist
 let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
 let sentenceBank = {};     // F139: Satz-Vorrat je Wort-Id: [{text, text_de}]; leer ohne Migration
+let stories = [];          // F97: freigegebene Geschichten (id, deck_id, unit, title, text, text_de, status); leer ohne Migration
 let unitMeta = [];          // F11: Namen und Reihenfolge der Units (deck_units: deck_id, unit, title, sort); leer ohne Migration
 let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
