@@ -1563,6 +1563,8 @@ function pathStage(s){
   if (s.dictNeeded && s.dictRounds >= 2 && !s.dictDone2) return "dictate2";    // F106: Hören "viel" = zweite Runde
   if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";
   if (s.puzzleNeeded && s.puzzleRounds >= 2 && !s.puzzleDone2) return "puzzle2";
+  if (s.checkNeeded && !s.checkDone) return "check";            // F145: Unit-Check (nur zu Ende spielen, das Ergebnis sperrt nichts)
+  if (s.stageCheckNeeded && !s.stageCheckDone) return "scheck"; // F145: Etappen-Check an der letzten Unit des Pfads
   return "done";
 }
 // F143: Welche Wörter einer Unit sitzen noch nicht? words = [{ label, rec, recall }] (rec/recall = Zeile der Richtung oder null),
@@ -1594,7 +1596,7 @@ function pathSitText(m, next){
   const base = m.sit + " von " + m.total + (m.total === 1 ? " Wort sitzt" : " Wörtern sitzen");
   return m.need > 0 ? base + ", noch " + m.need + " bis " + next.bis : base + ". Weiter geht es mit " + next.mit;
 }
-const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
+const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", check: "Unit-Check", scheck: "Etappen-Check", done: "geschafft" };
 // F145: Lernerfolg im Pfad sichern
 // Hör-Diktat/Puzzle zählen als geschafft, wenn mindestens so viel richtig war (fast richtig = halb); sonst kommt die Runde einmal wieder (PATH_PART_RETRIES), danach geht es trotzdem weiter.
 const PATH_PART_PASS = 0.6, PATH_PART_RETRIES = 1;
@@ -1614,7 +1616,7 @@ function unitCheckPick(fresh, older, rnd){
 }
 function stageCheckPick(words, rnd){ const w = words || []; return w.length >= STAGE_CHECK_MIN ? checkShuffle(w, rnd).slice(0, STAGE_CHECK_SIZE) : null; }
 const stageCheckPassed = (ok, n) => n > 0 && ok / n >= STAGE_CHECK_PASS - 1e-9;
-const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
+const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : stage === "check" || stage === "scheck" ? "check" : null;
 function pathProgress(stats){
   const n = stats.length;
   let done = 0;

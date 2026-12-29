@@ -141,6 +141,19 @@ function pathInfo(){
     st.dictWanted = parts && !pathIsGrammar(s) && focus.hoeren > 0 && canSpeak && st.dictPool.length >= DICT_MIN_WORDS;
     st.dictNeeded = st.dictWanted && !listenPausedNow();
     st.puzzleNeeded = parts && !pathIsGrammar(s) && focus.lesen > 0 && st.puzzlePool.length >= PUZZLE_MIN_SENTENCES;
+    // F145: Unit-Check (fester Schritt nach dem Puzzle, nur zu Ende spielen) und an der letzten Unit der Etappen-Check. Früher geschaffte Units
+    // (eine spätere Unit ist schon begonnen) bekommen keinen Pflicht-Check nachträglich.
+    const later0 = steps.slice(si + 1).some(x => vocab.some(v => v.deck === x.deck && unitKey(v) === x.unit && boxOf(v, "recognize") >= 1));
+    st.checkWords = seen;
+    st.checkNeeded = parts && !pathIsGrammar(s) && !later0 && seen.length >= UNIT_CHECK_MIN;
+    st.checkDone = !!done[pathPartKey(s.deck, s.unit, "check")];
+    st.stageWords = [];
+    if (parts && !pathIsGrammar(s) && !later0 && si === steps.length - 1) {
+      const keys = new Set(steps.map(x => x.deck + "|" + x.unit));
+      st.stageWords = vocab.filter(v => v.deck === s.deck && keys.has(v.deck + "|" + unitKey(v)) && boxOf(v, "recognize") >= 1);
+    }
+    st.stageCheckNeeded = st.stageWords.length >= STAGE_CHECK_MIN;
+    st.stageCheckDone = !!done[pathPartKey(s.deck, s.unit, "scheck")];
     st.dictDone = !!done[pathPartKey(s.deck, s.unit, "dictate")]; st.puzzleDone = !!done[pathPartKey(s.deck, s.unit, "puzzle")];
     st.dictDone2 = !!done[pathPartKey(s.deck, s.unit, "dictate2")]; st.puzzleDone2 = !!done[pathPartKey(s.deck, s.unit, "puzzle2")];
     // Ein Set, das die Person nicht (mehr) sieht, ist keine "leere Unit": der Pfad wartet dort, statt die Unit still zu überspringen
@@ -286,7 +299,7 @@ function renderPath(){
     if (!i.blocked && c.hidden) h += '<p class="feedback no">Das Set für diese Unit ist für ' + (parent ? "diese Person" : "dich") + " nicht freigeschaltet. " + (parent ? "Prüfe die Sets in der Verwaltung." : "Frag deine Eltern.") + "</p>";
     const part = !i.blocked && !i.paused && pathStageKind(c.stage) ? c.stage : null;
     if (listenPausedNow() && c.dictWanted && !c.dictDone) h += '<p class="note">Hör-Diktat pausiert bis ' + listenPauseClock(listenPauseEnds()) + " Uhr. Danach kommt es wieder dran.</p>";
-    if (part) h += '<p class="note">' + (pathStageKind(part) === "dictate" ? "Du hörst Wörter dieser Unit und schreibst sie auf." : "Du legst Sätze dieser Unit aus Wortkarten zusammen.") + " Danach geht es mit der nächsten Unit weiter.</p>";
+    if (part) h += '<p class="note">' + pathPartNote(part) + " Danach geht es mit der nächsten Unit weiter.</p>";
     // Die Tagesportion ist eine Empfehlung: ist sie geschafft, geht "Noch mehr lernen" trotzdem (Obergrenze: Limit der Eltern und freigegebene Units)
     const pool = pathNewPool(c.deck).length, parentLeft = newLeftOf(newLimit(c.deck), newToday(c.deck));
     const left = Math.min(i.recLeft, parentLeft, pool), more = state !== "pause" && i.perDay > 0 && !left ? Math.min(parentLeft, pool) : 0;
@@ -306,9 +319,8 @@ function renderPath(){
     }
     const canStart = i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (!i.due && part ? (pathStageKind(part) === "dictate" ? "Hör-Diktat starten" : "Satz-Puzzle starten") : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
+      (!i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
-  h += pathChecksHtml(i);   // F145: Unit-Check / Etappen-Check (freiwillig)
   // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
   if (state === "lern" && !i.blocked) {
     h += placementCardHtml(i, parent);
@@ -326,7 +338,6 @@ function renderPath(){
   if (i.skippedCount && state !== "fertig") h += '<p class="note" id="pathSkippedNote">Übersprungen: ' + i.skippedCount + (i.skippedCount === 1 ? " Unit" : " Units") + ". Die Wörter darin bleiben neu und sind im freien Lernen da.</p>";
   if (parent) h += '<a class="note" href="admin.html">Pfad einstellen</a>';
   box.innerHTML = h;
-  wireChecks(i);
   const fb = $("pathFeel"); if (fb) fb.onclick = pathFeelAsk;
   const jb = $("pathJump"); if (jb) jb.onclick = startJump;
   const pb = $("placeStart"); if (pb) pb.onclick = startPlacement;
@@ -429,6 +440,7 @@ function startPathToday(){
   for (const v of variants) if (dueFor(v, null, pr.off).length) return start("due", v, pr);
   // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
   const cur = i.stats[i.curIdx];
+  if (!i.paused && !i.blocked && pathStageKind(cur.stage) === "check") return startPathCheck(i, cur);
   if (!i.paused && !i.blocked && pathStageKind(cur.stage)) {
     const kind = pathStageKind(cur.stage), pool = kind === "dictate" ? cur.dictPool : cur.puzzlePool;
     return start(kind, null, { deck: cur.deck, unit: cur.unit, kind, part: cur.stage, pool, pathId: i.p.id });
@@ -562,73 +574,35 @@ async function placementDecide(take){
 }
 
 // ---------- F145: Unit-Check und Etappen-Check ----------
-// Freiwillige kurze Runden, die den Pfad nie sperren. Richtige Antworten ändern nichts, falsche werfen das Wort auf Stufe 1 zurück
-// (kommt morgen wieder dran). Ob ein Check schon gemacht oder übersprungen wurde, merkt sich das Gerät (u.<uid>.ucheck / scheck).
-const checkWords = (s) => s.ws.filter(w => boxOf(w, "recognize") >= 1);
+// Feste Schritte im Pfad: nach dem Puzzle der Unit der Unit-Check, an der letzten Unit des Pfads danach der Etappen-Check. Es genügt, den Check zu Ende zu spielen,
+// das Ergebnis sperrt nichts. Richtige Antworten ändern nichts, falsche werfen das Wort auf Stufe 1 zurück (kommt morgen wieder dran).
+const pathPartNote = part => part === "dictate" || part === "dictate2" ? "Du hörst Wörter dieser Unit und schreibst sie auf."
+  : part === "scheck" ? "Du zeigst, was aus der ganzen Etappe sitzt. Das Ergebnis sperrt nichts."
+  : part === "check" ? "Kurzer Check mit Wörtern dieser und früherer Units (etwa 2 Minuten). Das Ergebnis sperrt nichts."
+  : "Du legst Sätze dieser Unit aus Wortkarten zusammen.";
+const pathPartButton = part => part === "dictate" || part === "dictate2" ? "Hör-Diktat starten" : part === "scheck" ? "Etappen-Check starten" : part === "check" ? "Unit-Check starten" : "Satz-Puzzle starten";
 // Karten: beim Schreiben (im Pfad nicht aus) wechseln Erkennen und Schreiben ab, Schreiben nur bei freigeschaltetem Abrufen
-function checkCards(words, writeOn, mixed){
-  return words.map((w, k) => ({ w, dir: writeOn && recallOpen(w) && (!mixed || k % 2 === 1) ? "recall" : "recognize" }));
+function checkCards(words, writeOn){
+  return words.map((w, k) => ({ w, dir: writeOn && recallOpen(w) && k % 2 === 1 ? "recall" : "recognize" }));
 }
-// Letzte geschaffte Unit, für die noch kein Unit-Check gemacht wurde (null = kein Angebot)
-function unitCheckTarget(i){
-  if (!i || !user || !i.ready || i.paused) return null;
-  const idx = i.prog.done - 1; if (idx < 0) return null;
-  const c = i.stats[idx];
-  if (!c || c.skipped || c.hidden || c.stage !== "done" || !c.total) return null;
-  const key = "u." + user.id + ".ucheck." + i.p.id + "|" + c.deck + "|" + c.unit;
-  if (LS.get(key, "")) return null;
-  const older = [...i.stats.slice(0, idx).filter(s => !s.skipped && !s.hidden && s.deck === c.deck), ...i.reviewStats.filter(s => s.deck === c.deck)].flatMap(checkWords);
-  const fresh = checkWords(c);
-  if (fresh.length < UNIT_CHECK_MIN) return null;
-  return { c, key, fresh, older };
-}
-function startUnitCheck(){
-  const t = unitCheckTarget(pathInfo()); if (!t) return;
-  const words = unitCheckPick(t.fresh, t.older, Math.random); if (!words) return;
-  if (deckId !== t.c.deck) selectDeck(t.c.deck);
-  start("check", null, { deck: t.c.deck, cards: checkCards(words, pathFocusOf(pathData.tpl).schreiben > 0, true), check: "unit", flagKey: t.key, unit: t.c.unit });
-}
-// Etappen-Check: für die gerade geschaffte Etappe (ganzer Pfad geschafft oder zuletzt geschaffter Vorgänger-Pfad)
-function stageCheckTarget(i){
-  if (!i || !user || !i.ready || i.paused || !pathData || !pathData.tpl) return null;
-  const rev = (pathData.review || []), lastId = (i.p.review_templates || []).slice(-1)[0];
-  const tpl = i.finished ? pathData.tpl : rev.find(t => t.id === lastId);
-  if (!tpl) return null;
-  const key = "u." + user.id + ".scheck." + tpl.id;
-  if (LS.get(key, "")) return null;
-  const units = new Set(pathSteps(tpl).map(s => s.deck + "|" + s.unit));
-  const first = pathSteps(tpl)[0]; if (!first) return null;
-  const words = vocab.filter(v => v.deck === first.deck && units.has(v.deck + "|" + unitKey(v)) && boxOf(v, "recognize") >= 1);
-  if (words.length < STAGE_CHECK_MIN) return null;
-  return { tpl, key, words, deck: first.deck };
-}
-function startStageCheck(){
-  const t = stageCheckTarget(pathInfo()); if (!t) return;
-  const words = stageCheckPick(t.words, Math.random); if (!words) return;
-  if (deckId !== t.deck) selectDeck(t.deck);
-  start("check", null, { deck: t.deck, cards: checkCards(words, pathFocusOf(pathData.tpl).schreiben > 0, true), check: "stage", flagKey: t.key, title: t.tpl.level || t.tpl.title });
-}
-function skipCheck(key){ if (user && key) LS.set(key, "skip"); renderPath(); }
-// HTML der Angebote für die Pfad-Karte (Knöpfe werden in renderPath verdrahtet)
-function pathChecksHtml(i){
-  const st = stageCheckTarget(i), un = st ? null : unitCheckTarget(i);
-  if (st) return '<div class="feedback info" id="pathStageCheck">Etappe „' + esc(st.tpl.level || st.tpl.title) + '“ geschafft! Ein kurzer Check mit ' + Math.min(STAGE_CHECK_SIZE, st.words.length) + ' Wörtern zeigt, was noch wackelt. Er sperrt nichts.' +
-    ' <div class="row"><button type="button" class="btn small" id="stageCheckGo">Etappen-Check starten</button><button type="button" class="btn ghost small" id="stageCheckSkip">Nicht jetzt</button></div></div>';
-  if (un) return '<div class="feedback info" id="pathUnitCheck">Unit geschafft! Ein Check mit 8 Wörtern (auch ältere) dauert etwa 2 Minuten. Er sperrt nichts.' +
-    ' <div class="row"><button type="button" class="btn small" id="unitCheckGo">Unit-Check starten</button><button type="button" class="btn ghost small" id="unitCheckSkip">Nicht jetzt</button></div></div>';
-  return "";
-}
-function wireChecks(i){
-  const sg = $("stageCheckGo"); if (sg) sg.onclick = startStageCheck;
-  const ss = $("stageCheckSkip"); if (ss) ss.onclick = () => { const t = stageCheckTarget(i); skipCheck(t && t.key); };
-  const ug = $("unitCheckGo"); if (ug) ug.onclick = startUnitCheck;
-  const us = $("unitCheckSkip"); if (us) us.onclick = () => { const t = unitCheckTarget(i); skipCheck(t && t.key); };
+function startPathCheck(i, cur){
+  const writeOn = i.focus.schreiben > 0, stage = cur.stage === "scheck";
+  let words;
+  if (stage) words = stageCheckPick(cur.stageWords, Math.random);
+  else {
+    const idx = i.stats.indexOf(cur);
+    const older = [...i.stats.slice(0, idx).filter(s => !s.skipped && !s.hidden && s.deck === cur.deck), ...i.reviewStats.filter(s => s.deck === cur.deck)].flatMap(s => s.ws.filter(w => boxOf(w, "recognize") >= 1));
+    words = unitCheckPick(cur.checkWords, older, Math.random);
+  }
+  if (!words) return renderHome();
+  if (deckId !== cur.deck) selectDeck(cur.deck);
+  start("check", null, { deck: cur.deck, unit: cur.unit, kind: "check", part: cur.stage, pathId: i.p.id, cards: checkCards(words, writeOn), check: stage ? "stage" : "unit" });
 }
 // Ergebnis eines Checks. Unter der Schwelle (Etappe) gibt es eine Auffrischrunde mit den verfehlten Wörtern.
 function finishCheck(){
   const P = S.path, ok = S.results.filter(r => r.res === "ok").length, n = S.results.length, miss = S.results.filter(r => r.res !== "ok");
   const stage = P.check === "stage", refresh = P.check === "refresh", pass = stage ? stageCheckPassed(ok, n) : true;
-  if (user && P.flagKey) LS.set(P.flagKey, "done");
+  if (P.pathId) pathMarkDone(P);   // F145: Check ist zu Ende gespielt (gespeichert wie Diktat und Puzzle)
   $("score").textContent = ok + " / " + n;
   $("resultTitle").textContent = refresh ? "Gut gemacht!" : !miss.length ? "Alles sitzt!" : stage ? (pass ? "Die Etappe sitzt gut!" : "Ein paar Wörter wackeln noch") : "Fast alles sitzt";
   $("resultRewards").innerHTML = "";
@@ -640,6 +614,6 @@ function finishCheck(){
   const deck = P.deck, cards = miss.map(r => ({ w: r.w, dir: r.dir }));
   S = null;
   $("again").hidden = !again; $("again").textContent = "Auffrischrunde";
-  resultAgain = again ? () => start("check", null, { deck, cards, check: "refresh", refresh: true, flagKey: null }) : null;
+  resultAgain = again ? () => start("check", null, { deck, cards, check: "refresh", refresh: true }) : null;
   flush(); show("result");
 }

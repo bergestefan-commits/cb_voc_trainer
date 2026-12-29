@@ -30,7 +30,7 @@ do $$
 declare pid uuid;
 begin
   insert into public.learning_paths (profile_id, template_id, status) values ('a0000000-0000-0000-0000-000000000009', 'es-f1', 'active') returning id into pid;
-  insert into public.path_done (path_id, deck_id, unit, kind) values (pid, 'x', '1', 'dictate2'), (pid, 'x', '1', 'puzzle2');
+  insert into public.path_done (path_id, deck_id, unit, kind) values (pid, 'x', '1', 'dictate2'), (pid, 'x', '1', 'puzzle2'), (pid, 'x', '1', 'check'), (pid, 'x', '1', 'scheck');
   begin insert into public.path_done (path_id, deck_id, unit, kind) values (pid, 'x', '1', 'write'); raise exception 'write darf nicht gehen';
   exception when check_violation then null; end;
 end $$;

@@ -2721,7 +2721,7 @@ alter table public.path_templates drop constraint if exists path_templates_focus
 alter table public.path_templates add constraint path_templates_focus_check check (public.path_focus_ok(focus));
 
 alter table public.path_done drop constraint if exists path_done_kind_check;
-alter table public.path_done add constraint path_done_kind_check check (kind in ('dictate','puzzle','dictate2','puzzle2'));
+alter table public.path_done add constraint path_done_kind_check check (kind in ('dictate','puzzle','dictate2','puzzle2','check','scheck'));   -- F145: Unit-Check, Etappen-Check
 
 -- ========== Themen und Niveau der Units (identisch mit migration-unit-themen.sql, F107) ==========
 create or replace function public.unit_topics_ok(t text[]) returns boolean

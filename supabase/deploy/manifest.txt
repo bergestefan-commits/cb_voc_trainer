@@ -51,3 +51,4 @@ migration-pfad-grammatik.sql
 migration-satz-vorrat.sql
 migration-geschichten.sql
 migration-duelle.sql
+migration-pfad-checks.sql

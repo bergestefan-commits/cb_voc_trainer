@@ -337,3 +337,16 @@ test("F145: Diktat/Puzzle nach Leistung, Unit-/Etappen-Check, Zeitbedarf", () =>
   assert.equal(R.pathGateDays(false), 1);
   assert.equal(R.pathSeriesReach([{ label: "A1", words: 30, units: 2 }], 3, 2).all, false);   // 30 + 60 > 45
 });
+
+test("F145: Check als fester Schritt nach dem Puzzle", () => {
+  const R = vm.runInContext(`({ pathStage, pathStageKind, PATH_STAGE_NAMES })`, ctx);
+  const base = { total: 10, ok: 9, dictNeeded: true, dictDone: true, puzzleNeeded: true, puzzleDone: true };
+  assert.equal(R.pathStage(base), "done");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true }), "check");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true, checkDone: true }), "done");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true, checkDone: true, stageCheckNeeded: true }), "scheck");
+  assert.equal(R.pathStage({ ...base, stageCheckNeeded: true, stageCheckDone: true }), "done");
+  assert.equal(R.pathStage({ ...base, puzzleDone: false, checkNeeded: true }), "puzzle");   // erst Puzzle, dann Check
+  assert.equal(R.pathStageKind("check"), "check"); assert.equal(R.pathStageKind("scheck"), "check");
+  assert.equal(R.PATH_STAGE_NAMES.check, "Unit-Check");
+});
