@@ -103,12 +103,18 @@ async function startFor(uid){
   afterLoad();
   flush();
 }
+// Aus der oberen Leiste der Verwaltung (#practice, #list, #profile) direkt in den passenden Reiter springen.
+function startView(){
+  const h = (location.hash || "").slice(1);
+  try { if (h) history.replaceState(null, "", location.pathname + location.search); } catch (_e) {}
+  return ["practice", "list", "profile"].includes(h) ? h : "practice";
+}
 function afterLoad(){
   applyLook();   // Farbe, Avatar und Titel (F31); setzt auch die Begrüßung
   ensureDeck();
   updateSync();
   checkMigration();
-  if ($("view-practice").hidden && $("view-session").hidden && $("view-result").hidden && $("view-list").hidden && $("view-profile").hidden) show("practice");
+  if ($("view-practice").hidden && $("view-session").hidden && $("view-result").hidden && $("view-list").hidden && $("view-profile").hidden) show(startView());
   else if (!$("view-practice").hidden) renderHome();
   maybeShowHelp();   // F38: Erklärung der Belohnungen einmalig zeigen
 }
