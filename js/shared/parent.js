@@ -165,3 +165,7 @@ document.addEventListener("DOMContentLoaded", () => {
     run();
   }
 });
+
+// Auch die Eltern- und Betreiberseiten laufen über den Service Worker: er fragt bei jedem Aufruf beim Server nach (cache: "no-cache").
+// Sonst käme style.css bis zu 10 Minuten aus dem Browser-Cache von GitHub Pages, auch wenn das übrige schon neu ist.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

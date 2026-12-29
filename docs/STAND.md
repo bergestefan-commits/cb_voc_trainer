@@ -1355,3 +1355,8 @@ Schritt 5 des Designs „Luft“ (Stefan, 29.12.2026). Nur Gestaltung, keine Mig
 ## Lernpfade: Abstand zwischen den Pfad-Boxen (0.101.1)
 
 Auf pfade.html und betreiber-pfade.html standen die Boxen der einzelnen Pfade ohne Abstand untereinander. Die Listen sind jetzt eine Spalte mit Abstand, die Boxen haben den leichten Schatten. Nur `style.css`.
+
+## Lernpfade: Titelabstand und Cache der Elternseiten (0.101.2)
+
+- **Lücke im Betreiber-Pfadkarten:** Titel und Zeile darunter lagen als getrennte Elemente direkt in der Spalte der Karte (Abstand 20 px je Element). Titel und Zeile stehen jetzt in einem gemeinsamen Block (`js/operator/pfade.js`).
+- **Alte style.css nach einem Merge:** nur die Kinder-App meldete den Service Worker an. Auf allen Eltern- und Betreiberseiten kam style.css deshalb bis zu 10 Minuten aus dem Browser-Cache von GitHub Pages. `parent.js` meldet den Service Worker jetzt auch dort an (er fragt je Aufruf beim Server nach). Gilt ab dem zweiten Aufruf einer Seite nach dieser Version.
