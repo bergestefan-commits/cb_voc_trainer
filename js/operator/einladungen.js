@@ -18,8 +18,10 @@ async function loadInvites(){
 const inviteLink = code => new URL("registrieren.html?code=" + encodeURIComponent(code), location.href).href;
 function renderInvites(){
   const body = $("invitesBody"); body.innerHTML = "";
-  if (!invites.length) { body.innerHTML = '<tr><td colspan="8" class="muted">Noch keine Codes.</td></tr>'; return; }
-  for (const i of invites) {
+  const all = $("inviteAll") && $("inviteAll").checked;   // F81
+  const shown = invites.filter(i => inviteVisible(i, all));
+  if (!shown.length) { body.innerHTML = '<tr><td colspan="8" class="muted">' + (invites.length ? "Keine offenen Codes. Mit dem Haken oben siehst du auch eingelöste und abgelaufene." : "Noch keine Codes.") + "</td></tr>"; return; }
+  for (const i of shown) {
     const st = inviteStatus(i);
     const who = accounts.filter(a => a.invite_code === i.code).map(a => a.name);
     const art = i.account_id ? "Eltern-Code für " + accName(i.account_id) : i.kind === "single" ? "Einzelperson" : "Familie";
@@ -38,6 +40,7 @@ function renderInvites(){
     body.append(tr);
   }
 }
+if ($("inviteAll")) $("inviteAll").onchange = renderInvites;
 $("inviteForm").onsubmit = async e => {
   e.preventDefault();
   const uses = Number($("inviteUses").value), days = Number($("inviteDays").value), msg = $("inviteMsg");

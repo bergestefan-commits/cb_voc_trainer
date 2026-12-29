@@ -699,6 +699,8 @@ function inviteStatus(inv, now = new Date()){
   if (inv.expires_at && new Date(inv.expires_at) <= now) return "abgelaufen";
   return "offen";
 }
+// F81: Standardliste zeigt nur offene Codes; mit showAll auch aufgebrauchte, abgelaufene und widerrufene
+function inviteVisible(inv, showAll, now = new Date()){ return !!showAll || inviteStatus(inv, now) === "offen"; }
 
 /* ---------- Set-Werkstatt (F70, nur Betreiber) ---------- */
 // Sprachen der Werkstatt: lang = BCP-47 für die Sprachausgabe, lang_name = Anzeige und Eingabe für Claude.

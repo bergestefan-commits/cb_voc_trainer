@@ -16,7 +16,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
+  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
   userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
@@ -595,6 +595,15 @@ test("F43: Zustand eines Einladungscodes", () => {
   assert.equal(R.inviteStatus(inv({ uses: 1 }), now), "aufgebraucht");
   assert.equal(R.inviteStatus(inv({ expires_at: "2026-12-19T09:00:00Z" }), now), "abgelaufen");
   assert.equal(R.inviteStatus(inv({ revoked: true, uses: 1 }), now), "widerrufen");
+});
+test("F81: Standardliste zeigt nur offene Codes", () => {
+  const now = new Date("2026-12-19T10:00:00Z");
+  const inv = (o = {}) => ({ uses: 0, max_uses: 1, revoked: false, expires_at: null, ...o });
+  assert.equal(R.inviteVisible(inv(), false, now), true);
+  assert.equal(R.inviteVisible(inv({ uses: 1 }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ revoked: true }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ expires_at: "2026-12-01T00:00:00Z" }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ uses: 1 }), true, now), true);
 });
 
 /* ---------- Ranglisten-Gruppen (F30) ---------- */
