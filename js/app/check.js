@@ -33,17 +33,36 @@ function answerParts(en){
     }
   return [...new Set(out)].filter(Boolean);
 }
+// F16: Akzente und Sonderzeichen weglassen (é → e, ñ → n, ç → c, ü → u), um fehlende oder falsche Akzente zu erkennen.
+function foldAccents(s){ return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"); }
 function judge(input, en, english = isEnglish()){
   const a = norm(input, english); if (!a) return "no";
   // Der ganze Text zählt auch (wer alles schreibt, hat recht), dazu jede einzelne Lösung.
   const alts = [en, ...answerParts(en)].map(x => norm(x, english));
   if (alts.includes(a)) return "ok";
+  // F16: Stimmt die Antwort bis auf fehlende oder falsche Akzente, zählt sie als „fast richtig“ (auch bei kurzen Wörtern wie „sì“ oder mehreren Akzenten).
+  const fa = foldAccents(a);
+  if (alts.some(x => foldAccents(x) === fa)) return "near";
   // "Fast richtig" misst die Länge an der Alternative, die am nächsten liegt, nicht am ganzen Text.
   for (const x of alts) {
     const d = lev(a, x);
     if ((d === 1 && x.length >= 4) || (d === 2 && x.length >= 12)) return "near";
   }
   return "no";
+}
+
+// F146a: Hilfen für den Antwortverlauf. Kein DOM, der getippte Text wird nur verglichen, nie gespeichert.
+// Ist „fast richtig“ nur ein fehlender oder falscher Akzent (Schreibweise), nicht ein Tippfehler?
+function nearIsAccent(input, en, english = isEnglish()){
+  const a = norm(input, english); if (!a) return false;
+  const fa = foldAccents(a);
+  return [en, ...answerParts(en)].map(x => norm(x, english)).some(x => foldAccents(x) === fa);
+}
+// Entspricht die Eingabe genau einem anderen Wort der Sammlung (eine der Lösungen)? Dann dessen Id, sonst null (auch bei mehreren Treffern).
+function confusedWith(input, w, list, english = isEnglish()){
+  const a = norm(input, english); if (!a) return null;
+  const hits = list.filter(v => v.id !== w.id && !isCloze(v) && [v.en, ...answerParts(v.en)].map(x => norm(x, english)).includes(a));
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 // F56: Zeigt bei „fast richtig“, welche Buchstaben abweichen. Vergleicht die Eingabe zeichenweise
@@ -127,4 +146,72 @@ function pickDistractors(w, lists, n, english){
     ms.forEach(m => used.add(m)); pick.push(v);
   }
   return pick;
+}
+
+/* ---------- F06: unregelmäßige Verben ---------- */
+// Ein Verb ist ein Wort mit past (Simple Past) und participle (Past Participle); en ist die Grundform.
+// Beide Formen dürfen Alternativen mit " / " haben (got / gotten), geprüft wird wie bei judge().
+const isVerb = w => !!(w && String(w.past || "").trim() && String(w.participle || "").trim());
+const verbPair = w => String(w.past).trim() + " – " + String(w.participle).trim();
+// Aus der Grundform die „regelmäßige“ Form bilden, die Kinder gern fälschlich nehmen (go → goed, try → tried).
+function verbRegular(en){
+  const base = answerParts(en)[0] || String(en || ""), b = base.replace(/\([^)]*\)/g, " ").replace(/^to\s+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!b) return "";
+  const parts = b.split(" "), last = parts.pop();
+  const ed = /e$/.test(last) ? last + "d" : /[^aeiou]y$/.test(last) ? last.slice(0, -1) + "ied" : last + "ed";
+  return parts.concat(ed).join(" ");
+}
+// Beide Formen getippt: richtig nur, wenn beide stimmen; „fast richtig“, wenn nichts falsch und mindestens eine Form fast stimmt.
+function verbJudge(pastIn, partIn, w, english = isEnglish()){
+  const a = judge(pastIn, w.past, english), b = judge(partIn, w.participle, english);
+  if (a === "no" || b === "no") return "no";
+  return a === "ok" && b === "ok" ? "ok" : "near";
+}
+// Antworten für die Erkennen-Karte (Paare „went – gone“): die richtige plus bis zu n-1 falsche, gemischt per rnd.
+// Falsch sind: regelmäßig gebildet, vertauscht, nur eine Form falsch, Formen eines anderen Verbs. Nie dasselbe wie die richtige.
+function verbChoices(w, others, n, rnd = Math.random){
+  const right = verbPair(w), reg = verbRegular(w.en), p = answerParts(w.past)[0] || w.past, pp = answerParts(w.participle)[0] || w.participle;
+  const bad = [];
+  const add = s => { if (s && s !== right && !bad.includes(s) && !(isVerbPairEqual(s, w))) bad.push(s); };
+  if (reg) add(reg + " – " + reg);
+  add(pp + " – " + p);
+  if (reg) { add(p + " – " + reg); add(reg + " – " + pp); }
+  const pool = others.filter(v => v.id !== w.id && isVerb(v));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const fixed = bad.slice(0, 2), spare = bad.slice(2);
+  const extra = pool.map(v => verbPair(v)).concat(pool.map(v => p + " – " + (answerParts(v.participle)[0] || v.participle)));
+  const take = [];
+  for (const s of fixed.concat(extra, spare)) { if (take.length >= n - 1) break; if (s !== right && !take.includes(s)) take.push(s); }
+  const all = [right, ...take];
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return { right, list: all };
+}
+// Falsche Auswahl, die zufällig gleich der richtigen Lösung ist (Alternativen): nicht anbieten.
+function isVerbPairEqual(s, w){
+  const [a, b] = s.split(" – ");
+  return verbJudge(a, b, w, true) === "ok";
+}
+
+/* ---------- F18: Lückentexte (und unregelmäßige Plurale) ---------- */
+// Ein Lückensatz ist ein Wort mit cloze (Satz mit Lücke "___"); en ist die Lösung, de die deutsche Übersetzung, hint der Hinweis nach einem Fehler.
+const GAP = "___";
+const isCloze = w => !!(w && String(w.cloze || "").includes(GAP) && String(w.en || "").trim());
+const clozeAnswer = w => answerParts(w.en)[0] || String(w.en).trim();   // die Lösung, die angezeigt wird (bei Alternativen die erste)
+// Satz mit der Lösung statt der Lücke (nur die erste Lücke wird gefüllt);
+// ein Klammerhinweis direkt hinter der Lücke, z. B. „(go)“, fällt dabei weg
+const clozeFill = w => String(w.cloze).replace(/___(\s*\([^)]*\))?/, () => clozeAnswer(w));
+// Auswahl-Antworten für die Erkennen-Karte: die richtige Lösung plus bis zu n-1 Lösungen anderer Lückensätze,
+// bevorzugt aus derselben Unit (Thema); nie eine, die auch als richtig gilt (judge) oder doppelt ist.
+function clozeChoices(w, others, n, rnd = Math.random, english = true){
+  const right = clozeAnswer(w), u = String(w.unit);
+  const shuffled = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pool = others.filter(v => v.id !== w.id && isCloze(v));
+  const take = [];
+  for (const v of shuffled(pool.filter(x => String(x.unit) === u)).concat(shuffled(pool.filter(x => String(x.unit) !== u)))) {
+    if (take.length >= n - 1) break;
+    const t = clozeAnswer(v);
+    if (t === right || take.includes(t) || judge(t, w.en, english) === "ok") continue;
+    take.push(t);
+  }
+  return { right, list: shuffled([right, ...take]) };
 }

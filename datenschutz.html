@@ -19,7 +19,7 @@
     </div>
   </header>
   <section class="sheet">
-    <p class="note">Version <b id="privacyVersion">2026-12-23</b></p>
+    <p class="note">Version <b id="privacyVersion">2026-12-29</b></p>
 
     <h2>1. Wer ist verantwortlich?</h2>
     <p>Stefan Berge, <span class="platzhalter">[Anschrift]</span>, hello@stefanberge.com (siehe <a href="impressum.html">Impressum</a>).</p>
@@ -31,6 +31,8 @@
     <p><b>Eltern und Erwachsene:</b> Name, E-Mail-Adresse, Passwort (nur verschlüsselt als Hash), Zeitpunkt und Version der Einwilligung und, wenn du selbst übst, dein Lernstand.</p>
     <p><b>Kinder</b> (von den Eltern angelegt): Benutzername, Anzeigename, PIN (nur als Hash), pro Wort der Lernstand (Stufe, richtig und falsch, letzter Übungstag), Übungstage, Punkte, Abzeichen sowie gewählter Avatar, Farbe und Titel. Eine E-Mail-Adresse von Kindern erheben wir nicht.</p>
     <p><b>Ranglisten:</b> Wer einer Rangliste beitritt, zeigt den Mitgliedern dieser Rangliste den Anzeigenamen, Avatar, Titel und die Punkte. Familien, die zu einer anderen Familie gehören, sehen von deren Kindern nur Anzeigename, Avatar, Titel und Wochenpunkte. Beitreten und Austreten können nur die Eltern.</p>
+    <p><b>Duelle:</b> Kinder, die in derselben Rangliste sind, können sich zu einem Duell mit 10 Wörtern herausfordern. Gespeichert werden für 30 Tage, wer gegen wen gespielt hat, welche Wörter dran waren, beide Ergebnisse und ein Emoji aus einer festen Liste. Es gibt keinen Chat und keine freien Texte. Die Gegenseite sieht Anzeigename, Avatar und Titel, die Eltern sehen die Duelle ihrer Kinder in der Verwaltung.</p>
+    <p><b>Antwortverlauf:</b> Damit wir erkennen können, was beim Lernen wirklich hilft, speichern wir für jede gewertete Antwort eine Zeile mit Zahlen: welches Wort, in welcher Richtung und Übungsart, ob die Antwort richtig, fast richtig oder falsch war, die grobe Art des Fehlers (zum Beispiel Tippfehler oder „weiß nicht“), die Stufe des Worts vorher und nachher, wie viele Tage seit der letzten Übung vergangen sind, wie lange die Antwort gedauert hat (auf Zehntelsekunden gerundet, höchstens 60 Sekunden), der Zeitpunkt und die Zeitzone des Geräts. Hat jemand ein anderes Wort der eigenen Sammlung ausgewählt oder genau getippt, merken wir uns dieses Wort, um Verwechslungen zu erkennen. <b>Den getippten Text selbst speichern wir nicht.</b> Die Zeilen sehen nur die Person selbst und die Eltern des Kontos, auch der Betreiber kann sie nicht einsehen. Sie dienen dazu, Lernmuster zu erkennen und die App später für diese Person anzupassen; sie werden nicht weitergegeben, nicht an eine KI geschickt und nicht für Werbung verwendet. Der Antwortverlauf wird erst gespeichert, nachdem ein Elternteil diese Version der Erklärung bestätigt hat. Die Eltern können ihn für jede Person unter „Lernende“ ausschalten und bereits gespeicherte Einträge löschen.</p>
     <p><b>KI-Funktionen:</b> Wenn du eine KI-Funktion benutzt (Fotos auslesen, Beispielsätze), merken wir uns nur, dass es einen Aufruf gab: Konto, Person, Funktion, verwendetes Modell, Zeitpunkt und die Menge des verarbeiteten Textes (Anzahl der Tokens, also nur eine Zahl), ohne Foto und ohne Inhalt. Das dient der Kostenkontrolle und der Begrenzung je Tarif (Kontingent) sowie der Freigabe durch den Betreiber. Beim Löschen des Kontos wird auch dieses Protokoll gelöscht.</p>
     <p><b>Technisch:</b> Beim Aufruf der Seite verarbeiten der Hosting-Anbieter und der Datenbank-Anbieter technisch notwendige Daten (zum Beispiel die IP-Adresse und den Zeitpunkt) in Server-Protokollen.</p>
     <p><b>Im Gerät:</b> Die App speichert Lernstand, Einstellungen und die Anmeldung im Speicher deines Browsers (localStorage), damit sie auch ohne Internet funktioniert. Das ist technisch notwendig, dafür brauchst du keinen Cookie-Hinweis. Wir setzen keine Tracking-Cookies und keine Dienste von Dritten im Browser ein, außer dem Datenbank-Anbieter unten.</p>
@@ -39,6 +41,7 @@
     <ul>
       <li>Bereitstellung der App und der Konten (Art. 6 Abs. 1 lit. b DSGVO).</li>
       <li>Einwilligung der Eltern für die Konto-Daten und die Zugänge der Kinder (Art. 6 Abs. 1 lit. a und Art. 8 DSGVO). Du kannst sie jederzeit mit Wirkung für die Zukunft widerrufen, indem du das Konto löschst.</li>
+      <li>Antwortverlauf: Einwilligung der Eltern durch die Bestätigung dieser Version (Art. 6 Abs. 1 lit. a und Art. 8 DSGVO). Der Widerruf ist jederzeit möglich: Die Eltern schalten den Verlauf für die Person aus („Lernende“) und können ihn löschen.</li>
       <li>E-Mails zur Bestätigung, zur Anmeldung und zum Zurücksetzen des Passworts sowie die Sicherheit des Betriebs (Art. 6 Abs. 1 lit. b und f DSGVO).</li>
     </ul>
 
@@ -52,7 +55,8 @@
     <p>Darüber hinaus geben wir keine Daten weiter.</p>
 
     <h2>6. Wie lange speichern wir?</h2>
-    <p>Bis du das Konto löschst. Beim Löschen (Seite „Konto“) werden dein Konto, alle Kinder-Zugänge und deren Lernstand entfernt. Eigene Sets, die niemand sonst nutzt, werden mit gelöscht. Sets, die für andere freigegeben sind oder von anderen Familien noch genutzt werden, gehen an den Betreiber über, ohne Bezug zu dir. Sicherungskopien beim Datenbank-Anbieter laufen nach dessen Frist von selbst ab. Server-Protokolle werden nach kurzer Zeit gelöscht.</p>
+    <p>Bis du das Konto löschst. Beim Löschen (Seite „Konto“) werden dein Konto, alle Kinder-Zugänge und deren Lernstand, Punkte und Antwortverlauf entfernt. Eigene Sets, die niemand sonst nutzt, werden mit gelöscht. Sets, die für andere freigegeben sind oder von anderen Familien noch genutzt werden, gehen an den Betreiber über, ohne Bezug zu dir. Sicherungskopien beim Datenbank-Anbieter laufen nach dessen Frist von selbst ab. Server-Protokolle werden nach kurzer Zeit gelöscht.</p>
+    <p><b>Antwortverlauf:</b> Die einzelnen Zeilen werden nach 12 Monaten automatisch gelöscht, früher, wenn die Eltern sie löschen oder das Konto gelöscht wird.</p>
     <p><b>Inaktive Konten:</b> Wurde ein Konto 24 Monate lang nicht benutzt (keine Anmeldung und keine Übung durch Eltern oder Kinder), schicken wir den Eltern eine Erinnerungs-E-Mail. Meldet sich danach binnen 30 Tagen niemand an, löschen wir das Konto mit allen Kinder-Zugängen und deren Lernstand wie oben beschrieben.</p>
 
     <h2>7. Deine Rechte</h2>

@@ -28,7 +28,7 @@ test("Pfad-Datei: Fehler werden benannt", () => {
   assert.match(bad(t => t.steps = []).problem, /Schritt/);
   assert.match(bad(t => t.steps[1].deck = "x").problem, /Schritt 2.*gibt es nicht/);
   assert.match(bad(t => t.steps[1].unit = "1").problem, /schon im Pfad/);
-  assert.match(bad(t => t.steps[0].typ = "grammatik").problem, /noch nicht/);
+  assert.match(bad(t => t.steps[0].typ = "video").problem, /nicht unterstützt/);   // F102: "grammatik" ist seit 0.112.0 erlaubt
   assert.equal(R.pathTemplateCheck(null).ok, false);
   assert.equal(R.pathTemplateCheck(good()).ok, true);   // ohne Set-Liste nur die Form
 });
@@ -278,4 +278,75 @@ test("F107: Units eines Sets behalten die Reihenfolge des Sets, Sets stehen nach
   const r = R4.pathSuggest({ goal: "reise", level: "A1", size: 8, lang: "es", units });
   // a enthält "begruessung" (wichtigstes Thema der Reise) und steht deshalb vor b; innerhalb jedes Sets gilt die Set-Reihenfolge
   assert.equal(JSON.stringify(r.steps.map(s => s.deck + s.unit)), JSON.stringify(["a1", "a2", "a3", "b1", "b2"]));
+});
+
+// F144: Wort sitzt = erkannt und einmal richtig geschrieben
+test("pathWordSits: erkannt und geschrieben, ohne Schreiben nur erkannt", () => {
+  const R = vm.runInContext(`({ pathWordSits, pathStage })`, ctx);
+  assert.equal(R.pathWordSits(2, 1, true), false);
+  assert.equal(R.pathWordSits(2, 2, true), true);
+  assert.equal(R.pathWordSits(1, 2, true), false);
+  assert.equal(R.pathWordSits(2, 0, false), true);
+  assert.equal(R.pathWordSits(1, 0, false), false);
+  const base = { total: 10, ok: 5, dictNeeded: true };
+  assert.equal(R.pathStage({ ...base, gateOk: true }), "dictate");   // früher geschaffte Unit bleibt geschafft
+  assert.equal(R.pathStage({ ...base, ok: 9, gateOk: false }), "words");
+});
+
+// F143: fehlende Wörter
+test("pathMissing: Zähler, Reihenfolge, Texte", () => {
+  const R = vm.runInContext(`({ pathMissing, pathDayText, pathSitText, dayNum })`, ctx);
+  const t = R.dayNum("2026-12-29T12:00:00");
+  const iso = n => new Date(n * 86400000).toISOString();
+  const row = (box, ago) => ({ box, last_seen: iso(t - ago), checks: 0 });
+  const words = [
+    { label: "a", rec: row(2, 1), recall: row(2, 0) },   // sitzt
+    { label: "b", rec: row(2, 1), recall: row(1, 0) },   // schreiben, Box 1 -> morgen
+    { label: "c", rec: row(1, 0), recall: null },         // erkennen, morgen
+    { label: "d", rec: null, recall: null },              // neu
+    { label: "e", rec: row(3, 1), recall: null }          // schreiben, heute
+  ];
+  const m = R.pathMissing(words, true, t);
+  assert.equal(m.sit, 1); assert.equal(m.total, 5); assert.equal(m.need, 3);   // 80 % von 5 = 4
+  assert.equal(m.missing.map(x => x.label).join(""), "ebcd");
+  assert.equal(m.missing[0].need, "write"); assert.equal(m.missing[3].need, "new");
+  assert.equal(R.pathMissing(words, false, t).sit, 3);   // ohne Schreiben zählen b und e mit
+  assert.equal(R.pathDayText(t, t), "heute"); assert.equal(R.pathDayText(t + 1, t), "morgen"); assert.equal(R.pathDayText(t + 3, t), "in 3 Tagen");
+  assert.equal(R.pathSitText({ sit: 13, total: 20, need: 3 }, { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" }), "13 von 20 Wörtern sitzen, noch 3 bis zum Hör-Diktat");
+});
+
+// F145: Lernerfolg sichern
+test("F145: Diktat/Puzzle nach Leistung, Unit-/Etappen-Check, Zeitbedarf", () => {
+  const R = vm.runInContext(`({ pathPartPassed, unitCheckPick, stageCheckPick, stageCheckPassed, pathReach, pathGateDays, pathSeriesReach, PATH_PART_RETRIES })`, ctx);
+  assert.equal(R.pathPartPassed(6, 0, 10), true); assert.equal(R.pathPartPassed(5, 0, 10), false);
+  assert.equal(R.pathPartPassed(4, 4, 10), true);   // fast richtig zählt halb: 6 von 10
+  assert.equal(R.pathPartPassed(0, 0, 0), true); assert.equal(R.PATH_PART_RETRIES, 1);
+  const mk = (p, n) => Array.from({ length: n }, (_, k) => p + k);
+  assert.equal(R.unitCheckPick(mk("a", 10), mk("o", 6), () => 0.3).length, 8);
+  assert.equal(R.unitCheckPick(mk("a", 10), mk("o", 6), () => 0.3).filter(x => x[0] === "o").length, 3);
+  assert.equal(R.unitCheckPick(mk("a", 10), [], () => 0.3).length, 8);   // ohne ältere füllt die Unit auf
+  assert.equal(R.unitCheckPick(mk("a", 3), mk("o", 6), () => 0.3), null);   // zu wenig aus der Unit
+  assert.equal(R.stageCheckPick(mk("w", 9), () => 0.5), null);
+  assert.equal(R.stageCheckPick(mk("w", 40), () => 0.5).length, 20);
+  assert.equal(R.stageCheckPassed(15, 20), true); assert.equal(R.stageCheckPassed(14, 20), false);
+  // Zeitbedarf: jede Unit mit neuen Wörtern kostet zusätzlich Wiedersehen-Tage
+  const st = [{ total: 20, intro: 0 }, { total: 20, intro: 0 }];
+  assert.equal(R.pathReach(st, 3).all, true);                                   // 40 Wörter ≤ 45
+  assert.equal(R.pathReach(st, 3, R.pathGateDays(true)).all, false);            // + 2 × 2 Tage
+  assert.equal(R.pathReach(st, 7, R.pathGateDays(true)).all, true);             // 40 + 60 = 100 ≤ 105
+  assert.equal(R.pathGateDays(false), 1);
+  assert.equal(R.pathSeriesReach([{ label: "A1", words: 30, units: 2 }], 3, 2).all, false);   // 30 + 60 > 45
+});
+
+test("F145: Check als fester Schritt nach dem Puzzle", () => {
+  const R = vm.runInContext(`({ pathStage, pathStageKind, PATH_STAGE_NAMES })`, ctx);
+  const base = { total: 10, ok: 9, dictNeeded: true, dictDone: true, puzzleNeeded: true, puzzleDone: true };
+  assert.equal(R.pathStage(base), "done");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true }), "check");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true, checkDone: true }), "done");
+  assert.equal(R.pathStage({ ...base, checkNeeded: true, checkDone: true, stageCheckNeeded: true }), "scheck");
+  assert.equal(R.pathStage({ ...base, stageCheckNeeded: true, stageCheckDone: true }), "done");
+  assert.equal(R.pathStage({ ...base, puzzleDone: false, checkNeeded: true }), "puzzle");   // erst Puzzle, dann Check
+  assert.equal(R.pathStageKind("check"), "check"); assert.equal(R.pathStageKind("scheck"), "check");
+  assert.equal(R.PATH_STAGE_NAMES.check, "Unit-Check");
 });

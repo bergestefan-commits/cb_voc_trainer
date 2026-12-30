@@ -68,7 +68,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["hard", "dictate", "puzzle", "ahead", "jump", "placement"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -97,6 +97,44 @@ function hardCardsOf(entries, off){
 // keine Termine, keine Punkte (kein Punkte-Sammeln), sie zählt nur für Weg (c) wie die anderen Übungsrunden.
 const AHEAD_ROUND = 10;
 // entries: {w, unit, rgBox, rcBox, rgDay, rcDay, rcOpen} (Tage = dueDayOf). Schreiben, sobald freigeschaltet, sonst Erkennen.
+// F96: Karten einer Tempo-Runde: Erkennen-Karten der sicheren Wörter, gemischt; kommt das Wort zu oft vor, ist der Pool klein –
+// dann wiederholt sich die Reihenfolge, nie dasselbe Wort zweimal hintereinander. Zu wenige Wörter geben keine Runde.
+function tempoCardsOf(pool, recBox, rnd){
+  const ws = pool.filter(w => recBox(w) >= TEMPO_FROM);
+  if (ws.length < TEMPO_MIN_WORDS) return [];
+  const out = []; let last = null;
+  while (out.length < TEMPO_CARDS) {
+    const a = ws.map(w => ({ w, k: rnd() })).sort((x, y) => x.k - y.k).map(x => x.w);
+    if (a[0] === last && a.length > 1) a.push(a.shift());
+    for (const w of a) { if (out.length >= TEMPO_CARDS) break; out.push({ w, dir: "recognize", rep: 0 }); last = w; }
+  }
+  return out;
+}
+// Bestwert merken: old = bisher bester Wert (0 = noch keiner), ok = richtige Antworten dieser Runde.
+function tempoBest(old, ok){ const o = Math.max(0, Number(old) || 0); return { best: Math.max(o, ok), record: ok > o && o > 0, first: o === 0 && ok > 0 }; }
+// F52: Karten einer „Paare finden“-Runde. Eine Karte = ein Brett { w (erstes Wort), words: [Wörter], dir: "match", rep: 0 }.
+// Gewichteter Zufall wie beim Puzzle (niedrige Schreib-Stufe öfter). In einem Brett steht kein Wort doppelt und keine
+// zwei Wörter mit gleicher Bedeutung (keyOf(w) = Schlüssel der Bedeutung, sonst wären zwei Zuordnungen richtig).
+// Nur volle Bretter zählen; weniger als ein volles Brett gibt eine leere Runde.
+function matchBoardsOf(pool, recallBox, rnd, keyOf){
+  const ranked = pool.map(w => ({ w, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - recallBox(w))) })).sort((a, b) => b.k - a.k).map(x => x.w);
+  const boards = [], used = new Set();
+  for (let b = 0; b < MATCH_BOARDS; b++) {
+    const words = [], keys = new Set();
+    for (const w of ranked) {
+      if (words.length >= MATCH_PAIRS) break;
+      if (used.has(w.id)) continue;
+      const ks = [].concat(keyOf ? keyOf(w) : w.de).map(String);
+      if (ks.some(k => keys.has(k)) || keys.has("en:" + w.en)) continue;
+      ks.forEach(k => keys.add(k)); keys.add("en:" + w.en); words.push(w);
+    }
+    if (words.length < MATCH_PAIRS) break;
+    words.forEach(w => used.add(w.id)); boards.push({ w: words[0], words, dir: "match", rep: 0 });
+  }
+  return boards;
+}
+// Ergebnis je Wort eines Bretts: „richtig“, wenn es nie in einer falschen Zuordnung vorkam. errors = Menge von Wort-ids.
+const matchResultOf = (words, errors) => words.map(w => ({ w, res: errors.has(w.id) ? "no" : "ok" }));
 // Nur Karten, die noch nicht fällig sind (today = dayNum); die am frühesten fälligen zuerst.
 function aheadCardsOf(entries, off, today){
   const out = [];
@@ -108,7 +146,7 @@ function aheadCardsOf(entries, off, today){
   return out.sort((a, b) => a.day - b.day).slice(0, AHEAD_ROUND).map(c => ({ w: c.w, dir: c.dir }));
 }
 // Wird die Ersatzrunde angeboten? Nur, wenn nichts anderes zum Halten der Flamme bleibt.
-function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && o.pool > 0; }
+function aheadOffered(o){ return !!o && !o.noUnits && !o.dueAny && !o.fresh && !o.hard && !o.dictOk && !o.puzzleOk && !o.matchOk && !o.tempoOk && o.pool > 0; }
 
 /* ---------- F10: Elternübersicht (Problemwörter, Übungskalender) ---------- */
 const PROBLEM_WORDS = 5, CAL_WEEKS = 5;
@@ -158,6 +196,13 @@ function dictCardsOf(pool, recallBox, rnd){
 // F91b: Satz-Puzzle. Das Kind sieht den deutschen Satz (vocab.example_de) und setzt den Satz der Fremdsprache (vocab.example)
 // aus Wortkarten zusammen. Punkte wie beim Diktat, nur für die ersten PUZZLE_POINTS_DAY Sätze je Tag und Set.
 const PUZZLE_ROUND = 6;
+const MATCH_PAIRS = 4;            // F52 Paare finden: Paare pro Brett (Tasten 1–4 links, 5–8 rechts)
+const MATCH_BOARDS = 3;           // Bretter pro Runde
+const MATCH_MIN_WORDS = 8;        // so viele eingeführte Wörter braucht der Start
+const TEMPO_SECONDS = 60;         // F96 Tempo-Runde: Dauer
+const TEMPO_FROM = 4;             // nur Wörter, die du beim Erkennen schon sicher kannst (Stufe ≥ 4): es geht ums Flüssigwerden, nicht ums Lernen
+const TEMPO_MIN_WORDS = 10;       // so viele solche Wörter braucht der Start
+const TEMPO_CARDS = 40;           // mehr Karten, als man in der Zeit schafft
 const PUZZLE_MIN_SENTENCES = 5;   // so viele passende Sätze braucht der Start
 const PUZZLE_MIN_TOKENS = 3, PUZZLE_MAX_TOKENS = 9;
 const PUZZLE_POINTS_DAY = 6;
@@ -173,6 +218,46 @@ function puzzleTokens(sentence){
   return tokens.length >= PUZZLE_MIN_TOKENS && tokens.length <= PUZZLE_MAX_TOKENS ? { tokens, end } : null;
 }
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
+// F139: Satz-Vorrat. Mehrere Sätze je Wort; jedes Mal ein anderer, der Reihe nach.
+// list = [{text, text_de}], n = Zähler (z. B. bisherige Antworten), needDe = nur Sätze mit Übersetzung (Puzzle)
+function pickSentence(list, n, needDe){
+  const ok = (list || []).filter(s => s && String(s.text || "").trim() && (!needDe || String(s.text_de || "").trim()));
+  return ok.length ? ok[Math.abs(Math.floor(n || 0)) % ok.length] : null;
+}
+// Sätze eines Wortes: Vorrat zuerst, das alte Feld example nur, wenn es dort noch nicht steht
+function sentencesOfWord(w, bank){
+  const out = ((bank && bank[w.id]) || []).slice();
+  const ex = String(w.example || "").trim();
+  if (ex && !out.some(s => s.text === ex)) out.unshift({ text: ex, text_de: w.example_de || "" });
+  return out;
+}
+// F97: welche freigegebene Geschichte als Nächstes kommt: erst die noch nicht gelesenen, dann die am längsten nicht gelesene.
+// stories = [{id, deck_id, status}], seen = { id: Zeitstempel }
+function pickStory(stories, deckId, seen){
+  const l = (stories || []).filter(s => s.deck_id === deckId && s.status === "approved");
+  if (!l.length) return null;
+  const sn = seen || {};
+  const fresh = l.find(s => !sn[s.id]);
+  return fresh || l.slice().sort((a, b) => sn[a.id] - sn[b.id])[0];
+}
+// F64: Freunde-Duelle
+const DUEL_CARDS = 10;
+const DUEL_EMOJIS = [
+  { id: "applaus", glyph: "👏", label: "Applaus" }, { id: "muskel", glyph: "💪", label: "Stark" }, { id: "herz", glyph: "❤️", label: "Herz" },
+  { id: "lachen", glyph: "😄", label: "Lachen" }, { id: "daumen", glyph: "👍", label: "Daumen hoch" }, { id: "stern", glyph: "⭐", label: "Stern" }];
+// zufällige 10 verschiedene Wörter mit deutscher Bedeutung; zu wenige → null
+function duelWordsOf(pool, rnd){
+  const ok = (pool || []).filter(w => w && String(w.en || "").trim() && String(w.de || "").trim());
+  if (ok.length < DUEL_CARDS) return null;
+  return ok.map(w => ({ w, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, DUEL_CARDS).map(x => x.w);
+}
+// Zeile für ein Duell aus Sicht der Person (Felder wie my_duels() in der Datenbank)
+function duelResultText(d){
+  if (d.status === "declined") return d.i_challenged ? "wollte nicht spielen." : "du hast abgelehnt.";
+  if (d.status === "open") return d.i_challenged ? "du hast " + d.my_score + " von " + DUEL_CARDS + ", jetzt ist die andere Person dran." : "wartet auf dich.";
+  const a = d.my_score, b = d.other_score;
+  return (a > b ? "Gewonnen" : a < b ? "Verloren" : "Unentschieden") + " (" + a + " zu " + b + ")";
+}
 const puzzleOk = w => !!(w && String(w.example_de || "").trim() && puzzleTokens(w.example));
 // Gemischte Reihenfolge der Karten als Liste von Indizes, nie schon die richtige (wenn es eine andere gibt).
 // F114: extra = Zahl der falschen Karten, sie haben die Indizes n … n+extra-1 (Karten = Wörter des Satzes + falsche Karten).
@@ -393,31 +478,119 @@ function jokerPlan(stateOf, knownDays, pointsByDay, today){
   return jokerStock(pointsByDay, isJoker, addDays(today, -1)) >= gap.length ? gap : [];
 }
 
+/* ---------- F119: Wochenrückblick ---------- */
+// Sonntags zeigt die App die Woche (Montag bis Sonntag), montags noch einmal die letzte, falls der Sonntag verpasst wurde.
+// today = "YYYY-MM-DD" (lokal). Gibt { start, end, kind: "now"|"last" } oder null zurück.
+function weekReviewRange(today){
+  const add = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const wd = new Date(today + "T12:00:00").getDay();   // 0 = Sonntag, 1 = Montag
+  if (wd === 0) return { start: add(today, -6), end: today, kind: "now" };
+  if (wd === 1) return { start: add(today, -7), end: add(today, -1), kind: "last" };
+  return null;
+}
+// Zahlen der Woche. days: "YYYY-MM-DD" -> {words, qualified}, pts: "YYYY-MM-DD" -> Punkte, badges: key -> {earned_at}.
+// Es zählt jeder Tag, an dem etwas beantwortet wurde (nicht nur geschaffte Tagesaufgaben).
+function weekReview(range, days, pts, badges){
+  const inWeek = d => d >= range.start && d <= range.end;
+  let practiced = 0, answers = 0, done = 0, points = 0;
+  for (const [d, r] of Object.entries(days || {})) if (inWeek(d)) { if ((r.words || 0) > 0 || r.qualified) practiced++; if (r.qualified) done++; answers += r.words || 0; }
+  for (const [d, n] of Object.entries(pts || {})) if (inWeek(d)) points += n || 0;
+  const newBadges = Object.entries(badges || {}).filter(([, b]) => b && b.earned_at && inWeek(String(b.earned_at).slice(0, 10))).map(([k]) => k);
+  return { practiced, done, answers, points, newBadges };
+}
+
+/* ---------- F68: Monatsabzeichen und Wochen-Challenge ---------- */
+// Monatsabzeichen: an MONTH_BADGE_DAYS Tagen im Kalendermonat geübt. Wochen-Challenge: jede Woche (Montag bis Sonntag) ein Sonderziel,
+// reihum eines von CHALLENGES; Ziel erreicht = Abzeichen. Schlüssel in `badges`: "month_JJJJ-MM" und "challenge_JJJJ-MM-TT" (Montag der Woche).
+// Es zählt jeder Tag mit mindestens einer gewerteten Antwort (oder geschaffter Tagesaufgabe). Vergeben wird nur für den laufenden und den
+// letzten Zeitraum (so bekommt ein spät synchronisiertes Gerät das Abzeichen noch, ältere Monate werden nicht nachträglich verteilt).
+const MONTH_BADGE_DAYS = 20;
+const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const CHALLENGES = [
+  { id: "schreiben", name: "Schreib-Woche", desc: "50 Antworten beim Schreiben in einer Woche", goal: 50, unit: "Schreib-Antworten", value: w => w.recall },
+  { id: "tage", name: "Sechs-Tage-Woche", desc: "In einer Woche an 6 Tagen üben", goal: 6, unit: "Tage", value: w => w.practiced },
+  { id: "antworten", name: "Viel-Antworten-Woche", desc: "150 Antworten in einer Woche", goal: 150, unit: "Antworten", value: w => w.answers }
+];
+const addIsoDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+// Montag der Woche, in der iso liegt
+function weekMondayOf(iso){ const wd = new Date(iso + "T12:00:00").getDay(); return addIsoDays(iso, -((wd + 6) % 7)); }
+// Welche Challenge in der Woche mit diesem Montag läuft (reihum, seit Montag 1970-01-05)
+function challengeOf(monday){
+  const weeks = Math.round((new Date(monday + "T12:00:00") - new Date("1970-01-05T12:00:00")) / (7 * 86400000));
+  return CHALLENGES[((weeks % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length];
+}
+const dayPracticed = r => !!r && ((r.words || 0) > 0 || !!r.qualified);
+function weekStatsOf(days, monday){
+  let practiced = 0, answers = 0, recall = 0;
+  for (let i = 0; i < 7; i++) { const r = (days || {})[addIsoDays(monday, i)]; if (!r) continue; if (dayPracticed(r)) practiced++; answers += r.words || 0; recall += r.recall_words || 0; }
+  return { practiced, answers, recall };
+}
+const monthDaysOf = (days, ym) => Object.entries(days || {}).filter(([d, r]) => d.slice(0, 7) === ym && dayPracticed(r)).length;
+const monthLabel = ym => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] + " " + ym.slice(0, 4);
+const prevMonthOf = ym => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0"); };
+// Anzeigeinfo zu einem Schlüssel "month_…" oder "challenge_…" (null bei anderen)
+function periodBadgeInfo(key){
+  let m = /^month_(\d{4}-\d{2})$/.exec(key);
+  if (m) return { icon: "trophy", name: "Monatsprofi " + monthLabel(m[1]), desc: "An " + MONTH_BADGE_DAYS + " Tagen im Monat geübt" };
+  m = /^challenge_(\d{4}-\d{2}-\d{2})$/.exec(key);
+  if (m) { const c = challengeOf(m[1]); return { icon: "star", name: c.name + " " + new Date(m[1] + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }), desc: c.desc }; }
+  return null;
+}
+// Abzeichen, die jetzt verdient sind: [{ key, icon, name, desc }]
+function periodBadgesEarned(days, today){
+  const out = [], ym = today.slice(0, 7), mon = weekMondayOf(today);
+  for (const m of [ym, prevMonthOf(ym)]) if (monthDaysOf(days, m) >= MONTH_BADGE_DAYS) out.push({ key: "month_" + m, ...periodBadgeInfo("month_" + m) });
+  for (const w of [mon, addIsoDays(mon, -7)]) { const c = challengeOf(w); if (c.value(weekStatsOf(days, w)) >= c.goal) out.push({ key: "challenge_" + w, ...periodBadgeInfo("challenge_" + w) }); }
+  return out;
+}
+// Stand der laufenden Zeiträume für die Anzeige
+function periodProgress(days, today){
+  const ym = today.slice(0, 7), mon = weekMondayOf(today), c = challengeOf(mon), cur = Math.min(c.goal, c.value(weekStatsOf(days, mon)));
+  return {
+    month: { key: "month_" + ym, label: monthLabel(ym), cur: Math.min(MONTH_BADGE_DAYS, monthDaysOf(days, ym)), goal: MONTH_BADGE_DAYS },
+    week: { key: "challenge_" + mon, challenge: c, cur, goal: c.goal, left: Math.max(0, 6 - ((new Date(today + "T12:00:00").getDay() + 6) % 7)) }   // left = Tage nach heute bis Sonntag
+  };
+}
+
 /* ---------- Abzeichen ---------- */
 // Einmal verdient, bleibt ein Abzeichen (auch wenn die Bedingung später nicht mehr gilt).
+// F118: Abzeichen mit Fortschritt. value(c) = aktueller Stand, goal = Ziel (Zahl oder Funktion von c); ohne value gibt es keinen Balken.
 const BADGES = [
-  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7 },
-  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30 },
-  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100 },
+  { key: "streak_3",   icon: "flame", name: "Drei Tage dabei",  desc: "3 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 3, value: c => c.best, goal: 3 },
+  { key: "streak_7",   icon: "flame", name: "Eine Woche dabei", desc: "7 Tage am Stück die Tagesaufgabe geschafft", test: c => c.best >= 7, value: c => c.best, goal: 7 },
+  { key: "streak_30",  icon: "flame", name: "Ein Monat dabei",  desc: "30 Tage am Stück", test: c => c.best >= 30, value: c => c.best, goal: 30 },
+  { key: "streak_100", icon: "flame", name: "100 Tage!",        desc: "100 Tage am Stück", test: c => c.best >= 100, value: c => c.best, goal: 100 },
+  // Punkte-Abzeichen (F118): c.points = Gesamtpunkte (alle Sets + Tagesboni)
+  { key: "points_100",   icon: "check", name: "100 Punkte",    desc: "100 Punkte sammeln",    test: c => c.points >= 100,   value: c => c.points, goal: 100 },
+  { key: "points_1000",  icon: "check", name: "1.000 Punkte",  desc: "1.000 Punkte sammeln",  test: c => c.points >= 1000,  value: c => c.points, goal: 1000 },
+  { key: "points_10000", icon: "check", name: "10.000 Punkte", desc: "10.000 Punkte sammeln", test: c => c.points >= 10000, value: c => c.points, goal: 10000 },
   // Level-Abzeichen (F33): c.level = Level aus den Gesamtpunkten (alle Sets + Tagesboni)
-  ...LEVEL_BADGES.map(n => ({ key: "level_" + n, icon: "level", name: "Level " + n, desc: "Level " + n + " erreichen", test: c => c.level >= n })),
-  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2 },
-  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500 }
+  ...LEVEL_BADGES.map(n => ({ key: "level_" + n, icon: "level", name: "Level " + n, desc: "Level " + n + " erreichen", test: c => c.level >= n, value: c => c.level, goal: n })),
+  { key: "two_languages_3stars", icon: "star", name: "Zwei Sprachen", desc: "In zwei Sprachen je eine Unit mit 3 Sternen", test: c => c.langs3 >= 2, value: c => c.langs3, goal: 2 },
+  { key: "words_500",  icon: "check", name: "500 Wörter sicher", desc: "500 Wörter in allen Sets zusammen gelernt", test: c => c.secure >= 500, value: c => c.secure, goal: 500 }
 ];
 const SET_BADGES = [
   { key: "set_first_unit_3stars", icon: "star",  name: "Erste Unit geschafft", desc: "Eine Unit mit 3 Sternen", test: x => x.stars.some(n => n === 3) },
-  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1) },
-  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50 },
-  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100 },
-  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250 },
-  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3) }
+  { key: "set_all_units_1star",   icon: "star",  name: "Überall angefangen",  desc: "Alle Units mit mindestens 1 Stern", test: x => x.stars.length > 0 && x.stars.every(n => n >= 1), value: x => x.stars.filter(n => n >= 1).length, goal: x => x.stars.length },
+  { key: "set_words_50",  icon: "check", name: "50 Wörter sicher",  desc: "50 Wörter gelernt", test: x => x.secure >= 50, value: x => x.secure, goal: 50 },
+  { key: "set_words_100", icon: "check", name: "100 Wörter sicher", desc: "100 Wörter gelernt", test: x => x.secure >= 100, value: x => x.secure, goal: 100 },
+  { key: "set_words_250", icon: "check", name: "250 Wörter sicher", desc: "250 Wörter gelernt", test: x => x.secure >= 250, value: x => x.secure, goal: 250 },
+  { key: "set_complete",  icon: "trophy", name: "Set komplett", desc: "Alle Units mit 3 Sternen", test: x => x.stars.length > 0 && x.stars.every(n => n === 3), value: x => x.stars.filter(n => n === 3).length, goal: x => x.stars.length }
 ];
+// Fortschritt zu einem Abzeichen: { cur, goal, pct } (cur höchstens goal) oder null, wenn es keinen Balken gibt.
+function badgeProgress(def, c){
+  if (!def || typeof def.value !== "function") return null;
+  const goal = typeof def.goal === "function" ? def.goal(c) : def.goal;
+  if (!(goal > 0)) return null;
+  const cur = Math.max(0, Math.min(def.value(c) || 0, goal));
+  return { cur, goal, pct: Math.round(cur / goal * 100) };
+}
 
 /* ---------- Freischaltungen pro Level (F31) ---------- */
 // Mit jedem Level wird etwas freigeschaltet: Avatare (Emoji fürs Profil, auch in der Rangliste),
 // Farben (Farbthema der App) und Titel. Keine Bonuspunkte. Ausgesucht wird im Reiter „Ich“.
 // Gespeichert wird nur die id (profiles.avatar / theme / title, Format ^[a-z0-9_]{1,24}$).
-// Level 1 bis 10 bringen jeweils etwas Neues, danach gibt es nur noch besondere Stufen.
+// Jedes Level von 2 bis 30 bringt etwas Neues (F68; vorher gab es ab Level 10 nur noch Level 12, 15 und 20).
 const UNLOCKS = [
   { level: 1,  kind: "avatar", id: "fuchs",   icon: "🦊", name: "Fuchs" },
   { level: 1,  kind: "avatar", id: "katze",   icon: "🐱", name: "Katze" },
@@ -442,11 +615,31 @@ const UNLOCKS = [
   { level: 9,  kind: "avatar", id: "rakete",  icon: "🚀", name: "Rakete" },
   { level: 10, kind: "title",  id: "vokabelprofi", name: "Vokabelprofi" },
   { level: 10, kind: "theme",  id: "gold",    name: "Gold" },
+  { level: 11, kind: "avatar", id: "pinguin", icon: "🐧", name: "Pinguin" },
   { level: 12, kind: "avatar", id: "krone",   icon: "👑", name: "Krone" },
+  { level: 13, kind: "theme",  id: "wald",    name: "Wald" },
+  { level: 14, kind: "avatar", id: "regenbogen", icon: "🌈", name: "Regenbogen" },
   { level: 15, kind: "title",  id: "wortgenie", name: "Wortgenie" },
   { level: 15, kind: "avatar", id: "stern",   icon: "🌟", name: "Stern" },
+  { level: 16, kind: "avatar", id: "komet",   icon: "☄️", name: "Komet" },
+  { level: 17, kind: "title",  id: "sprachheld", name: "Sprachheld" },
+  { level: 18, kind: "theme",  id: "koralle", name: "Koralle" },
+  { level: 19, kind: "avatar", id: "zauberer", icon: "🧙", name: "Zauberer" },
   { level: 20, kind: "title",  id: "legende", name: "Vokabel-Legende" },
-  { level: 20, kind: "avatar", id: "pokal",   icon: "🏆", name: "Pokal" }
+  { level: 20, kind: "avatar", id: "pokal",   icon: "🏆", name: "Pokal" },
+  // F68: auch hinter Level 20 gibt es mit jedem Level etwas Neues, bis Level 30
+  { level: 21, kind: "avatar", id: "adler",   icon: "🦅", name: "Adler" },
+  { level: 22, kind: "title",  id: "wortmeister", name: "Wortmeister" },
+  { level: 23, kind: "avatar", id: "planet",  icon: "🪐", name: "Planet" },
+  { level: 24, kind: "theme",  id: "polar",   name: "Polar" },
+  { level: 25, kind: "title",  id: "champion", name: "Vokabel-Champion" },
+  { level: 25, kind: "avatar", id: "diamant", icon: "💎", name: "Diamant" },
+  { level: 26, kind: "avatar", id: "roboter", icon: "🤖", name: "Roboter" },
+  { level: 27, kind: "title",  id: "sprachzauberer", name: "Sprachzauberer" },
+  { level: 28, kind: "avatar", id: "vulkan",  icon: "🌋", name: "Vulkan" },
+  { level: 29, kind: "avatar", id: "kristallkugel", icon: "🔮", name: "Kristallkugel" },
+  { level: 30, kind: "title",  id: "grossmeister", name: "Großmeister" },
+  { level: 30, kind: "avatar", id: "weltkugel", icon: "🌍", name: "Weltkugel" }
 ];
 const LOOK_KINDS = ["avatar", "theme", "title"];
 // Ohne Auswahl: kein Avatar, Farbe „Heft“, kein Titel.
@@ -530,6 +723,43 @@ function importText(raw, old, max){
   const t = String(raw).trim();
   if (!t) return null;
   return max && t.length > max ? t.slice(0, max) : t;
+}
+
+// F06: Formen unregelmäßiger Verben (vocab.past / vocab.participle). Eingabe in der Verwaltung als „went – gone“
+// (Trennung durch „ – “, „ - “ oder „|“; Alternativen mit „ / “ bleiben in einer Form: „got – got / gotten“).
+const FORMS_MAX = 60;
+function parseForms(text){   // null = leer (keine Formen), undefined = nicht lesbar, sonst { past, participle }
+  const t = String(text || "").trim(); if (!t) return null;
+  const parts = t.split(/\s+[–—-]\s+|\s*\|\s*/).map(x => x.trim()).filter(Boolean);
+  if (parts.length !== 2 || parts.some(x => x.length > FORMS_MAX)) return undefined;
+  return { past: parts[0], participle: parts[1] };
+}
+const formsText = w => w && w.past && w.participle ? w.past + " – " + w.participle : "";
+// Import: fehlen past und participle ganz, bleiben die alten Formen; beide leer löscht sie; nur eine Form ist ein Fehler (undefined).
+function importForms(w, old){
+  const keep = old && old.past && old.participle ? { past: old.past, participle: old.participle } : null;
+  const has = k => w[k] !== undefined && w[k] !== null;
+  if (!has("past") && !has("participle")) return keep;
+  const p = String(w.past == null ? "" : w.past).trim(), q = String(w.participle == null ? "" : w.participle).trim();
+  if (!p && !q) return null;
+  if (!p || !q || p.length > FORMS_MAX || q.length > FORMS_MAX) return undefined;
+  return { past: p, participle: q };
+}
+
+// F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.
+// clozeProblem: Text mit dem Grund, warum der Satz nicht geht, oder "" (leer ist erlaubt = kein Lückensatz).
+function clozeProblem(text){
+  const t = String(text || "").trim(); if (!t) return "";
+  if (!t.includes("___")) return "Im Satz fehlt die Lücke ___ (drei Unterstriche).";
+  if (t.length > EXAMPLE_MAX) return "Der Satz ist zu lang (höchstens " + EXAMPLE_MAX + " Zeichen).";
+  return "";
+}
+// Import: fehlt das Feld, bleibt der alte Satz; "" löscht ihn; undefined = der Satz geht nicht (clozeProblem).
+function importCloze(raw, old){
+  if (raw === undefined || raw === null) return old || null;
+  const t = String(raw).trim();
+  if (!t) return null;
+  return clozeProblem(t) ? undefined : t;
 }
 
 // F41: Rollen sind "kid" und "parent". Das alte "admin" gilt weiter als Elternteil, solange ein noch im Gerät
@@ -622,8 +852,45 @@ function pinProblem(s){ return !pinOk(s) ? PIN_HINT : pinWeak(s) ? PIN_WEAK_HINT
 function passwordOk(s){ return String(s).length >= PASSWORD_MIN; }
 // F44: Version des Datenschutztextes (muss mit der Angabe in datenschutz.html übereinstimmen; ein Test prüft das).
 // Bei jeder inhaltlichen Änderung der Erklärung ein neues Datum eintragen. Die Eltern stimmen bei der Registrierung dieser Version zu.
-const PRIVACY_VERSION = "2026-12-23";
+const PRIVACY_VERSION = "2026-12-29";
 function privacyVersionOk(s){ return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(s)); }   // gleiche Prüfung macht handle_new_user() in SQL
+// F146a: Antwortverlauf (Tabelle answer_log). Eine Zeile je gewerteter Antwort, nur Kennzahlen: kein getippter Text.
+// Läuft nur, wenn die Eltern die Datenschutz-Version ab ANSWER_LOG_FROM bestätigt haben und der Schalter der Person an ist (beides prüft die Datenbank, my_answer_log()).
+const ANSWER_LOG_FROM = "2026-12-29";   // gleiche Zahl wie answer_log_allowed() in SQL (Test vergleicht)
+const ANSWER_LOG_LOCAL_MAX = 1000;      // höchstens so viele Zeilen warten im Gerät (die ältesten fallen weg)
+const ANSWER_LOG_BATCH = 200;           // Zeilen je Upload
+const ANSWER_LOG_MS_MAX = 600;          // Antwortzeit in Zehntelsekunden, bei 60 s gekappt
+const ANSWER_LOG_KINDS = ["due", "new", "free", "hard", "dictate", "puzzle", "check", "ahead", "tempo"];   // Übungsarten, die protokolliert werden (nicht: Duell, Sprungtest, Einstufung, Paare finden)
+const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle"];
+// Grobe Fehlerart ohne Text: 0 richtig, 1 „weiß nicht“ oder leer, 2 Tippfehler (fast richtig), 3 falsch, 4 richtiges Wort, nur Akzent/Schreibweise (fast richtig)
+function answerErr(res, o){
+  o = o || {};
+  if (res === "ok") return 0;
+  if (o.skipped || o.empty) return 1;
+  if (res === "near") return o.accent ? 4 : 2;
+  return 3;
+}
+// Baut eine Zeile für answer_log (ohne user_id, das setzt das Speichern) oder null, wenn diese Antwort nicht protokolliert wird.
+// o: { id, wordId, dir, kind, res, err, givenId, before: {box,last_seen,checks}|null, afterBox, rep, ms, sess, pos, now: Date }
+function answerLogRow(o){
+  if (!o || !o.wordId || !ANSWER_LOG_KINDS.includes(o.kind) || !ANSWER_LOG_DIRS.includes(o.dir) || !["ok", "near", "no"].includes(o.res)) return null;
+  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall";
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
+  const boxBefore = progressDir ? (b ? b.box : 0) : null;
+  const gap = progressDir && b && b.last_seen ? clamp(dayNum(now) - dayNum(b.last_seen), 0, 3700) : null;
+  const late = progressDir && b && b.last_seen && b.box >= 1 && b.box <= LEARNED ? clamp(dayNum(now) - dueDayOf(b), -3700, 3700) : null;
+  return {
+    id: o.id, word_id: String(o.wordId).slice(0, 120), dir: o.dir, kind: o.kind, res: o.res,
+    err: [0, 1, 2, 3, 4].includes(o.err) ? o.err : answerErr(o.res),
+    given_id: o.givenId && o.givenId !== o.wordId ? String(o.givenId).slice(0, 120) : null,
+    box_before: boxBefore, box_after: progressDir ? (o.afterBox == null ? boxBefore : o.afterBox) : null,
+    gap_days: gap, late_days: late, rep: clamp(o.rep || 0, 0, 2),
+    ms: o.ms == null ? null : clamp(o.ms / 100, 0, ANSWER_LOG_MS_MAX),
+    sess: o.sess | 0, pos: clamp(o.pos || 0, 0, 1000), tz: clamp(-now.getTimezoneOffset(), -840, 840), answered_at: now.toISOString()
+  };
+}
+// Wartende Zeilen begrenzen: die ältesten fallen weg.
+function answerLogTrim(list){ return list.length > ANSWER_LOG_LOCAL_MAX ? list.slice(list.length - ANSWER_LOG_LOCAL_MAX) : list; }
 // F44: Dateiname des Datenexports, z. B. vokabelheft-daten-2026-12-22.json (day = isoDay-Text)
 function exportFileName(day){ return "vokabelheft-daten-" + String(day) + ".json"; }
 // F83: Warntext vor dem Löschen. info = { kinder, eltern, letzter } von der Function "personen".
@@ -699,6 +966,8 @@ function inviteStatus(inv, now = new Date()){
   if (inv.expires_at && new Date(inv.expires_at) <= now) return "abgelaufen";
   return "offen";
 }
+// F81: Standardliste zeigt nur offene Codes; mit showAll auch aufgebrauchte, abgelaufene und widerrufene
+function inviteVisible(inv, showAll, now = new Date()){ return !!showAll || inviteStatus(inv, now) === "offen"; }
 
 /* ---------- Set-Werkstatt (F70, nur Betreiber) ---------- */
 // Sprachen der Werkstatt: lang = BCP-47 für die Sprachausgabe, lang_name = Anzeige und Eingabe für Claude.
@@ -1283,11 +1552,18 @@ function pathTemplateCheck(t, deckIds, opts){
   for (let i = 0; i < t.steps.length; i++) {
     const s = t.steps[i] || {}, deck = String(s.deck == null ? "" : s.deck).trim(), unit = String(s.unit == null ? "" : s.unit).trim(), typ = s.typ || "vokabeln";
     if (!deck || !unit) return bad("Schritt " + (i + 1) + ": Set und Unit fehlen.");
-    if (typ !== "vokabeln") return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird noch nicht unterstützt.");
+    if (!PATH_STEP_TYPES.includes(typ)) return bad("Schritt " + (i + 1) + ": „" + typ + "“ wird nicht unterstützt.");
+    // F102: ein Grammatik-Schritt darf eine kurze Erklärung haben (steht auf der Pfad-Karte); bei Vokabel-Schritten fällt sie weg
+    let explain = "";
+    if (typ === "grammatik" && s.erklaerung != null) {
+      if (typeof s.erklaerung !== "string") return bad("Schritt " + (i + 1) + ": Die Erklärung muss ein Text sein.");
+      explain = s.erklaerung.trim();
+      if (explain.length > PATH_EXPLAIN_MAX) return bad("Schritt " + (i + 1) + ": Die Erklärung ist zu lang (höchstens " + PATH_EXPLAIN_MAX + " Zeichen).");
+    }
     if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
     if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
     seen.add(deck + "|" + unit);
-    steps.push({ deck, unit, typ });
+    steps.push(explain ? { deck, unit, typ, erklaerung: explain } : { deck, unit, typ });
   }
   const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
   // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
@@ -1299,10 +1575,18 @@ function pathTemplateCheck(t, deckIds, opts){
   }
   return { ok: true, problem: null, value };
 }
-const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || s.typ === "vokabeln");
+// F102: Schritt-Typen. "grammatik" = Unit mit Verben oder Lückensätzen (F06/F18), dazu eine kurze Erklärung (erklaerung); Hör-Diktat und Satz-Puzzle entfallen dort.
+const PATH_STEP_TYPES = ["vokabeln", "grammatik"];
+const PATH_EXPLAIN_MAX = 600;
+const pathIsGrammar = s => !!s && s.typ === "grammatik";
+const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || PATH_STEP_TYPES.includes(s.typ));
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
 const PATH_UNLOCK_BOX = 2;
+// F144: Ein Wort „sitzt“ im Pfad, wenn es erkannt (Erkennen >= PATH_UNLOCK_BOX) UND einmal richtig geschrieben wurde (Schreiben >= PATH_WRITE_BOX).
+// Ist Schreiben im Pfad aus (writeOn false), reicht das Erkennen.
+const PATH_WRITE_BOX = 2;
+const pathWordSits = (recBox, recallBox, writeOn) => recBox >= PATH_UNLOCK_BOX && (!writeOn || recallBox >= PATH_WRITE_BOX);
 const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
 // F87c: Jede Unit hat drei Teile in fester Reihenfolge: Wörter (ab PATH_UNLOCK), Hör-Diktat, Satz-Puzzle. Ein Teil entfällt (gilt als
 // erledigt), wenn er nicht möglich ist: dictNeeded/puzzleNeeded false (keine Sprachausgabe, zu wenige Wörter oder Sätze), damit keine Unit hängen bleibt.
@@ -1310,15 +1594,66 @@ const pathRatio = s => (s && s.total > 0) ? s.ok / s.total : 1;
 // s: { total, ok, dictNeeded, dictDone, dictRounds, dictDone2, puzzleNeeded, puzzleDone, puzzleRounds, puzzleDone2 } -> "words" | "dictate" | "dictate2" | "puzzle" | "puzzle2" | "done"
 // (Runden: 1 = wie bisher, 2 = F106 "viel"; 0 = aus gibt der Aufrufer als dictNeeded/puzzleNeeded = false weiter)
 function pathStage(s){
-  if (pathRatio(s) < PATH_UNLOCK) return "words";
+  // gateOk (F144) setzt der Aufrufer, wenn die Wörter-Schwelle anders entschieden ist (Übergang: früher geschaffte Units bleiben geschafft)
+  if (!(s.gateOk != null ? s.gateOk : pathRatio(s) >= PATH_UNLOCK)) return "words";
   if (s.dictNeeded && !s.dictDone) return "dictate";
   if (s.dictNeeded && s.dictRounds >= 2 && !s.dictDone2) return "dictate2";    // F106: Hören "viel" = zweite Runde
   if (s.puzzleNeeded && !s.puzzleDone) return "puzzle";
   if (s.puzzleNeeded && s.puzzleRounds >= 2 && !s.puzzleDone2) return "puzzle2";
+  if (s.checkNeeded && !s.checkDone) return "check";            // F145: Unit-Check (nur zu Ende spielen, das Ergebnis sperrt nichts)
+  if (s.stageCheckNeeded && !s.stageCheckDone) return "scheck"; // F145: Etappen-Check an der letzten Unit des Pfads
   return "done";
 }
-const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", done: "geschafft" };
-const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : null;
+// F143: Welche Wörter einer Unit sitzen noch nicht? words = [{ label, rec, recall }] (rec/recall = Zeile der Richtung oder null),
+// today = dayNum von heute. Liefert { total, sit, need (so viele müssen noch sitzen, damit die Unit weiterführt), missing: [{ label, need, day }] }
+// need je Wort: "new" (noch nicht eingeführt), "recognize" (noch nicht sicher erkannt) oder "write" (noch nicht richtig geschrieben);
+// day = Tag der nächsten Wiederholung (dayNum), null bei "new". Reihenfolge: zuerst die, die als Erstes dran sind.
+function pathMissing(words, writeOn, today){
+  const list = words || [], out = [];
+  let sit = 0;
+  for (const w of list) {
+    const rb = w.rec ? w.rec.box : 0, cb = w.recall ? w.recall.box : 0;
+    if (pathWordSits(rb, cb, writeOn)) { sit++; continue; }
+    if (rb < 1) out.push({ label: w.label, need: "new", day: null });
+    else if (rb < PATH_UNLOCK_BOX) out.push({ label: w.label, need: "recognize", day: Math.max(today, dueDayOf(w.rec)) });
+    else out.push({ label: w.label, need: "write", day: w.recall && w.recall.box >= 1 ? Math.max(today, dueDayOf(w.recall)) : today });
+  }
+  out.sort((a, b) => (a.day == null) - (b.day == null) || (a.day || 0) - (b.day || 0) || String(a.label).localeCompare(String(b.label)));
+  return { total: list.length, sit, need: Math.max(0, Math.ceil(PATH_UNLOCK * list.length - 1e-9) - sit), missing: out };
+}
+function pathDayText(day, today){
+  if (day == null) return "noch nicht dran";
+  const d = day - today;
+  return d <= 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen";
+}
+const PATH_NEED_TEXT = { new: "noch nicht gelernt", recognize: "noch erkennen", write: "noch schreiben" };
+// "13 von 20 Wörtern sitzen, noch 3 bis zum Hör-Diktat"
+// next = { bis: "zum Hör-Diktat", mit: "dem Hör-Diktat" }
+function pathSitText(m, next){
+  const base = m.sit + " von " + m.total + (m.total === 1 ? " Wort sitzt" : " Wörtern sitzen");
+  return m.need > 0 ? base + ", noch " + m.need + " bis " + next.bis : base + ". Weiter geht es mit " + next.mit;
+}
+const PATH_STAGE_NAMES = { words: "Wörter lernen", dictate: "Hör-Diktat", dictate2: "Hör-Diktat (noch einmal)", puzzle: "Satz-Puzzle", puzzle2: "Satz-Puzzle (noch einmal)", check: "Unit-Check", scheck: "Etappen-Check", done: "geschafft" };
+// F145: Lernerfolg im Pfad sichern
+// Hör-Diktat/Puzzle zählen als geschafft, wenn mindestens so viel richtig war (fast richtig = halb); sonst kommt die Runde einmal wieder (PATH_PART_RETRIES), danach geht es trotzdem weiter.
+const PATH_PART_PASS = 0.6, PATH_PART_RETRIES = 1;
+const pathPartPassed = (ok, near, n) => !n || (ok + 0.5 * (near || 0)) / n >= PATH_PART_PASS - 1e-9;
+// Tage, die eine Unit mit neuen Wörtern mindestens braucht, bevor die nächste aufgeht: Erkennen braucht ein Wiedersehen, Schreiben ein weiteres.
+const PATH_GATE_DAYS = 2, PATH_GATE_DAYS_NO_WRITE = 1;
+const pathGateDays = writeOn => writeOn ? PATH_GATE_DAYS : PATH_GATE_DAYS_NO_WRITE;
+// Unit-Check: 8 Wörter, 5 aus der geschafften Unit und 3 ältere; Etappen-Check: bis zu 20 Wörter quer durch die geschaffte Etappe, unter 75 % folgt eine Auffrischrunde.
+const UNIT_CHECK_NEW = 5, UNIT_CHECK_OLD = 3, UNIT_CHECK_MIN = 4, STAGE_CHECK_SIZE = 20, STAGE_CHECK_MIN = 10, STAGE_CHECK_PASS = 0.75;
+function checkShuffle(list, rnd){ const a = (list || []).slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor((rnd || Math.random)() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Wörter für den Unit-Check: fresh = eingeführte Wörter der Unit, older = eingeführte Wörter früherer Units. Fehlen ältere, füllen Wörter der Unit auf. null = zu wenig Stoff.
+function unitCheckPick(fresh, older, rnd){
+  const f = checkShuffle(fresh, rnd), o = checkShuffle(older, rnd), want = UNIT_CHECK_NEW + UNIT_CHECK_OLD;
+  const oldPart = o.slice(0, UNIT_CHECK_OLD), newPart = f.slice(0, want - oldPart.length);
+  const out = [...newPart, ...oldPart];
+  return newPart.length >= UNIT_CHECK_MIN ? checkShuffle(out, rnd) : null;
+}
+function stageCheckPick(words, rnd){ const w = words || []; return w.length >= STAGE_CHECK_MIN ? checkShuffle(w, rnd).slice(0, STAGE_CHECK_SIZE) : null; }
+const stageCheckPassed = (ok, n) => n > 0 && ok / n >= STAGE_CHECK_PASS - 1e-9;
+const pathStageKind = stage => stage === "dictate" || stage === "dictate2" ? "dictate" : stage === "puzzle" || stage === "puzzle2" ? "puzzle" : stage === "check" || stage === "scheck" ? "check" : null;
 function pathProgress(stats){
   const n = stats.length;
   let done = 0;
@@ -1348,10 +1683,11 @@ function pathPerDay(o){
 }
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
-function pathReach(stats, daysLeft){
+// gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
+function pathReach(stats, daysLeft, gate){
   if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
   let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
-  for (const s of stats) { const need = Math.max(0, s.total - s.intro); if (need > cap) break; cap -= need; steps++; }
+  for (const s of stats) { const need = Math.max(0, s.total - s.intro), cost = need > 0 ? need + (gate || 0) * PATH_PER_DAY_MAX : 0; if (cost > cap) break; cap -= cost; steps++; }
   return { steps, of: stats.length, all: steps === stats.length };
 }
 // Zustand der Pfad-Karte: "fertig" | "pause" | "tarif" (Tarif-Grenze erreicht) | "lern".
@@ -1392,6 +1728,36 @@ function pathSeriesMap(stages, curId, reviewIds, curDone, finished){
   const counted = out.filter(x => x.state !== "skipped");
   return { stages: out, no: ci + 1, count: list.length, cur: out[ci],
     doneUnits: counted.reduce((n, x) => n + x.done, 0), totalUnits: counted.reduce((n, x) => n + x.units, 0) };
+}
+// F142: Zieldatum für den ganzen Weg. Bei einem großen Pfad gilt das Datum für alle Etappen: die Tagesportion rechnet die noch nicht
+// eingeführten Wörter der laufenden Etappe und die der folgenden Etappen zusammen. Wörter späterer Etappen sieht die Person noch nicht
+// (ihre Sets sind noch nicht zugewiesen), sie werden deshalb geschätzt: Units der Etappe mal Wörter je Unit (Mittel der laufenden Etappe,
+// ohne Wert PATH_WORDS_PER_UNIT). Das ist eine Schätzung und wird so benannt.
+const PATH_WORDS_PER_UNIT = 12;
+// m = pathSeriesMap(...), curRemaining = noch nicht eingeführte Wörter der laufenden Etappe, perUnit = Mittel Wörter je Unit (0 = unbekannt).
+// Gibt Etappen { label, words, est } zurück: die laufende (echt) und alle folgenden (geschätzt), nie übersprungene oder geschaffte.
+function pathSeriesNeeds(m, curRemaining, perUnit){
+  if (!m) return [];
+  const pu = perUnit > 0 ? perUnit : PATH_WORDS_PER_UNIT, out = [];
+  for (const x of m.stages) {
+    if (x.state === "cur") out.push({ label: x.label, words: Math.max(0, curRemaining || 0), est: false, units: x.units - (x.done || 0) });
+    else if (x.state === "todo") out.push({ label: x.label, words: Math.round(x.units * pu), est: true, units: x.units });
+  }
+  return out;
+}
+// Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
+const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
+// Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
+function pathSeriesReach(needs, daysLeft, gate){
+  if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
+  let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
+  for (const x of needs) { const cost = x.words + (x.words > 0 ? (gate || 0) * PATH_PER_DAY_MAX * Math.max(1, x.units || 1) : 0); if (cost > cap) break; cap -= cost; n++; label = x.label; }
+  return { all: n === needs.length, done: n, of: needs.length, label };
+}
+function pathSeriesReachText(r, daysLeft){
+  if (daysLeft == null || r.all) return "";
+  if (!r.done) return "Bis zum Datum schaffst du nach unserer Schätzung nicht einmal die laufende Etappe. Ändere das Datum.";
+  return "Bis zum Datum schaffst du nach unserer Schätzung bis " + r.label + " (" + r.done + " von " + r.of + " Etappen). Ändere das Datum oder das Tempo.";
 }
 const pathSeriesText = m => m ? "Etappe " + m.no + " von " + m.count + " · " + m.cur.label : "";
 const pathSeriesTotalText = m => m ? "Gesamt: " + m.doneUnits + " von " + m.totalUnits + (m.totalUnits === 1 ? " Unit" : " Units") : "";
@@ -1640,7 +2006,8 @@ function pathReportText(row, name){
 const PRAISE = {
   ok: ["Richtig!", "Super!", "Gut gemacht!", "Genau!", "Stark!", "Prima!", "Top!", "Klasse!"],
   near: ["Fast!", "Ganz nah dran!", "Knapp daneben!", "Beinahe!"],
-  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."]
+  no: ["Nicht ganz.", "Das war es noch nicht.", "Noch nicht ganz.", "Knapp vorbei."],
+  skip: ["Kein Problem.", "Macht nichts.", "Alles gut.", "Das lernst du jetzt."]   // F66: nach „Weiß ich nicht“, nichts war falsch geantwortet
 };
 // Index eines Texts für res; nie derselbe wie last (falls es mehrere gibt)
 function praiseIndex(res, last, rnd){

@@ -19,17 +19,39 @@ function pickRound(kind, dir, path){
     const pool = path && path.newPath ? pathNewPool(path.deck) : newPool();
     return pool.slice(0, newRoundSize(Math.min(newLeft(), path && path.max != null ? path.max : Infinity), pool.length)).map(w => ({ w, dir: "recognize", rep: 0 })); }
   // F87c: im Lernpfad kommen Diktat und Puzzle nur mit Wörtern der aktuellen Unit (path.pool)
-  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "dictate") return listenPausedNow() ? [] : dictCardsOf(path ? path.pool.filter(w => !isCloze(w)) : wordPool(), v => boxOf(v, "recall"), Math.random);
   if (kind === "puzzle") return puzzleCardsOf(path ? path.pool : freePool(), v => boxOf(v, "recall"), Math.random);
+  if (kind === "tempo") return tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), Math.random);   // F96
+  if (kind === "match") return matchBoardsOf(wordPool(), v => boxOf(v, "recall"), Math.random, w => senses(w.de));   // F52
   if (kind === "ahead") return shuffle(aheadCards().map(c => ({ ...c, rep: 0 })));
+  if (kind === "duel") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F64
+  if (kind === "check") return ((path && path.cards) || []).map(c => ({ w: c.w, dir: c.dir, rep: 0 }));   // F145: Unit-/Etappen-Check, Karten vorher gewählt
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
 function start(kind, dir, path){
+  resultAgain = null;
   const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
+  if (kind === "tempo") startTempoClock();
+}
+// F96 Tempo-Runde: Uhr läuft ab der ersten Karte, bei Ablauf endet die Runde (schon beantwortete Karten zählen).
+function stopTempoClock(){ if (tempoTimer) { clearInterval(tempoTimer); tempoTimer = null; } }
+let tempoTimer = null;
+function startTempoClock(){
+  stopTempoClock();
+  const end = Date.now() + TEMPO_SECONDS * 1000, mine = S;
+  S.tempoEnd = end;
+  const tick = () => {
+    if (S !== mine || !S || S.kind !== "tempo") return stopTempoClock();
+    const left = Math.max(0, end - Date.now());
+    $("bar").style.width = (left / (TEMPO_SECONDS * 1000) * 100) + "%";
+    $("counter").textContent = "Tempo · noch " + Math.ceil(left / 1000) + " s · " + S.results.filter(r => r.res === "ok").length + " richtig";
+    if (!left) { stopTempoClock(); finish(); }
+  };
+  tempoTimer = setInterval(tick, 200); tick();
 }
 // Die Wahl oben (Gemischt / Schreiben / Erkennen) merkt sich nur die Variante, gestartet wird mit „Los geht’s“.
 for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
@@ -42,36 +64,48 @@ $("startHard").onclick = () => start("hard");
 $("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
+$("startMatch").onclick = () => start("match");
+$("startTempo").onclick = () => start("tempo");
 // F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
 $("noListen").onclick = () => {
   if (!S || S.kind !== "dictate") return;
   setListenPause(true); S = null; flush(); show("practice"); renderHome();
 };
-$("quit").onclick = () => { S = null; flush(); show("practice"); };
+$("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"); };
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
-  $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
-  $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
+    $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
+    $("bar").style.width = (S.i / S.round.length * 100) + "%";
+  }
   paintCombo();
   // A3: Wenn die Wiederholung der falschen Karten beginnt, kurz sagen, was jetzt kommt
   const rm = $("roundMsg"); rm.hidden = !(c.rep && !S.repeatNoted); if (c.rep && !S.repeatNoted) { rm.textContent = REPEAT_NOTE; S.repeatNoted = true; }
   $("feedback").hidden = true; $("next").hidden = true; $("hint").hidden = true;
   $("example").hidden = true; $("exampleSpeak").hidden = true;
-  $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true;
-  S.answered = false; S.puzzle = null;
+  $("writeForm").hidden = true; $("mcBox").hidden = true; $("puzzleArea").hidden = true; $("matchArea").hidden = true;
+  $("answer2").hidden = true; $("answer2").value = "";
+  S.answered = false; S.t0 = Date.now(); S.picked = null; S.logInfo = null; S.puzzle = null; S.match = null; $("prompt").closest(".card").hidden = false;
   $("speakSlow").hidden = true; $("noListen").hidden = true;
   // F112/D5: das Fremdwort auf der Erkennen-Karte ist antippbar (es steht ja schon da); bei Abrufen, Diktat und Puzzle nie
-  tapPrompt(c.dir === "recognize" ? w.en : null);
-  if (c.dir === "puzzle") {
+  tapPrompt(c.dir === "recognize" && !isCloze(w) ? w.en : null);
+  if (c.dir === "match") {
+    // Paare finden (F52): links Fremdwörter, rechts deutsche Bedeutungen, Paare antippen (Tasten 1–4 links, 5–8 rechts)
+    $("prompt").closest(".card").hidden = true; $("speak").hidden = true;
+    const ws = c.words;
+    S.match = { words: ws, left: shuffle(ws), right: shuffle(ws), done: new Set(), errors: new Set(), mistakes: 0, sel: null, t0: Date.now() };
+    $("matchArea").hidden = false; paintMatch();
+  } else if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): deutschen Satz lesen, den Satz der Fremdsprache aus Wortkarten legen
     $("cardLabel").textContent = "Setz den Satz auf " + curDeck().lang_name + " zusammen.";
-    $("prompt").textContent = w.example_de;
+    const ps = c.s || (c.s = pickSentence(sentencesOfWord(w, sentenceBank).filter(s => puzzleTokens(s.text)), rowCount(w), true) || { text: w.example, text_de: w.example_de });
+    $("prompt").textContent = ps.text_de;
     $("speak").hidden = true;
-    const t = puzzleTokens(w.example);
+    const t = puzzleTokens(ps.text);
     // F114: ein bis zwei falsche Karten aus anderen Sätzen des Sets; fehlen andere Sätze, bleibt es wie bisher
     const others = words().filter(v => v.id !== w.id).flatMap(v => (puzzleTokens(v.example) || { tokens: [] }).tokens);
     const decoys = puzzleDecoys(t.tokens, others, puzzleDecoyCount(t.tokens.length), Math.random);
@@ -88,6 +122,25 @@ function renderCard(){
     $("answer").placeholder = "Was hörst du? …";
     $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => { $("answer").focus(); speak(w.en); }, 30);
+  } else if (c.dir === "recall" && isCloze(w)) {
+    // F18 Abrufen: Satz mit Lücke sehen, die Lösung tippen (Übersetzung als Hilfe)
+    $("cardLabel").textContent = "Was gehört in die Lücke?";
+    $("prompt").textContent = w.cloze;
+    if (w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
+    $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
+    $("answer").placeholder = "In die Lücke …";
+    $("writeForm").hidden = false;
+    $("answer").value = ""; $("answer").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => $("answer").focus(), 30);
+  } else if (c.dir === "recall" && isVerb(w)) {
+    // F06 Abrufen: Grundform und Deutsch sehen, Simple Past und Past Participle tippen
+    $("cardLabel").textContent = "Wie heißen Simple Past und Past Participle?";
+    $("prompt").textContent = w.en + " (" + w.de + ")";
+    $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
+    $("answer").placeholder = "Simple Past …"; $("answer2").placeholder = "Past Participle …"; $("answer2").hidden = false;
+    $("writeForm").hidden = false;
+    $("answer").value = ""; $("answer").disabled = false; $("answer2").disabled = false; $("check").disabled = false; $("skip").disabled = false;
+    setTimeout(() => $("answer").focus(), 30);
   } else if (c.dir === "recall") {
     // Abrufen: Deutsch sehen, Fremdwort tippen
     $("cardLabel").textContent = "Was heißt das auf " + curDeck().lang_name + "?";
@@ -100,15 +153,36 @@ function renderCard(){
     setTimeout(() => $("answer").focus(), 30);
   } else {
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
-    $("cardLabel").textContent = "Was heißt das auf Deutsch?";
-    $("prompt").textContent = w.en;
-    $("speak").textContent = "▶ Anhören"; $("speak").hidden = !canSpeak;
+    const cloze = isCloze(w);   // F18: Lückensatz, aus Lösungen anderer Sätze die richtige wählen
+    const verb = !cloze && isVerb(w);   // F06: bei Verben stattdessen die richtigen Formen (Simple Past – Past Participle) auswählen
+    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
+    $("prompt").textContent = cloze ? w.cloze : verb ? w.en + " (" + w.de + ")" : w.en;
+    if (cloze && w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
+    $("speak").textContent = "▶ Anhören"; $("speak").hidden = cloze || !canSpeak;
     const box = $("choices"); box.innerHTML = "";
-    choicesFor(w).forEach((v, i) => {
+    if (cloze) {
+      const cc = clozeChoices(w, words(), MC_OPTIONS, Math.random, isEnglish());
+      cc.list.forEach((t, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+        b.dataset.right = t === cc.right ? "1" : "";
+        b.textContent = t;
+        b.onclick = () => { if (S.answered) return; markChoices(b); grade(t === cc.right ? "ok" : "no"); };
+        box.append(b);
+      });
+    } else if (verb) {
+      const vc = verbChoices(w, words(), MC_OPTIONS, Math.random);
+      vc.list.forEach((t, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
+        b.dataset.right = t === vc.right ? "1" : "";
+        b.textContent = t;
+        b.onclick = () => { if (S.answered) return; markChoices(b); grade(t === vc.right ? "ok" : "no"); };
+        box.append(b);
+      });
+    } else choicesFor(w).forEach((v, i) => {
       const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.id = "choice-" + i;
       b.dataset.right = v.id === w.id ? "1" : "";
       b.textContent = v.de;
-      b.onclick = () => { if (S.answered) return; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
+      b.onclick = () => { if (S.answered) return; S.picked = v.id; markChoices(b); grade(v.id === w.id ? "ok" : "no"); };
       box.append(b);
     });
     $("mcSkip").disabled = false;
@@ -136,11 +210,54 @@ function tapPrompt(word){
 }
 // F57: Beispielsatz zeigen, wenn exampleVisible (rules.js) es erlaubt; ohne Satz bleibt alles wie vorher
 function showExample(c, answered){
+  if (c.dir === "match") { $("example").hidden = true; $("exampleSpeak").hidden = true; return; }
   if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
-  const on = !!c.w.example && exampleVisible(S.kind, c.dir, answered);
+  if (!c.s) c.s = pickSentence(sentencesOfWord(c.w, sentenceBank), rowCount(c.w));
+  const on = !!(c.s && c.s.text) && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
-  if (on) fillExample($("example"), c.w.example);
+  if (on) fillExample($("example"), c.s.text);
   $("exampleSpeak").hidden = !on || !canSpeak;
+}
+// F52: Paare finden. M.sel = { side: "l"|"r", id } = angetippte Karte, M.done = gefundene Wort-ids, M.errors = Wörter mit einer falschen Zuordnung.
+function paintMatch(flash){
+  const M = S.match, side = (key, list, text) => {
+    const box = $(key); box.innerHTML = "";
+    list.forEach((w, i) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "tile matchTile"; b.textContent = text(w);
+      b.dataset.key = (key === "matchLeft" ? i + 1 : i + 1 + MATCH_PAIRS);
+      b.setAttribute("aria-label", (b.dataset.key) + ". " + text(w));
+      if (M.done.has(w.id)) { b.disabled = true; b.classList.add("right"); }
+      else if (M.sel && M.sel.side === (key === "matchLeft" ? "l" : "r") && M.sel.id === w.id) b.classList.add("picked");
+      if (flash && flash[key === "matchLeft" ? "l" : "r"] === w.id) b.classList.add("wrong");
+      b.onclick = () => matchTap(key === "matchLeft" ? "l" : "r", w);
+      box.append(b);
+    });
+  };
+  side("matchLeft", M.left, w => w.en.split(" / ")[0]);
+  side("matchRight", M.right, w => w.de);
+}
+function matchTap(sd, w){
+  const M = S && S.match; if (!M || S.answered || M.done.has(w.id)) return;
+  if (sd === "l" && canSpeak) speak(w.en);   // das Fremdwort gleich hören
+  if (!M.sel || M.sel.side === sd) { M.sel = (M.sel && M.sel.side === sd && M.sel.id === w.id) ? null : { side: sd, id: w.id }; paintMatch(); return; }
+  const other = M.sel.id; M.sel = null;
+  if (other === w.id) {
+    M.done.add(w.id); paintMatch();
+    if (M.done.size === M.words.length) matchFinish();
+    return;
+  }
+  M.mistakes++; M.errors.add(other); M.errors.add(w.id);
+  paintMatch(sd === "r" ? { l: other, r: w.id } : { l: w.id, r: other });   // beide falsch angetippten Karten kurz rot
+  setTimeout(() => { if (S && S.match === M && !S.answered) paintMatch(); }, 600);
+}
+function matchFinish(){
+  const M = S.match, sec = Math.max(1, Math.round((Date.now() - M.t0) / 1000));
+  S.answered = true;
+  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (M.mistakes ? "near" : "ok");
+  fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") + "." : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
+  S.combo = M.mistakes ? 0 : S.combo + 1; paintCombo();
+  $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
+  for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0 }, x.res);
 }
 // F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
 function paintPuzzle(result){
@@ -148,7 +265,7 @@ function paintPuzzle(result){
   line.innerHTML = ""; pool.innerHTML = "";
   P.placed.forEach((slot, pos) => {
     const b = document.createElement("button"); b.type = "button"; b.className = "tile"; b.textContent = P.cards[P.order[slot]];
-    if (result) { b.disabled = true; b.classList.add(result.wrong.includes(pos) ? "wrong" : "right"); }
+    if (result) { b.disabled = true; b.classList.add(result.skipped ? "shown" : result.wrong.includes(pos) ? "wrong" : "right"); }
     else b.onclick = () => { if (S.answered) return; P.placed.splice(pos, 1); paintPuzzle(); };
     line.append(b);
   });
@@ -200,13 +317,29 @@ function markChoices(chosen){
   }
   $("mcSkip").disabled = true;
 }
-$("speak").onclick = () => speak(S.round[S.i].w.en);
+$("speak").onclick = () => { const w = S.round[S.i].w; if (isCloze(w)) speak(clozeFill(w), true); else speak(w.en); };   // F18: der ganze Satz mit Lösung
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
-$("exampleSpeak").onclick = () => speak(S.round[S.i].w.example, true);
-$("writeForm").onsubmit = e => { e.preventDefault(); if (S.answered || !$("answer").value.trim()) return; grade(judge($("answer").value, S.round[S.i].w.en)); };
-$("skip").onclick = () => { if (!S.answered) grade("no"); };
-$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no"); };
-function grade(res, puz){
+$("exampleSpeak").onclick = () => speak((S.round[S.i].s || S.round[S.i].w).text || S.round[S.i].w.example, true);
+$("writeForm").onsubmit = e => {
+  e.preventDefault(); if (S.answered || !$("answer").value.trim()) return;
+  const c = S.round[S.i];
+  if (c.dir === "recall" && isVerb(c.w)) {   // F06: beide Formen nötig
+    if (!$("answer2").value.trim()) { $("answer2").focus(); return; }
+    grade(verbJudge($("answer").value, $("answer2").value, c.w)); return;
+  }
+  grade(judge($("answer").value, c.w.en));
+};
+$("skip").onclick = () => { if (!S.answered) grade("no", null, true); };
+$("mcSkip").onclick = () => { if (S.answered) return; markChoices(null); grade("no", null, true); };
+// F96: in der Tempo-Runde gibt es keine Pause: kurze Rückmeldung an den Knöpfen, dann geht es von selbst weiter.
+function tempoGrade(res){
+  const c = S.round[S.i], mine = S;
+  S.answered = true; S.combo = res === "ok" ? S.combo + 1 : 0;
+  record(c, res);
+  setTimeout(() => { if (S === mine && S.kind === "tempo" && S.answered) nextCard(); }, res === "ok" ? 250 : 1000);
+}
+function grade(res, puz, skipped){
+  if (S.kind === "tempo") return tempoGrade(res);   // skipped (F66): „Weiß ich nicht“ bekommt eine eigene, freundliche Meldung; Wertung bleibt „falsch“
   const c = S.round[S.i], w = c.w;
   S.answered = true;
   S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
@@ -214,51 +347,98 @@ function grade(res, puz){
     // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
     paintPuzzle(puz);
-    const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-    const msg = praise(res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
+    const sk = skipped || (puz && puz.skipped);
+    const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (sk ? "skip" : res);
+    const msg = praise(sk ? "skip" : res) + (res === "ok" ? "" : res === "near" ? " So steht der Satz hier:" : " So heißt der Satz:");
     fb.innerHTML = esc(msg) + (res === "ok" ? "" : '<span class="correct">' + esc(solution) + "</span>");
     comboAfter(fb);
     $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
     showExample(c, true);
+    S.logInfo = { err: answerErr(res, { skipped: !!sk }), given: null };
     record(c, res);
     return;
   }
-  $("answer").disabled = true; $("check").disabled = true; $("skip").disabled = true;
-  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + res;
-  const solution = c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
+  $("answer").disabled = true; $("answer2").disabled = true; $("check").disabled = true; $("skip").disabled = true;
+  const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (skipped ? "skip" : res);   // F66: „Weiß ich nicht“ neutral statt rot
+  const verbCard = isVerb(w) && (c.dir === "recall" || c.dir === "recognize");   // F06: die Lösung sind die beiden Formen
+  const clozeCard = isCloze(w) && (c.dir === "recall" || c.dir === "recognize");   // F18: Lösung = das Wort für die Lücke; danach steht der ganze Satz da
+  if (clozeCard) $("prompt").textContent = clozeFill(w);
+  const solution = verbCard ? verbPair(w) : clozeCard ? w.en : c.dir === "recall" || c.dir === "dictate" ? w.en : w.de;
   const check = !c.rep && S.kind === "due" && checkCard(w, c.dir);   // vor record() prüfen, danach ist die Stufe neu
-  const msg = praise(res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : " Richtig ist:");
-  const dm = res === "near" ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
+  const msg = praise(skipped ? "skip" : res) + (res === "ok" ? (check ? " Das sitzt immer noch." : "") : res === "near" ? " Achte auf die Schreibweise:" : skipped ? " So heißt es:" : " Richtig ist:");
+  const dm = res === "near" && !verbCard ? diffMark($("answer").value, solution) : null;   // F56: Fehler im getippten Wort markieren
+  const nearTyped = res === "near" && verbCard && c.dir === "recall" ? '<span class="typed muted">Du hast geschrieben: <b>' + esc($("answer").value.trim() + " – " + $("answer2").value.trim()) + "</b></span>" : "";
   const marks = list => list.map(p => p.gap ? '<mark class="gap" aria-label="fehlt"></mark>' : p.bad ? "<mark>" + esc(p.t) + "</mark>" : esc(p.t)).join("");
-  fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : "") +
+  fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : nearTyped) +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
-    (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "");
+    (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "") +
+    (clozeCard && res !== "ok" && w.hint ? '<span class="muted">Hinweis: ' + esc(w.hint) + "</span>" : "");   // F18: Hinweis nach falscher Antwort
   comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   showExample(c, true);
+  S.logInfo = answerInfo(c, res, skipped);
   record(c, res);
 }
 $("next").onclick = nextCard;
 document.addEventListener("keydown", e => {
   if ($("view-session").hidden || !S) return;
   if (e.key === "Enter" && !$("next").hidden && document.activeElement !== $("next") && !(document.activeElement && document.activeElement.matches(".tapword,#prompt"))) { e.preventDefault(); nextCard(); return; }
+  if (S.match && !S.answered && /^[1-8]$/.test(e.key)) {   // F52: 1–4 links, 5–8 rechts
+    const k = Number(e.key), list = k <= MATCH_PAIRS ? S.match.left : S.match.right, w = list[(k - 1) % MATCH_PAIRS];
+    if (w) { e.preventDefault(); matchTap(k <= MATCH_PAIRS ? "l" : "r", w); return; }
+  }
   // Zifferntasten 1–4 wählen beim Erkennen eine Antwort
   if (!$("mcBox").hidden && !S.answered && /^[1-9]$/.test(e.key)) {
     const b = $("choices").children[Number(e.key) - 1];
     if (b) { e.preventDefault(); b.click(); }
   }
 });
+// F146a: Fehlerart und verwechseltes Wort für den Antwortverlauf. Der getippte Text wird nur verglichen, nicht gespeichert.
+function answerInfo(c, res, skipped){
+  const typedDir = c.dir === "recall" || c.dir === "dictate", typed = typedDir ? String($("answer").value || "").trim() : "";
+  const plain = !isVerb(c.w) && !isCloze(c.w);
+  const accent = res === "near" && typedDir && plain && nearIsAccent(typed, c.w.en);
+  let given = null;
+  if (c.dir === "recognize") given = res === "ok" ? null : S.picked || null;
+  else if (res !== "ok" && typed && plain) given = confusedWith(typed, c.w, words());
+  return { err: answerErr(res, { skipped, empty: typedDir && !typed, accent }), given };
+}
+// F146a: record() merkt sich den Stand vor der Antwort und schreibt danach eine Zeile in den Antwortverlauf (Lernstand-Logik steht unverändert in recordCore).
 function record(c, res){
+  const p = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null;
+  const before = p ? { box: p.box, last_seen: p.last_seen, checks: p.checks || 0 } : null;
+  recordCore(c, res);
+  try { logAnswer(c, res, before); } catch (e) {}
+}
+function logAnswer(c, res, before){
+  if (!user || !logOn || !S || c.dir === "match") return;
+  const after = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null, info = S.logInfo || {};
+  S.logInfo = null;
+  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: S.kind, res, err: info.err, givenId: info.given, before,
+    afterBox: after ? after.box : null, rep: c.rep || 0, ms: S.t0 ? Date.now() - S.t0 : null, sess: S.sess, pos: S.i, now: new Date() });
+  if (!r) return;
+  answerLog.push(r); answerLog = answerLogTrim(answerLog); saveAnswerLog(); scheduleFlush();
+}
+function recordCore(c, res){
   const { w, dir, rep } = c;
+  if (dir === "match") { S.results.push({ w, dir, res }); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F52: Übung, keine Stufen, keine Punkte, keine Wiederholung
   // Übungsrunden (schwierige Wörter, Diktat, Puzzle) verändern weder Stufe noch Datum
   const scored = !isPractice(S.kind);
   // Falsch oder fast richtig: kommt am Rundenende noch einmal, höchstens MAX_REPEAT-mal
   // (auch bei den schwierigen Wörtern).
-  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement") S.round.push({ w, dir, rep: rep + 1 });
+  if (res !== "ok" && rep < MAX_REPEAT && S.kind !== "jump" && S.kind !== "placement" && S.kind !== "check" && S.kind !== "tempo" && S.kind !== "duel") S.round.push({ w, dir, rep: rep + 1 });
   if (rep) return;   // Wiederholungen sind nur Übung: keine Stufe, keine Punkte, kein Tageszähler
   const r0 = { w, dir, res };
   S.results.push(r0);
+  if (S.kind === "duel") return;   // F64: Duell, nichts wird gespeichert
   if (S.kind === "jump" || S.kind === "placement") return;   // F103 wie F123: Sprungtest, nichts wird gespeichert (die Wörter bleiben neu), auch nicht für die Tagesaufgabe
+  if (S.kind === "check") {   // F145: Check: richtige Antworten ändern nichts, falsche werfen das Wort auf Stufe 1 (kommt morgen wieder dran); die Auffrischrunde ändert nichts
+    if (res === "no" && !(S.path && S.path.refresh)) {
+      const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 }, step = stepOf(dir, p, "no");
+      setRow(w, dir, { box: step.box, right_count: p.right_count, wrong_count: p.wrong_count + 1, last_seen: new Date().toISOString(), checks: step.checks, first_ok: p.first_ok });
+    }
+    countFree(); saveLocal(); updateSync(); scheduleFlush(); return;
+  }
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
   if (scored) {
@@ -295,14 +475,25 @@ function record(c, res){
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
+  stopTempoClock();
+  if (S.kind === "duel") return finishDuel();   // F64
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
+  if (S.kind === "check") return finishCheck();   // F145
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
-  $("resultTitle").textContent = ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";
+  let tempoLine = "";
+  if (S.kind === "tempo" && user) {   // F96: Bestwert pro Set merken
+    const key = "u." + user.id + ".tempobest." + deckId, t = tempoBest(LS.get(key, 0), ok);
+    LS.set(key, t.best);
+    tempoLine = t.record ? "Neuer Rekord: " + ok + " richtig!" : t.first ? "Das ist dein erster Wert: " + ok + " richtig." : "Dein Rekord: " + t.best + " richtig.";
+  }
+  $("resultTitle").textContent = S.kind === "tempo" ? ok + " richtig in " + TEMPO_SECONDS + " Sekunden. " + tempoLine : ok === n ? "Alles richtig, super!" : ok >= n*.7 ? "Sehr gut gemacht!" : ok >= n*.4 ? "Gut, weiter so!" : "Dranbleiben, das wird!";
   const miss = S.results.filter(r => r.res !== "ok");
   $("resultList").innerHTML = (miss.length ? "Noch üben: " + miss.map(r => "<b>" + esc(r.w.en) + "</b> (" + esc(r.w.de) + ")").join(", ") : "Keine Fehler in dieser Runde.") +
     (S.kind === "due" ? "<br>Falsche Wörter kommen morgen wieder dran, richtige erst später." :
+     S.kind === "tempo" ? "<br>Die Tempo-Runde ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist." :
+     S.kind === "match" ? "<br>Paare finden ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist." :
      S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
      S.kind === "ahead" ? "<br>Vorgezogene Wörter ändern deine Stufen und Termine nicht und geben keine Punkte. Heute hältst du so deine Flamme." :
@@ -338,13 +529,14 @@ function finish(){
   else if (newBadges.length) setTimeout(() => celebrate(BADGE_ICON[newBadges[0].def.icon], "Neues Abzeichen: " + badgeTitle(newBadges[0]) + "!"), 300);
   else if (gained.length) setTimeout(() => celebrate(starsHtml(after[gained[0]]),
     gained.length === 1 ? "Neuer Stern für " + unitLabel(gained[0]) + "!" : "Neue Sterne für " + gained.length + " Units!"), 300);
-  if (S.path && S.path.kind) pathMarkDone(S.path);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt
+  if (S.path && S.path.kind) pathPartFinished(S.path, S.results);   // F87c: der Übungsschritt der Unit ist zu Ende gespielt (F145: nur bei genug richtigen Antworten, sonst einmal wieder)
   const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
   flush(); show("result");
 }
-$("again").onclick = () => { if (S) start(S.kind, S.dir); };
+let resultAgain = null;   // F145: eigene Folgerunde (Auffrischrunde nach dem Etappen-Check), wird bei jedem Start gelöscht
+$("again").onclick = () => { if (resultAgain) { const f = resultAgain; resultAgain = null; return f(); } if (S) start(S.kind, S.dir); };
 $("home").onclick = () => show("practice");
 
 // Bis zu drei Ablenker aus demselben Set, bevorzugt aus derselben Unit.
@@ -366,3 +558,26 @@ function speak(text, whole, rate){
     const v = voices.find(v => same(v.lang) === lang.toLowerCase()) || voices.find(v => same(v.lang).startsWith(short)); if (v) u.voice = v;
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
 }
+
+/* ---------- Geschichte lesen (F97) ---------- */
+// Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen; die Übersetzung erscheint erst nach dem Lesen.
+// Zählt wie freies Üben (Weg c), keine Stufen, keine Punkte.
+let curStory = null;
+$("startStory").onclick = () => {
+  const k = "u." + user.id + ".storyseen";
+  curStory = pickStory(stories, deckId, LS.get(k, {}));
+  if (!curStory) return;
+  $("storyTitle").textContent = curStory.title;
+  fillExample($("storyText"), curStory.text);
+  $("storyDe").textContent = curStory.text_de || ""; $("storyDe").hidden = true;
+  $("storyShowDe").hidden = !curStory.text_de; $("storyDone").hidden = !!curStory.text_de;
+  $("storyListen").hidden = !canSpeak;
+  show("story");
+};
+$("storyListen").onclick = () => speak(curStory.text, true);
+$("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
+$("storyDone").onclick = () => {
+  const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
+  if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); countFree(); }
+  curStory = null; show("practice");
+};

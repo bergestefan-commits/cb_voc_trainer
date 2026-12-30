@@ -12,7 +12,7 @@ const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe u
 function unitLabel(u){ return unitText(u, unitMetaOf(deckId)); }
 
 /* ---------- views ---------- */
-const VIEWS = ["login","loading","practice","session","result","list","profile"];
+const VIEWS = ["login","loading","practice","session","result","list","profile","story","duel"];
 function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
@@ -60,7 +60,7 @@ function renderRewards(){
 }
 // Text zur Tagesaufgabe für den Weg, der gerade am nächsten liegt (siehe dayTaskHint in rules.js).
 function dayGoalText(h){
-  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle, bei deinen schwierigen Wörtern oder bei „Wörter vorziehen“, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
+  if (h.way === "c") return "Heute ist nichts fällig: übe " + FREE_MIN_WORDS + " Wörter im Hör-Diktat, im Satz-Puzzle, bei „Paare finden“, in der Tempo-Runde, bei deinen schwierigen Wörtern oder bei „Wörter vorziehen“, damit deine Serie weiterläuft (" + Math.min(h.free, h.freeNeed) + "/" + h.freeNeed + ")";
   if (h.way === "other") return "Tagesaufgabe: Noch " + h.other + " fällig in anderen Units. Wähle sie oben an, dann kannst du alles erledigen.";
   if (h.way === "b") return "Tagesaufgabe: noch " + h.left + (h.left === 1 ? " Karte" : " Karten") + ", dann ist für heute alles erledigt";
   const words = "Antworten " + Math.min(h.words, DAY_MIN_WORDS) + "/" + DAY_MIN_WORDS;
@@ -87,16 +87,55 @@ function renderSets(){
     box.append(b);
   }
 }
+// F119: Wochenrückblick am Sonntag (montags die letzte Woche), pro Woche einmal wegklickbar. Nur Zahlen aus den eigenen Tagen.
+function renderWeek(){
+  const box = $("weekCard"); if (!box) return;
+  const range = user ? weekReviewRange(isoDay()) : null;
+  if (!range || LS.get("u." + user.id + ".weekseen", "") === range.start) { box.hidden = true; return; }
+  const r = weekReview(range, days, pointsByDay(), badges);
+  if (!r.practiced && !r.answers) { box.hidden = true; return; }
+  const title = range.kind === "now" ? "Deine Woche" : "Deine letzte Woche";
+  const badgeNames = r.newBadges.map(k => { const def = BADGES.find(b => b.key === k) || SET_BADGES.find(b => k.startsWith(b.key + ":")) || periodBadgeInfo(k); return def ? def.name : null; }).filter(Boolean);
+  box.innerHTML = '<div class="label">' + esc(title) + "</div>" +
+    '<div class="weekStats"><div><b>' + r.practiced + " von 7</b><small>Tage geübt</small></div><div><b>" + r.answers.toLocaleString("de-DE") + "</b><small>Antworten</small></div><div><b>" + r.points.toLocaleString("de-DE") + "</b><small>Punkte</small></div><div><b>" + streak() + "</b><small>Tage Serie</small></div></div>" +
+    (badgeNames.length ? '<div class="note">Neue Abzeichen: ' + esc(badgeNames.join(", ")) + "</div>" : "") +
+    '<div class="note">' + (r.practiced >= 5 ? "Stark, so macht man Fortschritte!" : r.practiced >= 3 ? "Gut gemacht! Nächste Woche geht noch ein Tag mehr." : "Jeder Tag zählt. Schön, dass du dabei warst!") + "</div>" +
+    '<button class="btn ghost small" type="button" id="weekClose">Schließen</button>';
+  box.hidden = false;
+  $("weekClose").onclick = () => { LS.set("u." + user.id + ".weekseen", range.start); box.hidden = true; };
+}
+// F68: Wochen-Challenge und Monatsziel als kleine Karte auf „Üben“ (nur mit Übung in den eigenen Tagen, sonst wäre es Rauschen für Neue)
+function renderChallenge(){
+  const box = $("challengeCard"); if (!box) return;
+  if (!user || !Object.keys(days).length) { box.hidden = true; return; }
+  const p = periodProgress(days, isoDay()), c = p.week.challenge, wdone = !!badges[p.week.key], mdone = !!badges[p.month.key];
+  const row = (title, cur, goal, done, note) => '<div class="chRow"><div><b>' + esc(title) + '</b><small>' + esc(done ? "Geschafft! Das Abzeichen liegt unter „Ich“." : note) + "</small></div>" +
+    '<span class="bBar" role="img" aria-label="' + cur + " von " + goal + '"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></span><span class="chNum">' + cur + " / " + goal + "</span></div>";
+  box.innerHTML = '<div class="label">Diese Woche</div>' +
+    row("Challenge: " + c.name, p.week.cur, p.week.goal, wdone, c.desc + (p.week.left ? " · noch " + p.week.left + (p.week.left === 1 ? " Tag" : " Tage") : " · heute ist der letzte Tag")) +
+    row("Monatsziel " + p.month.label, p.month.cur, p.month.goal, mdone, "Übe im Monat an " + p.month.goal + " Tagen");
+  box.hidden = false;
+}
 function renderBadges(){
   const box = $("badgeList"); box.innerHTML = "";
-  const tile = (key, def, deckName) => {
-    const b = badges[key];
-    return '<div class="badge' + (b ? "" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
-      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small></span></div>";
+  const ctx = badgeCtx();   // F118: Fortschrittsbalken bei Abzeichen, die noch fehlen
+  const tile = (key, def, deckName, x) => {
+    const b = badges[key], pr = b ? null : badgeProgress(def, x || ctx);
+    const bar = pr ? '<span class="bBar" role="img" aria-label="' + pr.cur + " von " + pr.goal + '"><i style="width:' + pr.pct + '%"></i></span><small>' + pr.cur.toLocaleString("de-DE") + " von " + pr.goal.toLocaleString("de-DE") + "</small>" : "";
+    return '<div class="badge' + (b ? "" : pr && pr.cur > 0 ? " part" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[def.icon] + "</span><span><b>" + esc(def.name) + "</b><small>" +
+      (b ? "seit " + new Date(b.earned_at).toLocaleDateString("de-DE") : esc(def.desc)) + "</small>" + bar + "</span></div>";
   };
   const group = (title, html) => '<div class="badgeGroup"><div class="label">' + esc(title) + '</div><div class="badges">' + html + "</div></div>";
-  let html = group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
-  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name)).join(""));
+  // F68: Monats- und Wochen-Abzeichen: die verdienten (neueste zuerst) und die laufenden mit Balken
+  const pp = periodProgress(days, isoDay());
+  const earnedP = Object.keys(badges).filter(k => periodBadgeInfo(k)).sort().reverse();
+  const openP = [{ key: pp.month.key, ...periodBadgeInfo(pp.month.key), cur: pp.month.cur, goal: pp.month.goal }, { key: pp.week.key, ...periodBadgeInfo(pp.week.key), cur: pp.week.cur, goal: pp.week.goal }].filter(x => !badges[x.key]);
+  const ptile = (x, on) => '<div class="badge' + (on ? "" : x.cur ? " part" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[x.icon] + "</span><span><b>" + esc(x.name) + "</b><small>" +
+    (on ? "seit " + new Date(badges[x.key].earned_at).toLocaleDateString("de-DE") : esc(x.desc)) + "</small>" +
+    (on ? "" : '<span class="bBar"><i style="width:' + Math.round(x.cur / x.goal * 100) + '%"></i></span><small>' + x.cur + " von " + x.goal + "</small>") + "</span></div>";
+  let html = group("Monate und Wochen", openP.map(x => ptile(x, false)).join("") + earnedP.map(k => ptile({ key: k, ...periodBadgeInfo(k) }, true)).join(""));
+  html += group("Für alles zusammen", BADGES.map(def => tile(def.key, def)).join(""));
+  for (const d of decks) html += group(d.name, SET_BADGES.map(def => tile(def.key + ":" + d.id, def, d.name, ctx.per.find(x => x.d.id === d.id))).join(""));
   box.innerHTML = html;
 }
 // F30: Die Rangliste gibt es nur in Gruppen. Die Person kann in mehreren sein; bei mehr als einer wählt sie oben per Reiter
@@ -187,6 +226,15 @@ function helpHtml(inOverlay){
     sec("ahead", "⏩", "Wörter vorziehen",
       "<p>Ist heute nichts fällig und kannst du weder schwierige Wörter noch Hör-Diktat oder Satz-Puzzle üben, erscheint „Wörter vorziehen“. Du übst Wörter, die bald wieder dran wären.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen und Termine ändern sich nicht und es gibt keine Punkte. Hast du " + FREE_MIN_WORDS + " Wörter geübt, ist die Tagesaufgabe geschafft. Mehr als ein Mal am Tag bringt das nichts extra.</p>"),
+    sec("tempo", "⏱️", "Tempo-Runde",
+      "<p>Du hast " + TEMPO_SECONDS + " Sekunden Zeit und erkennst so viele Wörter wie möglich. Es kommen nur Wörter dran, die du schon sicher kannst: Ziel ist, sie schneller und ohne Nachdenken zu wissen.</p>" +
+      "<p>Nach deiner Antwort geht es sofort weiter, eine falsche Antwort zeigt kurz die richtige. Dein Rekord pro Set wird auf diesem Gerät gemerkt.</p>" +
+      "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
+    sec("match", "🔗", "Paare finden",
+      "<p>Links stehen Wörter auf " + (typeof curDeck === "function" && curDeck() ? curDeck().lang_name : "der Fremdsprache") + ", rechts die deutschen Bedeutungen. Tippe erst ein Wort und dann die Bedeutung dazu. Mit den Tasten 1 bis " + MATCH_PAIRS + " (links) und " + (MATCH_PAIRS + 1) + " bis " + (MATCH_PAIRS * 2) + " (rechts) geht es auch.</p>" +
+      "<p>Eine Runde hat " + MATCH_BOARDS + " Bretter mit je " + MATCH_PAIRS + " Paaren, mit Wörtern, die du schon kennst. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
+    sec("story", "📖", "Geschichte lesen",
+      "<p>Wenn deine Eltern eine Geschichte freigegeben haben, erscheint „Geschichte lesen“. Tippe auf ein Wort, dann hörst du es, oder lass dir alles vorlesen. Wenn du fertig gelesen hast, zeigt dir die App die deutsche Übersetzung. Das ist nur zum Üben: keine Stufen und keine Punkte, es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("dict", "🔊", "Hör-Diktat",
       "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
       "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
@@ -197,7 +245,10 @@ function helpHtml(inOverlay){
       "<p>Deine Stufen ändern sich nicht. Für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag gibt es Punkte: " + POINTS.puzzle.ok + " für richtig, " + POINTS.puzzle.near + " für fast richtig.</p>"),
     sec("path", "🧭", "Dein Lernpfad",
       "<p>Ein Lernpfad führt dich Unit für Unit durch ein Thema. Du musst nichts auswählen: Tippe auf „Heute lernen“.</p>" +
-      "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Kennst du etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit sicher, folgen noch zwei Übungen zu dieser Unit: ein <b>Hör-Diktat</b> und ein <b>Satz-Puzzle</b>. Danach geht die nächste Unit auf.</p>" +
+      "<p>Erst wiederholst du, was fällig ist, dann kommen die neuen Wörter für heute. Ein Wort <b>sitzt</b>, wenn du es wiedererkennst und einmal richtig geschrieben hast. Sitzen etwa " + Math.round(PATH_UNLOCK * 100) + " von 100 Wörtern der aktuellen Unit, folgen noch zwei Übungen zu dieser Unit: ein <b>Hör-Diktat</b> und ein <b>Satz-Puzzle</b>. Danach geht die nächste Unit auf. Ist Schreiben im Pfad ausgeschaltet, reicht das Wiedererkennen.</p>" +
+      "<p>Die übrigen Wörter sichern die Wiederholungen, während du schon in der nächsten Unit bist.</p>" +
+      "<p>Nach dem Satz-Puzzle kommt ein kurzer <b>Unit-Check</b> mit Wörtern dieser und älterer Units, am Ende des Pfads ein <b>Etappen-Check</b>. Du musst sie zu Ende spielen, das Ergebnis sperrt nichts. Was du im Check nicht weißt, kommt morgen wieder dran.</p>" +
+      "<p>Hör-Diktat und Satz-Puzzle brauchen mindestens 60 von 100 richtig. Sonst kommt die Runde einmal wieder, danach geht es trotzdem weiter.</p>" +
       "<p>Die Übungen sind zu Ende, wenn du die Runde gespielt hast, auch wenn du dich vertan hast. Geht ein Teil auf deinem Gerät nicht (zum Beispiel ohne Sprachausgabe), überspringt ihn der Pfad.</p>" +
       "<p>Manche Pfade setzen Schwerpunkte. Steht auf der Pfad-Karte zum Beispiel „Hören viel“, gibt es das Hör-Diktat zweimal je Unit, bei „aus“ entfällt es. Das Gleiche gilt für das Satz-Puzzle („Lesen“). „Schreiben“ bestimmt, ob beim Wiederholen mehr getippt oder nur ausgewählt wird.</p>" +
       "<p>Die neuen Wörter pro Tag sind eine Empfehlung. Hast du sie geschafft und magst weiterlernen, tippe auf „Noch mehr lernen“. Das, was du mehr lernst, musst du an den nächsten Tagen nicht mehr lernen.</p>" +
@@ -212,7 +263,7 @@ function helpHtml(inOverlay){
       "<p>Du schaffst sie auf einem von drei Wegen:</p><ul>" +
       "<li>Beantworte " + DAY_MIN_WORDS + " Wörter bei „Heute fällig“ oder „Neue Wörter“. Ist Schreiben fällig, schreibst du " + DAY_MIN_RECALL + " davon.</li>" +
       "<li>Oder erledige alles, was heute fällig ist, und lerne die neuen Wörter für heute.</li>" +
-      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“, im „Satz-Puzzle“ oder bei „Wörter vorziehen“.</li></ul>" +
+      "<li>Ist gar nichts zu tun: Übe " + FREE_MIN_WORDS + " Wörter bei „Meine schwierigen Wörter“, im „Hör-Diktat“, im „Satz-Puzzle“, bei „Paare finden“, in der „Tempo-Runde“ oder bei „Wörter vorziehen“.</li></ul>" +
       "<p>Dafür gibt es <b>+" + DAY_BONUS + " Bonus</b>. Oben auf der Startseite steht immer, was dir noch fehlt.</p>"),
     sec("joker", JOKER_ICON, "Schilde (Joker)",
       "<p>Ein Schild rettet deine Serie, wenn du mal einen Tag nicht übst. Er wird automatisch eingesetzt.</p>" +
@@ -237,8 +288,8 @@ function helpHtml(inOverlay){
       "<li>" + starsHtml(3) + " Du schreibst alle Wörter sicher: gelernt!</li></ul>" +
       "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
     sec("badges", "🏅", "Abzeichen",
-      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen.</p>" +
-      "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst.</p>" +
+      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen. Dazu kommen jede Woche eine neue Challenge und ein Monatsziel (an 20 Tagen im Monat üben).</p>" +
+      "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst, und ein Balken zeigt, wie weit du schon bist.</p>" +
       (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
   ].join("");
 }
@@ -332,7 +383,9 @@ function renderHome(){
     : !anyN ? (other ? "In den gewählten Units ist alles wiederholt." : "Super, alles wiederholt!")
     : "Höchstens " + DUE_ROUND + " Wörter pro Runde. Wer ein Wort richtig schreibt, hat es auch beim Erkennen geschafft.";
   renderRewards();
-  const free = freePool().length;
+  renderWeek();
+  renderChallenge();
+  const free = wordPool().length;
   // Hör-Diktat (F51): braucht Sprachausgabe und ein paar eingeführte Wörter
   const listenOff = listenPausedNow();
   const dictOk = canSpeak && free >= DICT_MIN_WORDS && !listenOff;
@@ -346,6 +399,19 @@ function renderHome(){
   $("puzzleFree").hidden = none || puzzleN < PUZZLE_MIN_SENTENCES;
   $("startPuzzle").disabled = puzzleN < PUZZLE_MIN_SENTENCES;
   $("puzzleNote").textContent = "Sätze auf " + curDeck().lang_name + " zusammensetzen · Punkte für die ersten " + PUZZLE_POINTS_DAY + " am Tag";
+  // Paare finden (F52): braucht ein paar eingeführte Wörter, geht auch ohne Sprachausgabe
+  const matchOk = !none && matchBoardsOf(wordPool(), v => boxOf(v, "recall"), () => .5, w => senses(w.de)).length > 0 && free >= MATCH_MIN_WORDS;
+  $("matchFree").hidden = !matchOk;
+  const nextStory = pickStory(stories, deckId, LS.get("u." + user.id + ".storyseen", {}));   // F97
+  $("duelFree").hidden = !(user && user.role === "kid");   // F64: nur Kinder
+  $("storyFree").hidden = none || !nextStory;
+  $("storyNote").textContent = nextStory ? "Eine kurze Geschichte aus „" + nextStory.title + "“ · ändert deine Stufen nicht" : "";
+  $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";
+  // Tempo-Runde (F96): nur mit Wörtern, die schon sicher sitzen
+  const tempoOk = !none && tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), () => .5).length > 0;
+  $("tempoFree").hidden = !tempoOk;
+  const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
+  $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
@@ -356,7 +422,7 @@ function renderHome(){
   const left = newLeft(), fresh = newPool().length;
   // Ersatzrunde für die Flamme: nur, wenn sonst nichts fällig, nichts Neues da und weder Schwierige Wörter noch Diktat noch Puzzle gehen
   const ahead = aheadCards().length;
-  const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, pool: ahead });
+  const offer = aheadOffered({ noUnits: none, dueAny: anyN > 0 || (other || 0) > 0, fresh: left > 0 && fresh > 0, hard, dictOk, puzzleOk: puzzleN >= PUZZLE_MIN_SENTENCES, matchOk, tempoOk, pool: ahead });
   $("aheadFree").hidden = !offer;
   $("aheadNote").textContent = "Heute ist nichts fällig. Übe Wörter, die bald dran wären (" + Math.min(ahead, AHEAD_ROUND) + " pro Runde): keine Punkte, aber die Flamme bleibt.";
   $("newSub").textContent = none ? "Wähle mindestens eine Unit" : !fresh ? (all.some(w => boxOf(w, "recognize") === 0) ? "Keine neuen Wörter in den gewählten Units" : "Du kennst schon alle Wörter")
@@ -439,6 +505,8 @@ function renderList(){
     for (const w of unitWords){
       const li = document.createElement("li");
       li.innerHTML = '<span class="en">' + esc(w.en) + "</span><span>" + esc(w.de) +
+        (isVerb(w) ? ' <span class="note">· ' + esc(verbPair(w)) + "</span>" : "") +
+        (isCloze(w) ? '<div class="note">' + esc(w.cloze) + "</div>" : "") +   // F18: der Satz mit Lücke (die Lösung steht vorn)   // F06: Formen unregelmäßiger Verben
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";

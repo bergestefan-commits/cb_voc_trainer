@@ -103,7 +103,7 @@ const secureCount = list => list.filter(w => boxOf(w, "recall") >= LEARNED).leng
 function badgeCtx(){
   const per = decks.map(d => { const list = wordsOf(d.id); return { d, stars: Object.values(unitStars(list)), secure: secureCount(list) }; });
   const langs = new Set(per.filter(x => x.stars.some(n => n === 3)).map(x => String(x.d.lang || "").slice(0, 2).toLowerCase()));
-  return { per, best: bestStreak(), level: levelOf(totalPoints()), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
+  return { per, best: bestStreak(), points: totalPoints(), level: levelOf(totalPoints()), secure: per.reduce((a, x) => a + x.secure, 0), langs3: langs.size };
 }
 // Prüft alle Abzeichen und vergibt neue. Gibt die neuen zurück (für Anzeige und Animation).
 function checkBadges(){
@@ -116,6 +116,7 @@ function checkBadges(){
   };
   for (const def of BADGES) if (def.test(c)) earn(def.key, null, def);
   for (const x of c.per) for (const def of SET_BADGES) if (def.test(x)) earn(def.key + ":" + x.d.id, x.d.id, def, x.d.name);
+  for (const b of periodBadgesEarned(days, isoDay())) earn(b.key, null, { key: b.key, icon: b.icon, name: b.name, desc: b.desc });   // F68: Monat und Wochen-Challenge
   if (got.length) { saveLocal(); scheduleFlush(); }
   return got;
 }

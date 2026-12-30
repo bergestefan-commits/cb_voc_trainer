@@ -13,7 +13,7 @@ import { reserveFeature } from "../_shared/tarif.ts";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-const MAX_WORDS = 40;
+const MAX_WORDS = 40;   // bei Geschichten ebenfalls höchstens so viele Wörter
 
 const SCHEMA = {
   type: "object",
@@ -55,6 +55,55 @@ const SCHEMA_DE = {
   required: ["words"],
   additionalProperties: false,
 };
+
+// F139: Satz-Vorrat, mehrere Sätze je Wort; ein Satz darf mehrere Wörter der Eingabe enthalten
+const SCHEMA_MORE = {
+  type: "object",
+  properties: {
+    sentences: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          text: { type: "string", description: "Satz in der Fremdsprache" },
+          text_de: { type: "string", description: "Der Satz auf Deutsch" },
+          word_ids: { type: "array", items: { type: "string" }, description: "ids der Eingabe-Wörter, die im Satz vorkommen" },
+        },
+        required: ["text", "text_de", "word_ids"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["sentences"],
+  additionalProperties: false,
+};
+const systemMore = (lang: string) => `Du schreibst Beispielsätze für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch, meist Kinder). Die Sätze bilden einen Vorrat, aus dem die App abwechselnd zeigt.
+
+Regeln:
+- Pro Wort drei verschiedene kurze, einfache Sätze auf ${lang}: höchstens 12 Wörter, Wortschatz der Klassenstufe, kindgerecht, ohne echte Personen. Die Sätze eines Worts unterscheiden sich deutlich (andere Situation, anderer Satzbau).
+- Das Wort kommt genau so im Satz vor, wie es in "en" steht (bei Alternativen mit " / " das erste). "de" und "hint" legen die Bedeutung fest.
+- Ein Satz darf mehrere Wörter der Eingabe enthalten; trag dann alle ihre ids in "word_ids" ein. Jedes Wort braucht am Ende mindestens drei Sätze.
+- Ist "en" selbst schon ein Satz, schreib dafür keinen Satz.
+- "text_de": die natürliche deutsche Übersetzung (kein Wort-für-Wort), höchstens 200 Zeichen. "text" höchstens 200 Zeichen.
+- Verwende nur ids aus der Eingabe, unverändert.`;
+
+// F97: kurze Geschichte zu einer Unit (Entwurf, wird erst nach Prüfung für Kinder sichtbar)
+const SCHEMA_STORY = {
+  type: "object",
+  properties: {
+    title: { type: "string", description: "Kurzer Titel in der Fremdsprache" },
+    text: { type: "string", description: "Die Geschichte in der Fremdsprache" },
+    text_de: { type: "string", description: "Die Geschichte auf Deutsch" },
+  },
+  required: ["title", "text", "text_de"],
+  additionalProperties: false,
+};
+const systemStory = (lang: string) => `Du schreibst eine kurze Lerngeschichte für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch, meist Kinder).
+
+Regeln:
+- 5 bis 8 kurze, einfache Sätze auf ${lang}, zusammen höchstens 900 Zeichen, kindgerecht, ohne echte Personen, freundlich, ohne Gewalt.
+- Benutze möglichst viele der Wörter aus der Eingabe, genau in der Form wie in "en" (bei Alternativen mit " / " die erste). "de" und "hint" legen die Bedeutung fest. Andere Wörter nur sehr einfache.
+- "title": höchstens 5 Wörter. "text_de": natürliche deutsche Übersetzung der ganzen Geschichte (kein Wort-für-Wort).`;
 
 const system = (lang: string) => `Du schreibst Beispielsätze für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch, meist Kinder).
 
@@ -101,6 +150,8 @@ Deno.serve(withCors(async (req) => {
 
   let body: { lang_name?: unknown; words?: unknown; mode?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
+  const story = body.mode === "geschichte";   // F97
+  const more = body.mode === "mehr";   // F139
   const translate = body.mode === "uebersetzen";   // F91a
   const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
   const input = (Array.isArray(body.words) ? body.words : [])
@@ -112,6 +163,10 @@ Deno.serve(withCors(async (req) => {
   if (!input.length) return json({ error: "Keine Wörter erhalten." }, 400);
   if (input.length > MAX_WORDS) return json({ error: "Höchstens " + MAX_WORDS + " Wörter pro Aufruf." }, 413);
 
+  if (more || story) {   // F139/F97: nur der Betreiber löst den Vorrat aus (Stefans Entscheidung); der Rest prüft use_feature
+    const { data: isOp } = await sb.rpc("is_operator");
+    if (isOp !== true) return json({ error: story ? "Geschichten erzeugt nur der Betreiber." : "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
+  }
   const model = await modelFor(sb);
   // Erst jetzt zählen (Eingaben sind geprüft); ohne Erfolg gibt es den Versuch zurück.
   const use = await reserveFeature(sb, "example_sentences", model);
@@ -120,11 +175,11 @@ Deno.serve(withCors(async (req) => {
   try {
     const msg = await anthropic.beta.messages.create({
       model,
-      max_tokens: 8000,
+      max_tokens: more ? 16000 : 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: outputConfig(model, { type: "json_schema", schema: translate ? SCHEMA_DE : SCHEMA }),
-      system: translate ? systemDe(lang) : system(lang),
+      output_config: outputConfig(model, { type: "json_schema", schema: story ? SCHEMA_STORY : more ? SCHEMA_MORE : translate ? SCHEMA_DE : SCHEMA }),
+      system: story ? systemStory(lang) : more ? systemMore(lang) : translate ? systemDe(lang) : system(lang),
       messages: [{ role: "user", content: "Wörter (JSON):\n" + JSON.stringify(input) }],
     } as any);
     await use.record(msg);   // F49a: Kosten messen, auch wenn die Antwort unbrauchbar ist
@@ -135,6 +190,32 @@ Deno.serve(withCors(async (req) => {
     if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
     const out = JSON.parse(text.text);
     const ids = new Set(input.map((w: { id: string }) => w.id));
+    if (story) {
+      const t = {
+        title: String(out.title ?? "").trim().slice(0, 80),
+        text: String(out.text ?? "").trim().slice(0, 1200),
+        text_de: String(out.text_de ?? "").trim().slice(0, 1500),
+      };
+      if (!t.title || !t.text || !t.text_de) return json({ error: "Claude hat keine brauchbare Geschichte geliefert." }, 422);
+      done = true;
+      return json({ story: t });
+    }
+    if (more) {
+      const seen = new Set<string>();
+      const sentences = (Array.isArray(out.sentences) ? out.sentences : [])
+        .map((x: { text?: unknown; text_de?: unknown; word_ids?: unknown }) => ({
+          text: String(x.text ?? "").trim().slice(0, 200),
+          text_de: String(x.text_de ?? "").trim().slice(0, 200),
+          word_ids: (Array.isArray(x.word_ids) ? x.word_ids : []).map(String).filter((i: string) => ids.has(i)),
+        }))
+        .filter((x: { text: string; text_de: string; word_ids: string[] }) => {
+          const key = x.text.toLowerCase();
+          if (!x.text || !x.text_de || !x.word_ids.length || seen.has(key)) return false;
+          seen.add(key); return true;
+        });
+      done = true;
+      return json({ sentences });
+    }
     const words = (Array.isArray(out.words) ? out.words : [])
       .map((w: { id?: unknown; example?: unknown; example_de?: unknown }) => ({
         id: String(w.id ?? ""),

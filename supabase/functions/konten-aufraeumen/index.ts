@@ -75,6 +75,12 @@ Deno.serve(async (req) => {
   const jetzt = new Date();
   const out = { ok: true, dry_run: dry, gemahnt: 0, zurueckgesetzt: 0, geloescht: 0, unbestaetigt: 0, ohne_adresse: 0, fehler: 0 };
   const send = sender();
+  // F146a: Antwortverlauf nach 12 Monaten löschen (fehlt die Migration, ist das kein Fehler)
+  if (!dry) {
+    const v = await admin.rpc("purge_answer_log");
+    if (v.error) console.error("konten_aufraeumen: purge_answer_log", JSON.stringify({ message: v.error.message }));
+    else console.log("konten_aufraeumen: Antwortverlauf gelöscht", JSON.stringify({ zeilen: v.data }));
+  }
   for (const z of (zeilen ?? []) as { account_id: string; last_activity: string | null; notice_at: string | null }[]) {
     const aktion = entscheide(z, jetzt);
     if (aktion === "nichts" || aktion === "warten") continue;

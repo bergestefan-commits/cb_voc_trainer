@@ -45,3 +45,11 @@ migration-pfad-anpassung.sql
 migration-inhalte-schutz.sql
 migration-einstufung.sql
 migration-pfad-serien.sql
+migration-verben.sql
+migration-luecken.sql
+migration-pfad-grammatik.sql
+migration-satz-vorrat.sql
+migration-geschichten.sql
+migration-duelle.sql
+migration-pfad-checks.sql
+migration-antwortverlauf.sql

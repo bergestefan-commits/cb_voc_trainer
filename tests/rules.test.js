@@ -16,8 +16,8 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   dueCardsOf, dueElsewhere, noUnitSelected, situationOf, newLimitOf, newLeftOf, newRoundSize, NEW_ROUND,
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
-  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, BADGES, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
+  PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, pathSeriesNeeds, pathSeriesRemaining, pathSeriesReach, pathSeriesReachText, pathSeriesMap, pathPerDay, PATH_PER_DAY_MAX, PATH_WORDS_PER_UNIT, weekMondayOf, challengeOf, CHALLENGES, MONTH_BADGE_DAYS, periodBadgeInfo, periodBadgesEarned, periodProgress, weekReviewRange, weekReview, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -321,6 +321,11 @@ test("F31: ids sind eindeutig pro Art und passen zum Datenbank-Format", () => {
 test("F31: jedes Level von 2 bis 10 schaltet etwas frei", () => {
   for (let l = 2; l <= 10; l++) assert.ok(U.newUnlocks(l - 1, l).length > 0, "Level " + l);
 });
+test("F68: jedes Level bis 30 schaltet etwas frei, die Kurve selbst bleibt unverändert", () => {
+  for (let l = 2; l <= 30; l++) assert.ok(U.newUnlocks(l - 1, l).length > 0, "Level " + l);
+  assert.equal(R.levelOf(0), 1); assert.equal(R.levelOf(250), 2); assert.equal(R.levelOf(2500), 5);   // niemand verliert ein Level
+  assert.equal(R.levelStart(11), 13750);
+});
 test("F31: Standardfarbe gibt es ab Level 1, auf Level 1 gibt es Avatare", () => {
   assert.equal(U.unlockById("theme", U.LOOK_DEFAULT.theme).level, 1);
   assert.ok(U.unlockedFor(1, "avatar").length >= 2);
@@ -333,9 +338,10 @@ test("F31: newUnlocks zählt nur die neuen Level, auch bei Sprüngen", () => {
 });
 test("F31: nextUnlock nennt die nächste Stufe mit etwas Neuem", () => {
   const n = U.nextUnlock(10);
-  assert.equal(n.level, 12);
-  same(n.items.map(u => u.id), ["krone"]);
-  assert.equal(U.nextUnlock(20), null);
+  assert.equal(n.level, 11);
+  same(n.items.map(u => u.id), ["pinguin"]);
+  assert.equal(U.nextUnlock(11).level, 12); same(U.nextUnlock(11).items.map(u => u.id), ["krone"]);
+  assert.equal(U.nextUnlock(30), null);
 });
 test("F31: lookOf lässt nur Freigeschaltetes zu, sonst Standard", () => {
   same(U.lookOf({ avatar: "panda", theme: "ozean", title: "woerterfan" }, 3), { avatar: "panda", theme: "ozean", title: "woerterfan" });
@@ -595,6 +601,138 @@ test("F43: Zustand eines Einladungscodes", () => {
   assert.equal(R.inviteStatus(inv({ uses: 1 }), now), "aufgebraucht");
   assert.equal(R.inviteStatus(inv({ expires_at: "2026-12-19T09:00:00Z" }), now), "abgelaufen");
   assert.equal(R.inviteStatus(inv({ revoked: true, uses: 1 }), now), "widerrufen");
+});
+test("F81: Standardliste zeigt nur offene Codes", () => {
+  const now = new Date("2026-12-19T10:00:00Z");
+  const inv = (o = {}) => ({ uses: 0, max_uses: 1, revoked: false, expires_at: null, ...o });
+  assert.equal(R.inviteVisible(inv(), false, now), true);
+  assert.equal(R.inviteVisible(inv({ uses: 1 }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ revoked: true }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ expires_at: "2026-12-01T00:00:00Z" }), false, now), false);
+  assert.equal(R.inviteVisible(inv({ uses: 1 }), true, now), true);
+});
+
+test("F118: Abzeichen zeigen Fortschritt zum Ziel", () => {
+  const c = { best: 2, points: 4000, level: 7, secure: 120, langs3: 0 };
+  const d = k => R.BADGES.find(x => x.key === k);
+  same(R.badgeProgress(d("streak_3"), c), { cur: 2, goal: 3, pct: 67 });
+  same(R.badgeProgress(d("points_1000"), c), { cur: 1000, goal: 1000, pct: 100 });   // nie über dem Ziel
+  same(R.badgeProgress(d("level_10"), c), { cur: 7, goal: 10, pct: 70 });
+  const x = { stars: [3, 1, 0, 2], secure: 60 };
+  const sd = k => R.SET_BADGES.find(y => y.key === k);
+  same(R.badgeProgress(sd("set_all_units_1star"), x), { cur: 3, goal: 4, pct: 75 });
+  same(R.badgeProgress(sd("set_complete"), x), { cur: 1, goal: 4, pct: 25 });
+  assert.equal(R.badgeProgress(sd("set_first_unit_3stars"), x), null);   // ohne Balken
+  assert.equal(R.badgeProgress(sd("set_complete"), { stars: [], secure: 0 }), null);   // kein Ziel, kein Balken
+});
+test("F52: Paare finden bildet volle Bretter ohne doppelte Wörter oder Bedeutungen", () => {
+  const ws = Array.from({ length: 14 }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + (i % 12) }));   // w12 hat dieselbe Bedeutung wie w0, w13 wie w1
+  const boards = R.matchBoardsOf(ws, () => 3, () => .5, w => w.de);
+  assert.equal(boards.length, R.MATCH_BOARDS);
+  const seen = new Set();
+  for (const b of boards) {
+    assert.equal(b.dir, "match"); assert.equal(b.words.length, R.MATCH_PAIRS); assert.equal(b.w, b.words[0]);
+    assert.equal(new Set(b.words.map(w => w.de)).size, R.MATCH_PAIRS);   // nie zwei gleiche Bedeutungen in einem Brett
+    for (const w of b.words) { assert.ok(!seen.has(w.id)); seen.add(w.id); }
+  }
+});
+test("F52: zu wenige Wörter geben keine Runde, nur volle Bretter zählen", () => {
+  const mk = n => Array.from({ length: n }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + i }));
+  assert.equal(R.matchBoardsOf(mk(3), () => 1, () => .5).length, 0);
+  assert.equal(R.matchBoardsOf(mk(9), () => 1, () => .5).length, 2);   // 9 Wörter = 2 volle Bretter
+});
+test("F52: Ergebnis je Wort und Wirkung auf die Ersatzrunde", () => {
+  const ws = [{ id: "a" }, { id: "b" }];
+  same(R.matchResultOf(ws, new Set(["b"])).map(x => x.res), ["ok", "no"]);
+  assert.equal(R.isPractice("match"), true);
+  assert.equal(R.aheadOffered({ pool: 5, matchOk: true }), false);
+  assert.equal(R.aheadOffered({ pool: 5 }), true);
+});
+
+test("F96: Tempo-Runde nimmt nur sichere Wörter, ab genug Wörtern, nie dasselbe Wort direkt hintereinander", () => {
+  const ws = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, box: i < 10 ? 5 : 2 }));
+  const box = w => w.box;
+  assert.equal(R.tempoCardsOf(ws.slice(0, 9), box, Math.random).length, 0);   // nur 9 sichere Wörter
+  const cards = R.tempoCardsOf(ws, box, Math.random);
+  assert.equal(cards.length, R.TEMPO_CARDS);
+  assert.ok(cards.every(c => c.dir === "recognize" && c.rep === 0 && c.w.box >= R.TEMPO_FROM));
+  for (let i = 1; i < cards.length; i++) assert.notEqual(cards[i].w.id, cards[i - 1].w.id);
+  assert.equal(R.isPractice("tempo"), true);
+});
+test("F96: Rekord erst ab der zweiten Runde, erster Wert zählt nicht als Rekord", () => {
+  same(R.tempoBest(0, 12), { best: 12, record: false, first: true });
+  same(R.tempoBest(12, 15), { best: 15, record: true, first: false });
+  same(R.tempoBest(15, 9), { best: 15, record: false, first: false });
+  same(R.tempoBest(undefined, 0), { best: 0, record: false, first: false });
+});
+
+test("F119: Wochenrückblick nur sonntags (diese Woche) und montags (letzte Woche)", () => {
+  same(R.weekReviewRange("2026-12-27"), { start: "2026-12-21", end: "2026-12-27", kind: "now" });   // Sonntag
+  same(R.weekReviewRange("2026-12-28"), { start: "2026-12-21", end: "2026-12-27", kind: "last" });  // Montag
+  for (const d of ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]) assert.equal(R.weekReviewRange(d), null);
+  same(R.weekReviewRange("2027-01-03"), { start: "2026-12-28", end: "2027-01-03", kind: "now" });   // über den Jahreswechsel
+});
+test("F119: Wochenzahlen zählen nur die Tage der Woche", () => {
+  const range = { start: "2026-12-21", end: "2026-12-27" };
+  const days = { "2026-12-20": { words: 50 }, "2026-12-21": { words: 12, qualified: true }, "2026-12-23": { words: 4 }, "2026-12-27": { words: 0, qualified: true }, "2026-12-28": { words: 9 } };
+  const pts = { "2026-12-20": 99, "2026-12-21": 120, "2026-12-27": 50 };
+  const badges = { streak_3: { earned_at: "2026-12-23T10:00:00Z" }, level_5: { earned_at: "2026-12-10T10:00:00Z" } };
+  same(R.weekReview(range, days, pts, badges), { practiced: 3, done: 2, answers: 16, points: 170, newBadges: ["streak_3"] });
+  same(R.weekReview(range, {}, {}, {}), { practiced: 0, done: 0, answers: 0, points: 0, newBadges: [] });
+});
+
+test("F142: Zieldatum gilt für den ganzen Weg: Wörter der folgenden Etappen zählen geschätzt mit", () => {
+  const stage = (id, level, n, no) => ({ id, level, title: id, stage_no: no, steps: Array.from({ length: n }, (_, i) => ({ deck: "d", unit: id + i })) });
+  const stages = [stage("a1", "A1", 3, 1), stage("a2", "A2", 4, 2), stage("b1", "B1", 5, 3)];
+  const m = R.pathSeriesMap(stages, "a1", [], 1, false);
+  const needs = R.pathSeriesNeeds(m, 20, 10);
+  same(needs, [{ label: "A1", words: 20, est: false, units: 2 }, { label: "A2", words: 40, est: true, units: 4 }, { label: "B1", words: 50, est: true, units: 5 }]);
+  assert.equal(R.pathSeriesRemaining(needs), 110);
+  assert.equal(R.pathSeriesNeeds(m, 0, 0)[1].words, 4 * R.PATH_WORDS_PER_UNIT);   // ohne Mittelwert: Annahme
+  same(R.pathSeriesNeeds(null, 5, 10), []);
+  // übersprungene und geschaffte Etappen zählen nicht
+  const m2 = R.pathSeriesMap(stages, "a2", ["a1"], 0, false);
+  same(R.pathSeriesNeeds(m2, 8, 10).map(x => x.label), ["A2", "B1"]);
+  // mit Zieldatum steigt die Tagesportion gegenüber „nur die laufende Etappe“
+  const own = R.pathPerDay({ remaining: 20, daysLeft: 20, tempo: "normal" }), whole = R.pathPerDay({ remaining: 110, daysLeft: 20, tempo: "normal" });
+  assert.ok(whole > own); assert.equal(whole, 6);
+});
+test("F142: Reicht die Zeit? Ehrlicher Hinweis, wie weit es bis zum Datum reicht", () => {
+  const needs = [{ label: "A1", words: 100 }, { label: "A2", words: 100 }, { label: "B1", words: 100 }];
+  const r = R.pathSeriesReach(needs, 14);   // 14 Tage × 15 = 210 Wörter
+  same(r, { all: false, done: 2, of: 3, label: "A2" });
+  assert.match(R.pathSeriesReachText(r, 14), /bis A2 \(2 von 3 Etappen\)/);
+  assert.match(R.pathSeriesReachText(R.pathSeriesReach(needs, 2), 2), /nicht einmal die laufende Etappe/);
+  assert.equal(R.pathSeriesReachText(R.pathSeriesReach(needs, 30), 30), "");   // 450 ≥ 300
+  assert.equal(R.pathSeriesReachText(R.pathSeriesReach(needs, null), null), "");   // ohne Datum keine Warnung
+});
+
+test("F68: Montag der Woche und reihum wechselnde Challenge", () => {
+  assert.equal(R.weekMondayOf("2026-12-27"), "2026-12-21");   // Sonntag
+  assert.equal(R.weekMondayOf("2026-12-21"), "2026-12-21");   // Montag
+  assert.equal(R.weekMondayOf("2027-01-01"), "2026-12-28");   // über den Jahreswechsel
+  const ids = [0, 1, 2, 3].map(i => R.challengeOf(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11"][i]).id);
+  assert.equal(new Set(ids.slice(0, 3)).size, 3); assert.equal(ids[3], ids[0]);   // drei verschiedene, dann wieder von vorn
+});
+test("F68: Monatsabzeichen ab 20 Tagen, nur laufender und letzter Monat", () => {
+  const mk = (ym, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [ym + "-" + String(i + 1).padStart(2, "0"), { words: 3 }]));
+  const keys = d => R.periodBadgesEarned(d, "2026-12-29").filter(b => b.key.startsWith("month_")).map(b => b.key);
+  same(keys(mk("2026-12", 19)), []);
+  same(keys(mk("2026-12", 20)), ["month_2026-12"]);
+  same(keys({ ...mk("2026-11", 22), ...mk("2026-10", 25) }), ["month_2026-11"]);   // Oktober ist zu alt
+  assert.equal(R.periodBadgeInfo("month_2026-12").name, "Monatsprofi Dezember 2026");
+  assert.equal(R.periodBadgeInfo("streak_7"), null);
+});
+test("F68: Wochen-Challenge: Ziel erreicht = Abzeichen, Stand für die Anzeige", () => {
+  const mon = "2026-12-28", days = {};   // jede Challenge ist damit erreicht: 7 Tage, 210 Antworten, 70 beim Schreiben
+  ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"].forEach(d => { days[d] = { words: 30, recall_words: 10 }; });
+  const got = R.periodBadgesEarned(days, "2027-01-03").filter(b => b.key.startsWith("challenge_")).map(b => b.key);
+  assert.ok(got.includes("challenge_" + mon));
+  same(R.periodBadgesEarned({ "2026-12-28": { words: 1 } }, "2027-01-03").filter(b => b.key.startsWith("challenge_")), []);   // zu wenig
+  const p = R.periodProgress({ "2026-12-28": { words: 5, recall_words: 2 } }, "2026-12-30");
+  assert.equal(p.week.key, "challenge_2026-12-28"); assert.equal(p.week.left, 4);   // Mittwoch: noch Do–So
+  assert.ok(p.week.cur <= p.week.goal); assert.equal(p.month.goal, R.MONTH_BADGE_DAYS);
+  assert.equal(R.periodProgress({}, "2027-01-03").week.left, 0);   // Sonntag
 });
 
 /* ---------- Ranglisten-Gruppen (F30) ---------- */

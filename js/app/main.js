@@ -58,8 +58,8 @@ $("logoutGo").onclick = async () => {
   closeLogout();
   try { await sb.auth.signOut({ scope: "local" }); } catch(e) {}
   LS.purgeUsers(null);   // F24: nichts von den Kindern bleibt auf dem Gerät (Queues, Cache, Einstellungen)
-  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; unitMeta = []; dueDir = "mixed"; access = {};
-  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; pathData = null; pathQueue = {}; rewardsFresh = false;
+  user = null; vocab = []; decks = []; deckId = null; progress = {}; queue = {}; unitsOff = new Set(); unitsFor = null; unitMeta = []; sentenceBank = {}; stories = []; dueDir = "mixed"; access = {};
+  days = {}; dayQueue = {}; deckDays = {}; deckDayQueue = {}; badges = {}; badgeQueue = {}; pathData = null; pathQueue = {}; answerLog = []; logOn = false; rewardsFresh = false;
   look = { ...LOOK_DEFAULT }; lookDirty = false; applyLook();
   $("hello").textContent = "Vokabelheft"; $("subline").textContent = "Vokabeln üben, Wort für Wort"; $("sync").hidden = true;
   show("login");
@@ -81,11 +81,12 @@ async function startFor(uid){
   progress = LS.get(k + "progress", {});
   queue = LS.get(k + "queue", {});
   if (upgradeMap(progress) | upgradeMap(queue)) { LS.set(k + "progress", progress); LS.set(k + "queue", queue); }
-  access = LS.get(k + "access", {}); unitMeta = LS.get(k + "unitmeta", []); pathData = LS.get(k + "path", null); pathQueue = LS.get(k + "pathq", {});
+  access = LS.get(k + "access", {}); unitMeta = LS.get(k + "unitmeta", []); sentenceBank = LS.get(k + "sentences", {}); stories = LS.get(k + "stories", []); pathData = LS.get(k + "path", null); pathQueue = LS.get(k + "pathq", {});
   keepVisibleDecks();   // auch offline: gespeicherte Zuweisung gilt (ältere Caches enthielten bei Admins alle Sets)
   days = LS.get(k + "days", {}); dayQueue = LS.get(k + "dayqueue", {});
   deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});
   badges = LS.get(k + "badges", {}); badgeQueue = LS.get(k + "badgequeue", {});
+  answerLog = LS.get(k + "anslog", []); if (!Array.isArray(answerLog)) answerLog = []; logOn = LS.get(k + "logon", false) === true;   // F146a
   look = { ...LOOK_DEFAULT, ...(LS.get(k + "look", null) || {}) }; lookDirty = !!LS.get(k + "lookdirty", false);
   upgradeRewards(k);
   if (vocab.length) afterLoad();

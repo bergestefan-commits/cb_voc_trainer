@@ -1,0 +1,446 @@
+{
+ "_hinweis": "ENTWURF von Claude (F06), noch von Stefan gegenzulesen. Nicht aus einem Schulbuch abgeschrieben. Import: Verwaltung > Vokabeln > Import in ein eigenes Set (z. B. „Unregelmäßige Verben“). Unit-Namen: 1 = Alltag; 2 = Essen, Geld und Dinge; 3 = Schule und Sprache; 4 = Bewegung; 5 = Gefühle und Sinne; 6 = Weitere wichtige Verben.",
+ "words": [
+  {
+   "unit": "1",
+   "en": "be",
+   "de": "sein",
+   "past": "was / were",
+   "participle": "been"
+  },
+  {
+   "unit": "1",
+   "en": "have",
+   "de": "haben",
+   "past": "had",
+   "participle": "had"
+  },
+  {
+   "unit": "1",
+   "en": "do",
+   "de": "tun, machen",
+   "past": "did",
+   "participle": "done"
+  },
+  {
+   "unit": "1",
+   "en": "go",
+   "de": "gehen, fahren",
+   "past": "went",
+   "participle": "gone"
+  },
+  {
+   "unit": "1",
+   "en": "come",
+   "de": "kommen",
+   "past": "came",
+   "participle": "come"
+  },
+  {
+   "unit": "1",
+   "en": "get",
+   "de": "bekommen, werden",
+   "past": "got",
+   "participle": "got / gotten"
+  },
+  {
+   "unit": "1",
+   "en": "make",
+   "de": "machen, herstellen",
+   "past": "made",
+   "participle": "made"
+  },
+  {
+   "unit": "1",
+   "en": "take",
+   "de": "nehmen",
+   "past": "took",
+   "participle": "taken"
+  },
+  {
+   "unit": "1",
+   "en": "give",
+   "de": "geben",
+   "past": "gave",
+   "participle": "given"
+  },
+  {
+   "unit": "1",
+   "en": "see",
+   "de": "sehen",
+   "past": "saw",
+   "participle": "seen"
+  },
+  {
+   "unit": "2",
+   "en": "eat",
+   "de": "essen",
+   "past": "ate",
+   "participle": "eaten"
+  },
+  {
+   "unit": "2",
+   "en": "drink",
+   "de": "trinken",
+   "past": "drank",
+   "participle": "drunk"
+  },
+  {
+   "unit": "2",
+   "en": "buy",
+   "de": "kaufen",
+   "past": "bought",
+   "participle": "bought"
+  },
+  {
+   "unit": "2",
+   "en": "pay",
+   "de": "bezahlen",
+   "past": "paid",
+   "participle": "paid"
+  },
+  {
+   "unit": "2",
+   "en": "sell",
+   "de": "verkaufen",
+   "past": "sold",
+   "participle": "sold"
+  },
+  {
+   "unit": "2",
+   "en": "cut",
+   "de": "schneiden",
+   "past": "cut",
+   "participle": "cut"
+  },
+  {
+   "unit": "2",
+   "en": "bring",
+   "de": "bringen",
+   "past": "brought",
+   "participle": "brought"
+  },
+  {
+   "unit": "2",
+   "en": "spend",
+   "de": "ausgeben, verbringen",
+   "past": "spent",
+   "participle": "spent"
+  },
+  {
+   "unit": "2",
+   "en": "lose",
+   "de": "verlieren",
+   "past": "lost",
+   "participle": "lost"
+  },
+  {
+   "unit": "2",
+   "en": "find",
+   "de": "finden",
+   "past": "found",
+   "participle": "found"
+  },
+  {
+   "unit": "3",
+   "en": "know",
+   "de": "wissen, kennen",
+   "past": "knew",
+   "participle": "known"
+  },
+  {
+   "unit": "3",
+   "en": "learn",
+   "de": "lernen",
+   "past": "learnt / learned",
+   "participle": "learnt / learned"
+  },
+  {
+   "unit": "3",
+   "en": "teach",
+   "de": "unterrichten",
+   "past": "taught",
+   "participle": "taught"
+  },
+  {
+   "unit": "3",
+   "en": "think",
+   "de": "denken",
+   "past": "thought",
+   "participle": "thought"
+  },
+  {
+   "unit": "3",
+   "en": "read",
+   "de": "lesen",
+   "past": "read",
+   "participle": "read"
+  },
+  {
+   "unit": "3",
+   "en": "write",
+   "de": "schreiben",
+   "past": "wrote",
+   "participle": "written"
+  },
+  {
+   "unit": "3",
+   "en": "speak",
+   "de": "sprechen",
+   "past": "spoke",
+   "participle": "spoken"
+  },
+  {
+   "unit": "3",
+   "en": "say",
+   "de": "sagen",
+   "past": "said",
+   "participle": "said"
+  },
+  {
+   "unit": "3",
+   "en": "tell",
+   "de": "erzählen, sagen",
+   "past": "told",
+   "participle": "told"
+  },
+  {
+   "unit": "3",
+   "en": "understand",
+   "de": "verstehen",
+   "past": "understood",
+   "participle": "understood"
+  },
+  {
+   "unit": "4",
+   "en": "run",
+   "de": "rennen",
+   "past": "ran",
+   "participle": "run"
+  },
+  {
+   "unit": "4",
+   "en": "swim",
+   "de": "schwimmen",
+   "past": "swam",
+   "participle": "swum"
+  },
+  {
+   "unit": "4",
+   "en": "fly",
+   "de": "fliegen",
+   "past": "flew",
+   "participle": "flown"
+  },
+  {
+   "unit": "4",
+   "en": "drive",
+   "de": "fahren (Auto)",
+   "past": "drove",
+   "participle": "driven"
+  },
+  {
+   "unit": "4",
+   "en": "ride",
+   "de": "reiten, Rad fahren",
+   "past": "rode",
+   "participle": "ridden"
+  },
+  {
+   "unit": "4",
+   "en": "fall",
+   "de": "fallen",
+   "past": "fell",
+   "participle": "fallen"
+  },
+  {
+   "unit": "4",
+   "en": "sit",
+   "de": "sitzen",
+   "past": "sat",
+   "participle": "sat"
+  },
+  {
+   "unit": "4",
+   "en": "stand",
+   "de": "stehen",
+   "past": "stood",
+   "participle": "stood"
+  },
+  {
+   "unit": "4",
+   "en": "leave",
+   "de": "verlassen, abfahren",
+   "past": "left",
+   "participle": "left"
+  },
+  {
+   "unit": "5",
+   "en": "feel",
+   "de": "fühlen",
+   "past": "felt",
+   "participle": "felt"
+  },
+  {
+   "unit": "5",
+   "en": "hear",
+   "de": "hören",
+   "past": "heard",
+   "participle": "heard"
+  },
+  {
+   "unit": "5",
+   "en": "smell",
+   "de": "riechen",
+   "past": "smelt / smelled",
+   "participle": "smelt / smelled"
+  },
+  {
+   "unit": "5",
+   "en": "sing",
+   "de": "singen",
+   "past": "sang",
+   "participle": "sung"
+  },
+  {
+   "unit": "5",
+   "en": "sleep",
+   "de": "schlafen",
+   "past": "slept",
+   "participle": "slept"
+  },
+  {
+   "unit": "5",
+   "en": "dream",
+   "de": "träumen",
+   "past": "dreamt / dreamed",
+   "participle": "dreamt / dreamed"
+  },
+  {
+   "unit": "5",
+   "en": "wake",
+   "de": "aufwachen",
+   "past": "woke",
+   "participle": "woken"
+  },
+  {
+   "unit": "5",
+   "en": "forget",
+   "de": "vergessen",
+   "past": "forgot",
+   "participle": "forgotten"
+  },
+  {
+   "unit": "5",
+   "en": "hide",
+   "de": "verstecken",
+   "past": "hid",
+   "participle": "hidden"
+  },
+  {
+   "unit": "5",
+   "en": "hurt",
+   "de": "wehtun, verletzen",
+   "past": "hurt",
+   "participle": "hurt"
+  },
+  {
+   "unit": "6",
+   "en": "begin",
+   "de": "anfangen",
+   "past": "began",
+   "participle": "begun"
+  },
+  {
+   "unit": "6",
+   "en": "break",
+   "de": "kaputtmachen, brechen",
+   "past": "broke",
+   "participle": "broken"
+  },
+  {
+   "unit": "6",
+   "en": "build",
+   "de": "bauen",
+   "past": "built",
+   "participle": "built"
+  },
+  {
+   "unit": "6",
+   "en": "choose",
+   "de": "wählen",
+   "past": "chose",
+   "participle": "chosen"
+  },
+  {
+   "unit": "6",
+   "en": "draw",
+   "de": "zeichnen",
+   "past": "drew",
+   "participle": "drawn"
+  },
+  {
+   "unit": "6",
+   "en": "grow",
+   "de": "wachsen, anbauen",
+   "past": "grew",
+   "participle": "grown"
+  },
+  {
+   "unit": "6",
+   "en": "hold",
+   "de": "halten",
+   "past": "held",
+   "participle": "held"
+  },
+  {
+   "unit": "6",
+   "en": "keep",
+   "de": "behalten",
+   "past": "kept",
+   "participle": "kept"
+  },
+  {
+   "unit": "6",
+   "en": "let",
+   "de": "lassen, erlauben",
+   "past": "let",
+   "participle": "let"
+  },
+  {
+   "unit": "6",
+   "en": "meet",
+   "de": "treffen",
+   "past": "met",
+   "participle": "met"
+  },
+  {
+   "unit": "6",
+   "en": "put",
+   "de": "legen, stellen",
+   "past": "put",
+   "participle": "put"
+  },
+  {
+   "unit": "6",
+   "en": "send",
+   "de": "schicken",
+   "past": "sent",
+   "participle": "sent"
+  },
+  {
+   "unit": "6",
+   "en": "throw",
+   "de": "werfen",
+   "past": "threw",
+   "participle": "thrown"
+  },
+  {
+   "unit": "6",
+   "en": "wear",
+   "de": "tragen (Kleidung)",
+   "past": "wore",
+   "participle": "worn"
+  }
+ ]
+}

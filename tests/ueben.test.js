@@ -7,7 +7,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
+const R = vm.runInContext("({ duelWordsOf, duelResultText, DUEL_EMOJIS, DUEL_CARDS, pickStory, pickSentence, sentencesOfWord, PRAISE, praiseIndex, praiseText, comboLevel, comboLabel, comboNote, COMBO_SHOW, sentenceParts, LISTEN_PAUSE_MIN, listenPauseUntil, listenPaused, listenPauseClock, pathStage, puzzleOrder, puzzleDecoys, puzzleDecoyCount, puzzleJudge, puzzleTokens, PUZZLE_DECOY_MAX })", ctx);
 
 test("praiseIndex wiederholt nie direkt denselben Text", () => {
   for (const res of ["ok", "near", "no"]) for (let last = 0; last < R.PRAISE[res].length; last++)
@@ -88,4 +88,52 @@ test("F114: andere richtige Reihenfolgen bei gleichen Wörtern gelten weiter, Ab
   assert.equal(R.puzzleJudge(["the", "red", "red", "cat"], t).res, "ok");      // zwei gleiche Karten austauschbar
   assert.equal(R.puzzleJudge(["the", "red", "dog", "cat"], t).res, "near");    // Ablenker statt eines Worts: nie ok
   assert.equal(R.puzzleJudge(["dog", "red", "red", "cat"], t).res, "near");
+});
+
+test("F66: „Weiß ich nicht“ hat eigene Meldungen, getrennt von falsch, fast und richtig", () => {
+  assert.ok(R.PRAISE.skip.length >= 2);
+  for (const t of R.PRAISE.skip) assert.ok(!R.PRAISE.no.includes(t) && !R.PRAISE.near.includes(t) && !R.PRAISE.ok.includes(t));
+  assert.equal(R.praiseText("skip", 0), R.PRAISE.skip[0]);
+});
+
+test("F139: pickSentence wechselt der Reihe nach und beachtet needDe", () => {
+  const list = [{ text: "A", text_de: "a" }, { text: "B", text_de: "" }, { text: "C", text_de: "c" }];
+  assert.equal(R.pickSentence(list, 0).text, "A");
+  assert.equal(R.pickSentence(list, 1).text, "B");
+  assert.equal(R.pickSentence(list, 3).text, "A");
+  assert.equal(R.pickSentence(list, 1, true).text, "C");
+  assert.equal(R.pickSentence([], 5), null);
+  assert.equal(R.pickSentence(null, 5), null);
+});
+test("F139: sentencesOfWord stellt example vor den Vorrat, ohne Doppelte", () => {
+  const w = { id: "x", example: "Hi", example_de: "Hallo" };
+  assert.equal(R.sentencesOfWord(w, { x: [{ text: "Yo", text_de: "Jo" }] }).length, 2);
+  assert.equal(R.sentencesOfWord(w, { x: [{ text: "Hi", text_de: "Hallo" }] }).length, 1);
+  assert.equal(R.sentencesOfWord({ id: "y" }, {}).length, 0);
+});
+
+test("F97: pickStory nimmt nur freigegebene, erst ungelesene, dann die am längsten nicht gelesene", () => {
+  const l = [{ id: "a", deck_id: "d", status: "approved" }, { id: "b", deck_id: "d", status: "draft" }, { id: "c", deck_id: "d", status: "approved" }, { id: "x", deck_id: "e", status: "approved" }];
+  assert.equal(R.pickStory(l, "d", {}).id, "a");
+  assert.equal(R.pickStory(l, "d", { a: 5 }).id, "c");
+  assert.equal(R.pickStory(l, "d", { a: 9, c: 5 }).id, "c");
+  assert.equal(R.pickStory(l, "z", {}), null);
+  assert.equal(R.pickStory([{ id: "b", deck_id: "d", status: "draft" }], "d", {}), null);
+});
+
+test("F64: duelWordsOf nimmt 10 verschiedene Wörter, zu wenige geben null", () => {
+  const pool = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, en: "e" + i, de: "d" + i }));
+  const w = R.duelWordsOf(pool, () => 0.5);
+  assert.equal(w.length, 10);
+  assert.equal(new Set(w.map(x => x.id)).size, 10);
+  assert.equal(R.duelWordsOf(pool.slice(0, 9), Math.random), null);
+  assert.equal(R.duelWordsOf(pool.map(x => ({ ...x, de: "" })), Math.random), null);
+});
+test("F64: duelResultText und feste Emojis", () => {
+  assert.match(R.duelResultText({ status: "done", my_score: 7, other_score: 5 }), /Gewonnen \(7 zu 5\)/);
+  assert.match(R.duelResultText({ status: "done", my_score: 4, other_score: 5 }), /Verloren/);
+  assert.match(R.duelResultText({ status: "done", my_score: 5, other_score: 5 }), /Unentschieden/);
+  assert.match(R.duelResultText({ status: "open", i_challenged: false }), /wartet auf dich/);
+  assert.equal(R.DUEL_EMOJIS.length, 6);
+  assert.equal(R.DUEL_CARDS, 10);
 });

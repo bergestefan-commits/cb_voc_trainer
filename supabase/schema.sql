@@ -55,6 +55,18 @@ alter table public.vocab add constraint vocab_example_len check (example is null
 alter table public.vocab add column if not exists example_de text;
 alter table public.vocab drop constraint if exists vocab_example_de_len;
 alter table public.vocab add constraint vocab_example_de_len check (example_de is null or char_length(example_de) <= 200);
+-- F06: Unregelmäßige Verben (migration-verben.sql): Verb = Wort mit past und participle
+alter table public.vocab add column if not exists past text;
+alter table public.vocab add column if not exists participle text;
+alter table public.vocab drop constraint if exists vocab_forms_ok;
+alter table public.vocab add constraint vocab_forms_ok check (
+  (past is null) = (participle is null)
+  and (past is null or (char_length(btrim(past)) between 1 and 60 and char_length(btrim(participle)) between 1 and 60)));
+-- F18: Grammatik-Lückentexte (migration-luecken.sql): cloze = Satz mit Lücke "___", en = Lösung
+alter table public.vocab add column if not exists cloze text;
+alter table public.vocab drop constraint if exists vocab_cloze_ok;
+alter table public.vocab add constraint vocab_cloze_ok check (
+  cloze is null or (char_length(cloze) <= 200 and position('___' in cloze) > 0));
 
 -- Lernstand: eine Zeile pro Kind, Wort und Richtung.
 -- recognize = Erkennen (Fremdsprache → Deutsch), recall = Abrufen (Deutsch → Fremdsprache).
@@ -2633,7 +2645,8 @@ begin
   end if;
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
-       or coalesce(s->>'typ', 'vokabeln') <> 'vokabeln' then
+       or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');
@@ -2708,7 +2721,7 @@ alter table public.path_templates drop constraint if exists path_templates_focus
 alter table public.path_templates add constraint path_templates_focus_check check (public.path_focus_ok(focus));
 
 alter table public.path_done drop constraint if exists path_done_kind_check;
-alter table public.path_done add constraint path_done_kind_check check (kind in ('dictate','puzzle','dictate2','puzzle2'));
+alter table public.path_done add constraint path_done_kind_check check (kind in ('dictate','puzzle','dictate2','puzzle2','check','scheck'));   -- F145: Unit-Check, Etappen-Check
 
 -- ========== Themen und Niveau der Units (identisch mit migration-unit-themen.sql, F107) ==========
 create or replace function public.unit_topics_ok(t text[]) returns boolean
@@ -2774,7 +2787,8 @@ begin
   end if;
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
-       or coalesce(s->>'typ', 'vokabeln') <> 'vokabeln' then
+       or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');
@@ -3219,7 +3233,7 @@ begin
         if not found or to_jsonb(v) is distinct from e.new then raise exception '%', conflict using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);
         update public.vocab set deck = rv.deck, unit = rv.unit, en = rv.en, de = rv.de, hint = rv.hint, example = rv.example,
-          example_de = rv.example_de, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
+          example_de = rv.example_de, past = rv.past, participle = rv.participle, cloze = rv.cloze, sort = rv.sort, archived_at = rv.archived_at where id = e.row_key;
       else
         if found then raise exception 'Das Wort gibt es schon wieder.' using errcode = 'VH005'; end if;
         rv := jsonb_populate_record(null::public.vocab, e.old);
@@ -3661,6 +3675,326 @@ update public.path_templates t set series_id = 'it-reise', stage_no = v.no
   from (values ('it-a1-reise', 1), ('it-a2-reise', 2), ('it-b1-reise', 3), ('it-b2-reise', 4)) as v(id, no)
  where t.id = v.id and t.owner_account is null and t.series_id is null
    and exists (select 1 from public.path_series where id = 'it-reise');
+
+-- ========== Satz-Vorrat (wie migration-satz-vorrat.sql, F139; ohne die einmalige Übernahme der Beispielsätze) ==========
+create table if not exists public.vocab_sentences (
+  id         uuid primary key default gen_random_uuid(),
+  deck_id    text not null references public.decks(id) on delete cascade,
+  text       text not null check (char_length(btrim(text)) between 1 and 200),
+  text_de    text check (text_de is null or char_length(text_de) <= 200),
+  sort       int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists vocab_sentences_deck_idx on public.vocab_sentences (deck_id);
+
+create table if not exists public.sentence_words (
+  sentence_id uuid not null references public.vocab_sentences(id) on delete cascade,
+  word_id     text not null references public.vocab(id) on delete cascade,
+  primary key (sentence_id, word_id)
+);
+create index if not exists sentence_words_word_idx on public.sentence_words (word_id);
+
+alter table public.vocab_sentences enable row level security;
+alter table public.sentence_words enable row level security;
+drop policy if exists "vocab_sentences_read"  on public.vocab_sentences;
+drop policy if exists "vocab_sentences_write" on public.vocab_sentences;
+create policy "vocab_sentences_read" on public.vocab_sentences for select to authenticated
+  using (public.can_see_deck(deck_id) or public.can_review_deck(deck_id));
+create policy "vocab_sentences_write" on public.vocab_sentences for all to authenticated
+  using (public.can_edit_deck(deck_id)) with check (public.can_edit_deck(deck_id));
+drop policy if exists "sentence_words_read"  on public.sentence_words;
+drop policy if exists "sentence_words_write" on public.sentence_words;
+create policy "sentence_words_read" on public.sentence_words for select to authenticated
+  using (exists (select 1 from public.vocab_sentences s where s.id = sentence_id
+                 and (public.can_see_deck(s.deck_id) or public.can_review_deck(s.deck_id))));
+create policy "sentence_words_write" on public.sentence_words for all to authenticated
+  using (exists (select 1 from public.vocab_sentences s where s.id = sentence_id and public.can_edit_deck(s.deck_id)))
+  with check (exists (select 1 from public.vocab_sentences s, public.vocab v
+                      where s.id = sentence_id and v.id = word_id and v.deck = s.deck_id and public.can_edit_deck(s.deck_id)));
+
+-- ========== F97: Geschichten (identisch mit migration-geschichten.sql) ==========
+create table if not exists public.stories (
+  id         uuid primary key default gen_random_uuid(),
+  deck_id    text not null references public.decks(id) on delete cascade,
+  unit       text not null,
+  title      text not null check (char_length(btrim(title)) between 1 and 80),
+  text       text not null check (char_length(btrim(text)) between 1 and 1200),
+  text_de    text check (text_de is null or char_length(text_de) <= 1500),
+  status     text not null default 'draft' check (status in ('draft','approved')),
+  created_at timestamptz not null default now()
+);
+create index if not exists stories_deck_idx on public.stories (deck_id);
+
+alter table public.stories enable row level security;
+drop policy if exists "stories_read"  on public.stories;
+drop policy if exists "stories_write" on public.stories;
+create policy "stories_read" on public.stories for select to authenticated
+  using ((status = 'approved' and (public.can_see_deck(deck_id) or public.can_review_deck(deck_id))) or public.can_edit_deck(deck_id));
+create policy "stories_write" on public.stories for all to authenticated
+  using (public.can_edit_deck(deck_id)) with check (public.can_edit_deck(deck_id));
+
+
+-- ========== F64: Freunde-Duelle (identisch mit migration-duelle.sql) ==========
+create table if not exists public.duels (
+  id               uuid primary key default gen_random_uuid(),
+  group_id         uuid not null references public.rank_groups(id) on delete cascade,
+  deck_id          text not null references public.decks(id) on delete cascade,
+  challenger       uuid not null references public.profiles(id) on delete cascade,
+  opponent         uuid not null references public.profiles(id) on delete cascade,
+  word_ids         text[] not null check (cardinality(word_ids) = 10),
+  challenger_score smallint not null check (challenger_score between 0 and 10),
+  opponent_score   smallint check (opponent_score between 0 and 10),
+  status           text not null default 'open' check (status in ('open','done','declined')),
+  emoji_challenger text check (emoji_challenger in ('applaus','muskel','herz','lachen','daumen','stern')),
+  emoji_opponent   text check (emoji_opponent in ('applaus','muskel','herz','lachen','daumen','stern')),
+  created_at       timestamptz not null default now(),
+  done_at          timestamptz,
+  check (challenger <> opponent)
+);
+create index if not exists duels_challenger_idx on public.duels (challenger);
+create index if not exists duels_opponent_idx on public.duels (opponent);
+alter table public.duels enable row level security;
+revoke all on public.duels from anon, authenticated;
+
+-- Freunde, gegen die ich in dieser Gruppe spielen kann: andere Kinder der Gruppe, die das Set der Gruppe auch zugewiesen haben.
+create or replace function public.duel_friends(p_group uuid)
+returns table (profile_id uuid, display_name text, avatar text, title text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.display_name, p.avatar, p.title
+  from public.rank_groups g
+  join public.rank_group_members me on me.group_id = g.id and me.profile_id = auth.uid()
+  join public.rank_group_members o on o.group_id = g.id and o.profile_id <> auth.uid()
+  join public.profiles p on p.id = o.profile_id and p.role = 'kid'
+  where g.id = p_group and g.enabled and g.deck_id is not null
+    and exists (select 1 from public.profiles m where m.id = auth.uid() and m.role = 'kid')
+    and exists (select 1 from public.deck_access a where a.user_id = auth.uid() and a.deck_id = g.deck_id)
+    and exists (select 1 from public.deck_access a where a.user_id = p.id and a.deck_id = g.deck_id)
+  order by p.display_name;
+$$;
+
+create or replace function public.create_duel(p_group uuid, p_opponent uuid, p_words text[], p_score int)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare g public.rank_groups; new_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Nicht angemeldet.' using errcode = '28000'; end if;
+  select * into g from public.rank_groups where id = p_group and enabled and deck_id is not null;
+  if not found then raise exception 'Diese Gruppe hat kein Set.' using errcode = '22023'; end if;
+  if not exists (select 1 from public.duel_friends(p_group) f where f.profile_id = p_opponent) then
+    raise exception 'Diese Person kannst du nicht herausfordern.' using errcode = '42501';
+  end if;
+  if p_score is null or p_score < 0 or p_score > 10 or cardinality(p_words) <> 10
+     or (select count(distinct x) from unnest(p_words) x) <> 10
+     or (select count(*) from public.vocab v where v.id = any (p_words) and v.deck = g.deck_id) <> 10 then
+    raise exception 'Ungültige Wörter.' using errcode = '22023';
+  end if;
+  if (select count(*) from public.duels d where d.challenger = auth.uid() and d.opponent = p_opponent and d.status = 'open') >= 2
+     or (select count(*) from public.duels d where d.challenger = auth.uid() and d.status = 'open') >= 10 then
+    raise exception 'Es warten schon genug Duelle.' using errcode = 'P0001';
+  end if;
+  delete from public.duels where created_at < now() - interval '60 days';
+  insert into public.duels (group_id, deck_id, challenger, opponent, word_ids, challenger_score)
+  values (p_group, g.deck_id, auth.uid(), p_opponent, p_words, p_score) returning id into new_id;
+  return new_id;
+end $$;
+
+-- Meine Duelle der letzten 30 Tage. Solange das Duell offen ist, sieht die herausgeforderte Person den Wert der anderen Person nicht.
+create or replace function public.my_duels()
+returns table (id uuid, group_name text, deck_id text, other_name text, other_avatar text, i_challenged boolean,
+               word_ids text[], my_score smallint, other_score smallint, status text, emoji_mine text, emoji_other text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select d.id, g.name, d.deck_id, o.display_name, o.avatar, d.challenger = auth.uid(), d.word_ids,
+         case when d.challenger = auth.uid() then d.challenger_score else d.opponent_score end,
+         case when d.challenger = auth.uid() then d.opponent_score
+              when d.status = 'done' then d.challenger_score else null end,
+         d.status,
+         case when d.challenger = auth.uid() then d.emoji_challenger else d.emoji_opponent end,
+         case when d.challenger = auth.uid() then d.emoji_opponent else d.emoji_challenger end,
+         d.created_at
+  from public.duels d
+  join public.rank_groups g on g.id = d.group_id
+  join public.profiles o on o.id = case when d.challenger = auth.uid() then d.opponent else d.challenger end
+  where auth.uid() is not null and (d.challenger = auth.uid() or d.opponent = auth.uid())
+    and d.created_at > now() - interval '30 days'
+  order by d.created_at desc;
+$$;
+
+create or replace function public.report_duel(p_id uuid, p_score int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_score is null or p_score < 0 or p_score > 10 then raise exception 'Ungültiger Wert.' using errcode = '22023'; end if;
+  update public.duels set opponent_score = p_score, status = 'done', done_at = now()
+   where id = p_id and opponent = auth.uid() and status = 'open';
+  if not found then raise exception 'Dieses Duell gibt es nicht mehr.' using errcode = 'P0002'; end if;
+end $$;
+
+create or replace function public.decline_duel(p_id uuid)
+returns void language sql security definer set search_path = public as $$
+  update public.duels set status = 'declined', done_at = now() where id = p_id and opponent = auth.uid() and status = 'open';
+$$;
+
+-- Emoji nach dem Duell: nur die feste Liste, jede Person setzt ihr eigenes.
+create or replace function public.duel_emoji(p_id uuid, p_emoji text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_emoji not in ('applaus','muskel','herz','lachen','daumen','stern') then raise exception 'Unbekanntes Emoji.' using errcode = '22023'; end if;
+  update public.duels set emoji_challenger = case when challenger = auth.uid() then p_emoji else emoji_challenger end,
+                          emoji_opponent   = case when opponent   = auth.uid() then p_emoji else emoji_opponent end
+   where id = p_id and status = 'done' and (challenger = auth.uid() or opponent = auth.uid());
+end $$;
+
+-- Eltern sehen alle Duelle ihrer Kinder (30 Tage).
+create or replace function public.duels_of_account()
+returns table (id uuid, group_name text, kid_name text, other_name text, kid_challenged boolean, kid_score smallint, other_score smallint, status text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select d.id, g.name, k.display_name, o.display_name, d.challenger = k.id,
+         case when d.challenger = k.id then d.challenger_score else d.opponent_score end,
+         case when d.challenger = k.id then d.opponent_score else d.challenger_score end,
+         d.status, d.created_at
+  from public.duels d
+  join public.rank_groups g on g.id = d.group_id
+  join public.profiles k on k.id in (d.challenger, d.opponent) and public.can_manage(k.id)
+  join public.profiles o on o.id = case when d.challenger = k.id then d.opponent else d.challenger end
+  where d.created_at > now() - interval '30 days'
+  order by d.created_at desc;
+$$;
+
+revoke all on function public.duel_friends(uuid), public.create_duel(uuid, uuid, text[], int), public.my_duels(),
+  public.report_duel(uuid, int), public.decline_duel(uuid), public.duel_emoji(uuid, text), public.duels_of_account() from public, anon;
+grant execute on function public.duel_friends(uuid), public.create_duel(uuid, uuid, text[], int), public.my_duels(),
+  public.report_duel(uuid, int), public.decline_duel(uuid), public.duel_emoji(uuid, text), public.duels_of_account() to authenticated;
+
+-- ========== F146a: Antwortverlauf (identisch mit migration-antwortverlauf.sql) ==========
+-- F146a: Antwortverlauf (nach migration-konten.sql und migration-datenschutz.sql). Wiederholbar.
+-- Eine Zeile je gewerteter Antwort, damit sich später Muster je Person erkennen lassen (Abstände, Übungsarten, Tageszeit, Verwechslungen).
+-- Nicht gespeichert wird der getippte Text, nur die grobe Fehlerart (err) und, wenn die Eingabe genau ein anderes Wort der Sammlung war, dessen Id.
+-- Zweck, Dauer und Rechte siehe datenschutz.html. Aufbewahrung 12 Monate (purge_answer_log), mit dem Konto gelöscht (on delete cascade).
+-- Das Protokoll läuft nur, wenn (1) profiles.log_answers an ist und (2) ein Elternteil des Kontos die Datenschutz-Version ab 2026-12-29
+-- bestätigt hat (profiles.consent_version; neue Konten stimmen der aktuellen Version ohnehin zu). Sonst werden Zeilen still verworfen.
+-- Die App läuft auch ohne diese Migration (Fehler 42P01/42883/PGRST202: es wird nichts protokolliert).
+
+alter table public.profiles add column if not exists log_answers boolean not null default true;
+
+create table if not exists public.answer_log (
+  id          uuid primary key,                                         -- vom Gerät erzeugt: doppeltes Hochladen ist harmlos
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  word_id     text not null check (char_length(word_id) <= 120),        -- ohne Fremdschlüssel: Wort-Löschungen kosten nichts
+  dir         text not null check (dir in ('recognize','recall','dictate','puzzle')),
+  kind        text not null check (kind ~ '^[a-z]{2,12}$'),             -- Übungsart (due, new, free, hard, dictate, puzzle, check, ahead, ...)
+  res         text not null check (res in ('ok','near','no')),
+  err         smallint not null default 0 check (err between 0 and 4), -- 0 keine, 1 weiß nicht/leer, 2 Tippfehler, 3 falsch, 4 richtiges Wort, falsche Form
+  given_id    text check (given_id is null or char_length(given_id) <= 120),
+  box_before  smallint check (box_before between 0 and 6),
+  box_after   smallint check (box_after between 0 and 6),
+  gap_days    smallint check (gap_days is null or gap_days between 0 and 3700),
+  late_days   smallint check (late_days is null or late_days between -3700 and 3700),
+  rep         smallint not null default 0 check (rep between 0 and 2),
+  ms          smallint check (ms is null or ms between 0 and 600),      -- Zehntelsekunden, bei 60 s gekappt
+  sess        integer not null,
+  pos         smallint not null default 0 check (pos between 0 and 1000),
+  tz          smallint not null default 0 check (tz between -840 and 840),
+  answered_at timestamptz not null
+);
+create index if not exists answer_log_user_time_idx on public.answer_log (user_id, answered_at);
+create index if not exists answer_log_user_word_idx on public.answer_log (user_id, word_id, answered_at);
+alter table public.answer_log enable row level security;
+
+-- Wer darf für diese Person protokollieren? Schalter an und ein Elternteil des Kontos hat die neue Datenschutz-Version bestätigt.
+create or replace function public.answer_log_allowed(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select pr.log_answers from public.profiles pr where pr.id = p_user), false)
+     and exists (
+       select 1 from public.profiles me
+         join public.profiles par on par.account_id = me.account_id and par.role = 'parent'
+        where me.id = p_user and par.consent_version is not null and par.consent_version >= '2026-12-29');
+$$;
+
+-- Eigene Zeilen lesen die Person selbst und die Eltern des Kontos (für Export und spätere Elternansicht). Der Betreiber sieht nichts.
+-- Schreiben: nur die eigenen Zeilen, andere Wege gibt es nicht (kein Update, kein Löschen im Browser).
+drop policy if exists answer_log_read on public.answer_log;
+create policy answer_log_read on public.answer_log for select to authenticated
+  using (user_id = auth.uid() or public.can_manage(user_id));
+drop policy if exists answer_log_insert on public.answer_log;
+create policy answer_log_insert on public.answer_log for insert to authenticated
+  with check (user_id = auth.uid());
+revoke all on public.answer_log from anon;
+revoke update, delete, truncate on public.answer_log from authenticated;
+grant select, insert on public.answer_log to authenticated;
+
+-- Schutz wie bei F28: nie ein Fehler (sonst bliebe die Warteschlange im Gerät hängen), unpassende Zeilen werden still übersprungen.
+create or replace function public.answer_log_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare tag date; n int;
+begin
+  if auth.uid() is null then return new; end if;   -- SQL-Editor, service_role
+  if not public.answer_log_allowed(new.user_id) then return null; end if;
+  if new.answered_at < now() - interval '60 days' or new.answered_at > now() + interval '1 day' then return null; end if;
+  tag := (new.answered_at at time zone 'UTC')::date;
+  select count(*) into n from public.answer_log
+   where user_id = new.user_id and answered_at >= tag::timestamptz - interval '1 day' and answered_at < tag::timestamptz + interval '2 days';
+  if n >= 6000 then return null; end if;   -- höchstens grob 2000 je Tag (3 Tage Fenster wegen Zeitzonen), erfundene Massen werden gekappt
+  return new;
+end;
+$$;
+drop trigger if exists answer_log_guard_trg on public.answer_log;
+create trigger answer_log_guard_trg before insert on public.answer_log
+  for each row execute function public.answer_log_guard();
+
+-- Darf mein Gerät protokollieren? (Die App fragt das beim Laden und merkt es sich.)
+create or replace function public.my_answer_log()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.answer_log_allowed(auth.uid());
+$$;
+
+-- Eltern bestätigen die neue Datenschutz-Version (für bestehende Konten; Datum im Format JJJJ-MM-TT, nicht in der Zukunft).
+create or replace function public.confirm_privacy(p_version text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_parent() then raise exception 'Nur Eltern können die Datenschutzerklärung bestätigen.' using errcode = '42501'; end if;
+  if p_version !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or p_version > to_char(current_date + 1, 'YYYY-MM-DD') then
+    raise exception 'Ungültige Version.' using errcode = '22023';
+  end if;
+  update public.profiles set consent_version = p_version, consent_at = now()
+   where id = auth.uid() and (consent_version is null or consent_version < p_version);
+end;
+$$;
+
+-- Schalter je Person (Eltern des Kontos). Aus = es wird nichts mehr protokolliert; bereits Gespeichertes bleibt bis zum Löschen (delete_answer_log).
+create or replace function public.set_log_answers(p_person uuid, p_on boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_manage(p_person) then raise exception 'Keine Berechtigung.' using errcode = '42501'; end if;
+  update public.profiles set log_answers = coalesce(p_on, true) where id = p_person;
+end;
+$$;
+
+create or replace function public.delete_answer_log(p_person uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not public.can_manage(p_person) then raise exception 'Keine Berechtigung.' using errcode = '42501'; end if;
+  delete from public.answer_log where user_id = p_person;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- Aufbewahrung 12 Monate. Aufruf täglich durch die Function konten-aufraeumen (service_role).
+create or replace function public.purge_answer_log()
+returns integer language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  delete from public.answer_log where answered_at < now() - interval '12 months';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+revoke all on function public.answer_log_allowed(uuid), public.my_answer_log(), public.confirm_privacy(text),
+  public.set_log_answers(uuid, boolean), public.delete_answer_log(uuid), public.purge_answer_log() from public, anon;
+grant execute on function public.my_answer_log(), public.confirm_privacy(text),
+  public.set_log_answers(uuid, boolean), public.delete_answer_log(uuid) to authenticated;
+grant execute on function public.purge_answer_log() to service_role;
+
 
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.

@@ -2,7 +2,7 @@
 // Braucht vorher: js/shared/*.
 
 let user = null;         // {id, username, display_name, role, account_id} (account_id wird nur gespeichert, noch nicht benutzt)
-let vocab = [];          // [{id, deck, unit, en, de, hint, example, example_de, sort}] – alle Sets, die der Nutzer sehen darf
+let vocab = [];          // [{id, deck, unit, en, de, hint, example, example_de, past, participle, cloze, sort}] (past/participle nur bei Verben, F06) – alle Sets, die der Nutzer sehen darf
 let decks = [];          // [{id, name, lang, lang_name, sort}]
 let deckId = null;       // aktuell gewähltes Set
 let progress = {};       // "word_id|richtung" -> {box, right_count, wrong_count, last_seen, checks}
@@ -10,6 +10,8 @@ let queue = {};          // "word_id|richtung" -> Zeile, die noch hochgeladen we
 let unitsOff = new Set();   // abgewählte Units des aktuellen Sets (neue Units sind dadurch automatisch gewählt)
 let unitsFor = null;        // für welches Set unitsOff geladen ist
 let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "recall" | "recognize" | "mixed"
+let sentenceBank = {};     // F139: Satz-Vorrat je Wort-Id: [{text, text_de}]; leer ohne Migration
+let stories = [];          // F97: freigegebene Geschichten (id, deck_id, unit, title, text, text_de, status); leer ohne Migration
 let unitMeta = [];          // F11: Namen und Reihenfolge der Units (deck_units: deck_id, unit, title, sort); leer ohne Migration
 let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
@@ -74,6 +76,8 @@ function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id))
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
+// Wörter für Hör-Diktat, Paare finden und Tempo (F51, F52, F96): Lückensätze (F18) haben als Lösung ein einzelnes Wort ohne Bedeutung dazu (de ist der Satz) und bleiben draußen.
+function wordPool(){ return freePool().filter(v => !isCloze(v)); }
 // Meine schwierigen Wörter (F08): Wörter der gewählten Units mit den meisten Fehlern (hardCardsOf in rules.js).
 function hardEntries(list){
   return (list || words()).map(w => {
@@ -144,3 +148,6 @@ function ensureDeck(){
   if (!decks.some(d => d.id === deckId)) selectDeck(decks.length ? decks[0].id : null);
   else if (unitsFor !== deckId) selectDeck(deckId);
 }
+
+// F139: wie oft das Wort schon beantwortet wurde (beide Richtungen), steuert den Wechsel der Sätze
+function rowCount(w){ return ["recognize","recall"].reduce((n, d) => { const r = progress[pkey(w.id, d)]; return n + (r ? (r.right_count || 0) + (r.wrong_count || 0) : 0); }, 0); }
