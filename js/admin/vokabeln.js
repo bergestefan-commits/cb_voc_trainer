@@ -613,8 +613,15 @@ const BANK_BATCH = 20;   // Wörter je Aufruf (je drei Sätze)
 let bankProp = null;     // { deckId, rows: [{ text, text_de, word_ids, use }] }
 function bankPaint(){
   const list = $("bankList"); list.innerHTML = "";
-  $("bankApplyRow").hidden = !bankProp || !bankProp.rows.length;
+  $("bankApplyRow").hidden = !bankProp || !(bankProp.rows.length || (bankProp.stories || []).length);
+  const ps = $("packStories"); ps.innerHTML = "";
   if (!bankProp) return;
+  (bankProp.stories || []).forEach(st => {
+    const l = document.createElement("label"); l.className = "note"; l.style.display = "block";
+    l.innerHTML = '<input type="checkbox" ' + (st.use ? "checked" : "") + '> Geschichte <b>' + esc(st.title) + "</b> (Unit " + esc(st.unit) + ", Entwurf): " + esc(st.text) + ' <span class="muted">' + esc(st.text_de) + "</span>";
+    l.querySelector("input").onchange = e => { st.use = e.target.checked; };
+    ps.appendChild(l);
+  });
   const name = id => { const v = vocab.find(x => x.id === id); return v ? v.en : id; };
   bankProp.rows.forEach((r, i) => {
     const l = document.createElement("label"); l.className = "note"; l.style.display = "block";
@@ -647,11 +654,12 @@ $("bankGo").onclick = async () => {
   msg.textContent = bankProp.rows.length ? bankProp.rows.length + " Sätze. Prüfe sie und speichere." + (problem ? " Achtung: " + problem : "") : (problem || "Claude hat keine Sätze geliefert.");
   bankPaint();
 };
-$("bankDrop").onclick = () => { bankProp = null; $("bankMsg").textContent = ""; bankPaint(); };
+$("bankDrop").onclick = () => { bankProp = null; $("packStories").innerHTML = ""; $("bankMsg").textContent = ""; bankPaint(); };
 $("bankApply").onclick = async () => {
   const msg = $("bankMsg"); if (!bankProp) return;
   const rows = bankProp.rows.filter(r => r.use);
-  if (!rows.length) { msg.textContent = "Nichts angehakt."; return; }
+  const stories = (bankProp.stories || []).filter(r => r.use);
+  if (!rows.length && !stories.length) { msg.textContent = "Nichts angehakt."; return; }
   $("bankApply").disabled = true; let n = 0;
   try {
     for (const r of rows) {
@@ -662,11 +670,64 @@ $("bankApply").onclick = async () => {
       if (lk.error) throw lk.error;
       n++;
     }
-    msg.textContent = n + " Sätze gespeichert."; bankProp = null; bankPaint();
+    let ns = 0;
+    for (const st of stories) {
+      const ins = await sb.from("stories").insert({ deck_id: bankProp.deckId, unit: st.unit, title: st.title, text: st.text, text_de: st.text_de, status: "draft" });
+      if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
+      ns++;
+    }
+    msg.textContent = n + " Sätze gespeichert" + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
   } catch (e) {
     msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";
   }
   $("bankApply").disabled = false;
+};
+
+/* ---------- F149: Sätze und Geschichten per JSON-Datei (ohne API, nur Betreiber) ---------- */
+async function packExistingSentences(deckId){
+  // { texts: Set(klein), byWord: { wordId: [text] } }; ohne Migration (42P01) leer
+  const out = { texts: new Set(), byWord: {} };
+  try {
+    const r = await fetchAll(() => sb.from("vocab_sentences").select("id,text,sentence_words(word_id)").eq("deck_id", deckId).order("id"));
+    if (r.error) return out;
+    for (const s of r.data) {
+      out.texts.add(String(s.text).trim().toLowerCase());
+      for (const l of s.sentence_words || []) (out.byWord[l.word_id] = out.byWord[l.word_id] || []).push(s.text);
+    }
+  } catch (e) {}
+  return out;
+}
+function packDeckWords(){
+  const deckId = $("deckFilter").value, f = $("unitFilter").value;
+  const deck = decks.find(d => d.id === deckId);
+  return { deckId, deck, words: vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f)) };
+}
+$("packOut").onclick = async () => {
+  const msg = $("bankMsg"), { deckId, deck, words } = packDeckWords();
+  if (!deck || !words.length) { msg.textContent = "Wähle ein Set mit Wörtern."; return; }
+  const ex = await packExistingSentences(deckId);
+  const data = satzpaketExport(deck, words, ex.byWord);
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"), name = "woerter-" + String(deck.id).replace(/[^a-z0-9_-]/gi, "") + (($("unitFilter").value) ? "-unit-" + $("unitFilter").value.replace(/[^a-z0-9_-]/gi, "") : "") + ".json";
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  msg.textContent = words.length + " Wörter als " + name + " geladen. Gib die Datei Claude und lies die Antwortdatei hier ein.";
+};
+$("packIn").onchange = async e => {
+  const msg = $("bankMsg"), file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const { deckId, words } = packDeckWords();
+  if (!deckId) { msg.textContent = "Wähle zuerst das Set."; return; }
+  if (file.size > SATZPAKET_FILE_MAX) { msg.textContent = "Die Datei ist zu groß."; return; }
+  const all = vocab.filter(v => v.deck === deckId);
+  const ex = await packExistingSentences(deckId);
+  let old = [];
+  try { const r = await sb.from("stories").select("unit,title,text").eq("deck_id", deckId); if (!r.error) old = r.data || []; } catch (er) {}
+  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old });
+  if (r.errors.length) { msg.textContent = r.errors.join(" "); return; }
+  bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), stories: r.stories.map(s => Object.assign({ use: true }, s)) };
+  msg.textContent = satzpaketSummary(r) + " Prüfe sie und speichere.";
+  bankPaint();
 };
 
 /* ---------- Geschichten (F97): Betreiber lässt Entwurf schreiben, Eltern/Betreiber prüfen und geben frei ---------- */
