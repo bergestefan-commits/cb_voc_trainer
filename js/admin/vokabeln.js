@@ -784,6 +784,12 @@ async function genRefresh(){
 // Hauptsatz/Übersetzung ändert nur example/example_de des Wortes (update, nichts sonst), Vorrat legt Sätze in vocab_sentences an.
 let genProp = null;   // { deckId, verbs: [{ m, use, err }], main: [{ v, example, example_de, use, err }], tr: [...], bank: [{ text, text_de, word_ids, use, err }] }
 const addText = f => [f.past ? f.past + " – " + f.participle : "", f.example || "", f.example_de ? "· " + f.example_de : ""].filter(Boolean).join("  ");
+// Die gemeinsame Vorschau steht auf „Liste“ (Daten ergänzen) oder, beim Einlesen einer Antwortdatei, auf „Import“ unter dem Satz-Vorrat
+function genPlace(where){
+  const p = $("genPreview");
+  if (where === "import") $("bankApplyRow").insertAdjacentElement("afterend", p);
+  else $("genPlan").insertAdjacentElement("afterend", p);
+}
 function genPaint(){
   const box = $("genList"); box.innerHTML = "";
   const name = id => { const v = vocab.find(x => x.id === id); return v ? v.en : id; };
@@ -792,7 +798,7 @@ function genPaint(){
     ["Ergänzungen aus der Antwortdatei", genProp.adds || [], r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(addText(r.fields))],
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
-    ["Kapitel der Geschichte (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
+    ["Kapitel der Geschichte (als Entwurf, du gibst sie auf dem Reiter Geschichten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
     ["Fragen zu vorhandenen Geschichten", genProp.storyQ || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + ")" + storyQHtml(r.questions)],
     ["Wörterbuch (Bedeutung beim Antippen, für alle Sets dieser Sprache)", genProp.gloss || [], r => "<b>" + esc(r.form) + "</b> = " + esc(r.de)],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
@@ -812,6 +818,7 @@ function genPaint(){
   $("genPreview").hidden = !any;
 }
 $("genBtn").onclick = async () => {
+  genPlace("list");
   const msg = $("genPlan"), { deckId, deck, words } = packDeckWords();
   genNote = "";
   if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
@@ -904,7 +911,7 @@ $("genBtn").onclick = async () => {
   msg.textContent = text;
 };
 $("genDrop").onclick = () => { genNote = ""; genProp = null; genPaint(); genRefresh(); };
-// F164: Geschichte als Entwurf speichern; eine Unit mit Geschichte bekommt keine zweite (erst die alte unten löschen)
+// F164: Geschichte als Entwurf speichern; eine Unit mit Geschichte bekommt keine zweite (erst die alte auf dem Reiter Geschichten löschen)
 async function saveStoryRow(deckId, r){
   if (storyRows.some(x => String(x.unit) === String(r.unit))) throw new Error("Die Unit hat inzwischen eine Geschichte.");
   await insertStory(deckId, r);
@@ -1051,7 +1058,7 @@ $("bankApply").onclick = async () => {
     let nq = 0;
     for (const st of storyQs) { await saveStoryQRow(st); nq++; }
     genBank = null;
-    msg.textContent = n + " Sätze gespeichert" + (kon ? ", Story-Konzept „" + kon.title + "“" : "") + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte unten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
+    msg.textContent = n + " Sätze gespeichert" + (kon ? ", Story-Konzept „" + kon.title + "“" : "") + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte auf dem Reiter Geschichten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte auf dem Reiter Geschichten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
   } catch (e) {
     msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";
   }
@@ -1111,15 +1118,17 @@ $("packIn").onchange = async e => {
     const l = glossLang((decks.find(d => d.id === deckId) || {}).lang);
     if (genProp && genProp.deckId !== deckId) genProp = null;
     genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [], gloss: [] };
+    genPlace("import");
     genProp.gloss = (genProp.gloss || []).filter(x => !r.gloss.some(g => g.form === x.form)).concat(r.gloss.map(g => ({ form: g.form, de: g.de, lang: l, use: true })));
-    genPaint(); msg.textContent += " Das Wörterbuch steht in der Vorschau oben („Daten ergänzen“).";
+    genPaint(); msg.textContent += " Das Wörterbuch steht in der Vorschau darunter.";
   }
   if (r.additions.length) {   // F160: Ergänzungen zu Wörtern kommen in die gemeinsame Vorschau („Daten ergänzen“)
     const byId = new Map(all.map(v => [v.id, v]));
     if (genProp && genProp.deckId !== deckId) genProp = null;
     genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [], storyQ: [] };
+    genPlace("import");
     genProp.adds = (genProp.adds || []).filter(x => !r.additions.some(a => a.id === x.v.id)).concat(r.additions.map(a => ({ v: byId.get(a.id), fields: a.fields, use: true })));
-    genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau oben („Daten ergänzen“).";
+    genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau darunter.";
   }
   bankPaint();
 };
@@ -1229,11 +1238,13 @@ $("seriesSave").onclick = async () => {
   msg.textContent = (v ? "Gespeichert. Die Geschichten sind jetzt Kapitel." : "Gespeichert. Die Geschichten sind wieder lose.") + note;
   genRefresh();
 };
+const storyOpen = new Set();   // aufgeklappte Kapitel bleiben nach Freigeben o. ä. offen
 function storyPaint(){
+  const dk = decks.find(x => x.id === $("deckFilter").value); $("storiesSet").textContent = dk ? "· " + dk.name : "";
   const list = $("storyList"); list.innerHTML = "";
   $("storyBox").hidden = !storyRows.length; $("storiesEmpty").hidden = !!storyRows.length;
   for (const st of storyRows) {
-    const d = document.createElement("details"); d.className = "note";
+    const d = document.createElement("details"); d.className = "note"; d.open = storyOpen.has(st.id); d.addEventListener("toggle", () => { if (d.open) storyOpen.add(st.id); else storyOpen.delete(st.id); });
     d.innerHTML = "<summary><b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i></summary>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
     const mk = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = label; b.onclick = fn; d.appendChild(b); d.appendChild(document.createTextNode(" ")); };
     mk(st.status === "approved" ? "Zurück zum Entwurf" : "Freigeben", async () => {
