@@ -8,7 +8,20 @@ function decksLoaded(){
   loadDeckCounts().then(renderDecks);   // Wortzahlen kommen als Zählung, nicht aus der geladenen Wortliste
 }
 
-let pendingDeckDelete = null;
+let pendingDeckDelete = null, pendingTotal = 0;
+// Set samt Wörtern löschen (F151): eine Datenbank-Funktion, ganz oder gar nicht. Gründe für eine Sperre kommen als Fehlertext zurück.
+async function deleteDeck(d){
+  pendingDeckDelete = null;
+  const { data, error } = await sb.rpc("delete_deck_with_words", { p_deck: d.id });
+  if (error) {
+    const missing = error.code === "42883" || error.code === "PGRST202";
+    deckMsg(missing ? "Löschen ist noch nicht eingerichtet (Migration migration-set-loeschen.sql fehlt)." : error.code === "VH006" ? error.message : "Konnte nicht löschen: " + error.message);
+    renderDecks(); return;
+  }
+  decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
+  deckMsg("Set „" + d.name + "“ gelöscht" + (data ? " (" + data + " Wörter)." : "."));
+  renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
+}
 function tagHtml(text){
   const cls = text === "Premium" ? "premium" : text === "Antrag läuft" ? "antrag" : text.startsWith("privat") ? "privat" : text === "für alle" ? "neu" : "geteilt";
   return '<span class="tag ' + cls + '">' + esc(text) + "</span>";
@@ -33,7 +46,6 @@ function renderDecks(){
       };
       td.append(inp); tr.append(td);
     }
-    const n = deckCounts.has(d.id) ? deckCounts.get(d.id) : 1;   // Zahl unbekannt: wie "nicht leer" behandeln
     const count = document.createElement("td"); count.className = "num"; count.textContent = countText(d); tr.append(count);
     const st = document.createElement("td");
     if (hasSharing) {
@@ -52,17 +64,28 @@ function renderDecks(){
       btn("deck-share", "Teilen", "ghost", () => openShare(d));
     }
     if (edit && !d.starter) {
-      const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
-        if (n) { pendingDeckDelete = null; deckMsg("Im Set „" + d.name + "“ " + (deckCounts.has(d.id) ? "sind noch " + n + " Wörter" : "konnten die Wörter nicht gezählt werden") + ". Lösch zuerst die Wörter (Seite „Vokabeln“)."); return; }
-        if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }
-        pendingDeckDelete = null;
-        const { data: gone, error } = await sb.from("decks").delete().eq("id", d.id).select("id");
-        if (error) { deckMsg(error.code === "23503" ? "Das Set hängt noch an anderen Daten: vielleicht archivierte Wörter (Seite „Vokabeln“, Reiter Archiv: endgültig löschen) oder eine Freigabe an eine andere Familie (zuerst zurücknehmen)." : "Konnte nicht löschen: " + error.message); renderDecks(); return; }
-        if (!gone || !gone.length) { deckMsg("Das Set „" + d.name + "“ konnte nicht gelöscht werden: Du darfst es nicht löschen, oder es ist schon weg. Lade die Seite neu."); renderDecks(); return; }
-        decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
-        deckMsg("Set „" + d.name + "“ gelöscht."); renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
-      });
-      del.id = "deck-del-" + d.id;
+      if (pendingDeckDelete === d.id && pendingTotal > 0) {
+        // Set mit Wörtern: Name eintippen, dann geht alles weg (aktive und archivierte Wörter samt Lernstand)
+        const box = document.createElement("div"); box.className = "note";
+        box.innerHTML = "<b>Set „" + esc(d.name) + "“ samt " + pendingTotal + " Wörtern löschen?</b> Auch der Lernstand dazu geht verloren. Das geht nicht rückgängig. Tipp zur Bestätigung den Namen des Sets ein:";
+        const inp = document.createElement("input"); inp.id = "deck-del-name-" + d.id; inp.setAttribute("aria-label", "Name des Sets zur Bestätigung"); inp.autocomplete = "off";
+        const go = btn("deck-del-go", "Endgültig löschen", "danger", () => deleteDeck(d));
+        go.disabled = true; inp.oninput = () => { go.disabled = inp.value.trim() !== d.name.trim(); };
+        const no = btn("deck-del-no", "Abbrechen", "ghost", () => { pendingDeckDelete = null; renderDecks(); });
+        td.prepend(box, inp, " "); td.append(no);
+      } else {
+        btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
+          if (pendingDeckDelete !== d.id) {
+            // Alle Wörter zählen, auch archivierte (die zählt die Liste oben nicht mit)
+            let r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id);
+            if (r.error) { deckMsg("Konnte die Wörter nicht zählen: " + r.error.message); return; }
+            pendingDeckDelete = d.id; pendingTotal = r.count || 0; renderDecks();
+            if (pendingTotal) deckMsg("Im Set „" + d.name + "“ sind " + pendingTotal + " Wörter. Zum Löschen musst du den Namen des Sets eintippen.");
+            return;
+          }
+          deleteDeck(d);
+        });
+      }
     }
     tr.append(td); body.append(tr);
   }
