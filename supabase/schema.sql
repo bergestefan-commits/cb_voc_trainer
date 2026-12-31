@@ -90,7 +90,7 @@ alter table public.progress alter column box set default 0;
 -- bestehende Zeilen werden "recall", dazu je eine "recognize"-Zeile mit derselben Stufe.
 alter table public.progress add column if not exists direction text not null default 'recall';
 alter table public.progress drop constraint if exists progress_direction_check;
-alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall', 'forms'));   -- 'forms' = F158 (migration-verben-formen.sql)
+alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall', 'forms') or direction ~ '^conj_[a-z]{2,8}$');   -- 'forms' = F158 (migration-verben-formen.sql), 'conj_<Zeit>' = F162 Konjugieren (migration-konjugation.sql)
 do $$
 declare
   pk text;

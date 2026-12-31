@@ -39,7 +39,7 @@ function intervalOf(box, checks){
   return INTERVAL_DAYS[box];
 }
 // Ist diese Karte (Zeile p einer Richtung) ein Langzeit-Check?
-const isCheck = (dir, p) => (dir === "recall" || dir === "forms") && !!p && p.box >= LEARNED;
+const isCheck = (dir, p) => (dir === "recall" || dir === "forms" || isConjDir(dir)) && !!p && p.box >= LEARNED;
 // Neue Stufe und Check-Zähler nach einer gewerteten Antwort (res = "ok" | "near" | "no").
 // Normal: richtig +1 (höchstens 6), fast richtig bleibt, falsch zurück auf 1. Check: siehe oben.
 function stepOf(dir, p, res){
@@ -57,7 +57,7 @@ function dueDayOf(p){ return p && p.last_seen ? dayNum(p.last_seen) + intervalOf
 // Ob Schreiben überhaupt schon freigeschaltet ist (Erkennen ≥ RECALL_FROM), prüft model.js.
 function rowDue(dir, p, today){
   if (!p || p.box < 1 || p.box > LEARNED) return false;
-  if (p.box === LEARNED && dir !== "recall" && dir !== "forms") return false;
+  if (p.box === LEARNED && dir !== "recall" && dir !== "forms" && !isConjDir(dir)) return false;   // F162: auch Konjugation kommt als Langzeit-Check zurück
   return today >= dueDayOf(p);
 }
 
@@ -186,7 +186,8 @@ function calendarOf(today, weeks, stateOf, practicedOn){
 const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 },
   dictate: { ok: 8, near: 4, no: 0 },         // F51 Hör-Diktat
   puzzle: { ok: 8, near: 4, no: 0 },          // F91b Satz-Puzzle
-  forms: { ok: 12, near: 6, no: 0 } };        // F158 Verbformen
+  forms: { ok: 12, near: 6, no: 0 },         // F158 Verbformen
+  conj_pres: { ok: 10, near: 5, no: 0 }, conj_perf: { ok: 10, near: 5, no: 0 }, conj_impf: { ok: 10, near: 5, no: 0 }, conj_fut: { ok: 10, near: 5, no: 0 }, conj_indef: { ok: 10, near: 5, no: 0 } };   // F162 Konjugieren
 // F51: Punkte gibt es nur für die ersten DICT_POINTS_DAY Antworten je Tag und Set (eine volle Runde), gezählt im Gerät.
 // Auf mehreren Geräten kann der Deckel mehrfach greifen; Obergrenzen setzt zusätzlich F28 (max. POINTS_MAX_PER_ANSWER je Antwort).
 const DICT_POINTS_DAY = 10;
@@ -867,6 +868,65 @@ function patternCardsOf(entries, rnd){
   }
   return out;
 }
+/* ---------- F162: Konjugieren üben ---------- */
+// Die Tabellen sind feste Daten je Sprache (F161b, js/data/konj-<sprache>.js): conjFor(lang, conjKey(lang, w.en)) = { pres: [ich, du, er/sie, wir, ihr, sie], … }
+// mit genau sechs Formen je Zeit, ohne Pronomen (Alternativen mit " / "). Diese Datei braucht conjFor/conjKey aus dem F161-Teil von rules.js.
+// Jede Zeit hat eine eigene Richtung im Lernstand (progress.direction "conj_<Zeit>", migration-konjugation.sql): Sterne, „gelernt“ und Lernpfad
+// bleiben bei der Grundform. Weitere Zeiten werden freigeschaltet, indem sie hier in CONJ_PRACTICE auf open: true gesetzt werden (sonst nichts zu ändern).
+const CONJ_PRACTICE = [
+  { id: "pres", name: "Präsens", dir: "conj_pres", open: true },
+  { id: "perf", name: "Perfekt", dir: "conj_perf", open: false },
+  { id: "impf", name: "Imperfekt", dir: "conj_impf", open: false },
+  { id: "fut", name: "Futur", dir: "conj_fut", open: false },
+  { id: "indef", name: "Indefinido", dir: "conj_indef", open: false }
+];
+const CONJ_DE = ["ich", "du", "er / sie", "wir", "ihr", "sie"];
+const CONJ_FROM = 2, CONJ_TYPE_FROM = 3, CONJ_ROUND = 10, CONJ_MIN = 1;   // Grundform erkannt (Stufe ≥ 2); bis Stufe 2 wählen, danach tippen
+const conjDirOf = id => { const t = CONJ_PRACTICE.find(x => x.id === id); return t ? t.dir : null; };
+const isConjDir = d => /^conj_[a-z]+$/.test(String(d || ""));
+const conjTenseOf = dir => CONJ_PRACTICE.find(x => x.dir === dir) || null;
+// Die sechs Formen einer Zeit oder null (fehlt, falsche Länge, leere Form)
+function conjTable(w, tenseId, lang){
+  const e = w && w.en ? conjFor(lang, conjKey(lang, w.en)) : null, t = e ? e[tenseId] : null;
+  return Array.isArray(t) && t.length === 6 && t.every(x => typeof x === "string" && x.trim()) ? t : null;
+}
+// Offene Zeiten, für die das Verb eine vollständige Tabelle hat
+const conjTensesOf = (w, lang) => CONJ_PRACTICE.filter(t => t.open && conjTable(w, t.id, lang));
+// Ist die Übung dieser Zeit heute dran? Ohne Zeile, sobald die Grundform erkannt wird (recBox ≥ CONJ_FROM); mit Zeile gilt der normale Termin.
+function conjDue(dir, p, recBox, today){ return p ? rowDue(dir, p, today) : (recBox || 0) >= CONJ_FROM; }
+const conjTyped = p => !!p && p.box >= CONJ_TYPE_FROM;
+// Runde: entries = [{ w, tense, box, due }] (box = Stufe der Zeit, 0 = neu). Nur fällige; schwächere Stufen öfter; jede Karte fragt eine zufällige Person.
+// Reicht die Zahl der Verben nicht für CONJ_ROUND Karten, kommen dieselben Verben mit anderen Personen noch einmal (nie zweimal dieselbe Person).
+function conjCardsOf(entries, rnd, lang){
+  const pool = (entries || []).filter(e => e && e.due && e.w && conjTable(e.w, e.tense, lang));
+  if (pool.length < CONJ_MIN) return [];
+  const sorted = pool.map(e => ({ e, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - Math.min(LEARNED, Math.max(1, e.box || 1)))) })).sort((a, b) => b.k - a.k).map(x => x.e);
+  const used = new Map(), out = [];
+  for (let pass = 0; pass < 6 && out.length < CONJ_ROUND; pass++) {
+    for (const e of sorted) {
+      if (out.length >= CONJ_ROUND) break;
+      const key = e.w.id + "|" + e.tense, taken = used.get(key) || [];
+      const free = [0, 1, 2, 3, 4, 5].filter(i => !taken.includes(i));
+      if (!free.length) continue;
+      const p = free[Math.min(free.length - 1, Math.floor(rnd() * free.length))];
+      used.set(key, taken.concat(p));
+      out.push({ w: e.w, dir: conjDirOf(e.tense), p, rep: 0 });
+    }
+  }
+  return out;
+}
+// Auswahlantworten: die richtige Form der Person p plus bis zu n-1 andere Formen derselben Tabelle (nie dieselbe Schreibweise wie die richtige), gemischt
+function conjChoices(table, p, n, rnd){
+  const low = s => String(s).split("/").map(x => x.trim().toLowerCase()), first = s => String(s).split("/")[0].trim();
+  const right = first(table[p]), taken = new Set(low(table[p])), bad = [];
+  for (const i of [0, 1, 2, 3, 4, 5].map(i => ({ i, k: rnd() })).sort((a, b) => a.k - b.k).map(x => x.i)) {
+    if (i === p || low(table[i]).some(a => taken.has(a))) continue;
+    low(table[i]).forEach(a => taken.add(a)); bad.push(first(table[i]));
+  }
+  const list = [right, ...bad.slice(0, Math.max(0, n - 1))].map(t => ({ t, k: rnd() })).sort((a, b) => a.k - b.k).map(x => x.t);
+  return { right, list };
+}
+
 // F158: Abgleich eines Sets mit der Liste der häufigen unregelmäßigen Verben (js/shared/verben.js). list = [[Grundform, Past, Participle, Satz, Übersetzung, …]].
 // Findet Wörter ohne Formen, deren Fremdwort (erste Alternative, ohne „to“) einer Grundform der Liste entspricht; Lückensätze zählen nicht.
 // Rückgabe: { matches: [{ w, past, participle, example, example_de, perfect, perfect_de }], haveForms: Anzahl der Wörter, die schon Formen haben }

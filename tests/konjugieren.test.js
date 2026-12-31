@@ -1,0 +1,89 @@
+// Tests für das Konjugieren üben (F162): Regeln in js/shared/rules.js, Prüfung in js/app/check.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+
+// Stand-in für die Daten und Zugriffe aus F161b (conjFor/conjKey): hier nur drei Verben
+const DATA = {};
+const ctx = vm.createContext({ DATA });
+vm.runInContext(`const conjKey = (lang, en) => String(en).toLowerCase().replace(/^to\\s+/, ""); const conjFor = (lang, k) => (DATA[lang] || {})[k] || null;`, ctx);
+for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/app/synonyms.js", "js/app/check.js"])
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
+const R = vm.runInContext(`({ CONJ_PRACTICE, CONJ_ROUND, CONJ_FROM, CONJ_TYPE_FROM, conjTable, conjTensesOf, conjDue, conjTyped, conjCardsOf, conjChoices, conjDirOf, isConjDir, rowDue, stepOf, POINTS, judge })`, ctx);
+
+const andare = { id: "a", en: "andare", de: "gehen" };
+const avere = { id: "b", en: "avere", de: "haben" };
+const parlare = { id: "c", en: "parlare", de: "sprechen" };
+DATA.it = { andare: { pres: ["vado", "vai", "va", "andiamo", "andate", "vanno"] }, avere: { pres: ["ho", "hai", "ha", "abbiamo", "avete", "hanno"] }, parlare: { pres: ["parlo", "parli", "parla", "parliamo", "parlate", "parlano"] } };
+const rnd0 = (() => { let x = 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
+
+test("conjTable verlangt genau sechs nicht leere Formen", () => {
+  assert.equal(R.conjTable(andare, "pres", "it").length, 6);
+  assert.equal(R.conjTable(andare, "perf", "it"), null);
+  assert.equal(R.conjTable({ en: "kurz" }, "pres", "it"), null);
+  DATA.it.kurz = { pres: ["a", "b"] }; DATA.it.leer = { pres: ["a", "b", "c", "d", "e", " "] };
+  assert.equal(R.conjTable({ en: "kurz" }, "pres", "it"), null);
+  assert.equal(R.conjTable({ en: "leer" }, "pres", "it"), null);
+  assert.equal(R.conjTable({ en: "x" }, "pres", "it"), null);
+});
+test("nur das Präsens ist freigeschaltet; weitere Zeiten sind ohne Umbau zuschaltbar", () => {
+  assert.equal(JSON.stringify(R.conjTensesOf(andare, "it").map(t => t.id)), JSON.stringify(["pres"]));
+  assert.equal(R.conjDirOf("pres"), "conj_pres");
+  assert.ok(R.isConjDir("conj_perf") && !R.isConjDir("forms") && !R.isConjDir("recall"));
+  assert.ok(R.CONJ_PRACTICE.every(t => R.isConjDir(t.dir) && t.dir === "conj_" + t.id));
+});
+test("fällig: erst wenn die Bedeutung sitzt, danach nach Termin; Stufe 6 kommt als Langzeit-Check", () => {
+  assert.equal(R.conjDue("conj_pres", null, 1, 100), false);
+  assert.equal(R.conjDue("conj_pres", null, R.CONJ_FROM, 100), true);
+  const day = 20000, iso = n => new Date(Date.UTC(1970, 0, 1 + n, 12)).toISOString();
+  const p = { box: 2, last_seen: iso(day), checks: 0 };
+  assert.equal(R.conjDue("conj_pres", p, 5, day), false);
+  assert.equal(R.conjDue("conj_pres", p, 5, day + 30), true);
+  assert.equal(R.rowDue("conj_pres", { box: 6, last_seen: iso(day), checks: 0 }, day + 100), true);
+  assert.equal(R.stepOf("conj_pres", { box: 6, checks: 0 }, "no").box < 6, true);
+});
+test("tippen ab Stufe 3, davor auswählen", () => {
+  assert.equal(R.conjTyped(null), false);
+  assert.equal(R.conjTyped({ box: R.CONJ_TYPE_FROM - 1 }), false);
+  assert.equal(R.conjTyped({ box: R.CONJ_TYPE_FROM }), true);
+});
+test("conjCardsOf: nur fällige Verben mit Tabelle, Personen ohne Wiederholung", () => {
+  const e = (w, due = true, box = 1) => ({ w, tense: "pres", box, due });
+  assert.equal(JSON.stringify(R.conjCardsOf([], rnd0, "it")), JSON.stringify([]));
+  assert.equal(JSON.stringify(R.conjCardsOf([e(andare, false)], rnd0, "it")), JSON.stringify([]));
+  assert.equal(JSON.stringify(R.conjCardsOf([e({ id: "x", en: "x", de: "y" })], rnd0, "it")), JSON.stringify([]));
+  const cards = R.conjCardsOf([e(andare), e(avere), e(parlare)], rnd0, "it");
+  assert.equal(cards.length, 3 * 6 > R.CONJ_ROUND ? R.CONJ_ROUND : 18);
+  const seen = new Set();
+  for (const c of cards) { assert.equal(c.dir, "conj_pres"); assert.ok(c.p >= 0 && c.p < 6); const k = c.w.id + c.p; assert.ok(!seen.has(k)); seen.add(k); }
+  const one = R.conjCardsOf([e(andare)], rnd0, "it");
+  assert.equal(one.length, 6, "ein Verb: alle sechs Personen, jede einmal");
+});
+test("conjCardsOf: schwache Stufen kommen eher in die Runde", () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ w: { id: "v" + i, en: "v" + i, de: "v" }, tense: "pres", box: i < 15 ? 1 : 5, due: true }));
+  for (let i = 0; i < 30; i++) DATA.it["v" + i] = { pres: ["a", "b", "c", "d", "e", "f"] };
+  let weak = 0, total = 0;
+  for (let k = 0; k < 40; k++) for (const c of R.conjCardsOf(many, rnd0, "it")) { total++; if (Number(c.w.id.slice(1)) < 15) weak++; }
+  assert.ok(weak / total > 0.6, "schwach: " + weak / total);
+});
+test("conjChoices: richtige Form dabei, keine doppelten Schreibweisen", () => {
+  const t = ["parle", "parles", "parle", "parlons", "parlez", "parlent"];
+  const c = R.conjChoices(t, 0, 4, rnd0);
+  assert.equal(c.right, "parle");
+  assert.ok(c.list.includes("parle"));
+  assert.equal(new Set(c.list).size, c.list.length);
+  assert.equal(c.list.length, 4);
+  const alt = R.conjChoices(["a / b", "x", "y", "z", "b", "w"], 0, 4, rnd0);
+  assert.ok(!alt.list.includes("b"), "eine Alternative der richtigen Antwort ist nie Ablenker");
+});
+test("Tippen: Akzente nachsichtig (fast richtig), richtige Form ok, andere Person falsch", () => {
+  assert.equal(R.judge("andiamo", "andiamo", false), "ok");
+  assert.equal(R.judge("vado", "vado / vo", false), "ok");
+  assert.equal(R.judge("canto", "cantó", false), "near");
+  assert.equal(R.judge("vai", "vado", false), "no");
+});
+test("Punkte je Zeit sind eingetragen", () => {
+  for (const t of R.CONJ_PRACTICE) assert.ok(R.POINTS[t.dir] && R.POINTS[t.dir].ok > 0, t.dir);
+});

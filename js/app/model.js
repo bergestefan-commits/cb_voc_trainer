@@ -53,6 +53,15 @@ function dueEntries(list){
     return { w, unit: unitKey(w), rc: isDue(w, "recall", t) || (rf && typed), rg: isDue(w, "recognize", t) || (rf && !typed) };
   });
 }
+// F162: Konjugier-Karten: Verben mit Tabelle aus den gewählten Units, je offene Zeit mit Stufe und Fälligkeit (Eingabe für conjCardsOf in rules.js)
+function conjEntries(){
+  const t = dayNum(Date.now()), out = [], lang = curDeck().lang;
+  for (const w of words()) {
+    if (!unitOn(unitKey(w))) continue;
+    for (const ten of conjTensesOf(w, lang)) { const p = row(w, ten.dir); out.push({ w, tense: ten.id, box: p ? p.box : 0, due: conjDue(ten.dir, p, boxOf(w, "recognize"), t) }); }
+  }
+  return out;
+}
 // F158: Ist die Formen-Übung dieses Verbs heute dran? (nur Wörter mit Formen, siehe formsDue in rules.js)
 function formsDueNow(w, t){ return isVerb(w) && formsDue(row(w, "forms"), boxOf(w, "recognize"), t == null ? dayNum(Date.now()) : t); }
 // F158: Richtung einer fälligen Karte: statt Erkennen/Schreiben der Grundform kommt die Formen-Karte, wenn die Grundform nicht selbst dran ist.

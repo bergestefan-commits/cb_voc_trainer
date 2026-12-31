@@ -338,6 +338,7 @@ function maybeShowHelp(){
 }
 
 /* ---------- practice home ---------- */
+const conjLoaded = {};   // F162: Sprache -> "loading" | true | "failed"
 function renderHome(){
   if (!user) return;
   // F75: Ohne sichtbare Sets (z. B. neues Elternkonto) gibt es nichts zu üben: Weg zur Verwaltung zeigen.
@@ -422,6 +423,14 @@ function renderHome(){
   $("tempoFree").hidden = !tempoOk;
   const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
+  // Konjugieren (F162): Verben mit Tabelle, deren Grundform schon sitzt; die Tabellen kommen als Datei je Sprache und werden einmal nachgeladen
+  const lang = curDeck() && curDeck().lang, haveConj = typeof conjFor === "function" && typeof loadConj === "function" && !!lang;
+  if (haveConj && !conjLoaded[lang]) { conjLoaded[lang] = "loading"; Promise.resolve(loadConj(lang)).then(() => { conjLoaded[lang] = true; if (user) renderHome(); }, () => { conjLoaded[lang] = "failed"; }); }
+  const conjDue_ = haveConj && conjLoaded[lang] === true && !none ? conjCardsOf(conjEntries(), () => .5, lang).length : 0;
+  const conjAny = haveConj && conjLoaded[lang] === true && !none && words().some(w => conjTensesOf(w, lang).length);
+  $("conjFree").hidden = !(conjDue_ || conjAny);
+  $("startConj").disabled = !conjDue_;
+  $("conjNote").textContent = conjDue_ ? "Verbformen üben, z. B. andare – wir → andiamo" : "Heute ist nichts dran. Verben kommen, sobald du die Bedeutung sicher kannst.";
   // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
   const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
   const patternReady = patternEntries().length, hasVerbs = vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
