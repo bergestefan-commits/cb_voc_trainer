@@ -430,7 +430,7 @@ function renderHome(){
   const conjAny = haveConj && conjLoaded[lang] === true && !none && words().some(w => conjTensesOf(w, lang).length);
   $("conjFree").hidden = !(conjDue_ || conjAny);
   $("startConj").disabled = !conjDue_;
-  $("conjNote").textContent = conjDue_ ? "Verbformen üben, z. B. andare – wir → andiamo" : "Heute ist nichts dran. Verben kommen, sobald du die Bedeutung sicher kannst.";
+  $("conjNote").textContent = conjDue_ ? "Verbformen üben" + (conjExampleText(lang) ? ", z. B. " + conjExampleText(lang) : "") : "Heute ist nichts dran. Verben kommen, sobald du die Bedeutung sicher kannst.";
   // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
   const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
   const patternReady = patternEntries().length, hasVerbs = isEnglish() && vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
