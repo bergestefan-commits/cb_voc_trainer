@@ -368,40 +368,39 @@ function puzzleCardsOf(pool, recallBox, rnd){
     .sort((a, b) => b.k - a.k).slice(0, PUZZLE_ROUND).map(x => ({ w: x.w, dir: "puzzle", rep: 0 }));
 }
 // F163: Einlagen in der gemischten Wiederholung. Etwa nach jeder fünften Karte kommt eine Auflockerung (Hör-Diktat, Satz-Puzzle
-// oder Paare finden) mit Wörtern aus dieser Runde. Sie ändern keine Stufen; Punkte und Tagesgrenzen wie in den Einzelübungen.
+// oder Paare finden). Sie ändern keine Stufen; Punkte und Tagesgrenzen wie in den Einzelübungen.
+// Der Inhalt wird erst gewählt, wenn die Einlage dran ist, und nimmt nur Wörter, die in dieser Runde schon richtig beantwortet
+// wurden (extraResolve). So verrät eine Einlage nie die Schreibweise eines Worts, das noch als Karte oder Wiederholung kommt.
 const EXTRA_EVERY = 5;            // eine Einlage je so viele Karten
 const EXTRA_MAX = 3;              // höchstens so viele Einlagen je Runde
 const EXTRA_MIN_ROUND = 5;        // kürzere Runden bekommen keine
 const EXTRA_KINDS = ["dictate", "puzzle", "match"];
 const EXTRA_NAMES = { dictate: "Hör-Diktat", puzzle: "Satz-Puzzle", match: "Paare finden" };
-// round = Karten der Runde, opts = { dictate: bool (Sprachausgabe da, nicht pausiert), isCloze(w), recallBox(w), senses(w) -> Schlüssel, rnd }.
-// Gibt die Runde mit eingefügten Einlagekarten {…, extra: true} zurück. Die ursprünglichen Karten behalten ihre Reihenfolge.
+// Fügt Platzhalter {extra: true, pending: true, kinds: [Reihenfolge der Arten]} gleichmäßig in die Runde ein. Arten wechseln sich ab.
 function extrasInsert(round, opts){
-  const n = round.length, rnd = opts.rnd || Math.random;
+  const n = round.length, rnd = (opts && opts.rnd) || Math.random;
   if (n < EXTRA_MIN_ROUND) return round;
-  const ws = [], seen = new Set();
-  for (const c of round) if (!c.rep && !seen.has(c.w.id)) { seen.add(c.w.id); ws.push(c.w); }
-  const box = opts.recallBox || (() => 1), used = new Set(), cloze = opts.isCloze || (() => false);
-  const fresh = list => list.filter(x => !used.has(x.w.id));
-  // Kandidaten je Art; jede Karte nimmt ihre Wörter aus der Runde, ein Wort höchstens einmal als Einlage
-  const make = {
-    dictate: () => opts.dictate ? fresh(dictCardsOf(ws.filter(w => !cloze(w)), box, rnd).map(c => ({ ...c, extra: true }))).slice(0, 1) : [],
-    puzzle: () => fresh(puzzleCardsOf(ws, box, rnd).map(c => ({ ...c, extra: true }))).slice(0, 1),
-    match: () => { const b = matchBoardsOf(ws.filter(w => !cloze(w) && !used.has(w.id)), box, rnd, opts.senses)[0]; return b ? [{ ...b, extra: true }] : []; }
-  };
-  const m = Math.min(EXTRA_MAX, Math.floor(n / EXTRA_EVERY)), picked = [];
-  let k = Math.floor(rnd() * EXTRA_KINDS.length);
-  for (let i = 0; i < m; i++) {
-    for (let t = 0; t < EXTRA_KINDS.length; t++) {   // nächste Art, die gerade geht
-      const kind = EXTRA_KINDS[(k + t) % EXTRA_KINDS.length], c = make[kind]()[0];
-      if (!c) continue;
-      (c.words || [c.w]).forEach(w => used.add(w.id)); picked.push(c); k = (k + t + 1) % EXTRA_KINDS.length; break;
-    }
+  const m = Math.min(EXTRA_MAX, Math.floor(n / EXTRA_EVERY)), k = Math.floor(rnd() * EXTRA_KINDS.length), out = round.slice();
+  const at = Array.from({ length: m }, (_, i) => Math.round((i + 1) * n / (m + 1)));
+  for (let i = m - 1; i >= 0; i--) {
+    const kinds = EXTRA_KINDS.map((_, t) => EXTRA_KINDS[(k + i + t) % EXTRA_KINDS.length]);
+    out.splice(at[i], 0, { extra: true, pending: true, kinds, w: null, rep: 0 });
   }
-  if (!picked.length) return round;
-  const out = round.slice(), at = picked.map((_, i) => Math.round((i + 1) * n / (picked.length + 1)));
-  for (let i = picked.length - 1; i >= 0; i--) out.splice(at[i], 0, picked[i]);   // von hinten, damit die Plätze stimmen
   return out;
+}
+// Macht aus dem Platzhalter eine Karte. pool = Wörter, die in dieser Runde schon richtig beantwortet wurden und nicht mehr
+// als Karte oder Wiederholung kommen; used = Ids früherer Einlagen; opts = { dictate: bool (Sprachausgabe da, nicht pausiert),
+// isCloze(w), recallBox(w), senses(w) -> Schlüssel, rnd }. Null, wenn nichts passt (dann entfällt die Einlage).
+function extraResolve(card, pool, used, opts){
+  const rnd = opts.rnd || Math.random, box = opts.recallBox || (() => 1), cloze = opts.isCloze || (() => false);
+  const ws = pool.filter(w => !used.has(w.id));
+  const make = {
+    dictate: () => opts.dictate ? dictCardsOf(ws.filter(w => !cloze(w)), box, rnd).slice(0, 1) : [],
+    puzzle: () => puzzleCardsOf(ws, box, rnd).slice(0, 1),
+    match: () => matchBoardsOf(ws.filter(w => !cloze(w)), box, rnd, opts.senses).slice(0, 1)
+  };
+  for (const kind of card.kinds) { const c = make[kind]()[0]; if (c) return { ...c, extra: true }; }
+  return null;
 }
 // F28: Grenzen, die die Datenbank für deck_days durchsetzt (migration-ranglisten-grenzen.sql, gleiche Zahlen; Test prüft das).
 // Sie kappen nur Unmögliches: Mehr als 15 Punkte je Antwort vergibt die App nie, 2000 gewertete Antworten je Tag und Set sind

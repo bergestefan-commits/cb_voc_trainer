@@ -35,8 +35,14 @@ function pickRound(kind, dir, path){
 const extrasOn = () => !!user && LS.get("u." + user.id + ".extras", 1) !== 0;
 function setExtras(on){ if (user) LS.set("u." + user.id + ".extras", on ? 1 : 0); }
 $("extrasToggle").onchange = e => setExtras(e.target.checked);
-function withExtras(round){
-  return extrasInsert(round, { dictate: canSpeak && !listenPausedNow(), isCloze, recallBox: v => boxOf(v, "recall"), senses: w => senses(w.de), rnd: Math.random });
+function withExtras(round){ return extrasInsert(round, { rnd: Math.random }); }
+// F163: Platzhalter der Einlage erst jetzt füllen, mit Wörtern, die in dieser Runde schon richtig waren (nichts, was noch kommt)
+function resolveExtra(){
+  const pool = S.results.filter(r => r.res === "ok").map(r => r.w), used = S.extraUsed || (S.extraUsed = new Set());
+  const c = extraResolve(S.round[S.i], pool, used, { dictate: canSpeak && !listenPausedNow(), isCloze, recallBox: v => boxOf(v, "recall"), senses: w => senses(w.de), rnd: Math.random });
+  if (!c) { S.round.splice(S.i, 1); return false; }
+  (c.words || [c.w]).forEach(w => used.add(w.id));
+  S.round[S.i] = c; return true;
 }
 function start(kind, dir, path){
   resultAgain = null;
@@ -81,7 +87,7 @@ $("noListen").onclick = () => {
   if (!S) return;
   if (S.kind === "due" && S.round[S.i] && S.round[S.i].extra) {   // F163: nur die Einlagen mit Hören fallen weg, die Runde geht weiter
     setListenPause(true);
-    S.round = S.round.filter((c, j) => j < S.i || (j > S.i && !(c.extra && c.dir === "dictate")));   // diese Karte und spätere Diktat-Einlagen weg
+    S.round.splice(S.i, 1);   // diese Einlage entfällt; spätere nehmen wegen der Hörpause kein Diktat mehr
     if (S.i >= S.round.length) return finish();
     return renderCard();
   }
@@ -91,6 +97,8 @@ $("noListen").onclick = () => {
 $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"); };
 
 function renderCard(){
+  while (S.round[S.i] && S.round[S.i].pending && !resolveExtra()) {}   // F163: Einlage ohne passende Wörter entfällt
+  if (S.i >= S.round.length) return finish();
   const c = S.round[S.i], w = c.w;
   const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "pattern" ? "Muster" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
@@ -274,7 +282,8 @@ function matchFinish(){
   S.answered = true;
   const fb = $("feedback"); fb.hidden = false; fb.className = "feedback " + (M.mistakes ? "near" : "ok");
   fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") + "." : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
-  S.combo = M.mistakes ? 0 : S.combo + 1; paintCombo();
+  if (!S.round[S.i].extra) S.combo = M.mistakes ? 0 : S.combo + 1;   // F163: Einlagen lassen die Serie unverändert
+  paintCombo();
   $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0, extra: !!S.round[S.i].extra }, x.res);
 }
@@ -320,6 +329,7 @@ function praise(res){
 }
 function comboAfter(fb){
   paintCombo();
+  if (S.round[S.i] && S.round[S.i].extra) return;   // F163
   const n = comboNote(S.combo);
   if (n) fb.insertAdjacentHTML("beforeend", '<span class="comboNote">' + esc(n) + "</span>");
 }
@@ -361,7 +371,7 @@ function grade(res, puz, skipped){
   if (S.kind === "tempo") return tempoGrade(res);   // skipped (F66): „Weiß ich nicht“ bekommt eine eigene, freundliche Meldung; Wertung bleibt „falsch“
   const c = S.round[S.i], w = c.w;
   S.answered = true;
-  S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung)
+  if (!c.extra) S.combo = res === "ok" ? S.combo + 1 : 0;   // F108: richtige Antworten in Folge (auch Wiederholungen zählen als Übung); Einlagen (F163) lassen die Serie unverändert
   if (c.dir === "puzzle") {
     // Satz-Puzzle (F91b): gelegte Karten färben; bei Fehlern den Satz zeigen. Keine Aussage, ob eine andere Reihenfolge auch möglich wäre.
     const P = S.puzzle, solution = P.tokens.join(" ") + P.end;
