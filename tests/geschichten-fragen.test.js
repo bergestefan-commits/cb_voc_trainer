@@ -134,3 +134,13 @@ test("F165: Antwortdatei mit Fragen im Projektordner ist einlesbar (Geschichten 
   const g2 = R.satzpaketImport(raw, Object.assign(c(d.stories.map((s, i) => ({ id: "s" + i, unit: s.unit, title: s.title, text: s.text }))), { glossOk: true, glossKnown: new Set(), sentenceTexts: new Set(d.sentences.map(s => s.text.toLowerCase())) }));
   assert.equal(g2.gloss.length, g.gloss.length); assert.equal(g2.skipped.gloss, 0); assert.equal(g2.skipped.badQuestions, 0);
 });
+
+// 0.148.1: Die Kinder-App muss die Spalte questions mit laden (sonst erscheinen die Fragen nie) und ohne Migration (42703) zurückfallen.
+test("F165: sync.js lädt Geschichten mit questions und fällt bei 42703 zurück", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "js/app/sync.js"), "utf8");
+  const sels = [...src.matchAll(/from\("stories"\)\.select\("([^"]+)"\)/g)].map(m => m[1].split(","));
+  assert.ok(sels.length >= 2, "erste Abfrage und Rückfall");
+  assert.ok(sels[0].includes("questions"), "erste Abfrage nennt questions");
+  assert.ok(!sels[sels.length - 1].includes("questions"), "Rückfall ohne questions");
+  assert.match(src, /42703/);
+});
