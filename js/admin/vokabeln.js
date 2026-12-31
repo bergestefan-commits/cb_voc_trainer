@@ -22,7 +22,7 @@ function decksLoaded(){
   // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
   if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
 }
-function vocabLoaded(){ verbPaintBtn(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; $("clozeHead").hidden = !hasCloze; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
+function vocabLoaded(){ verbPaintBtn(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -186,7 +186,8 @@ function renderVocab(){
   const f = $("unitFilter").value, deck = $("deckFilter").value;
   const inDeck = vocab.filter(v => v.deck === deck);
   const q = ($("vocabSearch").value || "").trim().toLowerCase();
-  const matches = inDeck.filter(v => (!f || String(v.unit) === f) && (!q || [v.en, v.de, v.hint, v.example, v.example_de, formsText(v), v.cloze].some(x => (x || "").toLowerCase().includes(q))));
+  const matches = inDeck.filter(v => (!f || String(v.unit) === f) && (!q || [v.en, v.de, v.hint, v.example, v.example_de, formsText(v), v.cloze].some(x => (x || "").toLowerCase().includes(q))) && missOk(v, $("missFilter").value));
+  matchIds = matches.map(v => v.id);
   // F69b: höchstens VOCAB_PAGE Wörter pro Seite (die Karten am Handy werden sonst sehr lang)
   const pages = Math.max(1, Math.ceil(matches.length / VOCAB_PAGE));
   vocabPage = Math.min(vocabPage, pages - 1);
@@ -200,62 +201,129 @@ function renderVocab(){
   $("enHead").textContent = L; $("addEn").placeholder = L; $("addEn").setAttribute("aria-label", L);
   $("vocabCount").textContent = "(" + inDeck.length + ")";
   const body = $("vocabBody"); body.innerHTML = "";
+  pageIds = canEdit ? list.map(w => w.id) : [];
   for (const w of list) {
     const tr = document.createElement("tr");
-    for (const field of (hasExampleDe ? ["unit","en","de","hint","example","example_de"] : hasExample ? ["unit","en","de","hint","example"] : ["unit","en","de","hint"]).concat(hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : [])) {
-      const td = document.createElement("td"); const inp = document.createElement("input");
-      inp.value = field === "forms" ? formsText(w) : (w[field] || ""); inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field === "forms" ? "Verb-Formen" : field);
-      if (field === "unit") inp.setAttribute("list", "unitList");
-      if (!canEdit) { inp.disabled = true; td.append(inp); tr.append(td); continue; }   // geteilte Sets: nur lesen
-      if (field === "hint" || field === "example" || field === "example_de" || field === "forms" || field === "cloze") inp.placeholder = "–";
-      if (field === "cloze") inp.maxLength = EXAMPLE_MAX;
-      if (field === "example" || field === "example_de") inp.maxLength = EXAMPLE_MAX;
-      if (field === "forms") {   // F06: „went – gone“; leer macht aus dem Verb wieder ein normales Wort
-        inp.onchange = async () => {
-          const f = parseForms(inp.value);
-          if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
-          const upd = { past: f ? f.past : null, participle: f ? f.participle : null };
-          const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
-          if (error) { inp.value = formsText(w); flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
-          else { Object.assign(w, upd); inp.value = formsText(w); flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); }
-        };
-        td.append(inp); tr.append(td); continue;
-      }
-      inp.onchange = async () => {
-        // Nur Hinweis und Beispielsatz dürfen leer sein (werden dann entfernt).
-        const v = inp.value.trim() || (field === "hint" || field === "example" || field === "example_de" || field === "cloze" ? null : "");
-        if (field === "cloze" && clozeProblem(v)) { inp.value = w.cloze || ""; flash(inp, "failed"); alertMsg(clozeProblem(v)); return; }   // F18: Lücke ___ nötig if (v === "") { inp.value = w[field]; return; }
-        const upd = { [field]: v };
-        if (field === "example" && v === null && hasExampleDe) upd.example_de = null;   // ohne Satz keine Übersetzung (F91a)
-        const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
-        if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
-        else { Object.assign(w, upd); inp.value = v || ""; if (upd.example_de === null && $("example_de-" + w.id)) $("example_de-" + w.id).value = ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); if (field === "unit") renderFilter(); if (field === "en" || field === "de") impactNote(w); }
-      };
-      td.append(inp); tr.append(td);
+    const tdSel = document.createElement("td");
+    if (canEdit) {
+      const sel = document.createElement("input"); sel.type = "checkbox"; sel.id = "sel-" + w.id; sel.checked = selWords.has(w.id); sel.setAttribute("aria-label", "„" + w.en + "“ auswählen");
+      sel.onchange = () => { if (sel.checked) selWords.add(w.id); else selWords.delete(w.id); paintMoveBar(); };
+      tdSel.append(sel);
     }
-    const td = document.createElement("td"); const del = document.createElement("button");
-    if (!canEdit) { tr.append(td); body.append(tr); continue; }
-    const sel = document.createElement("input"); sel.type = "checkbox"; sel.id = "sel-" + w.id; sel.checked = selWords.has(w.id); sel.setAttribute("aria-label", "„" + w.en + "“ auswählen");
-    sel.onchange = () => { if (sel.checked) selWords.add(w.id); else selWords.delete(w.id); paintMoveBar(); };
-    del.className = "btn ghost small"; del.id = "del-" + w.id;
-    del.textContent = hasArchive ? "Archivieren" : (pendingDelete === w.id ? "Wirklich?" : "Löschen");
-    del.onclick = async () => {
-      if (hasArchive) {   // F133: archivieren statt löschen, der Lernstand bleibt
-        const { error } = await sb.from("vocab").update({ archived_at: new Date().toISOString() }).eq("id", w.id);
-        if (error) { alertMsg("Konnte nicht archivieren: " + contentErrorText(error)); return; }
-        vocab = vocab.filter(x => x.id !== w.id); vocabArchived.push({ ...w, archived_at: new Date().toISOString() }); selWords.delete(w.id);
-        alertMsg("„" + w.en + "“ archiviert. Der Lernstand bleibt, du findest das Wort im Archiv."); renderArchiveCount(); renderFilter(); renderVocab(); return;
-      }
-      if (pendingDelete !== w.id) { pendingDelete = w.id; renderVocab(); return; }
-      pendingDelete = null;
-      const { error } = await sb.from("vocab").delete().eq("id", w.id);
-      if (error) alertMsg("Konnte nicht löschen: " + contentErrorText(error));
-      else { vocab = vocab.filter(x => x.id !== w.id); alertMsg("„" + w.en + "“ gelöscht. Der Lernstand dazu ist ebenfalls weg."); renderFilter(); renderVocab(); }
-    };
-    td.append(sel, " ", del); tr.append(td); body.append(tr);
+    tr.append(tdSel);
+    for (const field of ["unit", "en", "de"]) { const td = document.createElement("td"); td.append(wordInput(w, field, canEdit)); tr.append(td); }
+    const tdMarks = document.createElement("td"); tdMarks.id = "marks-" + w.id; tdMarks.className = "marks"; tdMarks.innerHTML = marksHtml(w); tr.append(tdMarks);
+    const tdAct = document.createElement("td"); tdAct.className = "actions";
+    const det = document.createElement("button"); det.type = "button"; det.className = "btn ghost small"; det.id = "det-" + w.id;
+    const drow = document.createElement("tr"); drow.className = "detailRow"; drow.id = "detrow-" + w.id;
+    const paintDet = () => { const o = openDetails.has(w.id); drow.hidden = !o; det.textContent = o ? "Details ▴" : "Details ▾"; det.setAttribute("aria-expanded", o ? "true" : "false"); };
+    det.setAttribute("aria-controls", drow.id);
+    det.onclick = () => { if (openDetails.has(w.id)) openDetails.delete(w.id); else openDetails.add(w.id); paintDet(); paintDetailsAll(); };
+    tdAct.append(det);
+    const tdD = document.createElement("td"); tdD.colSpan = 6;
+    const grid = document.createElement("div"); grid.className = "detailGrid";
+    for (const field of detailFields()) {
+      const lab = document.createElement("label"); lab.className = "detailField" + (field === "example" || field === "example_de" || field === "cloze" ? " wide" : "");
+      const cap = document.createElement("span"); cap.className = "note"; cap.textContent = DETAIL_LABEL[field];
+      lab.append(cap, wordInput(w, field, canEdit)); grid.append(lab);
+    }
+    tdD.append(grid); drow.append(tdD); paintDet();
+    if (canEdit) {
+      const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.id = "del-" + w.id;
+      del.textContent = hasArchive ? "Archivieren" : (pendingDelete === w.id ? "Wirklich?" : "Löschen");
+      del.onclick = async () => {
+        if (hasArchive) {   // F133: archivieren statt löschen, der Lernstand bleibt
+          const { error } = await sb.from("vocab").update({ archived_at: new Date().toISOString() }).eq("id", w.id);
+          if (error) { alertMsg("Konnte nicht archivieren: " + contentErrorText(error)); return; }
+          vocab = vocab.filter(x => x.id !== w.id); vocabArchived.push({ ...w, archived_at: new Date().toISOString() }); selWords.delete(w.id);
+          alertMsg("„" + w.en + "“ archiviert. Der Lernstand bleibt, du findest das Wort im Archiv."); renderArchiveCount(); renderFilter(); renderVocab(); return;
+        }
+        if (pendingDelete !== w.id) { pendingDelete = w.id; renderVocab(); return; }
+        pendingDelete = null;
+        const { error } = await sb.from("vocab").delete().eq("id", w.id);
+        if (error) alertMsg("Konnte nicht löschen: " + contentErrorText(error));
+        else { vocab = vocab.filter(x => x.id !== w.id); alertMsg("„" + w.en + "“ gelöscht. Der Lernstand dazu ist ebenfalls weg."); renderFilter(); renderVocab(); }
+      };
+      tdAct.append(" ", del);
+    }
+    tr.append(tdAct); body.append(tr, drow);
   }
-  paintMoveBar();
+  paintDetailsAll(); paintMoveBar();
 }
+// F159: ein Eingabefeld eines Worts; speichert beim Verlassen. Wird in der Zeile (Unit, Fremdwort, Deutsch) und in den Details benutzt.
+const DETAIL_LABEL = { hint: "Hinweis", example: "Beispielsatz", example_de: "Satz auf Deutsch", forms: "Verb: Past – Participle", cloze: "Lückensatz" };
+function detailFields(){ return ["hint"].concat(hasExample ? ["example"] : [], hasExampleDe ? ["example_de"] : [], hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : []); }
+function marksHtml(w){
+  const m = [];
+  if (w.hint) m.push('<span class="mark">Hinweis</span>');
+  if (w.example) m.push(hasExampleDe && !w.example_de ? '<span class="mark warn" title="Der Satz hat noch keine deutsche Übersetzung">Satz · DE fehlt</span>' : '<span class="mark">Satz</span>');
+  if (formsText(w)) m.push('<span class="mark">Verb</span>');
+  if (w.cloze) m.push('<span class="mark">Lücke</span>');
+  return m.join(" ");
+}
+function refreshMarks(w){ const c = $("marks-" + w.id); if (c) c.innerHTML = marksHtml(w); }
+function wordInput(w, field, canEdit){
+  const inp = document.createElement("input");
+  inp.value = field === "forms" ? formsText(w) : (w[field] || ""); inp.id = field + "-" + w.id; inp.setAttribute("aria-label", field === "forms" ? "Verb-Formen" : field);
+  if (field === "unit") inp.setAttribute("list", "unitList");
+  if (!canEdit) { inp.disabled = true; return inp; }   // geteilte Sets: nur lesen
+  if (field === "hint" || field === "example" || field === "example_de" || field === "forms" || field === "cloze") inp.placeholder = "–";
+  if (field === "cloze" || field === "example" || field === "example_de") inp.maxLength = EXAMPLE_MAX;
+  if (field === "forms") {   // F06: „went – gone“; leer macht aus dem Verb wieder ein normales Wort
+    inp.onchange = async () => {
+      const f = parseForms(inp.value);
+      if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
+      const upd = { past: f ? f.past : null, participle: f ? f.participle : null };
+      const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
+      if (error) { inp.value = formsText(w); flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
+      else { Object.assign(w, upd); inp.value = formsText(w); flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); refreshMarks(w); }
+    };
+    return inp;
+  }
+  inp.onchange = async () => {
+    // Nur Hinweis und Beispielsatz dürfen leer sein (werden dann entfernt).
+    const v = inp.value.trim() || (field === "hint" || field === "example" || field === "example_de" || field === "cloze" ? null : "");
+    if (field === "cloze" && clozeProblem(v)) { inp.value = w.cloze || ""; flash(inp, "failed"); alertMsg(clozeProblem(v)); return; }   // F18: Lücke ___ nötig
+    if (v === "") { inp.value = w[field]; return; }
+    const upd = { [field]: v };
+    if (field === "example" && v === null && hasExampleDe) upd.example_de = null;   // ohne Satz keine Übersetzung (F91a)
+    const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
+    if (error) { inp.value = w[field] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
+    else { Object.assign(w, upd); inp.value = v || ""; if (upd.example_de === null && $("example_de-" + w.id)) $("example_de-" + w.id).value = ""; flash(inp, "saved"); alertMsg("„" + w.en + "“ gespeichert."); refreshMarks(w); if (field === "unit") renderFilter(); if (field === "en" || field === "de") impactNote(w); }
+  };
+  return inp;
+}
+// F159: Filter „Was fehlt?“ und „Alle Details öffnen“
+const MISSING = {
+  "": "Alle Wörter",
+  satz: "Ohne Satz",
+  uebersetzung: "Satz ohne Übersetzung",
+  hinweis: "Ohne Hinweis"
+};
+function missOk(v, m){
+  if (!m) return true;
+  if (m === "satz") return !v.example;
+  if (m === "uebersetzung") return !!v.example && !v.example_de;
+  if (m === "hinweis") return !v.hint;
+  return true;
+}
+const openDetails = new Set();   // Wörter mit aufgeklappten Details (bleiben beim Neuzeichnen offen)
+let pageIds = [];
+let matchIds = [];
+function paintDetailsAll(){
+  const all = matchIds.length > 0 && matchIds.every(id => openDetails.has(id));
+  $("detailsAll").textContent = all ? "Alle Details schließen" : "Alle Details öffnen";
+  $("detailsAll").hidden = matchIds.length === 0;
+}
+$("detailsAll").onclick = () => {
+  const all = matchIds.every(id => openDetails.has(id));
+  for (const id of matchIds) { if (all) openDetails.delete(id); else openDetails.add(id); }
+  for (const id of pageIds.concat(matchIds)) { const r = $("detrow-" + id), b = $("det-" + id); if (r && b) { const o = openDetails.has(id); r.hidden = !o; b.textContent = o ? "Details ▴" : "Details ▾"; b.setAttribute("aria-expanded", o ? "true" : "false"); } }
+  paintDetailsAll();
+};
+$("missFilter").innerHTML = Object.entries(MISSING).map(([k, t]) => '<option value="' + k + '">' + esc(t) + "</option>").join("");
+$("missFilter").onchange = () => { vocabPage = 0; renderVocab(); };
+$("selAll").onchange = () => { for (const id of pageIds) { if ($("selAll").checked) selWords.add(id); else selWords.delete(id); const c = $("sel-" + id); if (c) c.checked = $("selAll").checked; } paintMoveBar(); };
 // Vokabel-Id: "u<unit>-<wort>", bei Sets mit Kontopräfix (F42) mit dem Präfix davor, z. B. "a7f3-u3-chat"
 function newId(unit, en, taken, deck){
   let base = vocabIdPrefix(deck) + "u" + slug(unit) + "-" + slug(en), id = base, i = 2;
@@ -291,11 +359,28 @@ function paintMoveBar(){
   const d = curDeck(), can = isEditable(d) && selWords.size > 0;
   $("moveBar").hidden = !can;
   if (!can) return;
+  $("moveArchive").hidden = !hasArchive;
   $("moveCount").textContent = selWords.size + (selWords.size === 1 ? " Wort" : " Wörter") + " ausgewählt";
   const cur = $("moveDeck").value, list = decks.filter(isEditable);
   $("moveDeck").innerHTML = list.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + "</option>").join("");
   $("moveDeck").value = list.some(x => x.id === cur) ? cur : (d ? d.id : "");
 }
+$("moveArchive").onclick = async () => {
+  const ids = [...selWords]; if (!ids.length) return;
+  $("moveArchive").disabled = true;
+  const at = new Date().toISOString(); let done = 0, err = null;
+  for (let i = 0; i < ids.length && !err; i += 50) {
+    const part = ids.slice(i, i + 50);
+    const { error } = await sb.from("vocab").update({ archived_at: at }).in("id", part);
+    if (error) err = error; else done += part.length;
+  }
+  $("moveArchive").disabled = false;
+  const gone = new Set(ids.slice(0, done));
+  for (const w of vocab.filter(x => gone.has(x.id))) vocabArchived.push({ ...w, archived_at: at });
+  vocab = vocab.filter(x => !gone.has(x.id)); for (const id of gone) selWords.delete(id);
+  alertMsg(done + (done === 1 ? " Wort" : " Wörter") + " archiviert. Der Lernstand bleibt, du findest sie im Archiv." + (err ? " Danach ging es nicht weiter: " + contentErrorText(err) : ""));
+  renderArchiveCount(); renderFilter(); renderVocab();
+};
 $("moveClear").onclick = () => { selWords.clear(); renderVocab(); };
 $("moveGo").onclick = async () => {
   const ids = [...selWords], deck = $("moveDeck").value, unit = $("moveUnit").value.trim();
@@ -324,6 +409,45 @@ function renderArchiveCount(){
   $("archiveCount").textContent = n ? "(" + n + ")" : "";
 }
 let pendingPurge = null;
+const selArch = new Set(), archPurgeAsk = { n: 0 };
+function archIdsOf(deck){ return vocabArchived.filter(v => v.deck === deck).map(v => v.id); }
+function paintArchBar(){
+  const deck = $("deckFilter").value, canEdit = isEditable(curDeck()), all = archIdsOf(deck);
+  for (const id of [...selArch]) if (!all.includes(id)) selArch.delete(id);
+  $("archBar").hidden = !canEdit || all.length === 0;
+  $("archCount").textContent = selArch.size ? selArch.size + (selArch.size === 1 ? " Wort" : " Wörter") + " ausgewählt" : "";
+  $("archBack").disabled = $("archPurge").disabled = selArch.size === 0;
+  $("archAll").checked = all.length > 0 && selArch.size === all.length;
+  $("archPurge").textContent = archPurgeAsk.n && archPurgeAsk.n === selArch.size ? "Wirklich " + selArch.size + (selArch.size === 1 ? " Wort" : " Wörter") + " endgültig löschen?" : "Endgültig löschen";
+}
+$("archAll").onchange = () => { const all = archIdsOf($("deckFilter").value); selArch.clear(); if ($("archAll").checked) all.forEach(id => selArch.add(id)); archPurgeAsk.n = 0; renderArchive(); };
+$("archBack").onclick = async () => {
+  const ids = [...selArch]; if (!ids.length) return;
+  let done = 0, err = null;
+  for (let i = 0; i < ids.length && !err; i += 50) { const part = ids.slice(i, i + 50); const { error } = await sb.from("vocab").update({ archived_at: null }).in("id", part); if (error) err = error; else done += part.length; }
+  const back = new Set(ids.slice(0, done));
+  for (const w of vocabArchived.filter(x => back.has(x.id))) vocab.push({ ...w, archived_at: null });
+  vocabArchived = vocabArchived.filter(x => !back.has(x.id)); for (const id of back) selArch.delete(id); archPurgeAsk.n = 0;
+  $("archiveMsg").textContent = done + (done === 1 ? " Wort ist" : " Wörter sind") + " wieder da, mit dem Lernstand." + (err ? " Danach ging es nicht weiter: " + contentErrorText(err) : "");
+  renderArchiveCount(); renderFilter(); renderVocab(); renderArchive();
+};
+$("archPurge").onclick = async () => {
+  const ids = [...selArch]; if (!ids.length) return;
+  if (archPurgeAsk.n !== ids.length) {   // erster Klick: Rückfrage mit Anzahl
+    archPurgeAsk.n = ids.length;
+    const r = await sb.rpc("content_impact", { p_deck: $("deckFilter").value, p_ids: ids });
+    const t = r.data && r.data[0] ? impactText(r.data[0], "diesen Wörtern") : "";
+    $("archiveMsg").textContent = (t ? t + " " : "") + "Endgültig löschen entfernt " + ids.length + (ids.length === 1 ? " Wort" : " Wörter") + " und den Lernstand dazu. Das geht nicht zurück. Klick noch einmal auf den Knopf, wenn du sicher bist.";
+    paintArchBar(); return;
+  }
+  archPurgeAsk.n = 0;
+  let done = 0, err = null;
+  for (let i = 0; i < ids.length && !err; i += 50) { const part = ids.slice(i, i + 50); const { error } = await sb.from("vocab").delete().in("id", part); if (error) err = error; else done += part.length; }
+  const gone = new Set(ids.slice(0, done));
+  vocabArchived = vocabArchived.filter(x => !gone.has(x.id)); for (const id of gone) selArch.delete(id);
+  $("archiveMsg").textContent = done + (done === 1 ? " Wort" : " Wörter") + " endgültig gelöscht." + (err ? " Danach ging es nicht weiter: " + contentErrorText(err) : "");
+  renderArchiveCount(); renderArchive();
+};
 function renderArchive(){
   const deck = $("deckFilter").value, d = curDeck(), canEdit = isEditable(d), box = $("archiveBody");
   $("archiveSet").textContent = d ? "(" + d.name + ")" : "";
@@ -332,6 +456,7 @@ function renderArchive(){
   for (const w of list) {
     const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center"; row.style.justifyContent = "space-between";
     const t = document.createElement("div"); t.style.flex = "1";
+    if (canEdit) { const c = document.createElement("input"); c.type = "checkbox"; c.id = "archsel-" + w.id; c.checked = selArch.has(w.id); c.setAttribute("aria-label", "„" + w.en + "“ auswählen"); c.onchange = () => { if (c.checked) selArch.add(w.id); else selArch.delete(w.id); archPurgeAsk.n = 0; paintArchBar(); }; row.append(c); }
     t.innerHTML = "<b>" + esc(w.en) + "</b> · " + esc(w.de) + ' <span class="note">Unit ' + esc(w.unit) + ", archiviert am " + esc(new Date(w.archived_at).toLocaleDateString("de-DE")) + "</span>";
     row.append(t);
     if (canEdit) {
@@ -359,6 +484,7 @@ function renderArchive(){
     }
     box.append(row);
   }
+  paintArchBar();
 }
 function paintLock(){ const d = curDeck(); if (d) ciBanner($("lockBanner"), "deck", d.id, paintLock); else $("lockBanner").hidden = true; }
 function paintLog(){
