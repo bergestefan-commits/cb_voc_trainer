@@ -108,12 +108,17 @@ function renderWeek(){
 function renderChallenge(){
   const box = $("challengeCard"); if (!box) return;
   if (!user || !Object.keys(days).length) { box.hidden = true; return; }
-  const p = periodProgress(days, isoDay()), c = p.week.challenge, wdone = !!badges[p.week.key], mdone = !!badges[p.month.key];
-  const row = (title, cur, goal, done, note) => '<div class="chRow"><div><b>' + esc(title) + '</b><small>' + esc(done ? "Geschafft! Das Abzeichen liegt unter „Ich“." : note) + "</small></div>" +
-    '<span class="bBar" role="img" aria-label="' + cur + " von " + goal + '"><i style="width:' + Math.round(cur / goal * 100) + '%"></i></span><span class="chNum">' + cur + " / " + goal + "</span></div>";
+  const p = periodProgress(days, isoDay()), c = p.week.challenge;
+  // F68b: drei Stufen; der Balken läuft zur nächsten Stufe, darunter steht, was schon erreicht ist
+  const row = (title, st, noteNext, noteDone) => {
+    const done = st.next == null, shown = Math.min(st.cur, st.goal);
+    return '<div class="chRow"><div><b>' + esc(title) + (st.tier ? " · " + TIER_NAMES[st.tier - 1] : "") + "</b><small>" + esc(done ? noteDone : noteNext) + "</small></div>" +
+      '<span class="bBar" role="img" aria-label="' + shown + " von " + st.goal + '"><i style="width:' + Math.round(shown / st.goal * 100) + '%"></i></span><span class="chNum">' + shown + " / " + st.goal + "</span></div>";
+  };
+  const left = p.week.left ? " · noch " + p.week.left + (p.week.left === 1 ? " Tag" : " Tage") : " · heute ist der letzte Tag";
   box.innerHTML = '<div class="label">Diese Woche</div>' +
-    row("Challenge: " + c.name, p.week.cur, p.week.goal, wdone, c.desc + (p.week.left ? " · noch " + p.week.left + (p.week.left === 1 ? " Tag" : " Tage") : " · heute ist der letzte Tag")) +
-    row("Monatsziel " + p.month.label, p.month.cur, p.month.goal, mdone, "Übe im Monat an " + p.month.goal + " Tagen");
+    row("Challenge: " + c.name, p.week, "Nächste Stufe: " + TIER_NAMES[p.week.next] + " – " + c.text(p.week.goal) + left, "Gold geschafft! Die Abzeichen liegen unter „Ich“.") +
+    row("Monatsziel " + p.month.label, p.month, "Nächste Stufe: " + TIER_NAMES[p.month.next] + " – an " + p.month.goal + " Tagen üben", "Gold geschafft! Die Abzeichen liegen unter „Ich“.");
   box.hidden = false;
 }
 function renderBadges(){
@@ -129,7 +134,7 @@ function renderBadges(){
   // F68: Monats- und Wochen-Abzeichen: die verdienten (neueste zuerst) und die laufenden mit Balken
   const pp = periodProgress(days, isoDay());
   const earnedP = Object.keys(badges).filter(k => periodBadgeInfo(k)).sort().reverse();
-  const openP = [{ key: pp.month.key, ...periodBadgeInfo(pp.month.key), cur: pp.month.cur, goal: pp.month.goal }, { key: pp.week.key, ...periodBadgeInfo(pp.week.key), cur: pp.week.cur, goal: pp.week.goal }].filter(x => !badges[x.key]);
+  const openP = [pp.month, pp.week].filter(x => x.next != null).map(x => ({ key: x.key, ...periodBadgeInfo(x.key), cur: Math.min(x.cur, x.goal), goal: x.goal })).filter(x => !badges[x.key]);
   const ptile = (x, on) => '<div class="badge' + (on ? "" : x.cur ? " part" : " off") + '"><span class="bIcon" aria-hidden="true">' + BADGE_ICON[x.icon] + "</span><span><b>" + esc(x.name) + "</b><small>" +
     (on ? "seit " + new Date(badges[x.key].earned_at).toLocaleDateString("de-DE") : esc(x.desc)) + "</small>" +
     (on ? "" : '<span class="bBar"><i style="width:' + Math.round(x.cur / x.goal * 100) + '%"></i></span><small>' + x.cur + " von " + x.goal + "</small>") + "</span></div>";

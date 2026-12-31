@@ -2,7 +2,7 @@
 // Sterne, Abzeichen vergeben, Tagesaufgabe, gewertete Antworten zählen.
 // Die Regeln selbst stehen in js/shared/rules.js. Braucht vorher: js/shared/*, js/app/model.js.
 
-let days = {};          // "YYYY-MM-DD" -> {words, recall_words, points (nur Tagesbonus), qualified, joker} → practice_days
+let days = {};          // "YYYY-MM-DD" -> {words, recall_words, recall_right (richtige Schreib-Antworten, F68b), points (nur Tagesbonus), qualified, joker} → practice_days
 let dayQueue = {};
 let deckDays = {};      // "YYYY-MM-DD|setId" -> {words, points}                          → deck_days
 let deckDayQueue = {};
@@ -135,7 +135,11 @@ function countAnswer(dir, res){
   const d = isoDay(), pts = POINTS[dir][res] || 0;
   const r = { words: 0, recall_words: 0, points: 0, qualified: false, ...(days[d] || {}) };
   r.words++;
-  if (dir === "recall") r.recall_words = (r.recall_words || 0) + 1;
+  if (dir === "recall") {
+    r.recall_words = (r.recall_words || 0) + 1;
+    // F68b: richtige Schreib-Antworten für die Schreib-Woche; ein Tag ohne den Wert (älter) startet bei allen bisherigen Schreib-Antworten
+    r.recall_right = (r.recall_right == null ? r.recall_words - 1 : r.recall_right) + (res === "ok" ? 1 : 0);
+  }
   days[d] = r; dayQueue[d] = r;
   const k = d + "|" + deckId;
   const x = { words: 0, points: 0, ...(deckDays[k] || {}) };

@@ -24,6 +24,17 @@ function upgradeRewards(k){
 // F05: progress.checks (bestandene Langzeit-Checks) kommt mit migration-langzeit-check.sql. Fehlt die Spalte noch,
 // lädt die App ohne sie und lädt sie auch nicht hoch (dann zählt jeder Check wie der erste: 90 Tage).
 let hasChecks = true, hasFirstOk = true;
+// F68b: practice_days.recall_right (richtige Schreib-Antworten, migration-challenge-stufen.sql); fehlt die Spalte (42703), geht es ohne sie weiter
+let hasRecallRight = true;
+async function fetchPracticeDays(){
+  const q = cols => fetchAll(() => sb.from("practice_days").select(cols).eq("profile_id", user.id).order("datum"));
+  const base = "datum,words,recall_words,points,qualified,joker";
+  if (!hasRecallRight) return q(base);
+  const r = await q(base + ",recall_right");
+  if (!r.error || r.error.code !== "42703") return r;
+  hasRecallRight = false;
+  return q(base);
+}
 async function fetchProgress(){
   const q = cols => fetchAll(() => sb.from("progress").select(cols).eq("user_id", user.id).order("word_id").order("direction"));
   const base = "word_id,direction,box,right_count,wrong_count,last_seen";
@@ -178,7 +189,7 @@ function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue
 async function refreshRewards(){
   const uid = user.id;
   const [pd, dd, bg, lk] = await Promise.all([
-    fetchAll(() => sb.from("practice_days").select("datum,words,recall_words,points,qualified,joker").eq("profile_id", uid).order("datum")).catch(e => ({ error: e })),
+    fetchPracticeDays().catch(e => ({ error: e })),
     fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
     fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e })),
     // F31: eigene Auswahl (Avatar, Farbe, Titel). Fehlt die Migration, bleibt die Auswahl nur im Gerät.
@@ -186,7 +197,7 @@ async function refreshRewards(){
   ]);
   if (!pd.error) {
     const fresh = {};
-    for (const x of pd.data) fresh[x.datum] = { words: x.words, recall_words: x.recall_words, points: x.points, qualified: x.qualified, joker: x.joker };
+    for (const x of pd.data) fresh[x.datum] = { words: x.words, recall_words: x.recall_words, recall_right: x.recall_right, points: x.points, qualified: x.qualified, joker: x.joker };
     for (const [d, x] of Object.entries(dayQueue)) fresh[d] = x;
     days = fresh;
   }
@@ -237,7 +248,7 @@ async function flush(){
       box: r.box, right_count: r.right_count || 0, wrong_count: r.wrong_count || 0, last_seen: r.last_seen,
       ...(hasChecks ? { checks: r.checks || 0 } : {}), ...(hasFirstOk ? { first_ok: r.first_ok == null ? null : r.first_ok } : {}), updated_at: now }; },
     { onConflict: "user_id,word_id,direction" });
-  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
+  await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, ...(hasRecallRight && r.recall_right != null ? { recall_right: r.recall_right } : {}), points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
     { onConflict: "profile_id,datum" });
   await push("deck_days", deckDayQueue, (k, r, now) => { const [datum, deck_id] = splitDay(k); return { profile_id: uid, datum, deck_id, words: r.words, points: r.points, updated_at: now }; },
     { onConflict: "profile_id,datum,deck_id" });

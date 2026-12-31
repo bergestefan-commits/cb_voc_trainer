@@ -3996,6 +3996,12 @@ grant execute on function public.my_answer_log(), public.confirm_privacy(text),
 grant execute on function public.purge_answer_log() to service_role;
 
 
+-- ========== F68b: Challenges mit drei Stufen (identisch mit migration-challenge-stufen.sql) ==========
+alter table public.practice_days add column if not exists recall_right integer;
+alter table public.practice_days drop constraint if exists practice_days_recall_right_check;
+alter table public.practice_days add constraint practice_days_recall_right_check check (recall_right is null or recall_right >= 0);
+comment on column public.practice_days.recall_right is 'richtige gewertete Antworten beim Schreiben an dem Tag (NULL = nicht erfasst, dann gilt recall_words)';
+
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;
