@@ -19,6 +19,6 @@
 .caret{display:inline-block;width:2px;height:1.1em;background:var(--fg);vertical-align:text-bottom;margin-left:2px}
 .cardOk{color:var(--warn)}
 details{border-top:1px solid var(--line);padding:8px 0}
-summary{cursor:pointer;font-weight:700}
+summary{cursor:pointer;font-weight:700;padding:8px 0}
 details p{margin:8px 0 0}
 @media (prefers-reduced-motion:no-preference){.caret{animation:blink 1s steps(2,start) infinite}@keyframes blink{to{visibility:hidden}}}
