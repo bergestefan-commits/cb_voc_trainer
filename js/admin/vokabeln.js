@@ -15,21 +15,33 @@ function renderDeckSelects(){
 const importDeckId = () => { const d = curDeck(); return isEditable(d) ? d.id : ""; };
 function paintImportDeck(){
   const d = curDeck(), ok = isEditable(d);
-  $("importDeckNote").textContent = !d ? "Leg zuerst auf der Seite „Sets“ ein Vokabelset an." : ok ? "Import in das Set „" + d.name + "“ (oben wählbar)." : "Das Set „" + d.name + "“ kannst du nicht bearbeiten. Wähle oben ein eigenes Set.";
+  $("importDeckNote").textContent = !d ? "Leg zuerst über „+ Neues Set“ ein Vokabelset an." : ok ? "Import in das Set „" + d.name + "“ (oben wählbar)." : "Das Set „" + d.name + "“ kannst du nicht bearbeiten. Wähle oben ein eigenes Set.";
 }
-function decksLoaded(){ renderDeckSelects(); renderFilter(); renderVocab(); }
+function decksLoaded(){
+  setsLoaded(); renderDeckSelects(); renderFilter(); renderVocab();
+  // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
+  if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
+}
 function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; $("clozeHead").hidden = !hasCloze; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
-const TABS = { list: "tabList", import: "tabImport", archive: "tabArchive", log: "tabLog" };
-const TAB_BTN = { list: "tabBtnList", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
-function showTab(which){
+const TABS = { sets: "tabSets", list: "tabList", import: "tabImport", archive: "tabArchive", log: "tabLog" };
+const TAB_BTN = { sets: "allSetsBtn", list: "tabBtnList", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
+function showTab(which, newDeck){
   for (const k of Object.keys(TABS)) { $(TABS[k]).hidden = k !== which; $(TAB_BTN[k]).setAttribute("aria-pressed", k === which); }
+  $("viewTabs").hidden = which === "sets";   // die Reiter gelten für das gewählte Set, die Übersicht zeigt alle
+  if (which === "sets") {
+    const noOwn = !decks.some(isMine);
+    $("newDeckBox").hidden = !(newDeck || noOwn);
+    if (newDeck && !noOwn) { try { $("deckName").focus(); } catch (e) {} }
+  }
   try { history.replaceState(null, "", which === "list" ? location.pathname : "#" + which); } catch (e) {}
   if (which === "archive") renderArchive();
   if (which === "log") paintLog();
 }
+$("allSetsBtn").onclick = () => showTab("sets");
+$("newSetBtn").onclick = () => showTab("sets", true);
 $("tabBtnList").onclick = () => showTab("list");
 $("tabBtnImport").onclick = () => showTab("import");
 $("tabBtnArchive").onclick = () => showTab("archive");
@@ -164,7 +176,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
+$("deckFilter").onchange = () => { if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
@@ -258,7 +270,7 @@ $("addForm").onsubmit = async e => {
   if (cloze && clozeProblem(cloze)) { alertMsg(clozeProblem(cloze)); return; }
   const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null, exampleDe = $("addExampleDe").value.trim() || null;
   const deck = $("deckFilter").value;
-  if (!deck) { alertMsg("Leg zuerst auf der Seite „Sets“ ein Vokabelset an."); return; }
+  if (!deck) { alertMsg("Leg zuerst über „+ Neues Set“ ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
   const taken = new Set(vocab.concat(vocabArchived).map(v => v.id));
   const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
@@ -510,7 +522,7 @@ $("photoIn").onchange = async () => {
   if (!files.length) return;
   const deck = decks.find(d => d.id === importDeckId());
   const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
-  if (!deck) { msg.className = "feedback no"; msg.textContent = "Leg zuerst auf der Seite „Sets“ ein Vokabelset an."; return; }
+  if (!deck) { msg.className = "feedback no"; msg.textContent = "Leg zuerst über „+ Neues Set“ ein Vokabelset an."; return; }
   $("photoBtn").classList.add("busy"); $("previewBtn").disabled = true; $("importBtn").disabled = true;
   const words = []; const problems = [];
   for (let i = 0; i < files.length; i++) {

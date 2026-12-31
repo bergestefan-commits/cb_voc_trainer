@@ -1,11 +1,16 @@
-// Vokabelheft – Seite "Sets" (sets.html, F69): eigene Sets anlegen, teilen, für alle freigeben; von anderen geteilte Sets.
+// Vokabelheft – Übersicht "Alle Sets" auf der Seite Vokabeln (F154, früher sets.html, F69): eigene Sets anlegen, umbenennen, teilen,
+// für alle freigeben, löschen; von anderen geteilte Sets. Wird auf vokabeln.html vor vokabeln.js geladen und von dessen decksLoaded() aufgerufen.
 // Braucht vorher: js/shared/parent.js und js/admin/common.js.
 
 function deckLoadError(msg){ $("decksBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
-function decksLoaded(){
+function setsLoaded(){
   loadWaiting();
   renderDecks();
   loadDeckCounts().then(renderDecks);   // Wortzahlen kommen als Zählung, nicht aus der geladenen Wortliste
+}
+// Set in der Auswahl oben wählen und seine Liste öffnen (Knopf „Öffnen“ in der Übersicht)
+function openDeck(id, tab){
+  $("deckFilter").value = id; $("deckFilter").onchange(); showTab(tab || "list");
 }
 
 let pendingDeckDelete = null, pendingTotal = 0;
@@ -29,7 +34,7 @@ function tagHtml(text){
 function renderDecks(){
   const body = $("decksBody"); body.innerHTML = "";
   const mine = decks.filter(isMine), others = decks.filter(d => !isMine(d));
-  if (!mine.length) body.innerHTML = '<tr><td colspan="6" class="muted">Noch kein eigenes Set. Leg unten eins an.</td></tr>';
+  if (!mine.length) body.innerHTML = '<tr><td colspan="6" class="muted">Noch kein eigenes Set. Leg hier eins an.</td></tr>';
   for (const d of mine) {
     const tr = document.createElement("tr");
     const edit = isEditable(d);
@@ -58,6 +63,7 @@ function renderDecks(){
     tr.append(st);
     const td = document.createElement("td"); td.className = "actions";
     const btn = (id, text, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; td.append(b, " "); return b; };
+    btn("deck-open", "Öffnen", "ghost", () => openDeck(d.id));
     // Starter-Sets gehören dem Betreiber für alle: hier weder teilen noch löschen (Betreiber-Bereich, Seite Sets)
     if (d.starter) { const note = document.createElement("span"); note.className = "muted"; note.textContent = "Starter-Set, vom Betreiber verwaltet"; td.append(note); }
     if (hasSharing && edit && d.visibility !== "premium" && !d.starter) {
@@ -98,6 +104,8 @@ function renderDecks(){
     tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + countText(d) +
       "</td><td>" + tagHtml(deckBadge(d, false, 0, publisherName)) + "</td>";
     const td = document.createElement("td");
+    const ob2 = document.createElement("button"); ob2.className = "btn ghost small"; ob2.id = "deck-open-" + d.id; ob2.textContent = "Öffnen"; ob2.onclick = () => openDeck(d.id);
+    td.append(ob2, " ");
     if (named.has(d.id)) {
       const b = document.createElement("button"); b.className = "btn ghost small"; b.id = "deck-hide-" + d.id; b.textContent = "Nicht mehr anzeigen";
       b.onclick = () => hideShared(d.id, d.name);
@@ -142,6 +150,7 @@ $("addDeckForm").onsubmit = async e => {
   if (error) { deckMsg(error.code === "23505" ? "Diesen Namen gibt es schon. Nimm einen anderen." : error.code === "VH001" ? error.message + " Möchtest du mehr, schau unter „Mein Konto“." : "Konnte nicht anlegen: " + error.message); return; }
   $("deckName").value = ""; $("deckLangName").value = ""; $("deckLang").value = "";
   deckMsg("Set „" + name + "“ angelegt (privat)."); await loadDecks(); loadKids();
+  openDeck(id, "import");   // das neue Set ist gleich gewählt, im Import wartet der nächste Schritt
 };
 
 /* ---------- Teilen (F42) ---------- */
@@ -220,5 +229,3 @@ async function setShareStatus(d, status){
   await loadDecks(); loadKids();
 }
 
-/* ---------- boot ---------- */
-parentBoot({ page: "sets", onReady: async profile => { me = profile; await loadDecks(); } });

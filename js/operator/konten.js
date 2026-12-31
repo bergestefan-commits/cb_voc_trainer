@@ -94,7 +94,7 @@ function renderGrants(){
 $("grantForm").onsubmit = async e => {
   e.preventDefault();
   const row = { account_id: $("grantAccount").value, deck_id: $("grantDeck").value, source: $("grantSource").value };
-  if (!row.account_id || !row.deck_id) { $("grantMsg").textContent = "Wähle erst ein Premium-Set aus (auf der Seite „Sets“ als Premium speichern)."; return; }
+  if (!row.account_id || !row.deck_id) { $("grantMsg").textContent = "Wähle erst ein Premium-Set aus (auf der Seite „Sets“ im Betreiber-Bereich als Premium speichern)."; return; }
   const until = $("grantUntil").value;
   row.valid_until = until ? new Date(until + "T23:59:59").toISOString() : null;
   const { error } = await sb.from("account_decks").upsert(row, { onConflict: "account_id,deck_id" });

@@ -810,7 +810,6 @@ function isParentRole(role){ return role === "parent" || role === "admin"; }
 // F69: Navigation der Eltern-Seiten. id = Seitenkennung, href = Datei. Betreiber-Seiten (betreiber.html) erreicht der Betreiber über einen Knopf im Kopf.
 const PARENT_NAV = [
   { id: "lernende", href: "admin.html", label: "Lernende", icon: "🧒" },
-  { id: "sets", href: "sets.html", label: "Sets", icon: "📚" },
   { id: "vokabeln", href: "vokabeln.html", label: "Vokabeln", icon: "✏️" },
   { id: "pfade", href: "pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "ranglisten", href: "ranglisten.html", label: "Ranglisten", icon: "🏆" },
