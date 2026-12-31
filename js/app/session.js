@@ -244,15 +244,18 @@ function renderCard(){
 }
 // F112: Wörter im Satz antippen und vorlesen. Nur dort, wo der Satz sowieso sichtbar ist (exampleVisible in rules.js),
 // und nur das angetippte Wort. Ohne Sprachausgabe bleibt es normaler Text.
-function fillExample(el, text){
-  el.textContent = "";
-  for (const p of sentenceParts(text)) {
-    if (!p.say || !canSpeak) { el.append(document.createTextNode(p.t)); continue; }
+// F165: Mit gloss = true zeigt ein Tipp zusätzlich die deutsche Bedeutung in einer Blase (nur dort, wo sie nichts verrät: nach der Antwort, in der Geschichte, in der Wörterliste).
+function fillExample(el, text, gloss){
+  el.textContent = ""; hideGloss();
+  const parts = sentenceParts(text), src = gloss ? glossSrc() : null;
+  parts.forEach((p, i) => {
+    const hit = src ? glossLookup(parts, i, src) : null;
+    if (!p.say || (!canSpeak && !hit)) { el.append(document.createTextNode(p.t)); return; }
     const b = document.createElement("button"); b.type = "button"; b.className = "tapword"; b.textContent = p.t;
-    b.setAttribute("aria-label", p.say + " anhören");
-    b.onclick = () => speak(p.say, true);
+    b.setAttribute("aria-label", p.say + (hit ? " – Bedeutung zeigen" : "") + (canSpeak ? (hit ? " und anhören" : " anhören") : ""));
+    b.onclick = () => { if (canSpeak) speak(p.say, true); if (hit) showGloss(b, hit); else hideGloss(); };
     el.append(b);
-  }
+  });
 }
 function tapPrompt(word){
   const el = $("prompt"), on = !!word && canSpeak;
@@ -267,7 +270,7 @@ function showExample(c, answered){
   if (!c.s) { const all = sentencesOfWord(c.w, sentenceBank); c.s = pickSentence(c.dir === "forms" ? verbSentencesFor(c.w, all) : all, rowCount(c.w)); }   // F158: bei Formen ein Satz mit den Formen
   const on = !!(c.s && c.s.text) && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
-  if (on) fillExample($("example"), c.s.text);
+  if (on) fillExample($("example"), c.s.text, !!answered);   // F165: Bedeutung erst nach der Antwort
   $("exampleSpeak").hidden = !on || !canSpeak;
 }
 // F52: Paare finden. M.sel = { side: "l"|"r", id } = angetippte Karte, M.done = gefundene Wort-ids, M.errors = Wörter mit einer falschen Zuordnung.
@@ -651,7 +654,7 @@ $("startStory").onclick = () => {
   curStory = pickStory(stories, deckId, LS.get(k, {}));
   if (!curStory) return;
   $("storyTitle").textContent = curStory.title;
-  fillExample($("storyText"), curStory.text);
+  fillExample($("storyText"), curStory.text, true);
   $("storyDe").textContent = curStory.text_de || ""; $("storyDe").hidden = true;
   $("storyShowDe").hidden = !curStory.text_de; $("storyDone").hidden = !!curStory.text_de;
   $("storyListen").hidden = !canSpeak;

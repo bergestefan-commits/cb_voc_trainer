@@ -129,6 +129,7 @@ async function refreshFromServer(){
       const st = await fetchAll(() => sb.from("stories").select("id,deck_id,unit,title,text,text_de,status").eq("status", "approved").order("id"));
       if (!st.error) { stories = st.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "stories", stories); }
     } catch (e) {}
+    await refreshGloss();   // F165: Wörterbuch für „Wort antippen“; Fehler (Migration fehlt) stören nichts
     await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
     if (await pathAutoAdvance()) return refreshFromServer();

@@ -741,8 +741,30 @@ async function saveVerbRow(m, have, state){
     catch (e) { if (["42P01", "PGRST205"].includes(e.code)) state.noBank = true; }   // Satz-Vorrat nicht eingerichtet oder nicht erlaubt: nur Formen und Satz
   }
 }
+// F165: Wörterbuch (Bedeutung beim Antippen). Nur der Betreiber füllt es. genGloss = { deckId, list: [{form, ctx, n}] }: Wörter der Texte dieses Sets (Sätze, Vorrat, Geschichten) ohne Bedeutung.
+let genGloss = { deckId: null, list: [] };
+const GLOSS_RUN_MAX = 600;   // so viele Wörter höchstens je Lauf von „Daten ergänzen“ (die häufigsten zuerst), der Rest beim nächsten Mal
+async function glossDictOf(lang){   // Map Form → Bedeutung aus word_gloss; Tabelle fehlt (Migration offen) = leer und glossOk false
+  const r = await fetchAll(() => sb.from("word_gloss").select("form,de").eq("lang", lang).order("form"));
+  if (r.error) return null;
+  return new Map(r.data.map(x => [x.form, x.de]));
+}
+async function glossMissingOf(deckId, fresh){
+  if (!me.is_operator) return { list: [], ok: false };
+  if (!fresh && genGloss.deckId === deckId && genGloss.ok !== undefined) return genGloss;
+  const deck = decks.find(d => d.id === deckId); if (!deck) return { list: [], ok: false };
+  const l = glossLang(deck.lang), dict = await glossDictOf(l);
+  if (!dict) { genGloss = { deckId, list: [], ok: false }; return genGloss; }
+  if (typeof loadConj === "function") { try { await loadConj(deck.lang); } catch (e) {} }
+  const words = vocab.filter(v => { const d = decks.find(x => x.id === v.deck); return d && glossLang(d.lang) === l; });
+  const src = { lang: l, set: glossBuild(words, deck.lang), conj: glossConj(words, deck.lang), dict };
+  const mine = vocab.filter(v => v.deck === deckId), by = (await genBankOf(deckId)) || {};
+  const texts = [...mine.map(v => v.example), ...Object.values(by).flat(), ...storyRows.map(s => s.text)].filter(Boolean);
+  genGloss = { deckId, ok: true, lang: l, known: new Set(dict.keys()), list: glossMissing([...new Set(texts)], src).slice(0, GLOSS_RUN_MAX) };
+  return genGloss;
+}
 const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.disabled; };   // KI-Läufe (Betreiber oder Konto mit Freigabe), siehe paintFeatures
-const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows });
+const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
 const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -750,6 +772,7 @@ async function genRefresh(){
   if (!deck || !words.length) { el.textContent = ""; return; }
   if (!isEditable(deck)) { el.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
   const by = await genBankOf(deckId);
+  await glossMissingOf(deckId);
   if (tok !== genTok) return;
   el.textContent = datenPlanText(genPlanOf(words, by), genOpts());
 }
@@ -766,6 +789,7 @@ function genPaint(){
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
     ["Geschichten (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>"],
+    ["Wörterbuch (Bedeutung beim Antippen, für alle Sets dieser Sprache)", genProp.gloss || [], r => "<b>" + esc(r.form) + "</b> = " + esc(r.de)],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
   ] : [];
   let any = 0;
@@ -786,11 +810,13 @@ $("genBtn").onclick = async () => {
   const msg = $("genPlan"), { deckId, deck, words } = packDeckWords();
   genNote = "";
   if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
-  const plan = genPlanOf(words, await genBankOf(deckId, true));
+  const by0 = await genBankOf(deckId, true);
+  await glossMissingOf(deckId, true);
+  const plan = genPlanOf(words, by0);
   if (!plan.total) { msg.textContent = datenPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
-  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
   const btn = $("genBtn"); btn.disabled = true;
-  const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [] };
+  const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [], gloss: [] };
   let problem = "";
   const batch = async (todo, size, label, run) => {
     const n = Math.ceil(todo.length / size);
@@ -824,6 +850,15 @@ $("genBtn").onclick = async () => {
       if (st && st.text) prop.stories.push({ unit: u.unit, title: st.title, text: st.text, text_de: st.text_de || "", use: true });
     });
   }
+  if (plan.gloss.length) {   // F165: Wörterbuch, je Paket ein Aufruf (nur Betreiber)
+    const known = new Set(genGloss.known || []);
+    await batch(plan.gloss, GLOSS_BATCH, "Wörterbuch", async part => {
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "woerterbuch", words: part.map(g => ({ id: g.form, en: g.form, example: g.ctx })) } });
+      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+      const c = glossClean(data && data.entries, known);
+      for (const r of c.rows) { known.add(r.form); prop.gloss.push({ form: r.form, de: r.de, lang: genGloss.lang, use: true }); }
+    });
+  }
   btn.disabled = false; paintFeatures();
   genProp = prop; genPaint();
   const c = (n, one, many) => n + " " + (n === 1 ? one : many), bits = [];
@@ -832,6 +867,7 @@ $("genBtn").onclick = async () => {
   if (prop.tr.length) bits.push(c(prop.tr.length, "Übersetzung", "Übersetzungen"));
   if (prop.bank.length) bits.push(c(prop.bank.length, "Vorratssatz", "Vorratssätze"));
   if (prop.stories.length) bits.push(c(prop.stories.length, "Geschichte", "Geschichten"));
+  if (prop.gloss.length) bits.push(c(prop.gloss.length, "Wörterbuch-Eintrag", "Wörterbuch-Einträge"));
   let text = bits.length ? "Ergänzt: " + bits.join(", ") + ". Prüfe die Vorschau und speichere." : "Claude hat nichts geliefert.";
   if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
   if (plan.aiMissing) text += " Weitere Sätze (" + plan.aiMissing + ") braucht Claude, das ist für dein Konto nicht freigeschaltet.";
@@ -870,8 +906,14 @@ $("genApply").onclick = async () => {
   if (!genProp) return;
   const msg = $("genPlan"), btn = $("genApply"), prop = genProp;
   const sel = [...(prop.verbs || []).map(r => ({ r, kind: "verb" })), ...(prop.adds || []).map(r => ({ r, kind: "add" })), ...(prop.stories || []).map(r => ({ r, kind: "story" })), ...prop.main.map(r => ({ r, kind: "main" })), ...prop.tr.map(r => ({ r, kind: "tr" })), ...prop.bank.map(r => ({ r, kind: "bank" }))].filter(x => x.r.use);
-  if (!sel.length) { msg.textContent = "Nichts angehakt."; return; }
+  const glossSel = (prop.gloss || []).filter(r => r.use);
+  if (!sel.length && !glossSel.length) { msg.textContent = "Nichts angehakt."; return; }
   btn.disabled = true; let ok = 0, fail = 0;
+  for (let i = 0; i < glossSel.length; i += 200) {   // F165: Wörterbuch in Paketen; bereits Vorhandenes bleibt unberührt (ignoreDuplicates)
+    const part = glossSel.slice(i, i + 200);
+    const res = await sb.from("word_gloss").upsert(part.map(r => ({ lang: r.lang, form: r.form, de: r.de })), { onConflict: "lang,form", ignoreDuplicates: true });
+    for (const r of part) { r.err = res.error ? (res.error.code === "42P01" ? "Führe zuerst migration-woerterbuch.sql aus." : contentErrorText(res.error)) : ""; if (res.error) fail++; else { r.saved = true; ok++; } }
+  }
   const have = (prop.verbs || []).some(x => x.use) ? await packExistingSentences(prop.deckId) : null, vstate = { deckId: prop.deckId, noBank: false };
   for (const { r, kind } of sel) {
     r.err = "";
@@ -895,9 +937,9 @@ $("genApply").onclick = async () => {
       r.saved = true; ok++;
     } catch (e) { r.err = e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus." : contentErrorText(e); fail++; }
   }
-  for (const k of ["verbs", "adds", "stories", "main", "tr", "bank"]) prop[k] = (prop[k] || []).filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
-  genBank = null; btn.disabled = false;
-  const rest = prop.verbs.length + prop.adds.length + prop.stories.length + prop.main.length + prop.tr.length + prop.bank.length;
+  for (const k of ["verbs", "adds", "stories", "main", "tr", "bank", "gloss"]) prop[k] = (prop[k] || []).filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
+  genBank = null; genGloss = { deckId: null, list: [] }; btn.disabled = false;
+  const rest = prop.verbs.length + prop.adds.length + prop.stories.length + prop.main.length + prop.tr.length + prop.bank.length + prop.gloss.length;
   msg.textContent = ok + (ok === 1 ? " Eintrag gespeichert" : " Einträge gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
   if (!rest) genProp = null;
   genNote = msg.textContent;
@@ -975,7 +1017,8 @@ $("packOut").onclick = async () => {
   const msg = $("bankMsg"), { deckId, deck, words } = packDeckWords();
   if (!deck || !words.length) { msg.textContent = "Wähle ein Set mit Wörtern."; return; }
   const ex = await packExistingSentences(deckId);
-  const data = satzpaketExport(deck, words, ex.byWord);
+  const gm = await glossMissingOf(deckId, true);   // F165: fehlende Wörterbuch-Wörter gehen mit in die Datei (nur Betreiber)
+  const data = satzpaketExport(deck, words, ex.byWord, gm.ok ? gm.list : []);
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const a = document.createElement("a"), name = "woerter-" + String(deck.id).replace(/[^a-z0-9_-]/gi, "") + (($("unitFilter").value) ? "-unit-" + $("unitFilter").value.replace(/[^a-z0-9_-]/gi, "") : "") + ".json";
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -992,10 +1035,17 @@ $("packIn").onchange = async e => {
   const ex = await packExistingSentences(deckId);
   let old = [];
   try { const r = await sb.from("stories").select("unit,title,text").eq("deck_id", deckId); if (!r.error) old = r.data || []; } catch (er) {}
-  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old });
+  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old, glossOk: !!me.is_operator, glossKnown: (await glossMissingOf(deckId)).known });
   if (r.errors.length) { msg.textContent = r.errors.join(" "); return; }
   bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), stories: r.stories.map(s => Object.assign({ use: true }, s)) };
   msg.textContent = satzpaketSummary(r) + " Prüfe sie und speichere.";
+  if (r.gloss.length) {   // F165: Wörterbuch kommt in dieselbe Vorschau
+    const l = glossLang((decks.find(d => d.id === deckId) || {}).lang);
+    if (genProp && genProp.deckId !== deckId) genProp = null;
+    genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [], gloss: [] };
+    genProp.gloss = (genProp.gloss || []).filter(x => !r.gloss.some(g => g.form === x.form)).concat(r.gloss.map(g => ({ form: g.form, de: g.de, lang: l, use: true })));
+    genPaint(); msg.textContent += " Das Wörterbuch steht in der Vorschau oben („Daten ergänzen“).";
+  }
   if (r.additions.length) {   // F160: Ergänzungen zu Wörtern kommen in die gemeinsame Vorschau („Daten ergänzen“)
     const byId = new Map(all.map(v => [v.id, v]));
     if (genProp && genProp.deckId !== deckId) genProp = null;

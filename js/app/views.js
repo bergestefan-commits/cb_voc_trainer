@@ -244,7 +244,7 @@ function helpHtml(inOverlay){
       "<p>Links stehen Wörter auf " + (typeof curDeck === "function" && curDeck() ? curDeck().lang_name : "der Fremdsprache") + ", rechts die deutschen Bedeutungen. Tippe erst ein Wort und dann die Bedeutung dazu. Mit den Tasten 1 bis " + MATCH_PAIRS + " (links) und " + (MATCH_PAIRS + 1) + " bis " + (MATCH_PAIRS * 2) + " (rechts) geht es auch.</p>" +
       "<p>Eine Runde hat " + MATCH_BOARDS + " Bretter mit je " + MATCH_PAIRS + " Paaren, mit Wörtern, die du schon kennst. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("story", "📖", "Geschichte lesen",
-      "<p>Wenn deine Eltern eine Geschichte freigegeben haben, erscheint „Geschichte lesen“. Tippe auf ein Wort, dann hörst du es, oder lass dir alles vorlesen. Wenn du fertig gelesen hast, zeigt dir die App die deutsche Übersetzung. Das ist nur zum Üben: keine Stufen und keine Punkte, es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
+      "<p>Wenn deine Eltern eine Geschichte freigegeben haben, erscheint „Geschichte lesen“. Tippe auf ein Wort, dann hörst du es und siehst gleich, was es auf Deutsch heißt (kennt die App ein Wort nicht, hörst du es nur). Du kannst dir auch alles vorlesen lassen. Wenn du fertig gelesen hast, zeigt dir die App die deutsche Übersetzung. Das ist nur zum Üben: keine Stufen und keine Punkte, es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("dict", "🔊", "Hör-Diktat",
       "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
       "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
@@ -542,7 +542,7 @@ function renderList(){
         const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
         en.onclick = () => speak(w.en); en.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); speak(w.en); } };
         const ex = li.querySelector(".example");
-        if (ex) { const first = ex.firstChild; if (first && first.nodeType === 3) { const sp = document.createElement("span"); ex.replaceChild(sp, first); fillExample(sp, w.example); } }
+        if (ex) { const first = ex.firstChild; if (first && first.nodeType === 3) { const sp = document.createElement("span"); ex.replaceChild(sp, first); fillExample(sp, w.example, true); } }
       }
       ul.append(li);
     }
