@@ -17,6 +17,7 @@ function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
   $("tab-admin").hidden = !(user && isParentRole(user.role));   // Verwaltung nur für Eltern und Einzelkonten
+  $("tab-operator").hidden = !(user && isParentRole(user.role) && user.is_operator);   // F152: Betreiber nur mit Betreiber-Rolle
   const tab = (view === "session" || view === "result") ? "practice" : view;
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === tab));
   if (view === "list") renderList();
