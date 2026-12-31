@@ -23,12 +23,79 @@
     <div class="row" style="align-items:center">
       <label class="label" for="deckFilter">Set</label>
       <select id="deckFilter" class="chip"></select>
+      <button class="chip" type="button" id="allSetsBtn" aria-pressed="false">Alle Sets</button>
+      <button class="chip" type="button" id="newSetBtn">+ Neues Set</button>
     </div>
-    <div class="tabs" role="group" aria-label="Ansicht">
+    <div class="tabs" id="viewTabs" role="group" aria-label="Ansicht">
       <button class="chip" type="button" id="tabBtnList" aria-pressed="true">Liste</button>
       <button class="chip" type="button" id="tabBtnImport" aria-pressed="false">Import</button>
       <button class="chip" type="button" id="tabBtnArchive" aria-pressed="false">Archiv <span id="archiveCount"></span></button>
       <button class="chip" type="button" id="tabBtnLog" aria-pressed="false">Verlauf</button>
+    </div>
+    <div id="tabSets" style="display:flex;flex-direction:column;gap:18px" hidden>
+    <section class="sheet">
+      <h2>Alle Sets</h2>
+      <div class="tablewrap">
+        <table class="rt">
+          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>
+          <tbody id="decksBody"></tbody>
+        </table>
+      </div>
+      <section id="newDeckBox" hidden style="display:flex;flex-direction:column;gap:8px">
+      <h3 class="smallH">Neues Set</h3>
+      <form class="row" id="addDeckForm" autocomplete="off">
+        <input class="textIn" id="deckName" style="flex:1;min-width:140px" placeholder="Name, z. B. Französisch Papa" required aria-label="Name des Sets">
+        <input class="textIn" id="deckLangName" style="flex:1;min-width:120px" placeholder="Sprache, z. B. Französisch" required aria-label="Sprache">
+        <input class="textIn" id="deckLang" style="max-width:110px" placeholder="fr-FR" required aria-label="Sprachcode">
+        <button class="btn" type="submit">Set anlegen</button>
+      </form>
+      </section>
+      <details class="helpBox"><summary>So funktioniert es</summary><p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Neue Sets sind <b>privat</b>: Nur dein Konto sieht sie. Wer welches Set übt, legst du auf der Seite „Lernende“ fest.
+        Mit <b>Teilen</b> gibst du ein Set anderen Familien frei (sie brauchen nur ihren Konto-Code), mit <b>Für alle freigeben</b> bittest du den Betreiber, es für alle sichtbar zu machen. Geteilte Sets können die anderen nur lesen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p></details>
+      <div id="deckMsg" class="note" aria-live="polite"></div>
+      <div id="othersWrap" hidden>
+        <h3>Von anderen geteilt</h3>
+        <p class="note" id="waitingNote" hidden>Manche Sets warten auf Platz: In deinem Tarif ist nur eine bestimmte Zahl geteilter Sets enthalten. Blende ein anderes geteiltes Set aus, dann rückt das nächste nach.</p>
+        <div class="tablewrap">
+          <table class="rt">
+            <thead><tr><th>Name</th><th>Sprache</th><th class="num">Wörter</th><th>Status</th><th style="width:170px"></th></tr></thead>
+            <tbody id="othersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Mit Familien teilen</h2>
+      <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
+      <p class="note">Den Code der anderen Familie findet sie auf der Seite „Konto“ („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
+      <form class="row" id="shareForm" autocomplete="off">
+        <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
+        <button class="btn" type="submit">Teilen</button>
+      </form>
+      <div id="shareMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="shareListDialog" aria-labelledby="shareListTitle">
+      <h2 id="shareListTitle">Geteilt mit</h2>
+      <ul id="shareList" class="plainList"></ul>
+      <h3 class="smallH">Für alle</h3>
+      <p class="note" id="shareAllText"></p>
+      <div class="row" id="shareAllActions"></div>
+      <div id="shareListMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn" type="button" id="shareListShare">Mit einer Familie teilen</button> <button class="btn ghost" type="button" id="shareListClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="requestDialog" aria-labelledby="requestTitle">
+      <h2 id="requestTitle">Für alle freigeben beantragen</h2>
+      <p class="note">Der Betreiber prüft das Set. Erst nach der Freigabe sehen es alle Familien (nur lesen). Du kannst den Antrag oder die Freigabe jederzeit zurückziehen.</p>
+      <label class="check"><input type="checkbox" id="requestOk"> <span>Ich habe diese Vokabeln selbst zusammengestellt, nicht aus einem Schulbuch abgeschrieben.</span></label>
+      <div class="row">
+        <button class="btn" type="button" id="requestGo" disabled>Antrag senden</button>
+        <button class="btn ghost" type="button" id="requestClose">Abbrechen</button>
+      </div>
+    </dialog>
     </div>
     <div id="tabList" style="display:flex;flex-direction:column;gap:18px">
     <section class="sheet">
@@ -186,6 +253,7 @@
 <script src="js/shared/parent.js"></script>
 <script src="js/shared/inhalt.js"></script>
 <script src="js/admin/common.js"></script>
+<script src="js/admin/sets.js"></script>
 <script src="js/admin/vokabeln.js"></script>
 </body>
 </html>

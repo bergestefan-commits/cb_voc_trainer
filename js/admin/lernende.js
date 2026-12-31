@@ -550,7 +550,7 @@ function personCard(p, ctx){
   det.append(sum);
   const sets = document.createElement("div"); sets.className = "personSetList"; det.append(sets);
   if (noneChosen) sets.insertAdjacentHTML("beforeend", '<div class="note">Keine Auswahl: übt in der App alle Sets (Neue pro Tag: ohne Limit).</div>');
-  if (!decks.length) sets.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Sets. Leg welche auf der Seite „Sets“ an.</div>');
+  if (!decks.length) sets.insertAdjacentHTML("beforeend", '<div class="note">Noch keine Sets. Leg welche auf der Seite „Vokabeln“ unter „Alle Sets“ an.</div>');
   for (const d of decks) {
     const acc = accOf(d.id);
     const wrap = document.createElement("div"); wrap.className = "kidSet";

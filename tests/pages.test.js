@@ -34,7 +34,7 @@ test("Eltern-Seiten laden parent.js und eine Seitendatei, Navigationsziele gibt 
   const rules = fs.readFileSync(path.join(root, "js/shared/rules.js"), "utf8");
   const block = rules.slice(rules.indexOf("const PARENT_NAV"), rules.indexOf("];", rules.indexOf("const PARENT_NAV")));
   const hrefs = [...block.matchAll(/href: "([^"]+\.html)"/g)].map(m => m[1]);
-  assert.equal(hrefs.length, 6);
+  assert.equal(hrefs.length, 5);
   for (const h of hrefs) assert.ok(fs.existsSync(path.join(root, h)), h);
   for (const h of hrefs.filter(x => x !== "konto.html")) {
     const html = fs.readFileSync(path.join(root, h), "utf8");
@@ -101,4 +101,13 @@ test("F48: Startseite ist von der App aus erreichbar, Root und Manifest bleiben 
   assert.ok(fs.readFileSync(path.join(root, "index.html"), "utf8").includes('href="start.html"'));
   const man = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
   assert.equal(man.start_url, "./"); assert.equal(man.scope, "./");
+});
+
+test("F154: sets.html leitet auf die Übersicht „Alle Sets“ in vokabeln.html um", () => {
+  const html = fs.readFileSync(path.join(root, "sets.html"), "utf8");
+  assert.ok(html.includes("vokabeln.html#sets"));
+  assert.equal(scriptsOf(html).length, 0);
+  const v = fs.readFileSync(path.join(root, "vokabeln.html"), "utf8");
+  assert.ok(v.indexOf("js/admin/sets.js") < v.indexOf("js/admin/vokabeln.js"));
+  for (const id of ["tabSets", "allSetsBtn", "newSetBtn", "addDeckForm", "decksBody", "othersBody"]) assert.ok(v.includes('id="' + id + '"'), id);
 });

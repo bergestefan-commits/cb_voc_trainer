@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
+| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `vokabeln.html` (Alle Sets, Liste, Import; `sets.html` leitet dorthin um), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -294,7 +294,7 @@ Ohne die Migration läuft die App weiter, dann kommt jedes gelernte Wort einfach
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
 
-- **Set anlegen:** Auf der Seite `sets.html` (Menü **Sets**) Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
+- **Set anlegen:** Auf der Seite `vokabeln.html` (Menü **Vokabeln**, Knopf **+ Neues Set**) Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
   Der Sprachcode bestimmt die Vorlesestimme, die Sprache die Beschriftung in der App („Was heißt das auf Französisch?“).
 - **Wer sieht was:** Unter **Lernende** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
   Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten (z. B. nur „Französisch Papa“). „Neue pro Tag“ stellst du dort genauso ein wie bei den Kindern.
