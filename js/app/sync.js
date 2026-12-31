@@ -167,7 +167,11 @@ async function pushAnswerLog(){
     while (answerLog.length && user && user.id === uid) {
       const batch = answerLog.slice(0, ANSWER_LOG_BATCH);
       const { error } = await sb.from("answer_log").upsert(batch.map(r => ({ ...r, user_id: uid })), { onConflict: "id", ignoreDuplicates: true });
-      if (error) { if (["42P01", "PGRST205"].includes(error.code)) { answerLog = []; saveAnswerLog(); } break; }   // Tabelle fehlt (Migration noch nicht gelaufen): nichts sammeln
+      if (error) {
+        if (["42P01", "PGRST205"].includes(error.code)) { answerLog = []; saveAnswerLog(); }
+        else if (error.code === "23514" && answerLog.some(r => r.dir === "forms")) { answerLog = answerLog.filter(r => r.dir !== "forms"); saveAnswerLog(); }   // F158: Datenbank kennt die Richtung forms noch nicht (migration-verben-formen.sql): Formen nicht protokollieren, der Rest geht weiter
+        break;
+      }   // Tabelle fehlt (Migration noch nicht gelaufen): nichts sammeln
       const sent = new Set(batch.map(r => r.id));
       answerLog = answerLog.filter(r => !sent.has(r.id)); saveAnswerLog();
     }

@@ -3878,7 +3878,7 @@ create table if not exists public.answer_log (
   id          uuid primary key,                                         -- vom Gerät erzeugt: doppeltes Hochladen ist harmlos
   user_id     uuid not null references public.profiles(id) on delete cascade,
   word_id     text not null check (char_length(word_id) <= 120),        -- ohne Fremdschlüssel: Wort-Löschungen kosten nichts
-  dir         text not null check (dir in ('recognize','recall','dictate','puzzle')),
+  dir         text not null check (dir in ('recognize','recall','dictate','puzzle','forms')),   -- 'forms' = F158
   kind        text not null check (kind ~ '^[a-z]{2,12}$'),             -- Übungsart (due, new, free, hard, dictate, puzzle, check, ahead, ...)
   res         text not null check (res in ('ok','near','no')),
   err         smallint not null default 0 check (err between 0 and 4), -- 0 keine, 1 weiß nicht/leer, 2 Tippfehler, 3 falsch, 4 richtiges Wort, falsche Form

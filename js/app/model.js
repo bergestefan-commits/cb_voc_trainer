@@ -164,4 +164,4 @@ function ensureDeck(){
 }
 
 // F139: wie oft das Wort schon beantwortet wurde (beide Richtungen), steuert den Wechsel der Sätze
-function rowCount(w){ return ["recognize","recall"].reduce((n, d) => { const r = progress[pkey(w.id, d)]; return n + (r ? (r.right_count || 0) + (r.wrong_count || 0) : 0); }, 0); }
+function rowCount(w){ return ["recognize","recall","forms"].reduce((n, d) => { const r = progress[pkey(w.id, d)]; return n + (r ? (r.right_count || 0) + (r.wrong_count || 0) : 0); }, 0); }

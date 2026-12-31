@@ -54,6 +54,9 @@ declare k uuid := 'a0000000-0000-0000-0000-000000000002'; b int;
 begin
   select box into b from public.progress where user_id = k and word_id = 'vf-go' and direction = 'recall';
   if b is distinct from 3 then raise exception 'zweiter Lauf hat den Datenschritt wiederholt'; end if;
+  if to_regclass('public.answer_log') is not null and not exists (select 1 from pg_constraint where conrelid = 'public.answer_log'::regclass and pg_get_constraintdef(oid) like '%forms%') then
+    raise exception 'answer_log erlaubt die Richtung forms nicht';
+  end if;
   raise notice 'verben-formen.sql: alles in Ordnung';
 end $$;
 

@@ -576,7 +576,7 @@ function verbPaint(){
   box.hidden = !verbProp;
   if (!verbProp) return;
   const n = verbProp.rows.length;
-  $("verbNote").textContent = n ? n + (n === 1 ? " Wort" : " Wörter") + " in diesem Set sind unregelmäßige Verben. Prüfe die Treffer und übernimm, was stimmt. Die Formen kommen dazu; die Wörter selbst ändern sich nicht."
+  $("verbNote").textContent = n ? n + (n === 1 ? " Wort" : " Wörter") + " in diesem Set sind unregelmäßige Verben. Prüfe die Treffer und übernimm, was stimmt. Die Formen und je zwei Beispielsätze (Simple Past und Present Perfect) kommen dazu, vorhandene Sätze bleiben; die Wörter selbst ändern sich nicht."
     : "Keine Treffer: Alle unregelmäßigen Verben dieses Sets haben schon Formen" + (verbProp.have ? " (" + verbProp.have + ")" : "") + ", oder es sind keine dabei.";
   $("verbApplyRow").hidden = !n;
   verbProp.rows.forEach((r, i) => {
@@ -594,15 +594,25 @@ $("verbDrop").onclick = () => { verbProp = null; verbPaint(); };
 $("verbApply").onclick = async () => {
   if (!verbProp) return;
   const btn = $("verbApply"), msg = $("verbNote"); btn.disabled = true;
-  let ok = 0, bad = 0;
+  let ok = 0, bad = 0, sent = 0, noBank = false;
+  const have = await packExistingSentences(verbProp.deckId);   // vorhandene Sätze im Vorrat (ohne Migration leer)
   for (const r of verbProp.rows.filter(x => x.use)) {
     const w = r.m.w, upd = { past: r.m.past, participle: r.m.participle };
     if (hasExample && !w.example && r.m.example) { upd.example = r.m.example; if (hasExampleDe) upd.example_de = r.m.example_de; }
     const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
-    if (error) { bad++; msg.textContent = "Konnte nicht speichern: " + contentErrorText(error); } else { Object.assign(w, upd); ok++; }
+    if (error) { bad++; msg.textContent = "Konnte nicht speichern: " + contentErrorText(error); continue; }
+    Object.assign(w, upd); ok++;
+    // beide Sätze (Simple Past, Present Perfect) in den Satz-Vorrat, ohne Doppelte und ohne etwas zu überschreiben
+    const known = new Set([w.example, ...(have.byWord[w.id] || [])].filter(Boolean).map(t => String(t).trim().toLowerCase()));
+    for (const s of [{ text: r.m.example, text_de: r.m.example_de }, { text: r.m.perfect, text_de: r.m.perfect_de }]) {
+      const k = s.text.trim().toLowerCase();
+      if (!s.text || known.has(k) || have.texts.has(k) || noBank) continue;
+      try { await saveBankRow(verbProp.deckId, { ...s, word_ids: [w.id] }); known.add(k); have.texts.add(k); sent++; }
+      catch (e) { if (["42P01", "PGRST205"].includes(e.code)) noBank = true; }   // Satz-Vorrat noch nicht eingerichtet: nur die Formen
+    }
   }
   btn.disabled = false;
-  if (!bad) { verbProp = null; verbPaint(); alertMsg(ok + (ok === 1 ? " Verb" : " Verben") + " mit Formen gespeichert."); } else verbPaint();
+  if (!bad) { verbProp = null; verbPaint(); alertMsg(ok + (ok === 1 ? " Verb" : " Verben") + " mit Formen gespeichert" + (sent ? ", dazu " + sent + (sent === 1 ? " Satz" : " Sätze") + " im Satz-Vorrat" : "") + "."); } else verbPaint();
   renderVocab();
 };
 const genOpts = () => ({ hasExample, hasExampleDe, bank: !!me.is_operator });

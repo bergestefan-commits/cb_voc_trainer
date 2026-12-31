@@ -247,6 +247,13 @@ function satzPlanText(p, opts){
   if (parts.length) return "Wird erzeugt: " + parts.join(", ") + ".";
   return "Nichts zu erzeugen: Alle Wörter haben Satz und Übersetzung" + (opts && opts.bank ? " und mindestens " + SATZ_VORRAT_MIN + " Vorratssätze" : "") + ".";
 }
+// F158: Auf einer Formen-Karte zuerst Sätze, in denen eine der Formen vorkommt (Simple Past oder Past Participle), sonst alle Sätze des Worts.
+function verbSentencesFor(w, list){
+  const forms = [w.past, w.participle].flatMap(x => String(x || "").split("/")).map(x => x.trim().toLowerCase()).filter(Boolean);
+  const has = s => { const t = String(s.text || "").toLowerCase().replace(/[^a-z' ]/g, " "); return forms.some(f => (" " + t + " ").includes(" " + f + " ")); };
+  const hit = (list || []).filter(has);
+  return hit.length ? hit : (list || []);
+}
 // F139: Satz-Vorrat. Mehrere Sätze je Wort; jedes Mal ein anderer, der Reihe nach.
 // list = [{text, text_de}], n = Zähler (z. B. bisherige Antworten), needDe = nur Sätze mit Übersetzung (Puzzle)
 function pickSentence(list, n, needDe){
@@ -862,7 +869,7 @@ function patternCardsOf(entries, rnd){
 }
 // F158: Abgleich eines Sets mit der Liste der häufigen unregelmäßigen Verben (js/shared/verben.js). list = [[Grundform, Past, Participle, Satz, Übersetzung, …]].
 // Findet Wörter ohne Formen, deren Fremdwort (erste Alternative, ohne „to“) einer Grundform der Liste entspricht; Lückensätze zählen nicht.
-// Rückgabe: { matches: [{ w, past, participle, example, example_de }], haveForms: Anzahl der Wörter, die schon Formen haben }
+// Rückgabe: { matches: [{ w, past, participle, example, example_de, perfect, perfect_de }], haveForms: Anzahl der Wörter, die schon Formen haben }
 function verbMatches(words, list){
   const key = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
   const by = new Map((list || []).map(e => [key(e[0]), e]));
@@ -871,7 +878,7 @@ function verbMatches(words, list){
     if (!w || w.cloze) continue;
     const e = by.get(key(w.en)); if (!e) continue;
     if (w.past || w.participle) { haveForms++; continue; }
-    matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4] });
+    matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4], perfect: e[5], perfect_de: e[6] });
   }
   return { matches, haveForms };
 }
@@ -990,7 +997,7 @@ const ANSWER_LOG_LOCAL_MAX = 1000;      // höchstens so viele Zeilen warten im 
 const ANSWER_LOG_BATCH = 200;           // Zeilen je Upload
 const ANSWER_LOG_MS_MAX = 600;          // Antwortzeit in Zehntelsekunden, bei 60 s gekappt
 const ANSWER_LOG_KINDS = ["due", "new", "free", "hard", "dictate", "puzzle", "check", "ahead", "tempo"];   // Übungsarten, die protokolliert werden (nicht: Duell, Sprungtest, Einstufung, Paare finden)
-const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle"];
+const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle", "forms"];   // "forms" = Verbformen (F158, migration-verben-formen.sql)
 // Grobe Fehlerart ohne Text: 0 richtig, 1 „weiß nicht“ oder leer, 2 Tippfehler (fast richtig), 3 falsch, 4 richtiges Wort, nur Akzent/Schreibweise (fast richtig)
 function answerErr(res, o){
   o = o || {};
@@ -1003,7 +1010,7 @@ function answerErr(res, o){
 // o: { id, wordId, dir, kind, res, err, givenId, before: {box,last_seen,checks}|null, afterBox, rep, ms, sess, pos, now: Date }
 function answerLogRow(o){
   if (!o || !o.wordId || !ANSWER_LOG_KINDS.includes(o.kind) || !ANSWER_LOG_DIRS.includes(o.dir) || !["ok", "near", "no"].includes(o.res)) return null;
-  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall";
+  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall" || o.dir === "forms";
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
   const boxBefore = progressDir ? (b ? b.box : 0) : null;
   const gap = progressDir && b && b.last_seen ? clamp(dayNum(now) - dayNum(b.last_seen), 0, 3700) : null;

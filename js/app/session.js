@@ -216,7 +216,7 @@ function tapPrompt(word){
 function showExample(c, answered){
   if (c.dir === "match") { $("example").hidden = true; $("exampleSpeak").hidden = true; return; }
   if (c.dir === "puzzle") { $("example").hidden = true; $("exampleSpeak").hidden = !answered || !canSpeak; return; }   // der Satz steht im Ergebnis
-  if (!c.s) c.s = pickSentence(sentencesOfWord(c.w, sentenceBank), rowCount(c.w));
+  if (!c.s) { const all = sentencesOfWord(c.w, sentenceBank); c.s = pickSentence(c.dir === "forms" ? verbSentencesFor(c.w, all) : all, rowCount(c.w)); }   // F158: bei Formen ein Satz mit den Formen
   const on = !!(c.s && c.s.text) && exampleVisible(S.kind, c.dir, answered);
   $("example").hidden = !on;
   if (on) fillExample($("example"), c.s.text);
@@ -417,14 +417,14 @@ function answerInfo(c, res, skipped){
 }
 // F146a: record() merkt sich den Stand vor der Antwort und schreibt danach eine Zeile in den Antwortverlauf (Lernstand-Logik steht unverändert in recordCore).
 function record(c, res){
-  const p = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null;
+  const p = c.dir === "recognize" || c.dir === "recall" || c.dir === "forms" ? row(c.w, c.dir) : null;
   const before = p ? { box: p.box, last_seen: p.last_seen, checks: p.checks || 0 } : null;
   recordCore(c, res);
   try { logAnswer(c, res, before); } catch (e) {}
 }
 function logAnswer(c, res, before){
   if (!user || !logOn || !S || c.dir === "match") return;
-  const after = c.dir === "recognize" || c.dir === "recall" ? row(c.w, c.dir) : null, info = S.logInfo || {};
+  const after = c.dir === "recognize" || c.dir === "recall" || c.dir === "forms" ? row(c.w, c.dir) : null, info = S.logInfo || {};
   S.logInfo = null;
   const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: S.kind, res, err: info.err, givenId: info.given, before,
     afterBox: after ? after.box : null, rep: c.rep || 0, ms: S.t0 ? Date.now() - S.t0 : null, sess: S.sess, pos: S.i, now: new Date() });

@@ -33,3 +33,12 @@ begin
        and exists (select 1 from public.progress f where f.user_id = p.user_id and f.word_id = p.word_id and f.direction = 'forms');
   end if;
 end $$;
+
+-- Antwortverlauf (F146): die Richtung 'forms' darf protokolliert werden (nur wenn die Tabelle schon da ist; sonst nichts zu tun).
+do $$
+begin
+  if to_regclass('public.answer_log') is not null then
+    alter table public.answer_log drop constraint if exists answer_log_dir_check;
+    alter table public.answer_log add constraint answer_log_dir_check check (dir in ('recognize','recall','dictate','puzzle','forms'));
+  end if;
+end $$;

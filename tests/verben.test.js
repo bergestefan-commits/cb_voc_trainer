@@ -161,3 +161,21 @@ test("Liste in verben.js stimmt mit der JSON-Datei überein und hat Present-Perf
     assert.ok(/\b(have|has)\b/i.test(e[5]), e[0] + ": " + e[5]);
   }
 });
+
+// F158c (2): Sätze im Satz-Vorrat, Antwortverlauf für Formen
+const R5 = vm.runInContext("({ verbSentencesFor, answerLogRow, verbMatches, IRREGULAR_VERBS })", vmCtx);
+test("verbSentencesFor bevorzugt Sätze mit einer der Formen", () => {
+  const w = { en: "go", past: "went", participle: "gone" };
+  const l = [{ text: "I go to school." }, { text: "We went to the zoo." }, { text: "She has gone to bed." }];
+  same(R5.verbSentencesFor(w, l).map(s => s.text), ["We went to the zoo.", "She has gone to bed."]);
+  same(R5.verbSentencesFor(w, [{ text: "I go home." }]).map(s => s.text), ["I go home."]);   // keiner passt: alle
+  same(R5.verbSentencesFor({ en: "get", past: "got", participle: "got / gotten" }, [{ text: "She has gotten a dog." }]).length, 1);
+});
+test("verbMatches liefert beide Sätze", () => {
+  const m = R5.verbMatches([{ id: "1", en: "go", de: "gehen" }], R5.IRREGULAR_VERBS).matches[0];
+  assert.ok(m.example.includes("went") && /gone/.test(m.perfect) && m.perfect_de.length > 0);
+});
+test("Antwortverlauf protokolliert Formen wie die anderen Stufen-Richtungen", () => {
+  const r = R5.answerLogRow({ id: "x", wordId: "u1-go", dir: "forms", kind: "due", res: "ok", before: { box: 2, last_seen: new Date("2026-12-20").toISOString() }, afterBox: 3, now: new Date("2026-12-31T10:00:00") });
+  assert.equal(r.dir, "forms"); assert.equal(r.box_before, 2); assert.equal(r.box_after, 3); assert.ok(r.gap_days >= 10);
+});
