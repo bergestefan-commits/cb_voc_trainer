@@ -31,10 +31,18 @@ function pickRound(kind, dir, path){
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
+// F163: Einlagen (Diktat, Puzzle, Paare finden) in der gemischten Wiederholung; Schalter „Auflockerung“ im Profil, lokal je Person, Standard an
+const extrasOn = () => !!user && LS.get("u." + user.id + ".extras", 1) !== 0;
+function setExtras(on){ if (user) LS.set("u." + user.id + ".extras", on ? 1 : 0); }
+$("extrasToggle").onchange = e => setExtras(e.target.checked);
+function withExtras(round){
+  return extrasInsert(round, { dictate: canSpeak && !listenPausedNow(), isCloze, recallBox: v => boxOf(v, "recall"), senses: w => senses(w.de), rnd: Math.random });
+}
 function start(kind, dir, path){
   resultAgain = null;
-  const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
+  let round = pickRound(kind, dir, path); if (!round.length) return;
+  if (kind === "due" && !path && (dir || "mixed") === "mixed" && extrasOn()) round = withExtras(round);
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, extraPts: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
   if (kind === "tempo") startTempoClock();
 }
@@ -70,7 +78,14 @@ $("startMatch").onclick = () => start("match");
 $("startTempo").onclick = () => start("tempo");
 // F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
 $("noListen").onclick = () => {
-  if (!S || S.kind !== "dictate") return;
+  if (!S) return;
+  if (S.kind === "due" && S.round[S.i] && S.round[S.i].extra) {   // F163: nur die Einlagen mit Hören fallen weg, die Runde geht weiter
+    setListenPause(true);
+    S.round = S.round.filter((c, j) => j < S.i || (j > S.i && !(c.extra && c.dir === "dictate")));   // diese Karte und spätere Diktat-Einlagen weg
+    if (S.i >= S.round.length) return finish();
+    return renderCard();
+  }
+  if (S.kind !== "dictate") return;
   setListenPause(true); S = null; flush(); show("practice"); renderHome();
 };
 $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"); };
@@ -79,7 +94,7 @@ function renderCard(){
   const c = S.round[S.i], w = c.w;
   const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "pattern" ? "Muster" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
-  const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
+  const label = c.rep ? "Nochmal" : c.extra ? "Zwischendurch" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
     $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
     $("bar").style.width = (S.i / S.round.length * 100) + "%";
@@ -261,7 +276,7 @@ function matchFinish(){
   fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") + "." : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
   S.combo = M.mistakes ? 0 : S.combo + 1; paintCombo();
   $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
-  for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0 }, x.res);
+  for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0, extra: !!S.round[S.i].extra }, x.res);
 }
 // F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
 function paintPuzzle(result){
@@ -426,13 +441,14 @@ function logAnswer(c, res, before){
   if (!user || !logOn || !S || c.dir === "match") return;
   const after = c.dir === "recognize" || c.dir === "recall" || c.dir === "forms" ? row(c.w, c.dir) : null, info = S.logInfo || {};
   S.logInfo = null;
-  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: S.kind, res, err: info.err, givenId: info.given, before,
+  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: c.extra ? c.dir : S.kind, res, err: info.err, givenId: info.given, before,
     afterBox: after ? after.box : null, rep: c.rep || 0, ms: S.t0 ? Date.now() - S.t0 : null, sess: S.sess, pos: S.i, now: new Date() });
   if (!r) return;
   answerLog.push(r); answerLog = answerLogTrim(answerLog); saveAnswerLog(); scheduleFlush();
 }
 function recordCore(c, res){
   const { w, dir, rep } = c;
+  if (c.extra) return recordExtra(c, res);   // F163: Einlage, keine Stufen, nicht im Ergebnis der Runde
   if (dir === "match") { S.results.push({ w, dir, res }); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F52: Übung, keine Stufen, keine Punkte, keine Wiederholung
   // Übungsrunden (schwierige Wörter, Diktat, Puzzle) verändern weder Stufe noch Datum
   const scored = !isPractice(S.kind);
@@ -485,6 +501,13 @@ function recordCore(c, res){
   else countFree();                     // … zählen aber für Weg (c), wenn sonst nichts zu tun ist
   saveLocal(); updateSync(); scheduleFlush();
 }
+// F163: Einlage in einer gemischten Runde. Stufen, Wiederholung am Rundenende, Rundenergebnis und Tageszähler bleiben unberührt;
+// Punkte kommen aus denselben Zählern (und mit denselben Tagesgrenzen) wie in den Einzelübungen.
+function recordExtra(c, res){
+  if (c.dir === "dictate") S.extraPts += countDictation(res);
+  else if (c.dir === "puzzle") S.extraPts += countPuzzle(res);
+  saveLocal(); updateSync(); scheduleFlush();
+}
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
   stopTempoClock();
@@ -525,6 +548,7 @@ function finish(){
   const parts = [];
   // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. bei den schwierigen Wörtern.
   const sum = roundSummary(S.kind, S.results, S.dayDone);
+  sum.words += S.extraPts || 0;   // F163: Punkte der Einlagen
   if (sum.words) parts.push('<span class="pill">+' + sum.words + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");

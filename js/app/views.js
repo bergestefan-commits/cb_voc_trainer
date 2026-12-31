@@ -561,6 +561,7 @@ function renderProfile(){
   const n = pendingCount();
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
   $("kontoLink").hidden = !isParentRole(user.role);   // F78: Eltern und Einzelkonten haben ein Passwort, Kinder nur eine PIN
+  $("extrasToggle").checked = extrasOn();   // F163
   renderLook();
   renderBadges();
   loadRanking();
