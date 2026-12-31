@@ -410,6 +410,8 @@ function renderArchiveCount(){
 }
 let pendingPurge = null;
 const selArch = new Set(), archPurgeAsk = { n: 0 };
+// Änderung der Auswahl nimmt die Rückfrage zurück: Knopf und Hinweistext
+function archResetAsk(){ if (archPurgeAsk.n) { archPurgeAsk.n = 0; $("archiveMsg").textContent = ""; } }
 function archIdsOf(deck){ return vocabArchived.filter(v => v.deck === deck).map(v => v.id); }
 function paintArchBar(){
   const deck = $("deckFilter").value, canEdit = isEditable(curDeck()), all = archIdsOf(deck);
@@ -420,7 +422,7 @@ function paintArchBar(){
   $("archAll").checked = all.length > 0 && selArch.size === all.length;
   $("archPurge").textContent = archPurgeAsk.n && archPurgeAsk.n === selArch.size ? "Wirklich " + selArch.size + (selArch.size === 1 ? " Wort" : " Wörter") + " endgültig löschen?" : "Endgültig löschen";
 }
-$("archAll").onchange = () => { const all = archIdsOf($("deckFilter").value); selArch.clear(); if ($("archAll").checked) all.forEach(id => selArch.add(id)); archPurgeAsk.n = 0; renderArchive(); };
+$("archAll").onchange = () => { const all = archIdsOf($("deckFilter").value); selArch.clear(); if ($("archAll").checked) all.forEach(id => selArch.add(id)); archResetAsk(); renderArchive(); };
 $("archBack").onclick = async () => {
   const ids = [...selArch]; if (!ids.length) return;
   let done = 0, err = null;
@@ -456,7 +458,7 @@ function renderArchive(){
   for (const w of list) {
     const row = document.createElement("div"); row.className = "row"; row.style.alignItems = "center"; row.style.justifyContent = "space-between";
     const t = document.createElement("div"); t.style.flex = "1";
-    if (canEdit) { const c = document.createElement("input"); c.type = "checkbox"; c.id = "archsel-" + w.id; c.checked = selArch.has(w.id); c.setAttribute("aria-label", "„" + w.en + "“ auswählen"); c.onchange = () => { if (c.checked) selArch.add(w.id); else selArch.delete(w.id); archPurgeAsk.n = 0; paintArchBar(); }; row.append(c); }
+    if (canEdit) { const c = document.createElement("input"); c.type = "checkbox"; c.id = "archsel-" + w.id; c.checked = selArch.has(w.id); c.setAttribute("aria-label", "„" + w.en + "“ auswählen"); c.onchange = () => { if (c.checked) selArch.add(w.id); else selArch.delete(w.id); archResetAsk(); paintArchBar(); }; row.append(c); }
     t.innerHTML = "<b>" + esc(w.en) + "</b> · " + esc(w.de) + ' <span class="note">Unit ' + esc(w.unit) + ", archiviert am " + esc(new Date(w.archived_at).toLocaleDateString("de-DE")) + "</span>";
     row.append(t);
     if (canEdit) {
