@@ -30,8 +30,10 @@ const SCHEMA = {
           de: { type: "string", description: "Deutsche Bedeutung" },
           example: { type: "string", description: "Beispielsatz in der Fremdsprache, sonst leer" },
           example_de: { type: "string", description: "Der Beispielsatz auf Deutsch, sonst leer" },
+          past: { type: "string", description: "Nur bei unregelmäßigen Verben: Simple Past, sonst leer" },
+          participle: { type: "string", description: "Nur bei unregelmäßigen Verben: Past Participle, sonst leer" },
         },
-        required: ["en", "de", "example", "example_de"],
+        required: ["en", "de", "example", "example_de", "past", "participle"],
         additionalProperties: false,
       },
     },
@@ -40,7 +42,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-const system = (lang: string) => `Du liest Vokabeln aus Fotos von Schulbuch- oder Heftseiten für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch).
+const system = (lang: string, formen: string) => `Du liest Vokabeln aus Fotos von Schulbuch- oder Heftseiten für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch).
 
 Regeln:
 - Übernimm jedes Vokabelpaar der Seite genau einmal, in der Reihenfolge der Seite.
@@ -49,6 +51,7 @@ Regeln:
 - Gibt es auf ${lang} mehrere gleichwertige Wörter (z. B. "grandad, grandfather"), trenne sie mit " / ".
 - "example": Steht auf der Seite ein Beispielsatz zum Wort, übernimm ihn. Sonst schreibe einen kurzen, einfachen Satz (höchstens 12 Wörter, Wortschatz der Klassenstufe), in dem das Wort genau so vorkommt, wie du es in "en" einträgst (bei Alternativen das erste). Kein Satz (leerer String) bei Wendungen, die selbst schon ein Satz sind.
 - "example_de": die natürliche deutsche Übersetzung des Satzes aus "example" (kein Wort-für-Wort, höchstens 200 Zeichen). Steht auf der Seite eine Übersetzung des Satzes, übernimm sie. Ist "example" leer, bleibt auch "example_de" leer.
+${formen ? `- "past" und "participle": Ist "en" ein unregelmäßiges Verb (Grundform, z. B. "to go" oder "go"), trage ein: past = ${formen.split(" und ")[0]}, participle = ${formen.split(" und ")[1] ?? ""}. Bei Alternativen trenne mit " / ". Bei regelmäßigen Verben, anderen Wortarten, Wendungen und Sätzen beide leer lassen. Nur eintragen, wenn du sicher bist; nicht raten. Stehen die Formen auf der Seite, übernimm sie.` : `- "past" und "participle" bleiben immer leer.`}
 - Lass Lautschrift, Seitenzahlen, Abkürzungen für Wortarten und Überschriften weg.
 - Ergänze keine Wörter, die nicht auf dem Foto stehen. Ist etwas unleserlich, lass das Paar weg.
 - "unit": Nummer oder Name der Unit/Lektion, falls auf der Seite erkennbar (nur die Nummer, z. B. "7"), sonst "".`;
@@ -83,10 +86,12 @@ Deno.serve(withCors(async (req) => {
     if (st && st.photo_enabled === false) return json({ error: "Die Foto-Funktion ist gerade abgeschaltet." }, 503);
   } catch (_e) { /* ignorieren */ }
 
-  let body: { image?: unknown; media_type?: unknown; lang_name?: unknown };
+  let body: { image?: unknown; media_type?: unknown; lang_name?: unknown; formen?: unknown };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage." }, 400); }
   const image = typeof body.image === "string" ? body.image : "";
   const mediaType = typeof body.media_type === "string" && TYPES.includes(body.media_type) ? body.media_type : "image/jpeg";
+  // Bedeutung von past/participle je Sprache (Browser: VERB_FORMS_INFO in rules.js), z. B. "Simple Past und Past Participle"; ohne Angabe keine Formen
+  const formen = typeof body.formen === "string" ? body.formen.trim().slice(0, 80) : "";
   const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
   if (!image) return json({ error: "Kein Bild erhalten." }, 400);
   if (image.length > MAX_B64) return json({ error: "Das Bild ist zu groß." }, 413);
@@ -103,7 +108,7 @@ Deno.serve(withCors(async (req) => {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: outputConfig(model, { type: "json_schema", schema: SCHEMA }),
-      system: system(lang),
+      system: system(lang, formen),
       messages: [{
         role: "user",
         content: [
@@ -120,9 +125,11 @@ Deno.serve(withCors(async (req) => {
     if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
     const out = JSON.parse(text.text);
     const words = (Array.isArray(out.words) ? out.words : [])
-      .map((w: { en?: unknown; de?: unknown; example?: unknown; example_de?: unknown }) => ({
+      .map((w: { en?: unknown; de?: unknown; example?: unknown; example_de?: unknown; past?: unknown; participle?: unknown }) => ({
         en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim(), example: String(w.example ?? "").trim().slice(0, 200),
         example_de: String(w.example_de ?? "").trim().slice(0, 200),
+        // Formen nur, wenn beide da sind (die Spalten verlangen beides oder nichts)
+        ...(formen && String(w.past ?? "").trim() && String(w.participle ?? "").trim() ? { past: String(w.past).trim().slice(0, 60), participle: String(w.participle).trim().slice(0, 60) } : { past: "", participle: "" }),
       }))
       .filter((w: { en: string; de: string }) => w.en && w.de);
     done = true;

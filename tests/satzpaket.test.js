@@ -6,8 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ctx = vm.createContext({});
-for (const f of ["js/shared/dates.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
+for (const f of ["js/shared/dates.js", "js/shared/verben.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
+const R = vm.runInContext(`({ verbListFor, verbInfoFor, datenPlan, datenPlanText, verbMatches, IRREGULAR_VERBS, satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
 const deck = { id: "it", name: "Italienisch", lang: "it-IT", lang_name: "Italienisch" };
 const words = [
   { id: "u1-ciao", unit: "1", en: "ciao", de: "hallo", hint: "", example: "Ciao, Anna!" },
@@ -21,7 +21,7 @@ test("Export enthält nur Wortdaten und eindeutige Ids, auch bei doppeltem Wort"
   const e = R.satzpaketExport(deck, words, { "u1-casa": [] });
   assert.equal(e.format, "vokabelheft-satzpaket");
   assert.equal(JSON.stringify(e.woerter.map(w => w.id)), JSON.stringify(["u1-ciao", "u1-ciao-2", "u2-casa"]));
-  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "hint", "id", "unit", "vorhandene_saetze"]));
+  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "example", "example_de", "hint", "id", "unit", "vorhandene_saetze"]));
   assert.equal(JSON.stringify(e.woerter[0].vorhandene_saetze), JSON.stringify(["Ciao, Anna!"]));
   assert.ok(e.anweisung.length > 3);
 });
@@ -64,4 +64,51 @@ test("Import: Geschichte mit unbekannter Unit oder zu langem Text wird überspru
     stories: [{ unit: "9", title: "T", text: "t", text_de: "d" }, { unit: "1", title: "T", text: "t".repeat(1201), text_de: "d" }] }), base());
   assert.equal(r.sentences[0].text, "A b c"); assert.equal(r.stories.length, 0); assert.equal(r.skipped.stories, 2);
   assert.match(R.satzpaketSummary(r), /1 neue Sätze, 0 neue Geschichten/);
+});
+
+// F160: Ergänzungen in der Antwortdatei, Plan „Daten ergänzen“
+const J = x => JSON.parse(JSON.stringify(x));
+const baseW = () => Object.assign(base(), { forms: true, words: { "u1-ciao": words[0], "u2-casa": { id: "u2-casa" }, "u1-go": { id: "u1-go", en: "go" }, "u1-cl": { id: "u1-cl", cloze: "x ___" } } });
+test("Import: Ergänzungen füllen nur Leeres, ohne Sätze oder Geschichten gültig", () => {
+  const r = R.satzpaketImport(file({ ergaenzungen: [
+    { id: "u2-casa", example: "La casa è grande.", example_de: "Das Haus ist groß." },
+    { id: "u1-ciao", example: "Neuer Satz", example_de: "Nur Übersetzung" },
+    { id: "u1-go", past: "went", participle: "gone" },
+    { id: "u1-cl", past: "a", participle: "b" },
+    { id: "unbekannt", example: "x" }] }), baseW());
+  assert.deepEqual(J(r.errors), []);
+  assert.equal(r.additions.length, 3);
+  assert.deepEqual(J(r.additions[0].fields), { example: "La casa è grande.", example_de: "Das Haus ist groß." });
+  assert.deepEqual(J(r.additions[1].fields), { example_de: "Nur Übersetzung" });   // Satz vorhanden: bleibt, Übersetzung fehlt
+  assert.deepEqual(J(r.additions[2].fields), { past: "went", participle: "gone" });
+  assert.equal(r.skipped.unknownAdds, 1); assert.equal(r.skipped.unknownWords, 0); assert.equal(r.skipped.additions, 1);
+  assert.match(R.satzpaketSummary(r), /1 Ergänzung zu einem Wort, das es im Set nicht gibt/);
+  assert.match(R.satzpaketSummary(r), /3 Ergänzungen zu Wörtern/);
+});
+test("Import: alte Antwortdatei (nur sentences) liest weiter, additions leer", () => {
+  const r = R.satzpaketImport(file({ sentences: [{ text: "Ciao!", text_de: "Hallo!", word_ids: ["u1-ciao"] }] }), baseW());
+  assert.equal(r.sentences.length, 1); assert.deepEqual(J(r.additions), []);
+});
+test("datenPlan: Verb-Treffer ohne KI, Satz aus der Liste ersetzt den Hauptsatz, ohne KI-Recht nur Verben", () => {
+  const ws = [{ id: "a", en: "go", de: "gehen" }, { id: "b", en: "table", de: "Tisch" }, { id: "c", en: "see", de: "sehen", past: "saw", participle: "seen" }];
+  const o = { hasExample: true, hasExampleDe: true, hasForms: true, bank: false, ai: true };
+  let p = R.datenPlan(ws, {}, o, R.IRREGULAR_VERBS);
+  assert.equal(p.verbs.length, 1); assert.deepEqual(J(p.main.map(w => w.id)), ["b", "c"]);
+  assert.match(R.datenPlanText(p, o), /^Wird ergänzt: 1 unregelmäßiges Verb .*ohne KI.*; 2 Hauptsätze.*\(Claude\)/);
+  p = R.datenPlan(ws, {}, Object.assign({}, o, { ai: false }), R.IRREGULAR_VERBS);
+  assert.equal(p.verbs.length, 1); assert.equal(p.main.length, 0); assert.equal(p.total, 1); assert.match(R.datenPlanText(p, o), /nicht freigeschaltet/);
+  p = R.datenPlan(ws, {}, Object.assign({}, o, { hasForms: false }), R.IRREGULAR_VERBS);
+  assert.equal(p.verbs.length, 0);
+  p = R.datenPlan([ws[2]], {}, Object.assign({}, o, { ai: false }), R.IRREGULAR_VERBS);
+  assert.equal(p.total, 0);
+});
+test("Verbformen hängen an der Sprache des Sets: Englisch ja, Italienisch (noch) nein", () => {
+  assert.ok(R.verbListFor("en-GB").length > 50); assert.equal(R.verbListFor("it-IT"), null); assert.equal(R.verbInfoFor("it-IT"), null);
+  const en = R.satzpaketExport({ id: "e", name: "E", lang: "en-GB", lang_name: "Englisch" }, words, {});
+  assert.ok("past" in en.woerter[0]); assert.ok(en.anweisung.join(" ").includes("Simple Past")); assert.ok("past" in en.antwort_beispiel.ergaenzungen[0]);
+  const it = R.satzpaketExport(deck, words, {});
+  assert.ok(!("past" in it.woerter[0])); assert.ok(!it.anweisung.join(" ").includes("participle"));
+  const c = baseW(); c.forms = false;
+  const r = R.satzpaketImport(file({ ergaenzungen: [{ id: "u1-go", past: "x", participle: "y" }] }), c);
+  assert.equal(r.additions.length, 0);   // Sprache ohne Verbformen: past/participle werden nicht übernommen
 });
