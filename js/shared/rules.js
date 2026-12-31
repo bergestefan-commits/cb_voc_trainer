@@ -881,7 +881,7 @@ const CONJ_PRACTICE = [
   { id: "indef", name: "Indefinido", dir: "conj_indef", open: false }
 ];
 const CONJ_DE = ["ich", "du", "er / sie", "wir", "ihr", "sie"];
-const CONJ_FROM = 2, CONJ_TYPE_FROM = 3, CONJ_ROUND = 10, CONJ_MIN = 1;   // Grundform erkannt (Stufe ≥ 2); bis Stufe 2 wählen, danach tippen
+const CONJ_FROM = 3, CONJ_TYPE_FROM = 3, CONJ_ROUND = 10, CONJ_MIN = 1;   // Grundform erkannt (Stufe ≥ 3, wie FORMS_FROM bei den Verbformen F158); bis Stufe 2 der Zeit wählen, danach tippen
 const conjDirOf = id => { const t = CONJ_PRACTICE.find(x => x.id === id); return t ? t.dir : null; };
 const isConjDir = d => /^conj_[a-z]+$/.test(String(d || ""));
 const conjTenseOf = dir => CONJ_PRACTICE.find(x => x.dir === dir) || null;
