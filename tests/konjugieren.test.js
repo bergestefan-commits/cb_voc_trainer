@@ -8,7 +8,7 @@ const path = require("node:path");
 const ctx = vm.createContext({}); ctx.window = ctx;
 for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/shared/verben.js", "js/shared/verben-sprachen.js", "js/data/konj-es.js", "js/data/konj-fr.js", "js/data/konj-it.js", "js/app/synonyms.js", "js/app/check.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ CONJ_PRACTICE, CONJ_ROUND, CONJ_FROM, CONJ_TYPE_FROM, conjTable, conjTensesOf, conjDue, conjTyped, conjCardsOf, conjChoices, conjDirOf, isConjDir, rowDue, stepOf, POINTS, judge, conjStripInput, conjFor })`, ctx);
+const R = vm.runInContext(`({ CONJ_PRACTICE, CONJ_ROUND, CONJ_FROM, CONJ_TYPE_FROM, conjTable, conjTensesOf, conjDue, conjTyped, conjCardsOf, conjChoices, conjDirOf, isConjDir, rowDue, stepOf, POINTS, judge, conjStripInput, conjFor, conjVerbStep, conjExampleText })`, ctx);
 
 const andare = { id: "a", en: "andare", de: "gehen" };
 const avere = { id: "b", en: "avere", de: "haben" };
@@ -94,4 +94,36 @@ test("Reflexive Verben und Spanisch (mit Indefinido) kommen aus den echten Daten
 });
 test("Punkte je Zeit sind eingetragen", () => {
   for (const t of R.CONJ_PRACTICE) assert.ok(R.POINTS[t.dir] && R.POINTS[t.dir].ok > 0, t.dir);
+});
+
+test("Verb steigt pro Runde höchstens eine Stufe, nur wenn alle Personen im ersten Versuch richtig waren", () => {
+  const p = { box: 3, right_count: 5, wrong_count: 0, checks: 0 };
+  let r = R.conjVerbStep("conj_pres", p, ["ok", "ok", "ok", "ok"]);
+  assert.equal(r.box, 4); assert.equal(r.right, 4); assert.equal(r.wrong, 0);
+  r = R.conjVerbStep("conj_pres", p, ["ok", "no", "ok"]);
+  assert.equal(r.box, 1, "ein Fehler: übliche Rückstufung, einmal"); assert.equal(r.wrong, 1);
+  r = R.conjVerbStep("conj_pres", p, ["no", "no", "no"]);
+  assert.equal(r.box, 1, "mehrere Fehler stufen nicht doppelt zurück");
+  r = R.conjVerbStep("conj_pres", p, ["ok", "near", "ok"]);
+  assert.equal(r.box, 3, "fast richtig: Stufe bleibt");
+  r = R.conjVerbStep("conj_pres", null, ["ok", "ok"]);
+  assert.equal(r.box, 1, "neues Verb: Stufe 1, nicht höher");
+});
+test("Langzeit-Check der Konjugation: richtig bleibt gelernt, Fehler wirft auf Stufe 4 zurück", () => {
+  const p = { box: 6, checks: 0 };
+  assert.equal(R.conjVerbStep("conj_pres", p, ["ok", "ok"]).box, 6);
+  assert.equal(R.conjVerbStep("conj_pres", p, ["ok", "no"]).box, 4);
+});
+test("Zweite Runde am selben Tag: das Verb ist nach der ersten nicht wieder fällig", () => {
+  const day = 20000, iso = new Date(Date.UTC(1970, 0, 1 + day, 12)).toISOString();
+  const after = R.conjVerbStep("conj_pres", { box: 3, checks: 0 }, ["ok", "ok", "ok"]);
+  assert.equal(R.conjDue("conj_pres", { box: after.box, last_seen: iso, checks: after.checks }, 5, day), false);
+  const afterNew = R.conjVerbStep("conj_pres", null, ["ok", "ok"]);
+  assert.equal(R.conjDue("conj_pres", { box: afterNew.box, last_seen: iso, checks: 0 }, 5, day), false);
+});
+test("Beispiel am Knopf passt zur Sprache", () => {
+  assert.equal(R.conjExampleText("it-IT"), "andare – wir → andiamo");
+  assert.equal(R.conjExampleText("es-ES"), "ir – wir → vamos");
+  assert.equal(R.conjExampleText("fr-FR"), "aller – wir → allons");
+  assert.equal(R.conjExampleText("en-GB"), "");
 });
