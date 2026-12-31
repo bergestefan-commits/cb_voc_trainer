@@ -9,7 +9,13 @@ function renderDeckSelects(){
     sel.value = list.some(d => d.id === cur) ? cur : (list[0] ? list[0].id : "");
   };
   fill("deckFilter", decks);
-  fill("importDeck", decks.filter(isEditable));
+  paintImportDeck();
+}
+// Import geht in das oben gewählte Set (nur eigene, bearbeitbare Sets).
+const importDeckId = () => { const d = curDeck(); return isEditable(d) ? d.id : ""; };
+function paintImportDeck(){
+  const d = curDeck(), ok = isEditable(d);
+  $("importDeckNote").textContent = !d ? "Leg zuerst auf der Seite „Sets“ ein Vokabelset an." : ok ? "Import in das Set „" + d.name + "“ (oben wählbar)." : "Das Set „" + d.name + "“ kannst du nicht bearbeiten. Wähle oben ein eigenes Set.";
 }
 function decksLoaded(){ renderDeckSelects(); renderFilter(); renderVocab(); }
 function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; $("clozeHead").hidden = !hasCloze; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
@@ -158,7 +164,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
+$("deckFilter").onchange = () => { paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
@@ -358,8 +364,8 @@ function parseImport(){
   if (Array.isArray(data)) words = data;
   else if (data && Array.isArray(data.words)) { words = data.words; if (!unit && data.unit != null) unit = String(data.unit); }
   else throw new Error("Unbekanntes Format");
-  const deck = $("importDeck").value;
-  if (!deck) throw new Error("Es gibt noch kein Vokabelset");
+  const deck = importDeckId();
+  if (!deck) throw new Error("Wähle oben ein eigenes Set, das du bearbeiten kannst.");
   const inDeck = vocab.filter(v => v.deck === deck);
   const byId = new Map(inDeck.map(v => [v.id, v]));
   // Lückensätze (F18) unterscheiden sich nur im Satz, die Lösung kann gleich sein: der Satz gehört zum Schlüssel.
@@ -462,7 +468,7 @@ $("previewBtn").onclick = () => {
     msg.textContent = "Das konnte ich nicht lesen: " + String(e.message || e).replace(/[.\s]+$/, "") + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint, example (Beispielsatz), example_de (deutsche Übersetzung des Satzes), past und participle (beide zusammen, für Verben) und cloze (Lückensatz mit ___).";
   }
 };
-$("importText").oninput = $("importDeck").onchange = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
+$("importText").oninput = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
 $("importBtn").onclick = async () => {
   const rows = pendingImport.filter(p => p.use).map(p => p.row);
   if (!rows.length) return;
@@ -501,7 +507,7 @@ async function readPhoto(file, langName){
 $("photoIn").onchange = async () => {
   const files = [...$("photoIn").files]; $("photoIn").value = "";
   if (!files.length) return;
-  const deck = decks.find(d => d.id === $("importDeck").value);
+  const deck = decks.find(d => d.id === importDeckId());
   const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
   if (!deck) { msg.className = "feedback no"; msg.textContent = "Leg zuerst auf der Seite „Sets“ ein Vokabelset an."; return; }
   $("photoBtn").classList.add("busy"); $("previewBtn").disabled = true; $("importBtn").disabled = true;
@@ -562,7 +568,6 @@ $("exampleBtn").onclick = async () => {
   $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
   paintFeatures();
   if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Sätze geliefert."; return; }
-  $("importDeck").value = deckId;
   $("importText").value = JSON.stringify(done, null, 1);
   $("previewBtn").click();
   const missing = todo.length - done.length;
@@ -599,7 +604,6 @@ $("translateBtn").onclick = async () => {
   $("translateBtn").disabled = false; $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
   paintFeatures();
   if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Übersetzungen geliefert."; return; }
-  $("importDeck").value = deckId;
   $("importText").value = JSON.stringify(done, null, 1);
   $("previewBtn").click();
   const missing = todo.length - done.length;
