@@ -169,10 +169,11 @@ function verbJudge(pastIn, partIn, w, english = isEnglish()){
 }
 // Antworten für die Erkennen-Karte (Paare „went – gone“): die richtige plus bis zu n-1 falsche, gemischt per rnd.
 // Falsch sind: regelmäßig gebildet, vertauscht, nur eine Form falsch, Formen eines anderen Verbs. Nie dasselbe wie die richtige.
-function verbChoices(w, others, n, rnd = Math.random){
-  const right = verbPair(w), reg = verbRegular(w.en), p = answerParts(w.past)[0] || w.past, pp = answerParts(w.participle)[0] || w.participle;
+function verbChoices(w, others, n, rnd = Math.random, english = typeof isEnglish === "function" ? isEnglish() : true){
+  // F161: die „regelmäßig gebildete“ Falschform gibt es nur im Englischen (go → goed); in den anderen Sprachen kommen vertauschte Formen und Formen anderer Verben
+  const right = verbPair(w), reg = english ? verbRegular(w.en) : "", p = answerParts(w.past)[0] || w.past, pp = answerParts(w.participle)[0] || w.participle;
   const bad = [];
-  const add = s => { if (s && s !== right && !bad.includes(s) && !(isVerbPairEqual(s, w))) bad.push(s); };
+  const add = s => { if (s && s !== right && !bad.includes(s) && !(isVerbPairEqual(s, w, english))) bad.push(s); };
   if (reg) add(reg + " – " + reg);
   add(pp + " – " + p);
   if (reg) { add(p + " – " + reg); add(reg + " – " + pp); }
@@ -187,9 +188,9 @@ function verbChoices(w, others, n, rnd = Math.random){
   return { right, list: all };
 }
 // Falsche Auswahl, die zufällig gleich der richtigen Lösung ist (Alternativen): nicht anbieten.
-function isVerbPairEqual(s, w){
+function isVerbPairEqual(s, w, english = true){
   const [a, b] = s.split(" – ");
-  return verbJudge(a, b, w, true) === "ok";
+  return verbJudge(a, b, w, english) === "ok";
 }
 
 /* ---------- F18: Lückentexte (und unregelmäßige Plurale) ---------- */

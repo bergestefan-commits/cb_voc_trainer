@@ -133,6 +133,7 @@
         <div class="moreItem" id="duelFree" hidden><button class="moreRow" id="startDuel"><span><b>Duell mit Freunden</b><small>10 Wörter, dieselben für beide · nur mit Freunden aus deiner Rangliste</small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="storyFree" hidden><button class="moreRow" id="startStory"><span><b>Geschichte lesen</b><small id="storyNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="matchFree" hidden><button class="moreRow" id="startMatch"><span><b>Paare finden</b><small id="matchNote"></small></span><i aria-hidden="true">›</i></button></div>
+        <div class="moreItem" id="conjFree" hidden><button class="moreRow" id="startConj"><span><b>Konjugieren</b><small id="conjNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="patternFree" hidden><button class="moreRow" id="startPattern"><span><b>Muster-Runde</b><small id="patternNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem"><button class="moreRow" id="startHard"><span><b>Schwierige Wörter</b><small id="hardNote"></small></span><i aria-hidden="true">›</i></button></div>
         <div class="moreItem" id="aheadFree" hidden><button class="moreRow" id="startAhead"><span><b>Wörter vorziehen</b><small id="aheadNote"></small></span><i aria-hidden="true">›</i></button></div>
@@ -267,6 +268,10 @@
     <p id="profileSync"></p>
     <p class="note" id="kontoLink" hidden><a href="konto.html">Passwort ändern</a></p>
     <p class="note">Zum Abmelden tippe oben auf „gespeichert“. Neue Vokabeln holt sich die App von selbst, sobald du sie öffnest.</p>
+    <div id="extrasBox">
+      <label><input type="checkbox" id="extrasToggle"> Abwechslung in „Gemischt“</label>
+      <p class="note">Zwischendurch kommt ein Wort zum Hören, ein Satz zum Puzzeln oder ein Paar-Spiel. Das ändert deine Stufen nicht.</p>
+    </div>
     <div id="lookBox">
       <h3>Mein Look</h3>
       <p class="note" id="lookNext"></p>
@@ -291,6 +296,7 @@
 <script src="js/shared/store.js"></script>
 <script src="js/shared/dates.js"></script>
 <script src="js/shared/rules.js"></script>
+<script src="js/shared/konj.js"></script>
 <script src="js/app/synonyms.js"></script>
 <script src="js/app/check.js"></script>
 <script src="js/app/model.js"></script>

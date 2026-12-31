@@ -234,7 +234,7 @@ async function push(table, q, toRow, opts, pick){
 // F158: Formen-Lernstand (Richtung "forms") braucht migration-verben-formen.sql. Fehlt sie (Fehler 23514 = Prüfregel), bleibt er auf dem Gerät
 // und wird beim nächsten Start noch einmal versucht; er zählt bis dahin nicht als wartend.
 let noFormsDir = false;
-const isFormsKey = k => k.endsWith("|forms");
+const isFormsKey = k => k.endsWith("|forms") || /\|conj_[a-z]+$/.test(k);   // F162: Konjugation (conj_pres …) hängt an derselben Prüfregel, migration-konjugation.sql
 // F31: Auswahl von Avatar, Farbe und Titel hochladen. Zählt nicht als wartendes Ergebnis.
 async function pushLook(){
   if (!lookDirty) return;

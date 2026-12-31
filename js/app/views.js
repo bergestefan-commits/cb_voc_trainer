@@ -338,6 +338,7 @@ function maybeShowHelp(){
 }
 
 /* ---------- practice home ---------- */
+const conjLoaded = {};   // F162: Sprache -> "loading" | true | "failed"
 function renderHome(){
   if (!user) return;
   // F75: Ohne sichtbare Sets (z. B. neues Elternkonto) gibt es nichts zu üben: Weg zur Verwaltung zeigen.
@@ -422,9 +423,17 @@ function renderHome(){
   $("tempoFree").hidden = !tempoOk;
   const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
+  // Konjugieren (F162): Verben mit Tabelle, deren Grundform schon sitzt; die Tabellen kommen als Datei je Sprache und werden einmal nachgeladen
+  const lang = curDeck() && curDeck().lang, haveConj = typeof conjFor === "function" && typeof loadConj === "function" && !!lang;
+  if (haveConj && !conjLoaded[lang]) { conjLoaded[lang] = "loading"; Promise.resolve(loadConj(lang)).then(ok => { conjLoaded[lang] = ok ? true : "failed"; if (ok && user) renderHome(); }, () => { conjLoaded[lang] = "failed"; }); }
+  const conjDue_ = haveConj && conjLoaded[lang] === true && !none ? conjCardsOf(conjEntries(), () => .5, lang).length : 0;
+  const conjAny = haveConj && conjLoaded[lang] === true && !none && words().some(w => conjTensesOf(w, lang).length);
+  $("conjFree").hidden = !(conjDue_ || conjAny);
+  $("startConj").disabled = !conjDue_;
+  $("conjNote").textContent = conjDue_ ? "Verbformen üben" + (conjExampleText(lang) ? ", z. B. " + conjExampleText(lang) : "") : "Heute ist nichts dran. Verben kommen, sobald du die Bedeutung sicher kannst.";
   // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
   const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
-  const patternReady = patternEntries().length, hasVerbs = vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
+  const patternReady = patternEntries().length, hasVerbs = isEnglish() && vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
   $("patternFree").hidden = none || !(patternOk || hasVerbs);
   $("startPattern").disabled = !patternOk;
   $("patternNote").textContent = patternOk ? "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht"
@@ -527,6 +536,7 @@ function renderList(){
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + (isVerb(w) && (row(w, "forms") || boxOf(w, "recognize") >= FORMS_FROM) ? dotsHtml(w, "forms") : "") + "</span>";
+      if (isVerb(w)) conjAttach(li, curDeck().lang, w.en);   // F161b: Konjugationstabelle aufklappbar
       // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
       if (canSpeak) {
         const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
@@ -561,6 +571,7 @@ function renderProfile(){
   const n = pendingCount();
   $("profileSync").textContent = n ? n + " Ergebnisse werden gespeichert, sobald Internet da ist." : "Dein Lernstand ist gespeichert.";
   $("kontoLink").hidden = !isParentRole(user.role);   // F78: Eltern und Einzelkonten haben ein Passwort, Kinder nur eine PIN
+  $("extrasToggle").checked = extrasOn();   // F163
   renderLook();
   renderBadges();
   loadRanking();

@@ -53,6 +53,15 @@ function dueEntries(list){
     return { w, unit: unitKey(w), rc: isDue(w, "recall", t) || (rf && typed), rg: isDue(w, "recognize", t) || (rf && !typed) };
   });
 }
+// F162: Konjugier-Karten: Verben mit Tabelle aus den gewählten Units, je offene Zeit mit Stufe und Fälligkeit (Eingabe für conjCardsOf in rules.js)
+function conjEntries(){
+  const t = dayNum(Date.now()), out = [], lang = curDeck().lang;
+  for (const w of words()) {
+    if (!unitOn(unitKey(w))) continue;
+    for (const ten of conjTensesOf(w, lang)) { const p = row(w, ten.dir); out.push({ w, tense: ten.id, box: p ? p.box : 0, due: conjDue(ten.dir, p, boxOf(w, "recognize"), t) }); }
+  }
+  return out;
+}
 // F158: Ist die Formen-Übung dieses Verbs heute dran? (nur Wörter mit Formen, siehe formsDue in rules.js)
 function formsDueNow(w, t){ return isVerb(w) && formsDue(row(w, "forms"), boxOf(w, "recognize"), t == null ? dayNum(Date.now()) : t); }
 // F158: Richtung einer fälligen Karte: statt Erkennen/Schreiben der Grundform kommt die Formen-Karte, wenn die Grundform nicht selbst dran ist.
@@ -87,7 +96,7 @@ function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // F158: Verben des Sets, deren Formen schon geübt werden (Stufe ≥ 1), aus den gewählten Units, für die Muster-Runde
-function patternEntries(){ return words().filter(w => isVerb(w) && unitOn(unitKey(w)) && boxOf(w, "forms") >= 1).map(w => ({ w, box: boxOf(w, "forms") })); }
+function patternEntries(){ if (!isEnglish()) return []; return words().filter(w => isVerb(w) && unitOn(unitKey(w)) && boxOf(w, "forms") >= 1).map(w => ({ w, box: boxOf(w, "forms") })); }
 // Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Wörter für Hör-Diktat, Paare finden und Tempo (F51, F52, F96): Lückensätze (F18) haben als Lösung ein einzelnes Wort ohne Bedeutung dazu (de ist der Satz) und bleiben draußen.
@@ -132,6 +141,8 @@ function daySituation(){
   return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: pathHasDeck(d.id) ? pathNewLeft(d.id) : newCountFor(d.id) })));
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
+// F161: Beschriftungen der Formen-Karten je Sprache des aktuellen Sets (Englisch, wenn die Sprache keine eigenen hat)
+const verbLabels = () => verbInfoFor(curDeck().lang) || VERB_FORMS_INFO.en;
 const unitKey = v => String(v.unit || "?");
 const unitMetaOf = id => unitMeta.filter(r => r.deck_id === id);
 function unitsIn(list){ return unitsOrdered(list.map(unitKey), unitMetaOf(deckId)); }
