@@ -4,6 +4,8 @@
   --line:#e8e5f0; --fg:#1b2033; --muted:#5d6681; --bad:#cf3f33; --warn:#b7791f;
   --shadow:0 4px 24px rgba(40,30,100,.08),0 1px 3px rgba(40,30,100,.05); --shadow-sm:0 1px 8px rgba(40,30,100,.1);
   --r:24px; --r-md:18px; --r-sm:14px;
+  /* F157: Höhenstufen. S = Knöpfe/Felder in Tabellen, Kacheln, Chips; M = Standard (Felder, Auswahlfelder, Knöpfe); L = Hauptaktion beim Üben */
+  --h-s:40px; --h-m:48px; --h-l:60px;
   --display:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --body:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   color-scheme:light;
@@ -12,6 +14,7 @@
   --paper:#14112b; --sheet:#1d1a38; --ink:#b9b0ff; --cover:#6a5be8; --tab:#ff9a7a;
   --line:#2f2b55; --fg:#ece9fb; --muted:#a29fc4; --bad:#ff7a6e; --warn:#f2b55a;
   --shadow:0 4px 24px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.04); --shadow-sm:0 1px 8px rgba(0,0,0,.4); color-scheme:dark}}
+@media (pointer:coarse){:root{--h-s:44px}}   /* Touch: auch die kleine Stufe bleibt gut tippbar */
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.5;
@@ -43,7 +46,7 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .sheet{background:var(--sheet);box-shadow:var(--shadow);border-radius:var(--r);padding:24px 22px;display:flex;flex-direction:column;gap:20px;min-width:0}
 .label{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:0;box-shadow:inset 0 0 0 1.5px var(--line);background:var(--sheet);border-radius:999px;padding:7px 15px;font-weight:700}
+.chip{border:0;box-shadow:inset 0 0 0 1.5px var(--line);background:var(--sheet);border-radius:999px;min-height:var(--h-s);display:inline-flex;align-items:center;padding:4px 15px;font-weight:700}
 .chip[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 14%,var(--sheet))}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:420px){.modes{grid-template-columns:1fr}}
@@ -51,12 +54,12 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .mode b{font-family:var(--display);font-size:1.15rem;color:var(--ink)}
 .mode span{font-size:.9rem;color:var(--muted)}
 .mode:disabled{opacity:.5}
-.btn{border:0;border-radius:99px;padding:14px 24px;font-weight:700;background:var(--ink);color:var(--sheet);transition:transform .12s,box-shadow .12s}
+.btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:var(--h-m);border:0;border-radius:99px;padding:10px 24px;font-weight:700;background:var(--ink);color:var(--sheet);transition:transform .12s,box-shadow .12s}
 .btn:not(:disabled):active{transform:scale(.98)}
 .btn.green{background:var(--cover);color:#fff;box-shadow:0 8px 20px color-mix(in srgb,var(--cover) 32%,transparent)}
 .btn.ghost{background:color-mix(in srgb,var(--ink) 7%,var(--sheet));color:var(--ink)}
 .btn.danger{background:color-mix(in srgb,var(--bad) 9%,var(--sheet));color:var(--bad)}
-.btn.small{padding:8px 16px;font-size:.9rem}
+.btn.small{min-height:var(--h-s);padding:6px 16px;font-size:.9rem}
 .btn:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .stats{display:flex;gap:18px;flex-wrap:wrap;font-size:.92rem}
@@ -72,7 +75,8 @@ nav button[aria-current="true"]{background:var(--ink);color:var(--sheet)}
 .comboPill{font-weight:800;font-size:.85rem;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--warn) 22%,var(--sheet));color:var(--fg);white-space:nowrap}
 .feedback .comboNote{display:block;font-weight:700;color:var(--warn);margin-top:4px}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
-.textIn{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:14px 16px;font-size:1.2rem;background:var(--paper)}
+.textIn{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);min-height:var(--h-m);padding:8px 16px;font-size:1.2rem;background:var(--paper)}
+.textIn[type=date]{height:var(--h-m)}   /* Datumsfelder haben sonst eine eigene Mindesthöhe */
 .textIn:focus{border-color:var(--ink);outline:none}
 .field{display:flex;flex-direction:column;gap:4px;width:100%}
 .feedback{border-radius:var(--r-sm);padding:14px 16px;font-weight:700}
@@ -111,7 +115,7 @@ ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 .choice.right{opacity:1;box-shadow:inset 0 0 0 2px var(--cover);background:color-mix(in srgb,var(--cover) 18%,var(--sheet))}
 .choice.wrong{opacity:1;box-shadow:inset 0 0 0 2px var(--bad);background:color-mix(in srgb,var(--bad) 15%,var(--sheet))}
 .levels{display:flex;flex-direction:column;gap:4px;align-items:flex-end}
-.speak{border:0;box-shadow:var(--shadow-sm);background:var(--sheet);border-radius:999px;padding:4px 12px;font-weight:700;font-size:.9rem;color:var(--ink);align-self:flex-start}
+.speak{border:0;box-shadow:var(--shadow-sm);background:var(--sheet);border-radius:999px;min-height:var(--h-s);display:inline-flex;align-items:center;padding:4px 12px;font-weight:700;font-size:.9rem;color:var(--ink);align-self:flex-start}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .big{font-family:var(--display);font-size:3rem;font-weight:800;color:var(--cover);line-height:1}
 .unit h3{font-size:1.05rem;color:var(--ink);margin:0}
@@ -138,7 +142,7 @@ ul.words .example{font-style:italic;font-size:.85rem;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;font-size:.95rem}
 th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
 th{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-td input{width:100%;min-width:90px;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:5px 8px;background:var(--paper);color:inherit;font:inherit;transition:border-color .3s}
+td input{width:100%;min-width:90px;border:1.5px solid var(--line);border-radius:var(--r-sm);min-height:var(--h-s);padding:4px 8px;background:var(--paper);color:inherit;font:inherit;transition:border-color .3s}
 td input.saved{border-color:var(--cover)}
 td input.failed{border-color:var(--bad)}
 td input[type=checkbox]{width:auto;min-width:0}
@@ -168,7 +172,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 /* Karteikasten: Startbildschirm */
 .actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media (max-width:520px){.actions{grid-template-columns:1fr}}
-.btn.hero{border-radius:var(--r-md);display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
+.btn.hero{border-radius:var(--r-md);display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:var(--h-l);padding:12px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
 .btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
 /* Stufen-Verteilung (admin.html) */
 .stages{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);min-width:160px}
@@ -296,7 +300,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .kidSet{padding:4px 0 8px;border-bottom:1px dashed var(--line)}
 .kidSet:last-child{border-bottom:0}
 .kidSet .perDay{display:flex;align-items:center;gap:6px;margin-top:4px}
-.kidSet .perDay input{width:70px;min-width:0}
+.kidSet .perDay input{width:70px;min-width:0;min-height:var(--h-s)}
 /* Verwaltung: Gruppen "Kinder" / "Erwachsene" */
 tr.groupRow th{padding-top:16px;font-size:.85rem;color:var(--ink);border-bottom:1px solid var(--line)}
 tr.groupRow th .note{font-weight:400;letter-spacing:0;text-transform:none;margin-left:6px}
@@ -400,7 +404,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 /* F43: Knöpfe in der Zeile eines Kindes */
 .kidTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
-.kidTools input{padding:6px 8px}
+.kidTools input{min-height:var(--h-s);padding:4px 8px}
 
 /* F30: Ranglisten-Gruppen in der Verwaltung */
 .groupBox{border:1px solid var(--line);box-shadow:none;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px}
@@ -437,7 +441,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .personCard{border:0;box-shadow:var(--shadow-sm);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:12px;background:var(--sheet);min-width:0}
 .personCard.adult{background:color-mix(in srgb,var(--ink) 5%,var(--sheet))}
 .personHead{display:flex;flex-direction:column;gap:4px}
-.personHead>input{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;background:var(--sheet);color:inherit;font:inherit;font-weight:800;font-size:1.1rem}
+.personHead>input{width:100%;border:1.5px solid var(--line);border-radius:var(--r-sm);min-height:var(--h-m);padding:6px 10px;background:var(--sheet);color:inherit;font:inherit;font-weight:800;font-size:1.1rem}
 .personHead>input.saved{border-color:var(--cover)}
 .personMeta{display:flex;flex-wrap:wrap;gap:6px}
 .personMeta span{background:var(--sheet);border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:700}
@@ -453,7 +457,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   .mainNav .navIcon{font-size:1.25rem;line-height:1}
   body.hasNav{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   input,select,textarea{font-size:16px}   /* sonst zoomt iOS Safari beim Antippen */
-  .btn.small{min-height:40px}
 }
 @media (max-width:520px){
   /* Formularzeilen untereinander statt in einer überlaufenden Reihe */
@@ -478,7 +481,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   table.rt td.num{text-align:left}
   table.rt td.actions .btn{margin:2px 6px 2px 0}
 }
-.codeCard .row>input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--paper);color:inherit;font:inherit}
+.codeCard .row>input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:var(--r-sm);min-height:var(--h-m);padding:8px 12px;background:var(--paper);color:inherit;font:inherit}
 
 /* F69c: zweite Navigation der Betreiber-Seiten */
 @media (max-width:720px){
@@ -519,10 +522,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .heroNum{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
 .heroNum b{font-family:var(--display);font-size:3.4rem;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--fg);font-variant-numeric:tabular-nums}
 .heroNum span{font-size:1.1rem;font-weight:600;color:var(--muted)}
-.heroCard .go{font-size:1.1rem;padding:17px 24px}
+.heroCard .go{font-size:1.1rem;min-height:var(--h-l);padding:10px 24px}
 .heroCard .go:disabled{box-shadow:none}
 .segs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.seg{border:0;border-radius:99px;padding:8px 10px;font-weight:700;font-size:.82rem;white-space:nowrap;background:color-mix(in srgb,var(--ink) 6%,var(--sheet));color:var(--muted)}
+.seg{border:0;border-radius:99px;min-height:var(--h-s);padding:4px 10px;font-weight:700;font-size:.82rem;white-space:nowrap;background:color-mix(in srgb,var(--ink) 6%,var(--sheet));color:var(--muted)}
 .seg.on{background:color-mix(in srgb,var(--ink) 14%,var(--sheet));color:var(--ink)}
 .seg:disabled{opacity:.45;cursor:default}
 .heroCard .note,.heroCard .linkBtn{margin-top:6px}
@@ -548,13 +551,13 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 /* Design „Luft“, Schritt 3: Lernkarte und Ergebnis – ein Schritt pro Bildschirm */
 .session{display:flex;flex-direction:column;gap:20px;min-width:0}
 .session .topbar{padding:0 2px}
-.session .topbar .btn{padding:9px 18px;font-size:.92rem}
+.session .topbar .btn{min-height:var(--h-s);padding:6px 18px;font-size:.92rem}
 .session .card .label{letter-spacing:.1em}
-.session .textIn{text-align:center;font-size:1.35rem;padding:18px 16px;background:var(--sheet);border:0;box-shadow:var(--shadow-sm)}
+.session .textIn{text-align:center;font-size:1.35rem;min-height:var(--h-l);padding:8px 16px;background:var(--sheet);border:0;box-shadow:var(--shadow-sm)}
 .session .textIn:focus{box-shadow:var(--shadow-sm),inset 0 0 0 2px var(--ink)}
 .session #writeForm,.session #puzzleArea .row{gap:12px}
 .session #writeForm .row,.session #puzzleArea .row{display:grid;grid-template-columns:1fr;width:100%}
-.session #writeForm .btn:not(.ghost),.session #puzzleCheck{font-size:1.05rem;padding:16px 24px}
+.session #writeForm .btn:not(.ghost),.session #puzzleCheck{font-size:1.05rem;min-height:var(--h-l);padding:10px 24px}
 .session .btn.ghost{background:transparent;color:var(--muted);font-weight:600}
 .session .btn.ghost:not(:disabled):hover{color:var(--ink)}
 .session .choices{gap:12px}
@@ -568,7 +571,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 #view-result .big{font-size:4rem}
 #view-result .rewardLine{justify-content:center}
 #view-result .row{flex-direction:column;align-items:stretch;width:100%;gap:10px}
-#view-result .btn{font-size:1.05rem;padding:16px 24px}
+#view-result .btn{font-size:1.05rem;padding:10px 24px}
+#view-result .btn.green{min-height:var(--h-l)}
 #view-result .btn.ghost{background:transparent;color:var(--muted)}
 .card .speak{align-self:center}
 
