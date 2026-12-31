@@ -128,4 +128,9 @@ test("F165: Antwortdatei mit Fragen im Projektordner ist einlesbar (Geschichten 
   assert.equal(neu.stories.length, 11); assert.ok(neu.stories.every(s => s.questions.length === 3 && s.questions.every(x => x.quote)));
   const alt = R.satzpaketImport(raw, c(d.stories.map((s, i) => ({ id: "s" + i, unit: s.unit, title: s.title, text: s.text }))));   // Geschichten stehen schon im Set (Datei ohne Fragen eingelesen)
   assert.equal(alt.stories.length, 0); assert.equal(alt.storyQuestions.length, 11);
+  // Wörterbuch (F165, Antippen): wird auch dann vollständig übernommen, wenn Sätze und Geschichten schon im Set stehen
+  const g = R.satzpaketImport(raw, Object.assign(c([]), { glossOk: true, glossKnown: new Set() }));
+  assert.ok(g.gloss.length > 400); assert.equal(g.skipped.gloss, 0);
+  const g2 = R.satzpaketImport(raw, Object.assign(c(d.stories.map((s, i) => ({ id: "s" + i, unit: s.unit, title: s.title, text: s.text }))), { glossOk: true, glossKnown: new Set(), sentenceTexts: new Set(d.sentences.map(s => s.text.toLowerCase())) }));
+  assert.equal(g2.gloss.length, g.gloss.length); assert.equal(g2.skipped.gloss, 0); assert.equal(g2.skipped.badQuestions, 0);
 });
