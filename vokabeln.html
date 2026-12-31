@@ -191,7 +191,7 @@
         <input class="textIn" id="addDe" style="flex:1;min-width:140px" placeholder="Deutsch" required aria-label="Deutsch">
         <input class="textIn" id="addHint" style="flex:1;min-width:120px" placeholder="Hinweis (optional)" aria-label="Hinweis">
         <input class="textIn" id="addExample" style="flex:2;min-width:160px" maxlength="200" placeholder="Beispielsatz (optional)" aria-label="Beispielsatz">
-        <input class="textIn" id="addForms" style="flex:1;min-width:160px" maxlength="125" placeholder="Verb: went – gone (optional)" aria-label="Formen eines unregelmäßigen Verbs: Simple Past und Past Participle">
+        <input class="textIn" id="addForms" style="flex:1;min-width:160px" maxlength="125" placeholder="Verb: went – gone (optional)" aria-label="Formen eines unregelmäßigen Verbs (Englisch: Simple Past und Past Participle, sonst Ich-Form und Partizip)">
         <input class="textIn" id="addCloze" style="flex:2;min-width:180px" maxlength="200" placeholder="Lückensatz: She ___ (go) to school. (optional)" aria-label="Lückensatz mit ___ als Lücke; die Lösung kommt ins Fremdsprachen-Feld">
         <input class="textIn" id="addExampleDe" style="flex:2;min-width:160px" maxlength="200" placeholder="Satz auf Deutsch (optional)" aria-label="Beispielsatz auf Deutsch">
         <button class="btn" type="submit">Hinzufügen</button>
@@ -199,7 +199,7 @@
       <details class="helpBox"><summary>So funktioniert es</summary><p class="note">Tipp einfach in ein Feld, um Unit, Fremdsprache oder Deutsch zu ändern. Gespeichert wird, sobald du das Feld verlässt (der Rahmen leuchtet kurz grün). Mehrere richtige Antworten trennst du mit „ / “, z. B. <code>grandad / grandfather</code>.
         Der <b>Hinweis</b> ist optional und erscheint nur beim Schreiben (Deutsch → Fremdsprache) unter dem deutschen Wort, z. B. „zum Sitzen“ bei „Bank“. Leer lassen, wenn das Deutsche eindeutig ist.
         Der <b>Beispielsatz</b> (Fremdsprache, höchstens 200 Zeichen) erscheint bei neuen Wörtern auf der Karte und bei allen Wörtern nach der Antwort. Der <b>Satz auf Deutsch</b> ist die Übersetzung dazu (für das geplante Satz-Puzzle).
-        <b>Verb: Past – Participle</b> (nur bei unregelmäßigen Verben): trag die Grundform ins Fremdsprachen-Feld ein (z. B. „go“) und hier „went – gone“. Alternativen schreibst du mit „ / “ („got – got / gotten“). Dann fragt die App bei diesem Wort die beiden Formen ab (auswählen, später tippen). Feld leeren = normales Wort.
+        <b id="fhLabel">Verb: Past – Participle</b> (nur bei unregelmäßigen Verben): trag die Grundform ins Fremdsprachen-Feld ein (z. B. „<span id="fhBase">go</span>“) und hier „<span id="fhEx">went – gone</span>“. Bei Spanisch, Französisch und Italienisch sind es die Ich-Form im Präsens (ohne Pronomen) und das Partizip. Alternativen schreibst du mit „ / “ („got – got / gotten“). Dann fragt die App bei diesem Wort die beiden Formen ab (auswählen, später tippen). Feld leeren = normales Wort.
         <b>Lückensatz</b> (Grammatik-Übung): Satz mit der Lücke <code>___</code>, z. B. „She ___ (go) to school.“. Die <b>Lösung</b> („goes“) kommt ins Fremdsprachen-Feld, die Übersetzung des Satzes ins Deutsch-Feld, der <b>Hinweis</b> („he/she/it bekommt -s“) erscheint nach einer falschen Antwort. Unregelmäßige Plurale gehen genauso: „one mouse, two ___“ mit der Lösung „mice“. Mehrere richtige Lösungen mit „ / “.</p></details>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
       <p class="note" data-feature="example_sentences" hidden><b>Daten ergänzen</b> füllt für alle Wörter des gewählten Sets (und der gewählten Unit) auf, was fehlt: bei unregelmäßigen Verben aus der festen Liste die Formen und zwei Sätze (ohne Claude, kostenlos, für alle), dazu lässt Claude einen kurzen Satz mit deutscher Übersetzung schreiben, bei Wörtern mit Satz ohne Übersetzung nur die Übersetzung. Vorher steht unter dem Knopf, was erzeugt wird; fehlt nichts, gibt es keinen Aufruf. Alles Erzeugte (Sätze, Übersetzungen, beim Betreiber der Vorrat) siehst du danach in einer Vorschau direkt unter dem Knopf, gruppiert und mit Häkchen je Satz; „Ausgewählte speichern“ sichert nur, was angehakt ist, und was nicht klappt, bleibt dort stehen. Gespeicherte Sätze ändern am Wort sonst nichts. Vorhandene Sätze bleiben unverändert. Das zählt zum Kontingent „Beispielsätze“. Der Betreiber bekommt zusätzlich den Satz-Vorrat (Block unten).</p>
@@ -263,6 +263,8 @@
 <script src="js/shared/parent.js"></script>
 <script src="js/shared/inhalt.js"></script>
 <script src="js/shared/verben.js"></script>
+<script src="js/shared/verben-sprachen.js"></script>
+<script src="js/shared/konj.js"></script>
 <script src="js/admin/common.js"></script>
 <script src="js/admin/sets.js"></script>
 <script src="js/admin/vokabeln.js"></script>

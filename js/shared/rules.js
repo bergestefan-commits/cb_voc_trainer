@@ -253,20 +253,20 @@ function satzPlanText(p, opts){
 const VERB_FORMS_INFO = {
   en: { past: "Simple Past", participle: "Past Participle", what: "unregelmäßigen Verben (Grundform in \"en\")", ai: "Simple Past und Past Participle",
         q: "Wie heißen Simple Past und Past Participle?", qPick: "Welche Formen passen: Simple Past – Past Participle?", ph1: "Simple Past …", ph2: "Past Participle …",
-        example: "went – gone", patterns: true },
+        example: "went – gone", base: "go", short: "Past – Participle", patterns: true },
   // F161: Spanisch, Französisch, Italienisch. Die zwei Formen sind die Ich-Form im Präsens (ohne Pronomen) und das Partizip (tengo – tenido).
   es: { past: "Ich-Form im Präsens (yo)", participle: "Partizip (participio)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „yo“ und Partizip)",
         ai: "die Ich-Form im Präsens ohne Pronomen (yo, z. B. tengo) und das Partizip (z. B. tenido)",
         q: "Wie heißen die Ich-Form (yo …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (yo …) – Partizip?", ph1: "yo … (Ich-Form)", ph2: "Partizip …",
-        example: "tengo – tenido", patterns: false },
+        example: "tengo – tenido", base: "tener", short: "Ich-Form – Partizip", patterns: false },
   fr: { past: "Ich-Form im Präsens (je)", participle: "Partizip (participe passé)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „je“ und Partizip)",
         ai: "die Ich-Form im Präsens ohne Pronomen (je, z. B. vais) und das participe passé (z. B. allé)",
         q: "Wie heißen die Ich-Form (je …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (je …) – Partizip?", ph1: "je … (Ich-Form)", ph2: "Partizip …",
-        example: "vais – allé", patterns: false },
+        example: "vais – allé", base: "aller", short: "Ich-Form – Partizip", patterns: false },
   it: { past: "Ich-Form im Präsens (io)", participle: "Partizip (participio passato)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „io“ und Partizip)",
         ai: "die Ich-Form im Präsens ohne Pronomen (io, z. B. vado) und das participio passato (z. B. andato)",
         q: "Wie heißen die Ich-Form (io …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (io …) – Partizip?", ph1: "io … (Ich-Form)", ph2: "Partizip …",
-        example: "vado – andato", patterns: false },
+        example: "vado – andato", base: "andare", short: "Ich-Form – Partizip", patterns: false },
 };
 function verbLangOf(lang){ return String(lang || "").split("-")[0].toLowerCase(); }
 function verbInfoFor(lang){ return Object.prototype.hasOwnProperty.call(VERB_FORMS_INFO, verbLangOf(lang)) ? VERB_FORMS_INFO[verbLangOf(lang)] : null; }
@@ -298,8 +298,9 @@ function datenPlanText(p, opts){
 }
 // F158: Auf einer Formen-Karte zuerst Sätze, in denen eine der Formen vorkommt (Simple Past oder Past Participle), sonst alle Sätze des Worts.
 function verbSentencesFor(w, list){
-  const forms = [w.past, w.participle].flatMap(x => String(x || "").split("/")).map(x => x.trim().toLowerCase()).filter(Boolean);
-  const has = s => { const t = String(s.text || "").toLowerCase().replace(/[^\p{L}'’ ]/gu, " ").replace(/’/g, "'");   // F161: auch Buchstaben mit Akzent return forms.some(f => (" " + t + " ").includes(" " + f + " ")); };
+  const flat = x => " " + String(x || "").toLowerCase().replace(/[^\p{L}]+/gu, " ").trim() + " ";   // F161: nur Buchstaben (auch mit Akzent), Apostroph und Satzzeichen trennen („j'ai“ → „j ai“)
+  const forms = [w.past, w.participle].flatMap(x => String(x || "").split("/")).map(flat).filter(f => f.trim());
+  const has = s => { const t = flat(s.text); return forms.some(f => t.includes(f)); };
   const hit = (list || []).filter(has);
   return hit.length ? hit : (list || []);
 }
@@ -983,6 +984,49 @@ function verbMatches(words, list){
     } else matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4], perfect: e[5], perfect_de: e[6] });
   }
   return { matches, haveForms };
+}
+
+// F161b: Konjugationstabellen (Spanisch, Französisch, Italienisch). Feste Daten je Sprache in js/data/konj-<sprache>.js (window.CONJ_DATA), nur bei Bedarf geladen
+// (loadConj in js/shared/konj.js). Je Verb (Schlüssel = Infinitiv, klein) und Zeit sechs Formen ohne Pronomen in der Reihenfolge ich, du, er/sie, wir, ihr, sie;
+// Alternativen mit „ / “. Das Perfekt steht mit Hilfsverb („he ido“, „suis allé / suis allée“). Weitere Zeiten: Eintrag hier und in tools/konjugation/erzeugen.py.
+const CONJ_TENSES = {
+  es: [{ id: "pres", name: "Präsens", sub: "presente" }, { id: "perf", name: "Perfekt", sub: "pretérito perfecto" }, { id: "impf", name: "Imperfekt", sub: "imperfecto" },
+       { id: "fut", name: "Futur", sub: "futuro" }, { id: "indef", name: "Indefinido", sub: "pretérito indefinido" }],
+  fr: [{ id: "pres", name: "Präsens", sub: "présent" }, { id: "perf", name: "Perfekt", sub: "passé composé" }, { id: "impf", name: "Imperfekt", sub: "imparfait" },
+       { id: "fut", name: "Futur", sub: "futur simple" }],
+  it: [{ id: "pres", name: "Präsens", sub: "presente" }, { id: "perf", name: "Perfekt", sub: "passato prossimo" }, { id: "impf", name: "Imperfekt", sub: "imperfetto" },
+       { id: "fut", name: "Futur", sub: "futuro semplice" }] };
+const CONJ_PERSONS = {   // Beschriftung in der Tabelle; CONJ_PRONOUN = das Pronomen, das vor die Form kommt; CONJ_REFLEXIVE = bei reflexiven Verben
+  es: ["yo", "tú", "él / ella / usted", "nosotros", "vosotros", "ellos / ellas / ustedes"], fr: ["je", "tu", "il / elle", "nous", "vous", "ils / elles"], it: ["io", "tu", "lui / lei", "noi", "voi", "loro"] };
+const CONJ_PRONOUN = { es: ["yo", "tú", "él", "nosotros", "vosotros", "ellos"], fr: ["je", "tu", "il", "nous", "vous", "ils"], it: ["io", "tu", "lui", "noi", "voi", "loro"] };
+const CONJ_REFLEXIVE = { es: ["me", "te", "se", "nos", "os", "se"], fr: ["me", "te", "se", "nous", "vous", "se"], it: ["mi", "ti", "si", "ci", "vi", "si"] };
+const conjLang = lang => { const l = verbLangOf(lang); return Object.prototype.hasOwnProperty.call(CONJ_TENSES, l) ? l : null; };
+const conjData = lang => typeof CONJ_DATA !== "undefined" && CONJ_DATA && conjLang(lang) ? CONJ_DATA[conjLang(lang)] || null : null;
+// Der Schlüssel eines Wortes (Infinitiv ohne Reflexivzusatz): zuerst das Wort selbst, sonst ohne „se“/„si“; null, wenn nichts passt oder die Daten nicht geladen sind.
+function conjKey(lang, en){
+  const d = conjData(lang); if (!d) return null;
+  const k = verbKey(en);
+  if (Object.prototype.hasOwnProperty.call(d, k)) return { key: k, refl: false };
+  const r = verbReflexive(k);
+  return r && Object.prototype.hasOwnProperty.call(d, r.base) ? { key: r.base, refl: true } : null;
+}
+// Die Tabelle eines Wortes: { key, refl, tenses: [{ id, name, sub, forms: [6] }] } oder null. Zeiten, die in den Daten fehlen, werden übersprungen.
+function conjFor(lang, en){
+  const k = conjKey(lang, en); if (!k) return null;
+  const d = conjData(lang)[k.key];
+  return { key: k.key, refl: k.refl, tenses: CONJ_TENSES[conjLang(lang)].filter(t => Array.isArray(d[t.id]) && d[t.id].length === 6).map(t => Object.assign({ forms: d[t.id] }, t)) };
+}
+// Eine Form mit Pronomen (und bei reflexiven Verben mit Reflexivpronomen): conjShow("fr", 0, "ai") → „j'ai“, conjShow("es", 0, "voy", true) → „yo me voy“.
+// Mehrere Alternativen („est allé / est allée“) bekommen jede das Pronomen; mit pron=false nur das Reflexivpronomen.
+function conjShow(lang, i, form, refl, pron = true){
+  const l = conjLang(lang); if (!l) return String(form || "");
+  return String(form || "").split(" / ").map(f => {
+    f = f.trim();
+    if (refl) { const r = CONJ_REFLEXIVE[l][i]; f = l === "fr" && /^[aeiouyhàâäéèêëîïôöùûü]/i.test(f) && "mts".includes(r[0]) && r.length === 2 ? r[0] + "'" + f : r + " " + f; }
+    if (!pron) return f;
+    const p = CONJ_PRONOUN[l][i];
+    return l === "fr" && p === "je" && /^[aeiouyhàâäéèêëîïôöùûü]/i.test(f) ? "j'" + f : p + " " + f;
+  }).join(" / ");
 }
 
 // F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.

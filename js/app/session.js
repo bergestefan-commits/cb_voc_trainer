@@ -152,10 +152,11 @@ function renderCard(){
     setTimeout(() => $("answer").focus(), 30);
   } else if (c.dir === "forms" && c.ftyped) {
     // F06/F158 Formen tippen: Grundform und Deutsch sehen, Simple Past und Past Participle tippen
-    $("cardLabel").textContent = "Wie heißen Simple Past und Past Participle?";
+    const vl = verbLabels();   // F161: Beschriftung je Sprache des Sets
+    $("cardLabel").textContent = vl.q;
     $("prompt").textContent = w.en + " (" + w.de + ")";
     $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
-    $("answer").placeholder = "Simple Past …"; $("answer2").placeholder = "Past Participle …"; $("answer2").hidden = false;
+    $("answer").placeholder = vl.ph1; $("answer2").placeholder = vl.ph2; $("answer2").hidden = false;
     $("writeForm").hidden = false;
     $("answer").value = ""; $("answer").disabled = false; $("answer2").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => $("answer").focus(), 30);
@@ -173,7 +174,7 @@ function renderCard(){
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
     const cloze = isCloze(w);   // F18: Lückensatz, aus Lösungen anderer Sätze die richtige wählen
     const verb = c.dir === "forms";   // F06/F158: Formen-Karte: die richtigen Formen (Simple Past – Past Participle) auswählen
-    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
+    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? verbLabels().qPick : "Was heißt das auf Deutsch?";
     $("prompt").textContent = cloze ? w.cloze : verb ? w.en + " (" + w.de + ")" : w.en;
     if (cloze && w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
     if (verb && boxOf(w, "forms") <= 1) { const ph = patternLine(w); if (ph) { $("hint").textContent = ph; $("hint").hidden = false; } }   // F158: neue Verben zuerst mit ihrer Familie
@@ -394,6 +395,7 @@ function grade(res, puz, skipped){
     (verbCard && patternLine(w) ? '<span class="muted">' + esc(patternLine(w)) + "</span>" : "") +
     (clozeCard && res !== "ok" && w.hint ? '<span class="muted">Hinweis: ' + esc(w.hint) + "</span>" : "");   // F18: Hinweis nach falscher Antwort
   comboAfter(fb);
+  if (isVerb(w)) conjAttach(fb, curDeck().lang, w.en, () => S && S.round[S.i] === c && S.answered);   // F161b: Tabelle nach der Antwort aufklappbar
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   if (verbCard && canSpeak && !listenPausedNow()) speak(verbSpeech(w), true, .8);   // F158: nach der Antwort „go, went, gone“ vorlesen (nicht in der Hörpause)
   showExample(c, true);
@@ -416,6 +418,7 @@ document.addEventListener("keydown", e => {
 });
 // F158: Zeile zum Muster eines Verbs („Muster: i – a – u, wie sing – sang – sung“); Ausnahmen haben kein Muster
 function patternLine(w){
+  if (!isEnglish()) return "";   // F161: die Muster (sing – sang – sung) gibt es nur im Englischen
   const ph = verbPatternHint(w, words().filter(isVerb));
   if (!ph) return "";
   return ph.id === "rest" ? "Eine Ausnahme: Diese Formen lernt man einzeln." : "Muster: " + ph.name + (ph.example ? ", wie " + ph.example : "");

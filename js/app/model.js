@@ -87,7 +87,7 @@ function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
 // F158: Verben des Sets, deren Formen schon geübt werden (Stufe ≥ 1), aus den gewählten Units, für die Muster-Runde
-function patternEntries(){ return words().filter(w => isVerb(w) && unitOn(unitKey(w)) && boxOf(w, "forms") >= 1).map(w => ({ w, box: boxOf(w, "forms") })); }
+function patternEntries(){ if (!isEnglish()) return []; return words().filter(w => isVerb(w) && unitOn(unitKey(w)) && boxOf(w, "forms") >= 1).map(w => ({ w, box: boxOf(w, "forms") })); }
 // Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Wörter für Hör-Diktat, Paare finden und Tempo (F51, F52, F96): Lückensätze (F18) haben als Lösung ein einzelnes Wort ohne Bedeutung dazu (de ist der Satz) und bleiben draußen.
@@ -132,6 +132,8 @@ function daySituation(){
   return situationOf(decks.map(d => ({ entries: dueEntries(wordsOf(d.id)), off: unitsOffFor(d.id), newCount: pathHasDeck(d.id) ? pathNewLeft(d.id) : newCountFor(d.id) })));
 }
 const isEnglish = () => /^en\b/i.test(curDeck().lang);
+// F161: Beschriftungen der Formen-Karten je Sprache des aktuellen Sets (Englisch, wenn die Sprache keine eigenen hat)
+const verbLabels = () => verbInfoFor(curDeck().lang) || VERB_FORMS_INFO.en;
 const unitKey = v => String(v.unit || "?");
 const unitMetaOf = id => unitMeta.filter(r => r.deck_id === id);
 function unitsIn(list){ return unitsOrdered(list.map(unitKey), unitMetaOf(deckId)); }

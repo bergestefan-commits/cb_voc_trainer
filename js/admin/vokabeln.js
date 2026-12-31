@@ -22,7 +22,7 @@ function decksLoaded(){
   // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
   if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
 }
-function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
+function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -176,7 +176,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { genNote = ""; genPaint(); if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
+$("deckFilter").onchange = () => { paintFormsLabels(); genNote = ""; genPaint(); if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
@@ -228,6 +228,7 @@ function renderVocab(){
       lab.append(cap, wordInput(w, field, canEdit)); grid.append(lab);
     }
     tdD.append(grid); drow.append(tdD); paintDet();
+    if (formsText(w)) conjAttach(tdD, (curDeck() || {}).lang, w.en);   // F161b: Konjugationstabelle in den Details (Spanisch, Französisch, Italienisch)
     if (canEdit) {
       const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.id = "del-" + w.id;
       del.textContent = hasArchive ? "Archivieren" : (pendingDelete === w.id ? "Wirklich?" : "Löschen");
@@ -252,6 +253,14 @@ function renderVocab(){
 }
 // F159: ein Eingabefeld eines Worts; speichert beim Verlassen. Wird in der Zeile (Unit, Fremdwort, Deutsch) und in den Details benutzt.
 const DETAIL_LABEL = { hint: "Hinweis", example: "Beispielsatz", example_de: "Satz auf Deutsch", forms: "Verb: Past – Participle", cloze: "Lückensatz" };
+// F161: Beschriftung und Beispiel der Formen richten sich nach der Sprache des gewählten Sets (Englisch: went – gone, sonst Ich-Form und Partizip)
+const formsInfo = () => verbInfoFor((curDeck() || {}).lang) || VERB_FORMS_INFO.en;
+function paintFormsLabels(){
+  const vi = formsInfo();
+  DETAIL_LABEL.forms = "Verb: " + vi.short;
+  $("addForms").placeholder = "Verb: " + vi.example + " (optional)";
+  $("fhLabel").textContent = "Verb: " + vi.short; $("fhBase").textContent = vi.base; $("fhEx").textContent = vi.example;
+}
 function detailFields(){ return ["hint"].concat(hasExample ? ["example"] : [], hasExampleDe ? ["example_de"] : [], hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : []); }
 function marksHtml(w){
   const m = [];
@@ -272,7 +281,7 @@ function wordInput(w, field, canEdit){
   if (field === "forms") {   // F06: „went – gone“; leer macht aus dem Verb wieder ein normales Wort
     inp.onchange = async () => {
       const f = parseForms(inp.value);
-      if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
+      if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: " + formsInfo().example + " (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
       const upd = { past: f ? f.past : null, participle: f ? f.participle : null };
       const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
       if (error) { inp.value = formsText(w); flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
@@ -333,7 +342,7 @@ function newId(unit, en, taken, deck){
 $("addForm").onsubmit = async e => {
   e.preventDefault();
   const forms = hasForms ? parseForms($("addForms").value) : null;
-  if (forms === undefined) { alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); return; }
+  if (forms === undefined) { alertMsg("Schreib die beiden Formen so: " + formsInfo().example + " (mit Bindestrich dazwischen)."); return; }
   const cloze = hasCloze ? $("addCloze").value.trim() || null : null;
   if (cloze && clozeProblem(cloze)) { alertMsg(clozeProblem(cloze)); return; }
   const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null, exampleDe = $("addExampleDe").value.trim() || null;

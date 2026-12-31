@@ -21,7 +21,7 @@ test("Export enthält nur Wortdaten und eindeutige Ids, auch bei doppeltem Wort"
   const e = R.satzpaketExport(deck, words, { "u1-casa": [] });
   assert.equal(e.format, "vokabelheft-satzpaket");
   assert.equal(JSON.stringify(e.woerter.map(w => w.id)), JSON.stringify(["u1-ciao", "u1-ciao-2", "u2-casa"]));
-  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "example", "example_de", "hint", "id", "unit", "vorhandene_saetze"]));
+  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "example", "example_de", "hint", "id", "participle", "past", "unit", "vorhandene_saetze"]));
   assert.equal(JSON.stringify(e.woerter[0].vorhandene_saetze), JSON.stringify(["Ciao, Anna!"]));
   assert.ok(e.anweisung.length > 3);
 });
@@ -102,11 +102,11 @@ test("datenPlan: Verb-Treffer ohne KI, Satz aus der Liste ersetzt den Hauptsatz,
   p = R.datenPlan([ws[2]], {}, Object.assign({}, o, { ai: false }), R.IRREGULAR_VERBS);
   assert.equal(p.total, 0);
 });
-test("Verbformen hängen an der Sprache des Sets: Englisch ja, Italienisch (noch) nein", () => {
-  assert.ok(R.verbListFor("en-GB").length > 50); assert.equal(R.verbListFor("it-IT"), null); assert.equal(R.verbInfoFor("it-IT"), null);
+test("Verbformen hängen an der Sprache des Sets: Englisch, Spanisch, Französisch, Italienisch ja, Niederländisch (noch) nein", () => {
+  assert.ok(R.verbListFor("en-GB").length > 50); assert.equal(R.verbListFor("nl-NL"), null); assert.equal(R.verbInfoFor("nl-NL"), null);
   const en = R.satzpaketExport({ id: "e", name: "E", lang: "en-GB", lang_name: "Englisch" }, words, {});
   assert.ok("past" in en.woerter[0]); assert.ok(en.anweisung.join(" ").includes("Simple Past")); assert.ok("past" in en.antwort_beispiel.ergaenzungen[0]);
-  const it = R.satzpaketExport(deck, words, {});
+  const it = R.satzpaketExport({ id: "n", name: "N", lang: "nl-NL", lang_name: "Niederländisch" }, words, {});
   assert.ok(!("past" in it.woerter[0])); assert.ok(!it.anweisung.join(" ").includes("participle"));
   const c = baseW(); c.forms = false;
   const r = R.satzpaketImport(file({ ergaenzungen: [{ id: "u1-go", past: "x", participle: "y" }] }), c);

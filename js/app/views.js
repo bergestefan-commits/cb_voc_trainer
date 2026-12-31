@@ -424,7 +424,7 @@ function renderHome(){
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
   // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
   const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
-  const patternReady = patternEntries().length, hasVerbs = vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
+  const patternReady = patternEntries().length, hasVerbs = isEnglish() && vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
   $("patternFree").hidden = none || !(patternOk || hasVerbs);
   $("startPattern").disabled = !patternOk;
   $("patternNote").textContent = patternOk ? "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht"
@@ -527,6 +527,7 @@ function renderList(){
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
         '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + (isVerb(w) && (row(w, "forms") || boxOf(w, "recognize") >= FORMS_FROM) ? dotsHtml(w, "forms") : "") + "</span>";
+      if (isVerb(w)) conjAttach(li, curDeck().lang, w.en);   // F161b: Konjugationstabelle aufklappbar
       // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
       if (canSpeak) {
         const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
