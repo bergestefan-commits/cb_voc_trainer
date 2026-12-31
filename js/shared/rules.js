@@ -1069,6 +1069,19 @@ function conjCardsOf(entries, rnd, lang){
   }
   return out;
 }
+// Neuer Stand eines Verbs nach einer Runde: Es steigt höchstens eine Stufe, und nur, wenn alle Karten des Verbs im ersten Versuch richtig waren.
+// Gab es einen Fehler, gilt die übliche Rückstufung einmal (nur „fast richtig“: Stufe bleibt). answers = Ergebnisse der ersten Versuche ("ok"|"near"|"no").
+// Der Termin ergibt sich aus der neuen Stufe (last_seen = heute), mehrere Runden am selben Tag heben ihn also nicht aus.
+function conjVerbStep(dir, p, answers){
+  const worst = answers.includes("no") ? "no" : answers.includes("near") ? "near" : "ok", st = stepOf(dir, p, worst);
+  return { box: st.box, checks: st.checks, worst, right: answers.filter(a => a === "ok").length, wrong: answers.filter(a => a !== "ok").length };
+}
+// Beispiel für den Hinweis am Knopf „Konjugieren“, passend zur Sprache des Sets (aus den echten Tabellen); sonst ein allgemeiner Text.
+const CONJ_EXAMPLE_VERB = { it: "andare", es: "ir", fr: "aller" };
+function conjExampleText(lang){
+  const l = conjLang(lang), t = l ? conjFor(lang, CONJ_EXAMPLE_VERB[l]) : null, z = t && t.tenses.find(x => x.id === "pres");
+  return z ? CONJ_EXAMPLE_VERB[l] + " – wir → " + z.forms[3] : "";
+}
 // Eingabe ohne vorangestelltes Pronomen (und Reflexivpronomen): „yo voy“, „j\'ai“, „me voy“ zählen wie „voy“, „ai“, „voy“.
 function conjStripInput(lang, p, input, refl){
   const l = conjLang(lang); let s = String(input || "").trim();

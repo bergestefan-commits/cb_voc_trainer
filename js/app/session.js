@@ -514,6 +514,7 @@ function recordCore(c, res){
   }
   if (S.kind === "dictate") { r0.pts = countDictation(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F51: Punkte, aber keine Stufen
   if (S.kind === "puzzle") { r0.pts = countPuzzle(res); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F91b: wie das Diktat
+  if (isConjDir(dir)) { conjAnswer(c, res); return; }   // F162: Stufe erst am Ende der Karten dieses Verbs in der Runde
   if (scored) {
     if (S.kind === "new") markIntroduced(w.id);
     const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 };
@@ -551,6 +552,19 @@ function recordCore(c, res){
 function recordExtra(c, res){
   if (c.dir === "dictate") S.extraPts += countDictation(res);
   else if (c.dir === "puzzle") S.extraPts += countPuzzle(res);
+  saveLocal(); updateSync(); scheduleFlush();
+}
+// F162: Ein Verb kommt in einer Runde mit mehreren Personen dran. Punkte und Tageszähler gibt es für jede Antwort, die Stufe ändert sich aber erst,
+// wenn alle Karten des Verbs (erste Versuche) beantwortet sind, und nur um eine Stufe (conjVerbStep in rules.js).
+function conjAnswer(c, res){
+  const { w, dir } = c, k = w.id + "|" + dir, g = S.conj || (S.conj = {});
+  if (!g[k]) g[k] = { n: S.round.filter(x => x.w.id === w.id && x.dir === dir && !x.rep).length, answers: [] };
+  const e = g[k]; e.answers.push(res);
+  countAnswer(dir, res, !!c.ctyped);
+  if (e.answers.length >= e.n) {
+    const p = row(w, dir) || { box: 0, right_count: 0, wrong_count: 0, checks: 0 }, st = conjVerbStep(dir, p, e.answers);
+    setRow(w, dir, { box: st.box, right_count: p.right_count + st.right, wrong_count: p.wrong_count + st.wrong, last_seen: new Date().toISOString(), checks: st.checks, first_ok: firstOkOf(p, st.worst) });
+  }
   saveLocal(); updateSync(); scheduleFlush();
 }
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
