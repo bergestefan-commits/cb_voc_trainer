@@ -5,27 +5,22 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Stand-in für die Daten und Zugriffe aus F161b (conjFor/conjKey): hier nur drei Verben
-const DATA = {};
-const ctx = vm.createContext({ DATA });
-vm.runInContext(`const conjKey = (lang, en) => String(en).toLowerCase().replace(/^to\\s+/, ""); const conjFor = (lang, k) => (DATA[lang] || {})[k] || null;`, ctx);
-for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/app/synonyms.js", "js/app/check.js"])
+const ctx = vm.createContext({}); ctx.window = ctx;
+for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/shared/verben.js", "js/shared/verben-sprachen.js", "js/data/konj-es.js", "js/data/konj-fr.js", "js/data/konj-it.js", "js/app/synonyms.js", "js/app/check.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ CONJ_PRACTICE, CONJ_ROUND, CONJ_FROM, CONJ_TYPE_FROM, conjTable, conjTensesOf, conjDue, conjTyped, conjCardsOf, conjChoices, conjDirOf, isConjDir, rowDue, stepOf, POINTS, judge })`, ctx);
+const R = vm.runInContext(`({ CONJ_PRACTICE, CONJ_ROUND, CONJ_FROM, CONJ_TYPE_FROM, conjTable, conjTensesOf, conjDue, conjTyped, conjCardsOf, conjChoices, conjDirOf, isConjDir, rowDue, stepOf, POINTS, judge, conjStripInput, conjFor })`, ctx);
 
 const andare = { id: "a", en: "andare", de: "gehen" };
 const avere = { id: "b", en: "avere", de: "haben" };
-const parlare = { id: "c", en: "parlare", de: "sprechen" };
-DATA.it = { andare: { pres: ["vado", "vai", "va", "andiamo", "andate", "vanno"] }, avere: { pres: ["ho", "hai", "ha", "abbiamo", "avete", "hanno"] }, parlare: { pres: ["parlo", "parli", "parla", "parliamo", "parlate", "parlano"] } };
+const parlare = { id: "c", en: "fare", de: "machen" };
 const rnd0 = (() => { let x = 7; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();
 
 test("conjTable verlangt genau sechs nicht leere Formen", () => {
   assert.equal(R.conjTable(andare, "pres", "it").length, 6);
-  assert.equal(R.conjTable(andare, "perf", "it"), null);
-  assert.equal(R.conjTable({ en: "kurz" }, "pres", "it"), null);
-  DATA.it.kurz = { pres: ["a", "b"] }; DATA.it.leer = { pres: ["a", "b", "c", "d", "e", " "] };
-  assert.equal(R.conjTable({ en: "kurz" }, "pres", "it"), null);
-  assert.equal(R.conjTable({ en: "leer" }, "pres", "it"), null);
+  assert.equal(R.conjTable(andare, "perf", "it").length, 6);
+  assert.equal(R.conjTable(andare, "indef", "it"), null, "Indefinido gibt es nur im Spanischen");
+  assert.equal(R.conjTable(andare, "pres", "de"), null, "Sprache ohne Tabellen");
+  assert.equal(R.conjTable({ en: "parlare" }, "pres", "it"), null, "Verb ohne Tabelle");
   assert.equal(R.conjTable({ en: "x" }, "pres", "it"), null);
 });
 test("nur das Präsens ist freigeschaltet; weitere Zeiten sind ohne Umbau zuschaltbar", () => {
@@ -62,8 +57,8 @@ test("conjCardsOf: nur fällige Verben mit Tabelle, Personen ohne Wiederholung",
   assert.equal(one.length, 6, "ein Verb: alle sechs Personen, jede einmal");
 });
 test("conjCardsOf: schwache Stufen kommen eher in die Runde", () => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ w: { id: "v" + i, en: "v" + i, de: "v" }, tense: "pres", box: i < 15 ? 1 : 5, due: true }));
-  for (let i = 0; i < 30; i++) DATA.it["v" + i] = { pres: ["a", "b", "c", "d", "e", "f"] };
+  const keys = Object.keys(vm.runInContext("CONJ_DATA.it", ctx)).slice(0, 30);
+  const many = Array.from({ length: 30 }, (_, i) => ({ w: { id: "v" + i, en: keys[i], de: "v" }, tense: "pres", box: i < 15 ? 1 : 5, due: true }));
   let weak = 0, total = 0;
   for (let k = 0; k < 40; k++) for (const c of R.conjCardsOf(many, rnd0, "it")) { total++; if (Number(c.w.id.slice(1)) < 15) weak++; }
   assert.ok(weak / total > 0.6, "schwach: " + weak / total);
@@ -83,6 +78,19 @@ test("Tippen: Akzente nachsichtig (fast richtig), richtige Form ok, andere Perso
   assert.equal(R.judge("vado", "vado / vo", false), "ok");
   assert.equal(R.judge("canto", "cantó", false), "near");
   assert.equal(R.judge("vai", "vado", false), "no");
+});
+test("Eingabe mit Pronomen und Reflexivpronomen zählt wie die bloße Form", () => {
+  assert.equal(R.conjStripInput("es", 0, "yo voy", false), "voy");
+  assert.equal(R.conjStripInput("fr", 0, "j'ai", false), "ai");
+  assert.equal(R.conjStripInput("fr", 1, "tu as", false), "as");
+  assert.equal(R.conjStripInput("es", 0, "me voy", true), "voy");
+  assert.equal(R.conjStripInput("it", 3, "noi andiamo", false), "andiamo");
+  assert.equal(R.conjStripInput("it", 3, "andiamo", false), "andiamo");
+});
+test("Reflexive Verben und Spanisch (mit Indefinido) kommen aus den echten Daten", () => {
+  const es = R.conjFor("es", "ir");
+  assert.ok(es && es.tenses.some(t => t.id === "indef"));
+  assert.equal(R.conjTable({ en: "ir" }, "pres", "es-ES").length, 6);
 });
 test("Punkte je Zeit sind eingetragen", () => {
   for (const t of R.CONJ_PRACTICE) assert.ok(R.POINTS[t.dir] && R.POINTS[t.dir].ok > 0, t.dir);

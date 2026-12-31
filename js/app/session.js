@@ -32,10 +32,18 @@ function pickRound(kind, dir, path){
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
+// F163: Einlagen (Diktat, Puzzle, Paare finden) in der gemischten Wiederholung; Schalter „Auflockerung“ im Profil, lokal je Person, Standard an
+const extrasOn = () => !!user && LS.get("u." + user.id + ".extras", 1) !== 0;
+function setExtras(on){ if (user) LS.set("u." + user.id + ".extras", on ? 1 : 0); }
+$("extrasToggle").onchange = e => setExtras(e.target.checked);
+function withExtras(round){
+  return extrasInsert(round, { dictate: canSpeak && !listenPausedNow(), isCloze, recallBox: v => boxOf(v, "recall"), senses: w => senses(w.de), rnd: Math.random });
+}
 function start(kind, dir, path){
   resultAgain = null;
-  const round = pickRound(kind, dir, path); if (!round.length) return;
-  S = { kind, dir: dir || null, path: path || null, round, i: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
+  let round = pickRound(kind, dir, path); if (!round.length) return;
+  if (kind === "due" && !path && (dir || "mixed") === "mixed" && extrasOn()) round = withExtras(round);
+  S = { kind, dir: dir || null, path: path || null, round, i: 0, extraPts: 0, results: [], dayDone: false, milestone: 0, answered: false, sess: Math.floor(Math.random() * 2147483647), starsBefore: starsByUnit(), levelBefore: levelOf(totalPoints()), jokersBefore: jokers(), combo: 0, praiseLast: {}, repeatNoted: false };
   show("session"); renderCard();
   if (kind === "tempo") startTempoClock();
 }
@@ -72,7 +80,14 @@ $("startMatch").onclick = () => start("match");
 $("startTempo").onclick = () => start("tempo");
 // F113: Hörübungen für 15 Minuten aussetzen. Schon beantwortete Karten sind gespeichert, nichts wird bestraft.
 $("noListen").onclick = () => {
-  if (!S || S.kind !== "dictate") return;
+  if (!S) return;
+  if (S.kind === "due" && S.round[S.i] && S.round[S.i].extra) {   // F163: nur die Einlagen mit Hören fallen weg, die Runde geht weiter
+    setListenPause(true);
+    S.round = S.round.filter((c, j) => j < S.i || (j > S.i && !(c.extra && c.dir === "dictate")));   // diese Karte und spätere Diktat-Einlagen weg
+    if (S.i >= S.round.length) return finish();
+    return renderCard();
+  }
+  if (S.kind !== "dictate") return;
   setListenPause(true); S = null; flush(); show("practice"); renderHome();
 };
 $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"); };
@@ -81,7 +96,7 @@ function renderCard(){
   const c = S.round[S.i], w = c.w;
   const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "pattern" ? "Muster" : S.kind === "conj" ? "Konjugieren" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
-  const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
+  const label = c.rep ? "Nochmal" : c.extra ? "Zwischendurch" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
     $("counter").textContent = label + " · " + (S.i + 1) + " von " + S.round.length;
     $("bar").style.width = (S.i / S.round.length * 100) + "%";
@@ -140,7 +155,7 @@ function renderCard(){
     setTimeout(() => $("answer").focus(), 30);
   } else if (isConjDir(c.dir)) {
     // F162 Konjugieren: Grundform, Person und Zeit sehen, die Form wählen oder tippen
-    const tn = conjTenseOf(c.dir), table = conjTable(w, tn.id, curDeck().lang), fp = (typeof CONJ_PERSONS === "object" && CONJ_PERSONS[curDeck().lang] || [])[c.p];
+    const tn = conjTenseOf(c.dir), table = conjTable(w, tn.id, curDeck().lang), fp = (CONJ_PRONOUN[conjLang(curDeck().lang)] || [])[c.p];
     $("cardLabel").textContent = "Wie heißt die Form im " + tn.name + "?";
     $("prompt").textContent = w.en + " – " + CONJ_DE[c.p] + (fp ? " (" + fp + ")" : "");
     $("hint").textContent = "Bedeutung: " + w.de; $("hint").hidden = false;
@@ -161,10 +176,11 @@ function renderCard(){
     }
   } else if (c.dir === "forms" && c.ftyped) {
     // F06/F158 Formen tippen: Grundform und Deutsch sehen, Simple Past und Past Participle tippen
-    $("cardLabel").textContent = "Wie heißen Simple Past und Past Participle?";
+    const vl = verbLabels();   // F161: Beschriftung je Sprache des Sets
+    $("cardLabel").textContent = vl.q;
     $("prompt").textContent = w.en + " (" + w.de + ")";
     $("speak").hidden = true; $("speak").textContent = "▶ Anhören";
-    $("answer").placeholder = "Simple Past …"; $("answer2").placeholder = "Past Participle …"; $("answer2").hidden = false;
+    $("answer").placeholder = vl.ph1; $("answer2").placeholder = vl.ph2; $("answer2").hidden = false;
     $("writeForm").hidden = false;
     $("answer").value = ""; $("answer").disabled = false; $("answer2").disabled = false; $("check").disabled = false; $("skip").disabled = false;
     setTimeout(() => $("answer").focus(), 30);
@@ -182,7 +198,7 @@ function renderCard(){
     // Erkennen: Fremdwort sehen (und hören), deutsche Bedeutung auswählen
     const cloze = isCloze(w);   // F18: Lückensatz, aus Lösungen anderer Sätze die richtige wählen
     const verb = c.dir === "forms";   // F06/F158: Formen-Karte: die richtigen Formen (Simple Past – Past Participle) auswählen
-    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? "Welche Formen passen: Simple Past – Past Participle?" : "Was heißt das auf Deutsch?";
+    $("cardLabel").textContent = cloze ? "Was gehört in die Lücke?" : verb ? verbLabels().qPick : "Was heißt das auf Deutsch?";
     $("prompt").textContent = cloze ? w.cloze : verb ? w.en + " (" + w.de + ")" : w.en;
     if (cloze && w.de) { $("hint").textContent = "Auf Deutsch: " + w.de; $("hint").hidden = false; }
     if (verb && boxOf(w, "forms") <= 1) { const ph = patternLine(w); if (ph) { $("hint").textContent = ph; $("hint").hidden = false; } }   // F158: neue Verben zuerst mit ihrer Familie
@@ -285,7 +301,7 @@ function matchFinish(){
   fb.textContent = (M.mistakes ? "Alle Paare gefunden! " + M.mistakes + (M.mistakes === 1 ? " Fehlversuch" : " Fehlversuche") + "." : "Alle Paare gefunden, ohne Fehler!") + " In " + sec + (sec === 1 ? " Sekunde." : " Sekunden.");
   S.combo = M.mistakes ? 0 : S.combo + 1; paintCombo();
   $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
-  for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0 }, x.res);
+  for (const x of matchResultOf(M.words, M.errors)) record({ w: x.w, dir: "match", rep: 0, extra: !!S.round[S.i].extra }, x.res);
 }
 // F91b: Wortkarten zeichnen. S.puzzle.placed = Plätze (Index in order) in der Reihenfolge, wie das Kind sie gelegt hat.
 function paintPuzzle(result){
@@ -355,7 +371,7 @@ $("writeForm").onsubmit = e => {
     if (!$("answer2").value.trim()) { $("answer2").focus(); return; }
     grade(verbJudge($("answer").value, $("answer2").value, c.w)); return;
   }
-  if (isConjDir(c.dir)) { grade(judge($("answer").value, conjTable(c.w, conjTenseOf(c.dir).id, curDeck().lang)[c.p])); return; }   // F162
+  if (isConjDir(c.dir)) { const cf = conjFor(curDeck().lang, c.w.en); grade(judge(conjStripInput(curDeck().lang, c.p, $("answer").value, cf && cf.refl), conjTable(c.w, conjTenseOf(c.dir).id, curDeck().lang)[c.p])); return; }   // F162
   grade(judge($("answer").value, c.w.en));
 };
 $("skip").onclick = () => { if (!S.answered) grade("no", null, true); };
@@ -402,10 +418,11 @@ function grade(res, puz, skipped){
   fb.innerHTML = esc(msg) + (dm ? '<span class="typed muted">Du hast geschrieben: <b>' + marks(dm.typed) + "</b></span>" : nearTyped) +
     (res === "ok" && c.dir !== "dictate" ? "" : '<span class="correct">' + (dm ? marks(dm.solution) : esc(solution)) + "</span>") +
     (c.dir === "dictate" ? '<span class="muted">bedeutet: ' + esc(w.de) + "</span>" : "") +
-    (conjCard && res !== "ok" ? conjTableHtml(ctable, c.p) : "") +
+    (conjCard && res !== "ok" ? conjTableHtml(ctable, c.p, curDeck().lang, conjFor(curDeck().lang, w.en).refl) : "") +
     (verbCard && patternLine(w) ? '<span class="muted">' + esc(patternLine(w)) + "</span>" : "") +
     (clozeCard && res !== "ok" && w.hint ? '<span class="muted">Hinweis: ' + esc(w.hint) + "</span>" : "");   // F18: Hinweis nach falscher Antwort
   comboAfter(fb);
+  if (isVerb(w)) conjAttach(fb, curDeck().lang, w.en, () => S && S.round[S.i] === c && S.answered);   // F161b: Tabelle nach der Antwort aufklappbar
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
   if (conjCard && canSpeak && !listenPausedNow()) speak(ctable[c.p].split("/")[0].trim(), true, .8);   // F162: die richtige Form vorlesen
   if (verbCard && canSpeak && !listenPausedNow()) speak(verbSpeech(w), true, .8);   // F158: nach der Antwort „go, went, gone“ vorlesen (nicht in der Hörpause)
@@ -428,11 +445,12 @@ document.addEventListener("keydown", e => {
   }
 });
 // F162: Tabelle einer Zeit zum Nachlesen nach einem Fehler; die gefragte Person ist markiert
-function conjTableHtml(table, p){
-  return '<table class="conjTable"><tbody>' + table.map((f, i) => '<tr' + (i === p ? ' class="ask"' : "") + "><td class=\"who\">" + esc(CONJ_DE[i]) + "</td><td>" + esc(f) + "</td></tr>").join("") + "</tbody></table>";
+function conjTableHtml(table, p, lang, refl){
+  return '<table class="conjAsk"><tbody>' + table.map((f, i) => '<tr' + (i === p ? ' class="ask"' : "") + "><td class=\"who\">" + esc(CONJ_DE[i]) + "</td><td>" + esc(conjShow(lang, i, f, refl)) + "</td></tr>").join("") + "</tbody></table>";
 }
 // F158: Zeile zum Muster eines Verbs („Muster: i – a – u, wie sing – sang – sung“); Ausnahmen haben kein Muster
 function patternLine(w){
+  if (!isEnglish()) return "";   // F161: die Muster (sing – sang – sung) gibt es nur im Englischen
   const ph = verbPatternHint(w, words().filter(isVerb));
   if (!ph) return "";
   return ph.id === "rest" ? "Eine Ausnahme: Diese Formen lernt man einzeln." : "Muster: " + ph.name + (ph.example ? ", wie " + ph.example : "");
@@ -458,13 +476,14 @@ function logAnswer(c, res, before){
   if (!user || !logOn || !S || c.dir === "match") return;
   const after = c.dir === "recognize" || c.dir === "recall" || c.dir === "forms" ? row(c.w, c.dir) : null, info = S.logInfo || {};
   S.logInfo = null;
-  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: S.kind, res, err: info.err, givenId: info.given, before,
+  const r = answerLogRow({ id: newLogId(), wordId: c.w.id, dir: c.dir, kind: c.extra ? c.dir : S.kind, res, err: info.err, givenId: info.given, before,
     afterBox: after ? after.box : null, rep: c.rep || 0, ms: S.t0 ? Date.now() - S.t0 : null, sess: S.sess, pos: S.i, now: new Date() });
   if (!r) return;
   answerLog.push(r); answerLog = answerLogTrim(answerLog); saveAnswerLog(); scheduleFlush();
 }
 function recordCore(c, res){
   const { w, dir, rep } = c;
+  if (c.extra) return recordExtra(c, res);   // F163: Einlage, keine Stufen, nicht im Ergebnis der Runde
   if (dir === "match") { S.results.push({ w, dir, res }); countFree(); saveLocal(); updateSync(); scheduleFlush(); return; }   // F52: Übung, keine Stufen, keine Punkte, keine Wiederholung
   // Übungsrunden (schwierige Wörter, Diktat, Puzzle) verändern weder Stufe noch Datum
   const scored = !isPractice(S.kind);
@@ -517,6 +536,13 @@ function recordCore(c, res){
   else countFree();                     // … zählen aber für Weg (c), wenn sonst nichts zu tun ist
   saveLocal(); updateSync(); scheduleFlush();
 }
+// F163: Einlage in einer gemischten Runde. Stufen, Wiederholung am Rundenende, Rundenergebnis und Tageszähler bleiben unberührt;
+// Punkte kommen aus denselben Zählern (und mit denselben Tagesgrenzen) wie in den Einzelübungen.
+function recordExtra(c, res){
+  if (c.dir === "dictate") S.extraPts += countDictation(res);
+  else if (c.dir === "puzzle") S.extraPts += countPuzzle(res);
+  saveLocal(); updateSync(); scheduleFlush();
+}
 function nextCard(){ if (!S) return; S.i++; if (S.i >= S.round.length) return finish(); renderCard(); }
 function finish(){
   stopTempoClock();
@@ -558,6 +584,7 @@ function finish(){
   const parts = [];
   // Wortpunkte und Tagesbonus getrennt (Regel in rules.js); "+N Punkte" entfällt bei 0, z. B. bei den schwierigen Wörtern.
   const sum = roundSummary(S.kind, S.results, S.dayDone);
+  sum.words += S.extraPts || 0;   // F163: Punkte der Einlagen
   if (sum.words) parts.push('<span class="pill">+' + sum.words + " Punkte</span>");
   if (S.dayDone) parts.push('<span class="pill">Tagesaufgabe geschafft! +' + DAY_BONUS + " Bonus</span>");
   if (st) parts.push('<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>");

@@ -22,7 +22,7 @@ function decksLoaded(){
   // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
   if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
 }
-function vocabLoaded(){ verbPaintBtn(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
+function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -176,7 +176,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
+$("deckFilter").onchange = () => { paintFormsLabels(); genNote = ""; genPaint(); if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
@@ -228,6 +228,7 @@ function renderVocab(){
       lab.append(cap, wordInput(w, field, canEdit)); grid.append(lab);
     }
     tdD.append(grid); drow.append(tdD); paintDet();
+    if (formsText(w)) conjAttach(tdD, (curDeck() || {}).lang, w.en);   // F161b: Konjugationstabelle in den Details (Spanisch, Französisch, Italienisch)
     if (canEdit) {
       const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.id = "del-" + w.id;
       del.textContent = hasArchive ? "Archivieren" : (pendingDelete === w.id ? "Wirklich?" : "Löschen");
@@ -252,6 +253,14 @@ function renderVocab(){
 }
 // F159: ein Eingabefeld eines Worts; speichert beim Verlassen. Wird in der Zeile (Unit, Fremdwort, Deutsch) und in den Details benutzt.
 const DETAIL_LABEL = { hint: "Hinweis", example: "Beispielsatz", example_de: "Satz auf Deutsch", forms: "Verb: Past – Participle", cloze: "Lückensatz" };
+// F161: Beschriftung und Beispiel der Formen richten sich nach der Sprache des gewählten Sets (Englisch: went – gone, sonst Ich-Form und Partizip)
+const formsInfo = () => verbInfoFor((curDeck() || {}).lang) || VERB_FORMS_INFO.en;
+function paintFormsLabels(){
+  const vi = formsInfo();
+  DETAIL_LABEL.forms = "Verb: " + vi.short;
+  $("addForms").placeholder = "Verb: " + vi.example + " (optional)";
+  $("fhLabel").textContent = "Verb: " + vi.short; $("fhBase").textContent = vi.base; $("fhEx").textContent = vi.example;
+}
 function detailFields(){ return ["hint"].concat(hasExample ? ["example"] : [], hasExampleDe ? ["example_de"] : [], hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : []); }
 function marksHtml(w){
   const m = [];
@@ -272,7 +281,7 @@ function wordInput(w, field, canEdit){
   if (field === "forms") {   // F06: „went – gone“; leer macht aus dem Verb wieder ein normales Wort
     inp.onchange = async () => {
       const f = parseForms(inp.value);
-      if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
+      if (f === undefined) { inp.value = formsText(w); alertMsg("Schreib die beiden Formen so: " + formsInfo().example + " (mit Bindestrich dazwischen)."); flash(inp, "failed"); return; }
       const upd = { past: f ? f.past : null, participle: f ? f.participle : null };
       const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
       if (error) { inp.value = formsText(w); flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); }
@@ -333,7 +342,7 @@ function newId(unit, en, taken, deck){
 $("addForm").onsubmit = async e => {
   e.preventDefault();
   const forms = hasForms ? parseForms($("addForms").value) : null;
-  if (forms === undefined) { alertMsg("Schreib die beiden Formen so: went – gone (mit Bindestrich dazwischen)."); return; }
+  if (forms === undefined) { alertMsg("Schreib die beiden Formen so: " + formsInfo().example + " (mit Bindestrich dazwischen)."); return; }
   const cloze = hasCloze ? $("addCloze").value.trim() || null : null;
   if (cloze && clozeProblem(cloze)) { alertMsg(clozeProblem(cloze)); return; }
   const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null, exampleDe = $("addExampleDe").value.trim() || null;
@@ -496,6 +505,19 @@ function paintLog(){
 
 /* ---------- import ---------- */
 let importSkipped = [];
+// F160: Erkennt ein unregelmäßiges Verb aus der festen Liste (ohne KI). Gibt die zu ergänzenden Felder zurück oder null.
+// Nichts wird überschrieben: Hat die Zeile Formen, ist es ein Lückensatz oder hat das vorhandene Wort schon Formen, passiert nichts;
+// ein Satz kommt nur dazu, wo weder Zeile noch vorhandenes Wort einen haben.
+function autoVerb(w, existing, list){
+  if (!list) return null;
+  if (w.cloze || (w.past && w.participle) || (existing && (existing.past || existing.participle))) return null;
+  if (w.past || w.participle) return null;   // halbe Angabe: nicht raten, die Prüfung meldet es
+  const m = verbMatches([{ id: "x", en: w.en }], list).matches[0];
+  if (!m) return null;
+  const f = { past: m.past, participle: m.participle }, blank = v => v === undefined || v === null || !String(v).trim();
+  if (hasExample && m.example && blank(w.example) && !(existing && (existing.example || "").trim())) { f.example = m.example; if (hasExampleDe) f.example_de = m.example_de; }
+  return f;
+}
 function parseImport(){
   let raw = $("importText").value.trim();
   raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -519,11 +541,16 @@ function parseImport(){
   const seen = new Set();
   let sort = nextSort();
   const out = [];
-  for (const w of words) {
+  for (let w of words) {
     if (!w || !w.en || !w.de) { importSkipped.push((w && (w.cloze || w.en || w.de) ? "„" + (w.cloze || w.en || w.de) + "“" : "ein leerer Eintrag") + " (en oder de fehlt)"); continue; }
     const u = String(w.unit != null && String(w.unit).trim() ? w.unit : unit).trim();
     if (!u) throw new Error("Für „" + w.en + "“ fehlt die Unit. Trag oben eine Unit ein.");
     const en = String(w.en).trim(), de = String(w.de).trim();
+    const clozeIn = typeof w.cloze === "string" ? w.cloze.trim() : "";
+    const key = keyOf(u, en, clozeIn);
+    // F160: unregelmäßiges Verb aus der Liste erkannt (Foto, Datei, Eingabe): Formen und fehlender Satz werden ergänzt, in der Vorschau markiert
+    const auto = hasForms ? autoVerb(w, (w.id && byId.get(w.id)) || byKey.get(key), verbListFor(((decks.find(d => d.id === deck)) || {}).lang)) : null;
+    if (auto) w = Object.assign({}, w, auto);
     // Hinweis optional. Fehlt das Feld, bleibt ein vorhandener Hinweis erhalten; "" löscht ihn.
     const hasHint = w.hint !== undefined && w.hint !== null;
     const newHint = hasHint ? (String(w.hint).trim() || null) : undefined;
@@ -531,8 +558,6 @@ function parseImport(){
     const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
     // Übersetzung (F91a): fehlt das Feld, bleibt die vorhandene nur, solange der Satz derselbe ist; "" löscht sie.
     const newExampleDe = hasExampleDe ? importText(w.example_de, undefined, EXAMPLE_MAX) : null;
-    const clozeIn = typeof w.cloze === "string" ? w.cloze.trim() : "";
-    const key = keyOf(u, en, clozeIn);
     if (hasForms && importForms(w, null) === undefined) throw new Error("Für „" + en + "“ gehören past und participle zusammen (beide ausfüllen oder beide weglassen).");
     if (hasCloze && importCloze(w.cloze, null) === undefined) throw new Error("Für „" + en + "“: " + clozeProblem(w.cloze));
     if (seen.has(key)) { importSkipped.push("„" + (clozeIn || en) + "“ (steht doppelt in der Liste)"); continue; } // z. B. zwei Fotos überlappen
@@ -552,7 +577,7 @@ function parseImport(){
       if (hasCloze) row.cloze = importCloze(w.cloze, existing.cloze);
       if (hasExample) row.example = example;
       if (hasExampleDe) row.example_de = exampleDe;
-      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row });
+      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row, auto: !!auto && !same });
       continue;
     }
     const elsewhere = clozeIn ? null : byEn.get(en.toLowerCase());
@@ -562,7 +587,7 @@ function parseImport(){
     if (hasExampleDe) row.example_de = newExample ? newExampleDe || null : null;
     if (hasForms) { const f = importForms(w, null); row.past = f ? f.past : null; row.participle = f ? f.participle : null; }
     if (hasCloze) row.cloze = importCloze(w.cloze, null);
-    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row });
+    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row, auto: !!auto });
   }
   return out;
 }
@@ -576,7 +601,7 @@ function renderPreview(){
         (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) + (p.old.example_de ? " – " + esc(p.old.example_de) : "") : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
     tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) + (isNewUnit(p.row) ? ' <span class="note">(neue Unit)</span>' : "") +
-      "</td><td>" + esc(p.row.en) + (p.row.past ? ' <span class="note">· ' + esc(formsText(p.row)) + "</span>" : "") + (p.row.cloze ? '<div class="note">' + esc(p.row.cloze) + "</div>" : "") + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
+      "</td><td>" + esc(p.row.en) + (p.row.past ? ' <span class="note">· ' + esc(formsText(p.row)) + (p.auto ? " (Verb erkannt, ergänzt)" : "") + "</span>" : "") + (p.row.cloze ? '<div class="note">' + esc(p.row.cloze) + "</div>" : "") + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
       cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
@@ -599,7 +624,7 @@ $("previewBtn").onclick = () => {
     const n = s => pendingImport.filter(p => p.status === s).length;
     msg.className = "feedback info"; msg.hidden = false;
     msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert" +
-      (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + "." +
+      (pendingImport.some(p => p.auto) ? ", bei " + pendingImport.filter(p => p.auto).length + (pendingImport.filter(p => p.auto).length === 1 ? " unregelmäßigen Verb" : " unregelmäßigen Verben") + " wurden Formen ergänzt" : "") + (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + "." +
       (importSkipped.length ? " Übersprungen (" + importSkipped.length + "): " + importSkipped.slice(0, 8).join(", ") + (importSkipped.length > 8 ? " …" : "") + "." : "");
     $("previewWrap").hidden = !pendingImport.length;
     updateImportBtn();
@@ -635,9 +660,9 @@ async function shrink(file){
     return c.toDataURL("image/jpeg", 0.85).split(",")[1];
   } finally { URL.revokeObjectURL(url); }
 }
-async function readPhoto(file, langName){
+async function readPhoto(file, langName, formen){
   const image = await shrink(file);
-  const { data, error } = await sb.functions.invoke("vokabeln-foto", { body: { image, media_type: "image/jpeg", lang_name: langName } });
+  const { data, error } = await sb.functions.invoke("vokabeln-foto", { body: { image, media_type: "image/jpeg", lang_name: langName, ...(formen ? { formen } : {}) } });
   if (error) {
     let m = "";
     try { m = (await error.context.json()).error; } catch (e) {}
@@ -656,9 +681,10 @@ $("photoIn").onchange = async () => {
   for (let i = 0; i < files.length; i++) {
     msg.textContent = "Lese Foto " + (i + 1) + " von " + files.length + " …";
     try {
-      const r = await readPhoto(files[i], deck.lang_name);
+      const r = await readPhoto(files[i], deck.lang_name, (verbInfoFor(deck.lang) || {}).ai);
       for (const w of r.words || []) {
         const o = r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de };
+        if (w.past && w.participle && verbInfoFor(deck.lang)) { o.past = w.past; o.participle = w.participle; }   // F160: Verb außerhalb der Liste, von Claude erkannt (Vorschau zeigt es)
         if (w.example) { o.example = w.example; if (w.example_de) o.example_de = w.example_de; }   // leere Sätze weglassen, damit sie vorhandene nicht löschen (F57)
         words.push(o);
       }
@@ -689,76 +715,54 @@ async function askExamples(langName, words, mode){
 }
 /* ---------- F153: Sätze erzeugen (ein Knopf: Hauptsatz, Übersetzung, für den Betreiber auch der Vorrat) ---------- */
 // Hauptsätze und Übersetzungen kommen in die Import-Vorschau (Reiter Import), der Vorrat in die Liste unten (Block Satz-Vorrat).
-let genBank = null, genTok = 0;   // genBank = { deckId, byWord }: Vorratssätze je Wort (nur Betreiber)
+let genBank = null, genTok = 0, genNote = "";   // genNote = Ergebnis des letzten Speicherns, bleibt stehen, bis neu ergänzt oder verworfen wird
+   // genBank = { deckId, byWord }: Vorratssätze je Wort (nur Betreiber)
 async function genBankOf(deckId, fresh){
   if (!me.is_operator) return {};
   if (fresh || !genBank || genBank.deckId !== deckId) genBank = { deckId, byWord: (await packExistingSentences(deckId)).byWord };
   return genBank.byWord;
 }
-// F158: Abgleich mit der Liste der häufigen unregelmäßigen Verben. Findet Wörter des gewählten Sets ohne Formen, zeigt sie mit den Formen
-// und übernimmt nur, was angehakt bleibt (Formen; den Satz im Simple Past nur, wo das Wort noch keinen Satz hat).
-let verbProp = null;   // { deckId, rows: [{ m, use }], have }
-function verbPaintBtn(){ const d = curDeck(); $("verbBtn").hidden = !(d && isEditable(d) && hasForms); if ($("verbBtn").hidden) { verbProp = null; verbPaint(); } }
-function verbPaint(){
-  const box = $("verbBox"), list = $("verbList"); list.innerHTML = "";
-  box.hidden = !verbProp;
-  if (!verbProp) return;
-  const n = verbProp.rows.length;
-  $("verbNote").textContent = n ? n + (n === 1 ? " Wort" : " Wörter") + " in diesem Set sind unregelmäßige Verben. Prüfe die Treffer und übernimm, was stimmt. Die Formen und je zwei Beispielsätze (Simple Past und Present Perfect) kommen dazu, vorhandene Sätze bleiben; die Wörter selbst ändern sich nicht."
-    : "Keine Treffer: Alle unregelmäßigen Verben dieses Sets haben schon Formen" + (verbProp.have ? " (" + verbProp.have + ")" : "") + ", oder es sind keine dabei.";
-  $("verbApplyRow").hidden = !n;
-  verbProp.rows.forEach((r, i) => {
-    const row = document.createElement("label"); row.className = "row"; row.style.alignItems = "center";
-    const c = document.createElement("input"); c.type = "checkbox"; c.checked = r.use; c.id = "verbUse-" + i; c.onchange = () => { r.use = c.checked; };
-    const t = document.createElement("span"); t.textContent = r.m.w.en + " (" + r.m.w.de + ")  →  " + r.m.past + " – " + r.m.participle;
-    row.append(c, t); list.append(row);
-  });
-}
-$("verbBtn").onclick = () => {
-  const { deckId, words } = packDeckWords(), r = verbMatches(words, IRREGULAR_VERBS);
-  verbProp = { deckId, have: r.haveForms, rows: r.matches.map(m => ({ m, use: true })) }; verbPaint();
-};
-$("verbDrop").onclick = () => { verbProp = null; verbPaint(); };
-$("verbApply").onclick = async () => {
-  if (!verbProp) return;
-  const btn = $("verbApply"), msg = $("verbNote"); btn.disabled = true;
-  let ok = 0, bad = 0, sent = 0, noBank = false;
-  const have = await packExistingSentences(verbProp.deckId);   // vorhandene Sätze im Vorrat (ohne Migration leer)
-  for (const r of verbProp.rows.filter(x => x.use)) {
-    const w = r.m.w, upd = { past: r.m.past, participle: r.m.participle };
-    if (hasExample && !w.example && r.m.example) { upd.example = r.m.example; if (hasExampleDe) upd.example_de = r.m.example_de; }
-    const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
-    if (error) { bad++; msg.textContent = "Konnte nicht speichern: " + contentErrorText(error); continue; }
-    Object.assign(w, upd); ok++;
-    // beide Sätze (Simple Past, Present Perfect) in den Satz-Vorrat, ohne Doppelte und ohne etwas zu überschreiben
-    const known = new Set([w.example, ...(have.byWord[w.id] || [])].filter(Boolean).map(t => String(t).trim().toLowerCase()));
-    for (const s of [{ text: r.m.example, text_de: r.m.example_de }, { text: r.m.perfect, text_de: r.m.perfect_de }]) {
-      const k = s.text.trim().toLowerCase();
-      if (!s.text || known.has(k) || have.texts.has(k) || noBank) continue;
-      try { await saveBankRow(verbProp.deckId, { ...s, word_ids: [w.id] }); known.add(k); have.texts.add(k); sent++; }
-      catch (e) { if (["42P01", "PGRST205"].includes(e.code)) noBank = true; }   // Satz-Vorrat noch nicht eingerichtet: nur die Formen
-    }
+// F160: Verben aus der festen Liste (js/shared/verben.js) laufen in „Daten ergänzen“ mit, ohne KI. Der Satz im Simple Past kommt ans Wort, wo es noch keinen Satz hat;
+// beide Sätze (Simple Past, Present Perfect) kommen in den Satz-Vorrat, ohne Doppelte.
+async function saveVerbRow(m, have, state){
+  const w = m.w, upd = { past: m.past, participle: m.participle };
+  const cur = vocab.find(x => x.id === w.id) || w;
+  if (cur.past || cur.participle) throw new Error("Das Wort hat inzwischen Formen.");
+  if (hasExample && !(cur.example || "").trim() && m.example) { upd.example = m.example; if (hasExampleDe) upd.example_de = m.example_de; }
+  const res = await sb.from("vocab").update(upd).eq("id", w.id).select("id");
+  if (res.error) throw res.error;
+  if (!res.data || !res.data.length) throw new Error("Es wurde nichts gespeichert (keine Berechtigung?).");
+  Object.assign(cur, upd);
+  const known = new Set([cur.example, ...(have.byWord[w.id] || [])].filter(Boolean).map(t => String(t).trim().toLowerCase()));
+  for (const s of [{ text: m.example, text_de: m.example_de }, { text: m.perfect, text_de: m.perfect_de }]) {
+    const k = String(s.text || "").trim().toLowerCase();
+    if (!k || known.has(k) || have.texts.has(k) || state.noBank || !me.is_operator) continue;
+    try { await saveBankRow(state.deckId, { ...s, word_ids: [w.id] }); known.add(k); have.texts.add(k); }
+    catch (e) { if (["42P01", "PGRST205"].includes(e.code)) state.noBank = true; }   // Satz-Vorrat nicht eingerichtet oder nicht erlaubt: nur Formen und Satz
   }
-  btn.disabled = false;
-  if (!bad) { verbProp = null; verbPaint(); alertMsg(ok + (ok === 1 ? " Verb" : " Verben") + " mit Formen gespeichert" + (sent ? ", dazu " + sent + (sent === 1 ? " Satz" : " Sätze") + " im Satz-Vorrat" : "") + "."); } else verbPaint();
-  renderVocab();
-};
-const genOpts = () => ({ hasExample, hasExampleDe, bank: !!me.is_operator });
+}
+const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.disabled; };   // KI-Läufe (Betreiber oder Konto mit Freigabe), siehe paintFeatures
+const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed() });
+const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
+  if (genNote) { el.textContent = genNote; return; }
   if (!deck || !words.length) { el.textContent = ""; return; }
   if (!isEditable(deck)) { el.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
   const by = await genBankOf(deckId);
   if (tok !== genTok) return;
-  el.textContent = satzPlanText(satzPlan(words, by, genOpts()), genOpts());
+  el.textContent = datenPlanText(genPlanOf(words, by), genOpts());
 }
 // Gemeinsame Vorschau (Reiter Liste): Hauptsätze, Übersetzungen und Vorrat mit Häkchen je Satz. Die Speicherwege dahinter sind verschieden:
 // Hauptsatz/Übersetzung ändert nur example/example_de des Wortes (update, nichts sonst), Vorrat legt Sätze in vocab_sentences an.
-let genProp = null;   // { deckId, main: [{ v, example, example_de, use, err }], tr: [...], bank: [{ text, text_de, word_ids, use, err }] }
+let genProp = null;   // { deckId, verbs: [{ m, use, err }], main: [{ v, example, example_de, use, err }], tr: [...], bank: [{ text, text_de, word_ids, use, err }] }
+const addText = f => [f.past ? f.past + " – " + f.participle : "", f.example || "", f.example_de ? "· " + f.example_de : ""].filter(Boolean).join("  ");
 function genPaint(){
   const box = $("genList"); box.innerHTML = "";
   const name = id => { const v = vocab.find(x => x.id === id); return v ? v.en : id; };
   const groups = genProp ? [
+    ["Unregelmäßige Verben (Formen und Sätze aus der Liste, ohne KI)", genProp.verbs || [], r => "<b>" + esc(r.m.w.en) + "</b> (" + esc(r.m.w.de) + "): " + esc(r.m.past) + " – " + esc(r.m.participle) + (r.m.w.example ? "" : ' <span class="muted">· ' + esc(r.m.example) + "</span>")],
+    ["Ergänzungen aus der Antwortdatei", genProp.adds || [], r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(addText(r.fields))],
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
@@ -779,12 +783,13 @@ function genPaint(){
 }
 $("genBtn").onclick = async () => {
   const msg = $("genPlan"), { deckId, deck, words } = packDeckWords();
+  genNote = "";
   if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
-  const plan = satzPlan(words, await genBankOf(deckId, true), genOpts());
-  if (!plan.total) { msg.textContent = satzPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
-  if (genProp && [genProp.main, genProp.tr, genProp.bank].some(l => l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu erzeugen?")) return;
+  const plan = genPlanOf(words, await genBankOf(deckId, true));
+  if (!plan.total) { msg.textContent = datenPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
+  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
   const btn = $("genBtn"); btn.disabled = true;
-  const prop = { deckId, main: [], tr: [], bank: [] };
+  const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [] };
   let problem = "";
   const batch = async (todo, size, label, run) => {
     const n = Math.ceil(todo.length / size);
@@ -813,15 +818,31 @@ $("genBtn").onclick = async () => {
   btn.disabled = false; paintFeatures();
   genProp = prop; genPaint();
   const c = (n, one, many) => n + " " + (n === 1 ? one : many), bits = [];
+  if (prop.verbs.length) bits.push(c(prop.verbs.length, "Verb", "Verben") + " mit Formen");
   if (prop.main.length) bits.push(c(prop.main.length, "Hauptsatz", "Hauptsätze") + " mit Übersetzung");
   if (prop.tr.length) bits.push(c(prop.tr.length, "Übersetzung", "Übersetzungen"));
   if (prop.bank.length) bits.push(c(prop.bank.length, "Vorratssatz", "Vorratssätze"));
-  let text = bits.length ? "Erzeugt: " + bits.join(", ") + ". Prüfe die Vorschau und speichere." : "Claude hat nichts geliefert.";
+  let text = bits.length ? "Ergänzt: " + bits.join(", ") + ". Prüfe die Vorschau und speichere." : "Claude hat nichts geliefert.";
   if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
-  if (problem) text += " Achtung: " + problem + " Starte „Sätze erzeugen“ später nochmal, es wird nur ergänzt, was noch fehlt.";
+  if (plan.aiMissing) text += " Weitere Sätze (" + plan.aiMissing + ") braucht Claude, das ist für dein Konto nicht freigeschaltet.";
+  if (problem) text += " Achtung: " + problem + " Starte „Daten ergänzen“ später nochmal, es wird nur ergänzt, was noch fehlt.";
   msg.textContent = text;
 };
-$("genDrop").onclick = () => { genProp = null; genPaint(); genRefresh(); };
+$("genDrop").onclick = () => { genNote = ""; genProp = null; genPaint(); genRefresh(); };
+// F160: Ergänzung aus der Antwortdatei. Nur Felder, die beim Wort noch leer sind (zwischen Einlesen und Speichern kann sich etwas geändert haben).
+async function saveAddRow(r){
+  const cur = vocab.find(x => x.id === r.v.id);
+  if (!cur) throw new Error("Das Wort gibt es nicht mehr.");
+  const f = r.fields, upd = {};
+  if (f.example && !(cur.example || "").trim() && hasExample) { upd.example = f.example; if (f.example_de && hasExampleDe) upd.example_de = f.example_de; }
+  else if (f.example_de && hasExampleDe && (cur.example || "").trim() && !(cur.example_de || "").trim()) upd.example_de = f.example_de;
+  if (f.past && hasForms && !cur.past && !cur.participle) { upd.past = f.past; upd.participle = f.participle; }
+  if (!Object.keys(upd).length) throw new Error("Das Wort hat die Angaben inzwischen.");
+  const res = await sb.from("vocab").update(upd).eq("id", cur.id).select("id");
+  if (res.error) throw res.error;
+  if (!res.data || !res.data.length) throw new Error("Es wurde nichts gespeichert (keine Berechtigung?).");
+  Object.assign(cur, upd);
+}
 async function saveBankRow(deckId, r){
   const ins = await sb.from("vocab_sentences").insert({ deck_id: deckId, text: r.text, text_de: r.text_de }).select("id").single();
   if (ins.error) throw ins.error;
@@ -831,13 +852,16 @@ async function saveBankRow(deckId, r){
 $("genApply").onclick = async () => {
   if (!genProp) return;
   const msg = $("genPlan"), btn = $("genApply"), prop = genProp;
-  const sel = [...prop.main.map(r => ({ r, kind: "main" })), ...prop.tr.map(r => ({ r, kind: "tr" })), ...prop.bank.map(r => ({ r, kind: "bank" }))].filter(x => x.r.use);
+  const sel = [...(prop.verbs || []).map(r => ({ r, kind: "verb" })), ...(prop.adds || []).map(r => ({ r, kind: "add" })), ...prop.main.map(r => ({ r, kind: "main" })), ...prop.tr.map(r => ({ r, kind: "tr" })), ...prop.bank.map(r => ({ r, kind: "bank" }))].filter(x => x.r.use);
   if (!sel.length) { msg.textContent = "Nichts angehakt."; return; }
   btn.disabled = true; let ok = 0, fail = 0;
+  const have = (prop.verbs || []).some(x => x.use) ? await packExistingSentences(prop.deckId) : null, vstate = { deckId: prop.deckId, noBank: false };
   for (const { r, kind } of sel) {
     r.err = "";
     try {
       if (kind === "bank") await saveBankRow(prop.deckId, r);
+      else if (kind === "verb") await saveVerbRow(r.m, have, vstate);
+      else if (kind === "add") await saveAddRow(r);
       else {
         // nur die Satzfelder; ein Wort, das inzwischen einen anderen Satz hat, bleibt unberührt
         const cur = vocab.find(x => x.id === r.v.id);
@@ -853,11 +877,12 @@ $("genApply").onclick = async () => {
       r.saved = true; ok++;
     } catch (e) { r.err = e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus." : contentErrorText(e); fail++; }
   }
-  for (const k of ["main", "tr", "bank"]) prop[k] = prop[k].filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
+  for (const k of ["verbs", "adds", "main", "tr", "bank"]) prop[k] = (prop[k] || []).filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
   genBank = null; btn.disabled = false;
-  const rest = prop.main.length + prop.tr.length + prop.bank.length;
-  msg.textContent = ok + (ok === 1 ? " Satz gespeichert" : " Sätze gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
+  const rest = prop.verbs.length + prop.adds.length + prop.main.length + prop.tr.length + prop.bank.length;
+  msg.textContent = ok + (ok === 1 ? " Eintrag gespeichert" : " Einträge gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
   if (!rest) genProp = null;
+  genNote = msg.textContent;
   genPaint(); renderVocab();
 };
 
@@ -949,10 +974,17 @@ $("packIn").onchange = async e => {
   const ex = await packExistingSentences(deckId);
   let old = [];
   try { const r = await sb.from("stories").select("unit,title,text").eq("deck_id", deckId); if (!r.error) old = r.data || []; } catch (er) {}
-  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old });
+  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old });
   if (r.errors.length) { msg.textContent = r.errors.join(" "); return; }
   bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), stories: r.stories.map(s => Object.assign({ use: true }, s)) };
   msg.textContent = satzpaketSummary(r) + " Prüfe sie und speichere.";
+  if (r.additions.length) {   // F160: Ergänzungen zu Wörtern kommen in die gemeinsame Vorschau („Daten ergänzen“)
+    const byId = new Map(all.map(v => [v.id, v]));
+    if (genProp && genProp.deckId !== deckId) genProp = null;
+    genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [] };
+    genProp.adds = (genProp.adds || []).filter(x => !r.additions.some(a => a.id === x.v.id)).concat(r.additions.map(a => ({ v: byId.get(a.id), fields: a.fields, use: true })));
+    genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau oben („Daten ergänzen“).";
+  }
   bankPaint();
 };
 
@@ -1010,6 +1042,7 @@ $("storyGo").onclick = async () => {
 parentBoot({ page: "vokabeln", onReady: async profile => {
   me = profile; showTab(TABS[location.hash.slice(1)] ? location.hash.slice(1) : "list");
   await loadDecks(); await loadVocab(); storyLoad();
+  paintFeatures().then(genRefresh);   // F160: erst wenn die Freigaben da sind, weiß der Plan, ob Claude mitarbeiten darf
 } });
 
 /* ---------- F110: Niveau und Themen per KI vorschlagen (nur Betreiber, nur eigene Sets) ---------- */
@@ -1104,4 +1137,3 @@ $("tagAiApply").onclick = async () => {
   setUnitMeta(rows); tagProp = null; msg.textContent = rows.length + (rows.length === 1 ? " Unit" : " Units") + " eingeordnet.";
   renderFilter();
 };
-$("deckFilter").addEventListener("change", verbPaintBtn);   // F158
