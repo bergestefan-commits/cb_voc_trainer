@@ -112,13 +112,24 @@
           <div id="genList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="row"><button class="btn green small" type="button" id="genApply">Ausgewählte speichern</button><button class="btn ghost small" type="button" id="genDrop">Verwerfen</button></div>
         </div>
+        <details id="conceptBox" style="margin-top:8px" hidden>
+          <summary><b>Fortsetzungsgeschichte: Titel und Story-Konzept</b></summary>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+          <div id="seriesRow">
+            <p class="note">Fortsetzungsgeschichte: Mit einem Titel für das Ganze (z. B. „The Secret Key“) lesen Kinder die freigegebenen Geschichten als Kapitel in der Reihenfolge der Units. Ein Kapitel öffnet sich, wenn das davor gelesen ist; Kapitel abgewählter Units werden übersprungen. Nach dem letzten Kapitel steht „Fortsetzung folgt“. Ohne Titel bleiben es lose Geschichten.</p>
+            <div class="row" style="align-items:center"><input id="seriesTitle" type="text" maxlength="60" placeholder="Titel der Fortsetzungsgeschichte (leer = lose Geschichten)" aria-label="Titel der Fortsetzungsgeschichte"><button class="btn small" type="button" id="seriesSave">Titel und Konzept speichern</button><span class="note" id="seriesMsg" role="status"></span></div>
+          </div>
+            <div id="audienceRow" class="row" style="align-items:center" hidden><label class="label" for="deckAudience">Zielgruppe des Sets</label><select id="deckAudience" class="chip"><option value="">nicht festgelegt</option><option value="kinder">Kinder</option><option value="erwachsene">Erwachsene</option></select><span class="note">Bestimmt den Ton der Geschichte. Ohne Zielgruppe schreibt Claude weder Konzept noch Kapitel.</span></div>
+            <div id="conceptFields" style="display:flex;flex-direction:column;gap:6px" hidden>
+              <p class="note">Das Konzept (F167) steht hinter den Kapiteln: Claude bekommt es bei jedem Kapitel mit und schreibt genau einen Schritt weiter. Es verrät die Auflösung, deshalb sehen es Kinder nie. Ist das Konzept leer, schlägt „Daten ergänzen“ zuerst eins vor, du prüfst und änderst es, erst danach entstehen Kapitel (nacheinander in der Reihenfolge der Units, höchstens 10 je Lauf). Der Titel oben ist der Titel der Geschichte.</p>
+              <div id="conceptForm" style="display:flex;flex-direction:column;gap:6px"></div>
+              <div class="row" style="align-items:center"><button class="btn ghost small" type="button" id="conceptAsk">Konzept vorschlagen lassen</button><span class="note">Der Vorschlag füllt nur die Felder, gespeichert wird erst mit „Titel und Konzept speichern“.</span></div>
+            </div>
+          </div>
+        </details>
         <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
           <h4 class="smallH">Geschichten (F97)</h4>
-          <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast. „Daten ergänzen“ schreibt (nur für den Betreiber) je Unit ohne Geschichte eine, mit drei Verständnisfragen zum Ankreuzen (die richtige Antwort ist mit ✓ markiert, dazu die Textstelle). Prüfe Geschichte und Fragen zusammen, bevor du freigibst. Hat eine ältere Geschichte noch keine Fragen, ergänzt „Daten ergänzen“ sie. Für eine weitere Geschichte zu einer Unit löschst du erst die alte.</p>
-          <div id="seriesRow" hidden>
-            <p class="note">Fortsetzungsgeschichte: Mit einem Titel für das Ganze (z. B. „The Secret Key“) lesen Kinder die freigegebenen Geschichten als Kapitel in der Reihenfolge der Units. Ein Kapitel öffnet sich, wenn das davor gelesen ist; Kapitel abgewählter Units werden übersprungen. Nach dem letzten Kapitel steht „Fortsetzung folgt“. Ohne Titel bleiben es lose Geschichten.</p>
-            <div class="row" style="align-items:center"><input id="seriesTitle" type="text" maxlength="60" placeholder="Titel der Fortsetzungsgeschichte (leer = lose Geschichten)" aria-label="Titel der Fortsetzungsgeschichte"><button class="btn small" type="button" id="seriesSave">Speichern</button><span class="note" id="seriesMsg" role="status"></span></div>
-          </div>
+          <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast. „Daten ergänzen“ schreibt (nur für den Betreiber) je Unit ohne Geschichte ein Kapitel (mit Story-Konzept, siehe oben, sonst eine einzelne Geschichte), mit drei Verständnisfragen zum Ankreuzen (die richtige Antwort ist mit ✓ markiert, dazu die Textstelle). Prüfe Geschichte und Fragen zusammen, bevor du freigibst. Hat eine ältere Geschichte noch keine Fragen, ergänzt „Daten ergänzen“ sie. Für eine weitere Geschichte zu einer Unit löschst du erst die alte.</p>
           <div id="storyList" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
         <div class="operator-only" hidden id="bankBox"><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">

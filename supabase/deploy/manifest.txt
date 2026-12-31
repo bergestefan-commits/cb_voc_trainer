@@ -60,3 +60,4 @@ migration-konjugation.sql
 migration-woerterbuch.sql
 migration-geschichten-fragen.sql
 migration-geschichten-kapitel.sql
+migration-geschichten-konzept.sql
