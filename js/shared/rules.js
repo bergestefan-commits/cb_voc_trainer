@@ -499,17 +499,21 @@ function weekReview(range, days, pts, badges){
   return { practiced, done, answers, points, newBadges };
 }
 
-/* ---------- F68: Monatsabzeichen und Wochen-Challenge ---------- */
-// Monatsabzeichen: an MONTH_BADGE_DAYS Tagen im Kalendermonat geübt. Wochen-Challenge: jede Woche (Montag bis Sonntag) ein Sonderziel,
-// reihum eines von CHALLENGES; Ziel erreicht = Abzeichen. Schlüssel in `badges`: "month_JJJJ-MM" und "challenge_JJJJ-MM-TT" (Montag der Woche).
+/* ---------- F68: Monatsabzeichen und Wochen-Challenge (F68b: je drei Stufen) ---------- */
+// Monatsziel: an Tagen im Kalendermonat geübt. Wochen-Challenge: jede Woche (Montag bis Sonntag) ein Sonderziel, reihum eines von
+// CHALLENGES. Beide haben drei Stufen (Bronze, Silber, Gold); gemessen wird die Menge, die geübt wurde (F68b: beim Schreiben nur richtige Antworten).
+// Schlüssel in `badges`: "month_JJJJ-MM" und "challenge_JJJJ-MM-TT" (Montag der Woche) = Bronze (so hießen schon die alten Abzeichen),
+// Silber/Gold mit Endung ":s" / ":g". Jede erreichte Stufe ist ein eigenes Abzeichen.
 // Es zählt jeder Tag mit mindestens einer gewerteten Antwort (oder geschaffter Tagesaufgabe). Vergeben wird nur für den laufenden und den
 // letzten Zeitraum (so bekommt ein spät synchronisiertes Gerät das Abzeichen noch, ältere Monate werden nicht nachträglich verteilt).
-const MONTH_BADGE_DAYS = 20;
+const MONTH_BADGE_DAYS = 20;        // Bronze beim Monatsziel
+const MONTH_SILVER_DAYS = 25;       // Silber; Gold = jeder Tag des Monats
+const TIER_NAMES = ["Bronze", "Silber", "Gold"];
 const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const CHALLENGES = [
-  { id: "schreiben", name: "Schreib-Woche", desc: "50 Antworten beim Schreiben in einer Woche", goal: 50, unit: "Schreib-Antworten", value: w => w.recall },
-  { id: "tage", name: "Sechs-Tage-Woche", desc: "In einer Woche an 6 Tagen üben", goal: 6, unit: "Tage", value: w => w.practiced },
-  { id: "antworten", name: "Viel-Antworten-Woche", desc: "150 Antworten in einer Woche", goal: 150, unit: "Antworten", value: w => w.answers }
+  { id: "schreiben", name: "Schreib-Woche", goals: [50, 100, 150], unit: "richtige Schreib-Antworten", text: n => n + " richtige Antworten beim Schreiben in einer Woche", value: w => w.recallRight },
+  { id: "tage", name: "Tage-Woche", goals: [5, 6, 7], unit: "Tage", text: n => "In einer Woche an " + n + " Tagen üben", value: w => w.practiced },
+  { id: "antworten", name: "Viel-Antworten-Woche", goals: [150, 250, 400], unit: "Antworten", text: n => n + " Antworten in einer Woche", value: w => w.answers }
 ];
 const addIsoDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 // Montag der Woche, in der iso liegt
@@ -520,35 +524,48 @@ function challengeOf(monday){
   return CHALLENGES[((weeks % CHALLENGES.length) + CHALLENGES.length) % CHALLENGES.length];
 }
 const dayPracticed = r => !!r && ((r.words || 0) > 0 || !!r.qualified);
+// richtige Schreib-Antworten eines Tages; ältere Tage ohne den Wert (null) zählen alle Schreib-Antworten, so fällt keine laufende Woche zurück
+const dayRecallRight = r => r.recall_right == null ? (r.recall_words || 0) : r.recall_right;
 function weekStatsOf(days, monday){
-  let practiced = 0, answers = 0, recall = 0;
-  for (let i = 0; i < 7; i++) { const r = (days || {})[addIsoDays(monday, i)]; if (!r) continue; if (dayPracticed(r)) practiced++; answers += r.words || 0; recall += r.recall_words || 0; }
-  return { practiced, answers, recall };
+  let practiced = 0, answers = 0, recall = 0, recallRight = 0;
+  for (let i = 0; i < 7; i++) { const r = (days || {})[addIsoDays(monday, i)]; if (!r) continue; if (dayPracticed(r)) practiced++; answers += r.words || 0; recall += r.recall_words || 0; recallRight += dayRecallRight(r); }
+  return { practiced, answers, recall, recallRight };
 }
 const monthDaysOf = (days, ym) => Object.entries(days || {}).filter(([d, r]) => d.slice(0, 7) === ym && dayPracticed(r)).length;
+const daysInMonth = ym => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+const monthGoals = ym => [MONTH_BADGE_DAYS, MONTH_SILVER_DAYS, daysInMonth(ym)];
 const monthLabel = ym => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] + " " + ym.slice(0, 4);
 const prevMonthOf = ym => { const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)); return m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0"); };
-// Anzeigeinfo zu einem Schlüssel "month_…" oder "challenge_…" (null bei anderen)
+// Schlüssel einer Stufe (0 = Bronze, 1 = Silber, 2 = Gold) zu einem Grundschlüssel
+const periodKey = (base, tier) => tier <= 0 ? base : base + ":" + (tier === 1 ? "s" : "g");
+// Anzeigeinfo zu einem Schlüssel "month_…" oder "challenge_…" mit optionaler Stufe (null bei anderen)
 function periodBadgeInfo(key){
-  let m = /^month_(\d{4}-\d{2})$/.exec(key);
-  if (m) return { icon: "trophy", name: "Monatsprofi " + monthLabel(m[1]), desc: "An " + MONTH_BADGE_DAYS + " Tagen im Monat geübt" };
-  m = /^challenge_(\d{4}-\d{2}-\d{2})$/.exec(key);
-  if (m) { const c = challengeOf(m[1]); return { icon: "star", name: c.name + " " + new Date(m[1] + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }), desc: c.desc }; }
+  let m = /^month_(\d{4}-\d{2})(?::([sg]))?$/.exec(key);
+  if (m) { const t = m[2] === "s" ? 1 : m[2] === "g" ? 2 : 0, goal = monthGoals(m[1])[t]; return { icon: "trophy", tier: t, name: "Monatsziel " + monthLabel(m[1]) + " · " + TIER_NAMES[t], desc: t === 2 ? "An jedem Tag im Monat geübt (" + goal + " Tage)" : "An " + goal + " Tagen im Monat geübt" }; }
+  m = /^challenge_(\d{4}-\d{2}-\d{2})(?::([sg]))?$/.exec(key);
+  if (m) { const c = challengeOf(m[1]), t = m[2] === "s" ? 1 : m[2] === "g" ? 2 : 0; return { icon: "star", tier: t, name: c.name + " " + new Date(m[1] + "T12:00:00").toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }) + " · " + TIER_NAMES[t], desc: c.text(c.goals[t]) }; }
   return null;
 }
-// Abzeichen, die jetzt verdient sind: [{ key, icon, name, desc }]
+// Abzeichen, die jetzt verdient sind (jede erreichte Stufe): [{ key, icon, name, desc }]
 function periodBadgesEarned(days, today){
   const out = [], ym = today.slice(0, 7), mon = weekMondayOf(today);
-  for (const m of [ym, prevMonthOf(ym)]) if (monthDaysOf(days, m) >= MONTH_BADGE_DAYS) out.push({ key: "month_" + m, ...periodBadgeInfo("month_" + m) });
-  for (const w of [mon, addIsoDays(mon, -7)]) { const c = challengeOf(w); if (c.value(weekStatsOf(days, w)) >= c.goal) out.push({ key: "challenge_" + w, ...periodBadgeInfo("challenge_" + w) }); }
+  const add = (base, value, goals) => goals.forEach((g, t) => { if (value >= g) out.push({ key: periodKey(base, t), ...periodBadgeInfo(periodKey(base, t)) }); });
+  for (const m of [ym, prevMonthOf(ym)]) add("month_" + m, monthDaysOf(days, m), monthGoals(m));
+  for (const w of [mon, addIsoDays(mon, -7)]) { const c = challengeOf(w); add("challenge_" + w, c.value(weekStatsOf(days, w)), c.goals); }
   return out;
 }
-// Stand der laufenden Zeiträume für die Anzeige
+// Stufe und nächstes Ziel aus Stand und Zielen: tier = erreichte Stufen (0–3), next = Index der nächsten Stufe (null = Gold geschafft)
+function tierState(value, goals){
+  const tier = goals.filter(g => value >= g).length, next = tier < goals.length ? tier : null;
+  return { cur: value, tier, next, goal: goals[next == null ? goals.length - 1 : next], goals };
+}
+// Stand der laufenden Zeiträume für die Anzeige. key = Schlüssel der nächsten Stufe (bei Gold: der von Gold)
 function periodProgress(days, today){
-  const ym = today.slice(0, 7), mon = weekMondayOf(today), c = challengeOf(mon), cur = Math.min(c.goal, c.value(weekStatsOf(days, mon)));
+  const ym = today.slice(0, 7), mon = weekMondayOf(today), c = challengeOf(mon);
+  const w = tierState(c.value(weekStatsOf(days, mon)), c.goals), m = tierState(monthDaysOf(days, ym), monthGoals(ym));
   return {
-    month: { key: "month_" + ym, label: monthLabel(ym), cur: Math.min(MONTH_BADGE_DAYS, monthDaysOf(days, ym)), goal: MONTH_BADGE_DAYS },
-    week: { key: "challenge_" + mon, challenge: c, cur, goal: c.goal, left: Math.max(0, 6 - ((new Date(today + "T12:00:00").getDay() + 6) % 7)) }   // left = Tage nach heute bis Sonntag
+    month: { ...m, base: "month_" + ym, key: periodKey("month_" + ym, m.next == null ? 2 : m.next), label: monthLabel(ym) },
+    week: { ...w, base: "challenge_" + mon, key: periodKey("challenge_" + mon, w.next == null ? 2 : w.next), challenge: c, left: Math.max(0, 6 - ((new Date(today + "T12:00:00").getDay() + 6) % 7)) }   // left = Tage nach heute bis Sonntag
   };
 }
 

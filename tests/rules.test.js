@@ -17,7 +17,7 @@ const R = vm.runInContext(`({ addDays, levelOf, dayTaskByPractice, dayTaskAfterR
   hardWordsOf, hardCardsOf, aheadCardsOf, aheadOffered, AHEAD_ROUND, problemWordsOf, calendarOf, isPractice, HARD_ROUND, puzzleTokens, puzzleOk, puzzleOrder, puzzleJudge, puzzleCardsOf, puzzlePoints, PUZZLE_ROUND, PUZZLE_POINTS_DAY, PUZZLE_MIN_TOKENS, PUZZLE_MAX_TOKENS, dictPoints, dictCardsOf, DICT_ROUND, DICT_POINTS_DAY, DICT_MIN_WORDS,
   intervalOf, isCheck, stepOf, dueDayOf, rowDue, dayNum, CHECK_DAYS, CHECK_FAIL_BOX, INTERVAL_DAYS, LEARNED,
   PRIVACY_VERSION, privacyVersionOk, exportFileName, MAX_KINDER, PASSWORD_MIN, usernameOk, pinOk, pinWeak, pinProblem, PIN_HINT, PIN_WEAK_HINT, passwordOk, passwordChangeCheck, emailOk, isKidAddress, deleteWarning, authLinkState, KID_MAIL_DOMAIN, kidAllowed, normalizeInviteCode, inviteCodeFormat, usernameBase, usernameCandidates, suggestUsernames, inviteStatus, inviteVisible,
-  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, pathSeriesNeeds, pathSeriesRemaining, pathSeriesReach, pathSeriesReachText, pathSeriesMap, pathPerDay, PATH_PER_DAY_MAX, PATH_WORDS_PER_UNIT, weekMondayOf, challengeOf, CHALLENGES, MONTH_BADGE_DAYS, periodBadgeInfo, periodBadgesEarned, periodProgress, weekReviewRange, weekReview, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
+  userKeysToPurge, exampleVisible, importText, isParentRole, PARENT_NAV, navItemsFor, OPERATOR_NAV, operatorNavFor, FEATURES, featureLabel, PLANS, planLabel, accountMatches, sortAccounts, agoText, emptyHomeKind, usageText, centsText, avgCents, kidView, priceText, purchaseOptions, billingStatusText, planStatusText, planRows, featureState, PLAN_KEYS, idPrefix, idSlug, newDeckId, vocabIdPrefix, deckVisibleTo, deckBadge, EXAMPLE_MAX, closedUnits, toggleClosed, setAllClosed, learnedCount, GROUP_MAX_MEMBERS, GROUP_NAME_MAX, normGroupCode, groupCodeOk, groupTitle, groupHasRoom, familyGroupName, DAY_MIN_WORDS, DAY_MIN_RECALL, FREE_MIN_WORDS, JOKER_MAX, JOKER_START_DATE, TEMPO_CARDS, TEMPO_MIN_WORDS, TEMPO_FROM, tempoCardsOf, tempoBest, pathSeriesNeeds, pathSeriesRemaining, pathSeriesReach, pathSeriesReachText, pathSeriesMap, pathPerDay, PATH_PER_DAY_MAX, PATH_WORDS_PER_UNIT, weekMondayOf, challengeOf, CHALLENGES, MONTH_BADGE_DAYS, MONTH_SILVER_DAYS, TIER_NAMES, periodKey, periodBadgeInfo, periodBadgesEarned, periodProgress, weekReviewRange, weekReview, MATCH_PAIRS, MATCH_BOARDS, matchBoardsOf, matchResultOf, aheadOffered, BADGES, SET_BADGES, badgeProgress, LEVEL_BADGES, levelStart, POINTS, POINTS_MAX_PER_ANSWER, DAY_ANSWERS_MAX, DAY_WINDOW_PAST, startState, unitMetaMap, unitsOrdered, unitText, unitMove, unitNameProblem, UNIT_MAX })`, ctx);
 
 // Objekte aus dem vm-Kontext haben eigene Prototypen; deshalb als JSON vergleichen.
 const same = (actual, expected) => assert.equal(JSON.stringify(actual), JSON.stringify(expected));
@@ -714,25 +714,53 @@ test("F68: Montag der Woche und reihum wechselnde Challenge", () => {
   const ids = [0, 1, 2, 3].map(i => R.challengeOf(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11"][i]).id);
   assert.equal(new Set(ids.slice(0, 3)).size, 3); assert.equal(ids[3], ids[0]);   // drei verschiedene, dann wieder von vorn
 });
-test("F68: Monatsabzeichen ab 20 Tagen, nur laufender und letzter Monat", () => {
+test("F68b: Monatsziel mit drei Stufen (20, 25, jeder Tag), nur laufender und letzter Monat", () => {
   const mk = (ym, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [ym + "-" + String(i + 1).padStart(2, "0"), { words: 3 }]));
   const keys = d => R.periodBadgesEarned(d, "2026-12-29").filter(b => b.key.startsWith("month_")).map(b => b.key);
   same(keys(mk("2026-12", 19)), []);
-  same(keys(mk("2026-12", 20)), ["month_2026-12"]);
+  same(keys(mk("2026-12", 20)), ["month_2026-12"]);                                  // Bronze behält den alten Schlüssel
+  same(keys(mk("2026-12", 25)), ["month_2026-12", "month_2026-12:s"]);
+  same(keys(mk("2026-12", 31)), ["month_2026-12", "month_2026-12:s", "month_2026-12:g"]);
+  same(keys(mk("2026-11", 30)), ["month_2026-11", "month_2026-11:s", "month_2026-11:g"]);   // November hat 30 Tage
   same(keys({ ...mk("2026-11", 22), ...mk("2026-10", 25) }), ["month_2026-11"]);   // Oktober ist zu alt
-  assert.equal(R.periodBadgeInfo("month_2026-12").name, "Monatsprofi Dezember 2026");
+  assert.equal(R.periodBadgeInfo("month_2026-12").name, "Monatsziel Dezember 2026 · Bronze");
+  assert.equal(R.periodBadgeInfo("month_2026-02:g").desc, "An jedem Tag im Monat geübt (28 Tage)");
   assert.equal(R.periodBadgeInfo("streak_7"), null);
+  assert.equal(R.periodKey("month_2026-12", 2), "month_2026-12:g");
 });
-test("F68: Wochen-Challenge: Ziel erreicht = Abzeichen, Stand für die Anzeige", () => {
-  const mon = "2026-12-28", days = {};   // jede Challenge ist damit erreicht: 7 Tage, 210 Antworten, 70 beim Schreiben
-  ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"].forEach(d => { days[d] = { words: 30, recall_words: 10 }; });
-  const got = R.periodBadgesEarned(days, "2027-01-03").filter(b => b.key.startsWith("challenge_")).map(b => b.key);
-  assert.ok(got.includes("challenge_" + mon));
-  same(R.periodBadgesEarned({ "2026-12-28": { words: 1 } }, "2027-01-03").filter(b => b.key.startsWith("challenge_")), []);   // zu wenig
-  const p = R.periodProgress({ "2026-12-28": { words: 5, recall_words: 2 } }, "2026-12-30");
-  assert.equal(p.week.key, "challenge_2026-12-28"); assert.equal(p.week.left, 4);   // Mittwoch: noch Do–So
-  assert.ok(p.week.cur <= p.week.goal); assert.equal(p.month.goal, R.MONTH_BADGE_DAYS);
-  assert.equal(R.periodProgress({}, "2027-01-03").week.left, 0);   // Sonntag
+test("F68b: Wochen-Challenge mit Stufen, Schreib-Woche zählt nur richtige Antworten", () => {
+  same(JSON.parse(JSON.stringify(R.CHALLENGES.map(c => c.goals))), [[50, 100, 150], [5, 6, 7], [150, 250, 400]]);
+  const keysOf = (days, today, mon) => R.periodBadgesEarned(days, today).filter(b => b.key.startsWith("challenge_" + mon)).map(b => b.key);
+  // Tage-Woche (Montag 4.1.)
+  const week = ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"];
+  const mk = n => Object.fromEntries(week.slice(0, n).map(d => [d, { words: 3 }]));
+  assert.equal(R.challengeOf("2027-01-04").id, "tage");
+  same(keysOf(mk(4), "2027-01-10", "2027-01-04"), []);
+  same(keysOf(mk(5), "2027-01-10", "2027-01-04"), ["challenge_2027-01-04"]);
+  same(keysOf(mk(6), "2027-01-10", "2027-01-04"), ["challenge_2027-01-04", "challenge_2027-01-04:s"]);
+  same(keysOf(mk(7), "2027-01-10", "2027-01-04"), ["challenge_2027-01-04", "challenge_2027-01-04:s", "challenge_2027-01-04:g"]);
+  // Schreib-Woche (Montag 28.12.): 60 Schreib-Antworten, davon nur 40 richtig = noch keine Bronze
+  assert.equal(R.challengeOf("2026-12-28").id, "schreiben");
+  const sw = { "2026-12-28": { words: 60, recall_words: 60, recall_right: 40 } };
+  same(keysOf(sw, "2026-12-29", "2026-12-28"), []);
+  sw["2026-12-29"] = { words: 20, recall_words: 20, recall_right: 20 };
+  same(keysOf(sw, "2026-12-29", "2026-12-28"), ["challenge_2026-12-28"]);
+  // Alte Tage ohne recall_right zählen alle Schreib-Antworten (laufende Woche fällt nicht zurück)
+  assert.equal(R.periodProgress({ "2026-12-28": { words: 55, recall_words: 55 } }, "2026-12-29").week.cur, 55);
+});
+test("F68b: Stand für die Anzeige: nächste Stufe, Gold = nichts mehr offen", () => {
+  const d3 = { "2027-01-04": { words: 5 }, "2027-01-05": { words: 5 }, "2027-01-06": { words: 5 } };
+  const p = R.periodProgress(d3, "2027-01-06");
+  assert.equal(p.week.key, "challenge_2027-01-04");   // Bronze noch offen
+  assert.equal(p.week.next, 0); assert.equal(p.week.goal, 5); assert.equal(p.week.tier, 0); assert.equal(p.week.left, 4);   // Mittwoch: noch Do–So
+  assert.equal(p.month.goal, R.MONTH_BADGE_DAYS); assert.equal(p.month.key, "month_2027-01");
+  const full = {}; for (let d = 1; d <= 31; d++) full["2026-12-" + String(d).padStart(2, "0")] = { words: 1 };
+  const g = R.periodProgress(full, "2026-12-31").month;
+  assert.equal(g.tier, 3); assert.equal(g.next, null); assert.equal(g.key, "month_2026-12:g");
+  const six = { ...d3, "2027-01-07": { words: 1 }, "2027-01-08": { words: 1 }, "2027-01-09": { words: 1 } };
+  const s = R.periodProgress(six, "2027-01-09");
+  assert.equal(s.week.tier, 2); assert.equal(s.week.next, 2); assert.equal(s.week.key, "challenge_2027-01-04:g");   // Silber da, Gold fehlt
+  assert.equal(R.periodProgress({}, "2027-01-10").week.left, 0);   // Sonntag
 });
 
 /* ---------- Ranglisten-Gruppen (F30) ---------- */

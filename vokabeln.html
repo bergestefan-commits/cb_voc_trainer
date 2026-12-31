@@ -20,6 +20,10 @@
   </header>
 
   <div id="adminArea" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="row" style="align-items:center">
+      <label class="label" for="deckFilter">Set</label>
+      <select id="deckFilter" class="chip"></select>
+    </div>
     <div class="tabs" role="group" aria-label="Ansicht">
       <button class="chip" type="button" id="tabBtnList" aria-pressed="true">Liste</button>
       <button class="chip" type="button" id="tabBtnImport" aria-pressed="false">Import</button>
@@ -31,8 +35,6 @@
       <div class="row" style="justify-content:space-between">
         <h2>Alle Vokabeln <span class="muted" id="vocabCount"></span></h2>
         <div class="row">
-          <label class="label" for="deckFilter">Set</label>
-          <select id="deckFilter" class="chip"></select>
           <label class="label" for="unitFilter">Unit</label>
           <select id="unitFilter" class="chip"></select>
           <button class="btn ghost" type="button" id="exampleBtn" data-feature="example_sentences" hidden>Beispielsätze ergänzen</button>
@@ -149,8 +151,7 @@
       <h2>Vokabeln importieren</h2>
       <p class="muted">Fotografiere eine Vokabelseite oder füge eine Liste als JSON ein. In der Vorschau siehst du, was neu ist, was sich ändert und was es schon gibt. Importiert wird nur, was angehakt ist.</p>
       <div class="row">
-        <div class="field" style="max-width:240px"><label class="label" for="importDeck">Set</label>
-          <select class="textIn" id="importDeck"></select></div>
+        <p class="note" id="importDeckNote" style="margin:0"></p>
         <div class="field" style="max-width:160px"><label class="label" for="importUnit">Unit (falls nicht in der Liste)</label>
           <input class="textIn" id="importUnit" list="unitList" inputmode="numeric" placeholder="z. B. 7"></div>
       </div>
