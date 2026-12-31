@@ -115,6 +115,10 @@
         <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
           <h4 class="smallH">Geschichten (F97)</h4>
           <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast. „Daten ergänzen“ schreibt (nur für den Betreiber) je Unit ohne Geschichte eine, mit drei Verständnisfragen zum Ankreuzen (die richtige Antwort ist mit ✓ markiert, dazu die Textstelle). Prüfe Geschichte und Fragen zusammen, bevor du freigibst. Hat eine ältere Geschichte noch keine Fragen, ergänzt „Daten ergänzen“ sie. Für eine weitere Geschichte zu einer Unit löschst du erst die alte.</p>
+          <div id="seriesRow" hidden>
+            <p class="note">Fortsetzungsgeschichte: Mit einem Titel für das Ganze (z. B. „The Secret Key“) lesen Kinder die freigegebenen Geschichten als Kapitel in der Reihenfolge der Units. Ein Kapitel öffnet sich, wenn das davor gelesen ist; Kapitel abgewählter Units werden übersprungen. Nach dem letzten Kapitel steht „Fortsetzung folgt“. Ohne Titel bleiben es lose Geschichten.</p>
+            <div class="row" style="align-items:center"><input id="seriesTitle" type="text" maxlength="60" placeholder="Titel der Fortsetzungsgeschichte (leer = lose Geschichten)" aria-label="Titel der Fortsetzungsgeschichte"><button class="btn small" type="button" id="seriesSave">Speichern</button><span class="note" id="seriesMsg" role="status"></span></div>
+          </div>
           <div id="storyList" style="display:flex;flex-direction:column;gap:8px"></div>
         </div>
         <div class="operator-only" hidden id="bankBox"><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">

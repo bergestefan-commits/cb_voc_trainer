@@ -59,3 +59,4 @@ migration-verben-formen.sql
 migration-konjugation.sql
 migration-woerterbuch.sql
 migration-geschichten-fragen.sql
+migration-geschichten-kapitel.sql
