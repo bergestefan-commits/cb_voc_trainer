@@ -4112,3 +4112,23 @@ create policy story_reads_insert on public.story_reads for insert to authenticat
   with check (profile_id = auth.uid());
 revoke all on public.story_reads from anon;
 revoke update, delete, truncate on public.story_reads from authenticated;
+
+-- ========== F167: Story-Konzept und Kurzfassung (identisch mit migration-geschichten-konzept.sql) ==========
+create table if not exists public.story_concepts (
+  deck_id    text primary key references public.decks(id) on delete cascade,
+  audience   text not null default '' check (char_length(audience)   <= 1500),
+  characters text not null default '' check (char_length(characters) <= 1500),
+  plot       text not null default '' check (char_length(plot)       <= 1500),
+  ending     text not null default '' check (char_length(ending)     <= 1500),
+  threads    text not null default '' check (char_length(threads)    <= 1500),
+  updated_at timestamptz not null default now()
+);
+alter table public.story_concepts enable row level security;
+drop policy if exists story_concepts_all on public.story_concepts;
+create policy story_concepts_all on public.story_concepts for all to authenticated
+  using (public.can_edit_deck(deck_id)) with check (public.can_edit_deck(deck_id));
+revoke all on public.story_concepts from anon;
+
+alter table public.stories add column if not exists summary text;
+alter table public.stories drop constraint if exists stories_summary_len;
+alter table public.stories add constraint stories_summary_len check (summary is null or char_length(summary) <= 400);

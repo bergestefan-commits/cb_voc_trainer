@@ -108,7 +108,7 @@ test("Migration: Leserecht für Angemeldete, Schreibrecht nur Betreiber, in sche
 });
 test("Function: Modus woerterbuch nur für den Betreiber, Form muss zur Eingabe gehören", () => {
   const f = read("supabase/functions/vokabeln-saetze/index.ts");
-  assert.ok(/body\.mode === "woerterbuch"/.test(f) && /if \(more \|\| story \|\| quiz \|\| gloss\)/.test(f) && /forms\.has\(x\.form\)/.test(f));
+  assert.ok(/body\.mode === "woerterbuch"/.test(f) && /if \(more \|\| story \|\| quiz \|\| gloss( \|\| concept)?\)/.test(f) && /forms\.has\(x\.form\)/.test(f));
 });
 test("Kinder-App: Blase erst nach der Antwort, Datei ist im Service Worker und in index.html", () => {
   const s = read("js/app/session.js");

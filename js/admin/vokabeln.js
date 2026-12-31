@@ -764,7 +764,10 @@ async function glossMissingOf(deckId, fresh){
   return genGloss;
 }
 const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.disabled; };   // KI-Läufe (Betreiber oder Konto mit Freigabe), siehe paintFeatures
-const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
+// F167: Konzept nur, wenn es gespeichert und vollständig ist (mit gespeichertem Serientitel); unitOrder = alle Units des Sets in Lesereihenfolge
+const genConcept = () => conceptRow && !storyConceptProblem(conceptRow, seriesSaved) ? conceptRow : null;
+const genUnitOrder = () => { const d = $("deckFilter").value; return unitsOrdered(vocab.filter(v => v.deck === d).map(v => String(v.unit)), unitMetaOf(d)); };
+const genOpts = () => ({ conceptOk: conceptOk && !!me.is_operator, concept: genConcept(), unitOrder: genUnitOrder(), hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
 const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -788,7 +791,7 @@ function genPaint(){
     ["Ergänzungen aus der Antwortdatei", genProp.adds || [], r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(addText(r.fields))],
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
-    ["Geschichten (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + storyQHtml(r.questions)],
+    ["Kapitel der Geschichte (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
     ["Fragen zu vorhandenen Geschichten", genProp.storyQ || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + ")" + storyQHtml(r.questions)],
     ["Wörterbuch (Bedeutung beim Antippen, für alle Sets dieser Sprache)", genProp.gloss || [], r => "<b>" + esc(r.form) + "</b> = " + esc(r.de)],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
@@ -818,7 +821,7 @@ $("genBtn").onclick = async () => {
   if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.storyQ, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
   const btn = $("genBtn"); btn.disabled = true;
   const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [], storyQ: [], gloss: [] };
-  let problem = "";
+  let problem = "", conceptAsked = false;
   const batch = async (todo, size, label, run) => {
     const n = Math.ceil(todo.length / size);
     for (let i = 0; i < n && !problem; i++) {
@@ -843,12 +846,26 @@ $("genBtn").onclick = async () => {
       for (const s of data.sentences || []) { const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key); prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true }); }
     });
   }
-  if (plan.stories.length) {   // F164: je Unit ohne Geschichte ein Aufruf (nur Betreiber)
-    await batch(plan.stories, 1, "Geschichten", async part => {
-      const u = part[0], { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "geschichte", words: u.words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+  if (plan.needConcept) {   // F167: erst das Konzept; die Kapitel folgen im nächsten Lauf, wenn der Betreiber es geprüft und gespeichert hat
+    msg.textContent = "Story-Konzept …";
+    try { await askConcept(deck); conceptAsked = true; } catch (e) { problem = problem || e.message || String(e); }
+  }
+  if (plan.stories.length) {   // F164/F167: Kapitel nacheinander, jedes im Wissen der davor (gespeicherte und in diesem Lauf neue)
+    const chapterOn = conceptOk && genConcept(), order = genUnitOrder(), all = vocab.filter(v => v.deck === deckId), made = [];
+    await batch(plan.stories, 1, "Kapitel", async part => {
+      const u = part[0], meta = unitMetaMap(unitMetaOf(deckId))[u.unit] || {};
+      let body;
+      if (chapterOn) {
+        const brief = storyChapterBrief({ concept: chapterOn, title: seriesSaved, order, words: all, stories: storyRows.concat(made), unit: u.unit, level: meta.level, chapterTotal: order.length });
+        body = { lang_name: deck.lang_name, mode: "geschichte", words: brief.words, chapter: brief };
+      } else body = { lang_name: deck.lang_name, mode: "geschichte", words: u.words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) };
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body });
       if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
       const st = data && data.story;
-      if (st && st.text) prop.stories.push({ unit: u.unit, title: st.title, text: st.text, text_de: st.text_de || "", questions: storyQuestionsClean(st.questions, st.text), use: true });
+      if (st && st.text) {
+        const row = { unit: u.unit, title: st.title, text: st.text, text_de: st.text_de || "", summary: String(st.summary || "").slice(0, STORY_SUMMARY_MAX), questions: storyQuestionsClean(st.questions, st.text), use: true };
+        prop.stories.push(row); made.push(row);
+      }
     });
   }
   if (plan.storyQ.length) {   // F165: vorhandene Geschichten ohne Fragen, je Geschichte ein Aufruf (nur Betreiber)
@@ -875,10 +892,11 @@ $("genBtn").onclick = async () => {
   if (prop.main.length) bits.push(c(prop.main.length, "Hauptsatz", "Hauptsätze") + " mit Übersetzung");
   if (prop.tr.length) bits.push(c(prop.tr.length, "Übersetzung", "Übersetzungen"));
   if (prop.bank.length) bits.push(c(prop.bank.length, "Vorratssatz", "Vorratssätze"));
-  if (prop.stories.length) bits.push(c(prop.stories.length, "Geschichte", "Geschichten"));
+  if (prop.stories.length) bits.push(c(prop.stories.length, "Kapitel", "Kapitel"));
+  if (conceptAsked) bits.push("ein Konzept-Vorschlag (steht unter „Fortsetzungsgeschichte“, prüfen, ändern und speichern; danach „Daten ergänzen“ nochmal für die Kapitel)");
   if (prop.storyQ.length) bits.push("Fragen zu " + c(prop.storyQ.length, "Geschichte", "Geschichten"));
   if (prop.gloss.length) bits.push(c(prop.gloss.length, "Wörterbuch-Eintrag", "Wörterbuch-Einträge"));
-  let text = bits.length ? "Ergänzt: " + bits.join(", ") + ". Prüfe die Vorschau und speichere." : "Claude hat nichts geliefert.";
+  let text = bits.length ? "Ergänzt: " + bits.join(", ") + "." + (prop.stories.length || prop.verbs.length || prop.main.length || prop.tr.length || prop.bank.length || prop.storyQ.length || prop.gloss.length ? " Prüfe die Vorschau und speichere." : "") : "Claude hat nichts geliefert.";
   if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
   if (plan.aiMissing) text += " Weitere Sätze (" + plan.aiMissing + ") braucht Claude, das ist für dein Konto nicht freigeschaltet.";
   if (problem) text += " Achtung: " + problem + " Starte „Daten ergänzen“ später nochmal, es wird nur ergänzt, was noch fehlt.";
@@ -889,13 +907,15 @@ $("genDrop").onclick = () => { genNote = ""; genProp = null; genPaint(); genRefr
 async function saveStoryRow(deckId, r){
   if (storyRows.some(x => String(x.unit) === String(r.unit))) throw new Error("Die Unit hat inzwischen eine Geschichte.");
   await insertStory(deckId, r);
-  storyRows.push({ unit: r.unit, title: r.title, text: r.text, text_de: r.text_de, status: "draft", questions: r.questions && r.questions.length ? r.questions : null });
+  storyRows.push({ unit: r.unit, title: r.title, text: r.text, text_de: r.text_de, summary: r.summary || null, status: "draft", questions: r.questions && r.questions.length ? r.questions : null });
 }
 // F165: Geschichte anlegen, mit Fragen wenn die Spalte da ist (sonst ohne; die Fragen lassen sich nach der Migration nachtragen)
 async function insertStory(deckId, r){
   const row = { deck_id: deckId, unit: r.unit, title: r.title, text: r.text, text_de: r.text_de, status: "draft" };
   if (hasStoryQ && r.questions && r.questions.length) row.questions = r.questions;
+  if (hasSummary && r.summary) row.summary = r.summary;
   let ins = await sb.from("stories").insert(row);
+  if (ins.error && ins.error.code === "42703" && row.summary) { hasSummary = false; delete row.summary; ins = await sb.from("stories").insert(row); }
   if (ins.error && ins.error.code === "42703" && row.questions) { hasStoryQ = false; delete row.questions; ins = await sb.from("stories").insert(row); }
   if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
 }
@@ -979,12 +999,18 @@ const BANK_BATCH = 20;   // Wörter je Aufruf (je drei Sätze)
 let bankProp = null;     // { deckId, rows: [{ text, text_de, word_ids, use }] }
 function bankPaint(){
   const list = $("bankList"); list.innerHTML = "";
-  $("bankApplyRow").hidden = !bankProp || !(bankProp.rows.length || (bankProp.stories || []).length || (bankProp.storyQs || []).length);
+  $("bankApplyRow").hidden = !bankProp || !(bankProp.rows.length || (bankProp.stories || []).length || (bankProp.storyQs || []).length || bankProp.concept);
   const ps = $("packStories"); ps.innerHTML = "";
   if (!bankProp) return;
+  if (bankProp.concept) {   // F167: Story-Konzept aus der Datei
+    const k = bankProp.concept, l = document.createElement("label"); l.className = "note"; l.style.display = "block";
+    l.innerHTML = '<input type="checkbox" ' + (k.use ? "checked" : "") + '> Story-Konzept <b>' + esc(k.title) + "</b> (Kinder sehen es nie): " + STORY_CONCEPT_FIELDS.map(f => "<br><b>" + esc(f.label) + ":</b> " + esc(k[f.key])).join("");
+    l.querySelector("input").onchange = e => { k.use = e.target.checked; };
+    ps.appendChild(l);
+  }
   (bankProp.stories || []).forEach(st => {
     const l = document.createElement("label"); l.className = "note"; l.style.display = "block";
-    l.innerHTML = '<input type="checkbox" ' + (st.use ? "checked" : "") + '> Geschichte <b>' + esc(st.title) + "</b> (Unit " + esc(st.unit) + ", Entwurf): " + esc(st.text) + ' <span class="muted">' + esc(st.text_de) + "</span>" + storyQHtml(st.questions);
+    l.innerHTML = '<input type="checkbox" ' + (st.use ? "checked" : "") + '> Geschichte <b>' + esc(st.title) + "</b> (Unit " + esc(st.unit) + ", Entwurf): " + esc(st.text) + ' <span class="muted">' + esc(st.text_de) + "</span>" + (st.summary ? '<br><i class="muted">Kurzfassung: ' + esc(st.summary) + "</i>" : "") + storyQHtml(st.questions);
     l.querySelector("input").onchange = e => { st.use = e.target.checked; };
     ps.appendChild(l);
   });
@@ -1007,13 +1033,15 @@ $("bankApply").onclick = async () => {
   const msg = $("bankMsg"); if (!bankProp) return;
   const rows = bankProp.rows.filter(r => r.use);
   const stories = (bankProp.stories || []).filter(r => r.use), storyQs = (bankProp.storyQs || []).filter(r => r.use);
-  if (!rows.length && !stories.length && !storyQs.length) { msg.textContent = "Nichts angehakt."; return; }
+  const kon = bankProp.concept && bankProp.concept.use ? bankProp.concept : null;
+  if (!rows.length && !stories.length && !storyQs.length && !kon) { msg.textContent = "Nichts angehakt."; return; }
   $("bankApply").disabled = true; let n = 0;
   try {
     for (const r of rows) {
       await saveBankRow(bankProp.deckId, r);
       n++;
     }
+    if (kon) await saveConceptRow(bankProp.deckId, kon);   // vor den Kapiteln, damit der Titel steht
     let ns = 0;
     for (const st of stories) {
       await insertStory(bankProp.deckId, st);
@@ -1022,7 +1050,7 @@ $("bankApply").onclick = async () => {
     let nq = 0;
     for (const st of storyQs) { await saveStoryQRow(st); nq++; }
     genBank = null;
-    msg.textContent = n + " Sätze gespeichert" + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte unten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
+    msg.textContent = n + " Sätze gespeichert" + (kon ? ", Story-Konzept „" + kon.title + "“" : "") + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte unten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
   } catch (e) {
     msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";
   }
@@ -1053,7 +1081,7 @@ $("packOut").onclick = async () => {
   if (!deck || !words.length) { msg.textContent = "Wähle ein Set mit Wörtern."; return; }
   const ex = await packExistingSentences(deckId);
   const gm = await glossMissingOf(deckId, true);   // F165: fehlende Wörterbuch-Wörter gehen mit in die Datei (nur Betreiber)
-  const data = satzpaketExport(deck, words, ex.byWord, gm.ok ? gm.list : [], storyRows);
+  const data = satzpaketExport(deck, words, ex.byWord, gm.ok ? gm.list : [], storyRows, conceptOk ? { concept: genConcept(), title: seriesSaved, units: genUnitOrder(), meta: unitMetaOf(deckId) } : null);
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const a = document.createElement("a"), name = "woerter-" + String(deck.id).replace(/[^a-z0-9_-]/gi, "") + (($("unitFilter").value) ? "-unit-" + $("unitFilter").value.replace(/[^a-z0-9_-]/gi, "") : "") + ".json";
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1074,9 +1102,9 @@ $("packIn").onchange = async e => {
     if (r.error && r.error.code === "42703") r = await sb.from("stories").select("id,unit,title,text").eq("deck_id", deckId);   // ohne Fragen-Spalte
     if (!r.error) old = r.data || [];
   } catch (er) {}
-  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old, glossOk: !!me.is_operator, glossKnown: (await glossMissingOf(deckId)).known });
+  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old, concepts: conceptOk, hasConcept: !!genConcept(), glossOk: !!me.is_operator, glossKnown: (await glossMissingOf(deckId)).known });
   if (r.errors.length) { msg.textContent = r.errors.join(" "); return; }
-  bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), stories: r.stories.map(s => Object.assign({ use: true }, s)), storyQs: (r.storyQuestions || []).map(s => Object.assign({ use: true }, s)) };
+  bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), concept: r.concept ? Object.assign({ use: true }, r.concept) : null, stories: r.stories.map(s => Object.assign({ use: true }, s)), storyQs: (r.storyQuestions || []).map(s => Object.assign({ use: true }, s)) };
   msg.textContent = satzpaketSummary(r) + " Prüfe sie und speichere.";
   if (r.gloss.length) {   // F165: Wörterbuch kommt in dieselbe Vorschau
     const l = glossLang((decks.find(d => d.id === deckId) || {}).lang);
@@ -1095,8 +1123,19 @@ $("packIn").onchange = async e => {
   bankPaint();
 };
 
+// F167: Konzept aus der Antwortdatei speichern; ein schon gespeicherter Serientitel bleibt, sonst wird der Titel des Konzepts der Serientitel
+async function saveConceptRow(deckId, k){
+  const c = storyConceptClean(k), title = seriesSaved || storySeriesClean(k.title);
+  const u = await sb.from("decks").update({ story_series: title }).eq("id", deckId).select("id");
+  if (u.error || !(u.data || []).length) throw new Error("Der Titel der Geschichte ließ sich nicht speichern.");
+  const w = await sb.from("story_concepts").upsert({ deck_id: deckId, ...c, updated_at: new Date().toISOString() });
+  if (w.error) throw w.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten-konzept.sql aus.") : w.error;
+  seriesSaved = title; conceptRow = c;
+}
+
 /* ---------- Geschichten (F97): Betreiber lässt Entwurf schreiben, Eltern/Betreiber prüfen und geben frei ---------- */
-let storyRows = [], hasStoryQ = true;   // hasStoryQ: Spalte stories.questions (F165) ist da
+let storyRows = [], hasStoryQ = true, hasSummary = true;   // hasStoryQ: Spalte stories.questions (F165), hasSummary: stories.summary (F167) ist da
+let conceptRow = null, conceptOk = false, seriesSaved = "";   // F167: gespeichertes Konzept, Tabelle story_concepts ist da, gespeicherter Serientitel
 // Fragen einer Geschichte als HTML für Vorschau und Prüfliste (richtige Antwort fett)
 function storyQHtml(qs){
   if (!qs || !qs.length) return "";
@@ -1105,29 +1144,84 @@ function storyQHtml(qs){
 async function storyLoad(){
   const deckId = $("deckFilter").value; storyRows = [];
   try {
-    let r = await sb.from("stories").select("id,unit,title,text,text_de,status,questions").eq("deck_id", deckId).order("created_at");
+    let r = await sb.from("stories").select("id,unit,title,text,text_de,status,questions,summary").eq("deck_id", deckId).order("created_at");
+    if (r.error && r.error.code === "42703") { hasSummary = false; r = await sb.from("stories").select("id,unit,title,text,text_de,status,questions").eq("deck_id", deckId).order("created_at"); }
     if (r.error && r.error.code === "42703") { hasStoryQ = false; r = await sb.from("stories").select("id,unit,title,text,text_de,status").eq("deck_id", deckId).order("created_at"); }
     if (!r.error) storyRows = r.data || [];
   } catch (e) {}
   // F166: Serientitel des Sets (decks.story_series); fehlt die Spalte noch, bleibt das Feld weg
-  hasSeries = false; $("seriesTitle").value = "";
+  hasSeries = false; $("seriesTitle").value = ""; seriesSaved = "";
   try {
     const r = await sb.from("decks").select("story_series").eq("id", deckId).maybeSingle();
-    if (!r.error && r.data) { hasSeries = true; $("seriesTitle").value = r.data.story_series || ""; }
+    if (!r.error && r.data) { hasSeries = true; seriesSaved = r.data.story_series || ""; $("seriesTitle").value = seriesSaved; }
   } catch (e) {}
-  storyPaint(); genRefresh();
+  // F167: Story-Konzept (nur Betreiber sieht und ändert es; ohne Tabelle läuft alles wie bisher)
+  conceptRow = null; conceptOk = false;
+  if (me && me.is_operator) {
+    try {
+      const r = await sb.from("story_concepts").select("audience,characters,plot,ending,threads").eq("deck_id", deckId).maybeSingle();
+      if (!r.error) { conceptOk = true; conceptRow = r.data ? storyConceptClean(r.data) : null; }
+    } catch (e) {}
+  }
+  conceptPaint(); storyPaint(); genRefresh();
 }
 let hasSeries = false;
+// F167: Felder des Konzepts. Der Titel steht im Feld seriesTitle (= decks.story_series), nicht doppelt.
+function conceptFieldsInit(){
+  const f = $("conceptForm"); if (f.childElementCount) return;
+  for (const x of STORY_CONCEPT_FIELDS) {
+    const l = document.createElement("label"); l.className = "label"; l.textContent = x.label;
+    const a = document.createElement("textarea"); a.id = "concept_" + x.key; a.rows = 3; a.maxLength = STORY_CONCEPT_MAX; a.placeholder = x.hint; a.style.width = "100%"; a.style.font = "inherit";
+    l.appendChild(a); f.appendChild(l);
+  }
+}
+function conceptPaint(){
+  conceptFieldsInit();
+  $("conceptBox").hidden = !hasSeries || !(storyRows.length || conceptOk);
+  $("conceptFields").hidden = !conceptOk;
+  for (const x of STORY_CONCEPT_FIELDS) $("concept_" + x.key).value = conceptRow ? conceptRow[x.key] : "";
+}
+const conceptRead = () => storyConceptClean(Object.fromEntries(STORY_CONCEPT_FIELDS.map(x => [x.key, $("concept_" + x.key).value])));
+const conceptFill = c => { for (const x of STORY_CONCEPT_FIELDS) $("concept_" + x.key).value = c[x.key] || ""; };
+// Konzept von Claude vorschlagen lassen und in die Felder schreiben (nicht speichern)
+async function askConcept(deck){
+  const d = $("deckFilter").value, order = genUnitOrder(), all = vocab.filter(v => v.deck === d);
+  const brief = storyConceptBrief(deck.name, order, all, unitMetaOf(d), "");
+  const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "konzept", brief } });
+  if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+  const c = data && data.concept; if (!c) throw new Error("Claude hat kein Konzept geliefert.");
+  conceptFill(storyConceptClean(c)); if (!$("seriesTitle").value.trim()) $("seriesTitle").value = storySeriesClean(c.title);
+  $("conceptBox").hidden = false; $("conceptBox").open = true; $("seriesMsg").textContent = "Vorschlag von Claude: bitte prüfen, ändern und speichern.";
+}
+$("conceptAsk").onclick = async function(){
+  const deck = decks.find(x => x.id === $("deckFilter").value), msg = $("seriesMsg");
+  if (!deck) return;
+  if (!storyConceptEmpty(conceptRead()) && !confirm("Die Felder werden durch den Vorschlag ersetzt. Weitermachen?")) return;
+  this.disabled = true; msg.textContent = "Claude schreibt einen Vorschlag …";
+  try { await askConcept(deck); } catch (e) { msg.textContent = "Fehler: " + (e.message || e); }
+  this.disabled = false;
+};
 $("seriesSave").onclick = async () => {
-  const deckId = $("deckFilter").value, v = storySeriesClean($("seriesTitle").value), msg = $("seriesMsg");
+  const deckId = $("deckFilter").value, v = storySeriesClean($("seriesTitle").value), msg = $("seriesMsg"), c = conceptRead();
+  const withConcept = conceptOk && !storyConceptEmpty(c);
+  if (withConcept) { const p = storyConceptProblem(c, v); if (p) { msg.textContent = p; return; } }
   const r = await sb.from("decks").update({ story_series: v || null }).eq("id", deckId).select("id");
-  msg.textContent = r.error ? "Fehler: " + r.error.message : !(r.data || []).length ? "Nicht gespeichert (keine Berechtigung für dieses Set)." : v ? "Gespeichert. Die Geschichten sind jetzt Kapitel." : "Gespeichert. Die Geschichten sind wieder lose.";
-  $("seriesTitle").value = v;
+  if (r.error) { msg.textContent = "Fehler: " + r.error.message; return; }
+  if (!(r.data || []).length) { msg.textContent = "Nicht gespeichert (keine Berechtigung für dieses Set)."; return; }
+  seriesSaved = v; $("seriesTitle").value = v;
+  let note = "";
+  if (conceptOk) {
+    const w = withConcept ? await sb.from("story_concepts").upsert({ deck_id: deckId, ...c, updated_at: new Date().toISOString() }) : await sb.from("story_concepts").delete().eq("deck_id", deckId);
+    if (w.error) { msg.textContent = "Titel gespeichert, Konzept nicht: " + w.error.message; return; }
+    conceptRow = withConcept ? c : null;
+    note = withConcept ? " Das Konzept ist gespeichert, „Daten ergänzen“ schreibt jetzt Kapitel dazu." : "";
+  }
+  msg.textContent = (v ? "Gespeichert. Die Geschichten sind jetzt Kapitel." : "Gespeichert. Die Geschichten sind wieder lose.") + note;
+  genRefresh();
 };
 function storyPaint(){
   const list = $("storyList"); list.innerHTML = "";
   $("storyBox").hidden = !storyRows.length;
-  $("seriesRow").hidden = !hasSeries;
   for (const st of storyRows) {
     const d = document.createElement("div"); d.className = "note";
     d.innerHTML = "<b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i><br>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
