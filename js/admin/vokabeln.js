@@ -26,8 +26,8 @@ function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); rende
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
-const TABS = { sets: "tabSets", list: "tabList", import: "tabImport", archive: "tabArchive", log: "tabLog" };
-const TAB_BTN = { sets: "allSetsBtn", list: "tabBtnList", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
+const TABS = { sets: "tabSets", list: "tabList", stories: "tabStories", import: "tabImport", archive: "tabArchive", log: "tabLog" };
+const TAB_BTN = { sets: "allSetsBtn", list: "tabBtnList", stories: "tabBtnStories", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
 function showTab(which, newDeck){
   for (const k of Object.keys(TABS)) { $(TABS[k]).hidden = k !== which; $(TAB_BTN[k]).setAttribute("aria-pressed", k === which); }
   $("viewTabs").hidden = which === "sets";   // die Reiter gelten für das gewählte Set, die Übersicht zeigt alle
@@ -43,6 +43,7 @@ function showTab(which, newDeck){
 $("allSetsBtn").onclick = () => showTab("sets");
 $("newSetBtn").onclick = () => showTab("sets", true);
 $("tabBtnList").onclick = () => showTab("list");
+$("tabBtnStories").onclick = () => showTab("stories");
 $("tabBtnImport").onclick = () => showTab("import");
 $("tabBtnArchive").onclick = () => showTab("archive");
 $("tabBtnLog").onclick = () => showTab("log");
@@ -783,6 +784,14 @@ async function genRefresh(){
 // Hauptsatz/Übersetzung ändert nur example/example_de des Wortes (update, nichts sonst), Vorrat legt Sätze in vocab_sentences an.
 let genProp = null;   // { deckId, verbs: [{ m, use, err }], main: [{ v, example, example_de, use, err }], tr: [...], bank: [{ text, text_de, word_ids, use, err }] }
 const addText = f => [f.past ? f.past + " – " + f.participle : "", f.example || "", f.example_de ? "· " + f.example_de : ""].filter(Boolean).join("  ");
+// Die gemeinsame Vorschau steht auf „Liste“ (Daten ergänzen) oder, beim Einlesen einer Antwortdatei, auf „Import“ unter dem Satz-Vorrat
+let genWhere = "list";
+function genPlace(where){
+  genWhere = where;
+  const p = $("genPreview");
+  if (where === "import") $("bankApplyRow").insertAdjacentElement("afterend", p);
+  else $("genPlan").insertAdjacentElement("afterend", p);
+}
 function genPaint(){
   const box = $("genList"); box.innerHTML = "";
   const name = id => { const v = vocab.find(x => x.id === id); return v ? v.en : id; };
@@ -791,7 +800,7 @@ function genPaint(){
     ["Ergänzungen aus der Antwortdatei", genProp.adds || [], r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(addText(r.fields))],
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
-    ["Kapitel der Geschichte (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
+    ["Kapitel der Geschichte (als Entwurf, du gibst sie auf dem Reiter Geschichten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
     ["Fragen zu vorhandenen Geschichten", genProp.storyQ || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + ")" + storyQHtml(r.questions)],
     ["Wörterbuch (Bedeutung beim Antippen, für alle Sets dieser Sprache)", genProp.gloss || [], r => "<b>" + esc(r.form) + "</b> = " + esc(r.de)],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
@@ -818,7 +827,8 @@ $("genBtn").onclick = async () => {
   await glossMissingOf(deckId, true);
   const plan = genPlanOf(words, by0);
   if (!plan.total) { msg.textContent = datenPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
-  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.storyQ, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.storyQ, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau " + (genWhere === "import" ? "(liegt auf dem Reiter Import) " : "") + "ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  genPlace("list");
   const btn = $("genBtn"); btn.disabled = true;
   const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [], storyQ: [], gloss: [] };
   let problem = "", conceptAsked = false;
@@ -903,7 +913,7 @@ $("genBtn").onclick = async () => {
   msg.textContent = text;
 };
 $("genDrop").onclick = () => { genNote = ""; genProp = null; genPaint(); genRefresh(); };
-// F164: Geschichte als Entwurf speichern; eine Unit mit Geschichte bekommt keine zweite (erst die alte unten löschen)
+// F164: Geschichte als Entwurf speichern; eine Unit mit Geschichte bekommt keine zweite (erst die alte auf dem Reiter Geschichten löschen)
 async function saveStoryRow(deckId, r){
   if (storyRows.some(x => String(x.unit) === String(r.unit))) throw new Error("Die Unit hat inzwischen eine Geschichte.");
   await insertStory(deckId, r);
@@ -990,7 +1000,7 @@ $("genApply").onclick = async () => {
   const rest = prop.verbs.length + prop.adds.length + prop.stories.length + prop.storyQ.length + prop.main.length + prop.tr.length + prop.bank.length + prop.gloss.length;
   msg.textContent = ok + (ok === 1 ? " Eintrag gespeichert" : " Einträge gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
   if (!rest) genProp = null;
-  genNote = msg.textContent;
+  genNote = msg.textContent; if (genWhere === "import") $("bankMsg").textContent = msg.textContent;
   genPaint(); renderVocab(); storyLoad();
 };
 
@@ -1050,7 +1060,7 @@ $("bankApply").onclick = async () => {
     let nq = 0;
     for (const st of storyQs) { await saveStoryQRow(st); nq++; }
     genBank = null;
-    msg.textContent = n + " Sätze gespeichert" + (kon ? ", Story-Konzept „" + kon.title + "“" : "") + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte unten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
+    msg.textContent = n + " Sätze gespeichert" + (kon ? ", Story-Konzept „" + kon.title + "“" : "") + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte auf dem Reiter Geschichten prüfen und freigeben)" : "") + (nq ? ", Fragen zu " + nq + " vorhandenen Geschichten (bitte auf dem Reiter Geschichten prüfen)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
   } catch (e) {
     msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";
   }
@@ -1110,15 +1120,17 @@ $("packIn").onchange = async e => {
     const l = glossLang((decks.find(d => d.id === deckId) || {}).lang);
     if (genProp && genProp.deckId !== deckId) genProp = null;
     genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [], gloss: [] };
+    genPlace("import");
     genProp.gloss = (genProp.gloss || []).filter(x => !r.gloss.some(g => g.form === x.form)).concat(r.gloss.map(g => ({ form: g.form, de: g.de, lang: l, use: true })));
-    genPaint(); msg.textContent += " Das Wörterbuch steht in der Vorschau oben („Daten ergänzen“).";
+    genPaint(); msg.textContent += " Das Wörterbuch steht in der Vorschau darunter.";
   }
   if (r.additions.length) {   // F160: Ergänzungen zu Wörtern kommen in die gemeinsame Vorschau („Daten ergänzen“)
     const byId = new Map(all.map(v => [v.id, v]));
     if (genProp && genProp.deckId !== deckId) genProp = null;
     genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [], storyQ: [] };
+    genPlace("import");
     genProp.adds = (genProp.adds || []).filter(x => !r.additions.some(a => a.id === x.v.id)).concat(r.additions.map(a => ({ v: byId.get(a.id), fields: a.fields, use: true })));
-    genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau oben („Daten ergänzen“).";
+    genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau darunter.";
   }
   bankPaint();
 };
@@ -1228,16 +1240,18 @@ $("seriesSave").onclick = async () => {
   msg.textContent = (v ? "Gespeichert. Die Geschichten sind jetzt Kapitel." : "Gespeichert. Die Geschichten sind wieder lose.") + note;
   genRefresh();
 };
+const storyOpen = new Set();   // aufgeklappte Kapitel bleiben nach Freigeben o. ä. offen
 function storyPaint(){
+  const dk = decks.find(x => x.id === $("deckFilter").value); $("storiesSet").textContent = dk ? "· " + dk.name : "";
   const list = $("storyList"); list.innerHTML = "";
-  $("storyBox").hidden = !storyRows.length;
+  $("storyBox").hidden = !storyRows.length; $("storiesEmpty").hidden = !!storyRows.length;
   for (const st of storyRows) {
-    const d = document.createElement("div"); d.className = "note";
-    d.innerHTML = "<b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i><br>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
+    const d = document.createElement("details"); d.className = "note"; d.open = storyOpen.has(st.id); d.addEventListener("toggle", () => { if (d.open) storyOpen.add(st.id); else storyOpen.delete(st.id); });
+    d.innerHTML = "<summary><b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i></summary>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
     const mk = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = label; b.onclick = fn; d.appendChild(b); d.appendChild(document.createTextNode(" ")); };
     mk(st.status === "approved" ? "Zurück zum Entwurf" : "Freigeben", async () => {
       const r = await sb.from("stories").update({ status: st.status === "approved" ? "draft" : "approved" }).eq("id", st.id);
-      if (r.error) { $("bankMsg").textContent = "Fehler: " + r.error.message; return; }
+      if (r.error) { $("storyMsg").textContent = "Fehler: " + r.error.message; return; }
       storyLoad();
     });
     if (storyHasQuestions(st)) {
@@ -1245,7 +1259,7 @@ function storyPaint(){
       mk("Fragen entfernen", async function(){
         if (!qArmed) { qArmed = true; this.textContent = "Wirklich?"; return; }
         const r = await sb.from("stories").update({ questions: null }).eq("id", st.id);
-        if (r.error) { $("bankMsg").textContent = "Fehler: " + r.error.message; return; }
+        if (r.error) { $("storyMsg").textContent = "Fehler: " + r.error.message; return; }
         storyLoad();
       });
     }
