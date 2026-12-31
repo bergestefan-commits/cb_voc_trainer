@@ -324,6 +324,12 @@ function storyConceptProblem(c, title){
   return "";
 }
 const storyConceptEmpty = c => { const x = storyConceptClean(c); return STORY_CONCEPT_FIELDS.every(f => !x[f.key]); };
+// Zielgruppe des Sets (decks.audience: "kinder" | "erwachsene") bestimmt den Ton und wird nie geraten. Ohne sie gilt nur, was der Betreiber im Konzeptfeld
+// „Zielgruppe und Ton“ geschrieben hat; fehlt auch das, schreibt Claude nichts, sondern der Betreiber wird darauf hingewiesen.
+const STORY_AUDIENCES = { kinder: "Kinder", erwachsene: "Erwachsene" };
+const storyAudienceLabel = a => STORY_AUDIENCES[a] || "";
+const storyAudienceOk = (deckAudience, conceptAudience) => !!storyAudienceLabel(deckAudience) || !!String(conceptAudience || "").trim();
+const STORY_AUDIENCE_HINT = "Das Set hat keine Zielgruppe. Wähle unter „Fortsetzungsgeschichte“ Kinder oder Erwachsene (oder schreibe sie in „Zielgruppe und Ton“) und speichere, damit Claude den Ton nicht raten muss.";
 // Kurzfassung eines Kapitels: die gespeicherte, sonst der Anfang der deutschen Fassung (höchstens ~200 Zeichen, am Satzende geschnitten)
 function storySummaryOf(st){
   const s = String((st && st.summary) || "").trim();
@@ -366,6 +372,7 @@ function storyChapterBrief(o){
   const c = storyConceptClean(o.concept);
   return {
     concept: { title: storySeriesClean(o.title), audience: c.audience, characters: c.characters, plot: c.plot, ending: c.ending, threads: c.threads },
+    set_audience: storyAudienceLabel(o.setAudience),
     chapter_no: prev.length + 1, chapter_total: o.chapterTotal || order.length, level: String(o.level || "").slice(0, 4),
     previous: rest.map((s, i) => ({ n: i + 1, title: s.title, summary: storySummaryOf(s) })),
     last: last ? { n: prev.length, title: last.title, text: last.text } : null,
@@ -390,6 +397,8 @@ function datenPlan(words, bankByWord, opts, list){
   let sp = o.storyOk && o.ai ? (o.conceptOk && o.concept ? storyChapterPlan(words, o.stories, o.unitOrder) : storyPlan(words, o.stories)) : { todo: [], few: 0 };
   p.chapters = !!(o.conceptOk && o.concept); p.needConcept = false; p.storyInserted = sp.inserted || 0; p.storyMore = sp.more || 0;
   if (o.storyOk && o.ai && o.conceptOk && !o.concept) { const t = storyPlan(words, o.stories); p.needConcept = t.todo.length > 0; sp = { todo: [], few: t.few }; }
+  p.noAudience = false;
+  if (o.storyOk && o.ai && o.conceptOk && o.audienceOk === false && (p.needConcept || sp.todo.length)) { p.noAudience = true; p.needConcept = false; sp = { todo: [], few: sp.few || 0 }; }   // keine Zielgruppe: kein Raten
   p.stories = sp.todo; p.storyFew = sp.few;
   p.storyQ = o.storyOk && o.ai && o.storyQ ? storyQPlan(o.stories) : [];
   p.gloss = o.ai && o.glossOk && Array.isArray(o.glossMissing) ? o.glossMissing : [];   // F165: Wörterbuch (nur Betreiber), nur Wörter, die noch fehlen
@@ -406,7 +415,8 @@ function datenPlanText(p, opts){
   if (p.stories && p.stories.length) parts.push((p.chapters ? p.stories.length + " Kapitel der Geschichte, nacheinander" : n(p.stories.length, "Geschichte", "Geschichten")) + " (Claude, als Entwurf)" + (p.storyMore ? ", " + p.storyMore + " weitere beim nächsten Mal" : ""));
   if (p.storyQ && p.storyQ.length) parts.push("Fragen zu " + n(p.storyQ.length, "Geschichte", "Geschichten") + " (Claude)");
   if (p.gloss && p.gloss.length) parts.push(n(p.gloss.length, "Wort", "Wörter") + " für das Wörterbuch (Bedeutung beim Antippen, Claude)");
-  if (parts.length) return "Wird ergänzt: " + parts.join("; ") + "." + (p.aiMissing ? " Weitere Sätze braucht Claude, das ist für dein Konto nicht freigeschaltet." : "") + (p.storyFew ? " " + n(p.storyFew, "Unit hat", "Units haben") + " zu wenige Wörter für eine Geschichte." : "") + (p.storyInserted ? " " + n(p.storyInserted, "Unit liegt", "Units liegen") + " mitten in der Geschichte und bekommt kein Kapitel, damit nichts widerspricht." : "");
+  if (parts.length) return "Wird ergänzt: " + parts.join("; ") + "." + (p.aiMissing ? " Weitere Sätze braucht Claude, das ist für dein Konto nicht freigeschaltet." : "") + (p.storyFew ? " " + n(p.storyFew, "Unit hat", "Units haben") + " zu wenige Wörter für eine Geschichte." : "") + (p.noAudience ? " " + STORY_AUDIENCE_HINT : "") + (p.storyInserted ? " " + n(p.storyInserted, "Unit liegt", "Units liegen") + " mitten in der Geschichte und bekommt kein Kapitel, damit nichts widerspricht." : "");
+  if (p.noAudience) return STORY_AUDIENCE_HINT;
   if (p.aiMissing) return (p.aiMissing === 1 ? "1 Eintrag braucht" : p.aiMissing + " Einträge brauchen") + " Sätze von Claude. Das ist für dein Konto nicht freigeschaltet.";
   return "Nichts zu ergänzen: " + satzPlanText({ main: [], tr: [], bank: [] }, opts).replace(/^Nichts zu erzeugen: /, "");
 }
@@ -2915,7 +2925,7 @@ function satzpaketExport(deck, words, existing, glossMissing, stories, sc){
 // Rückgabe: { sentences: [{text,text_de,word_ids}], stories: [{unit,title,text,text_de,questions}], storyQuestions: [{id,unit,title,questions}], errors: [Text], skipped: { sentences, duplicates, stories, storyDuplicates } }
 // errors != [] und keine Inhalte = Datei unbrauchbar. Einzelne schlechte Einträge werden übersprungen und gezählt.
 function satzpaketImport(raw, ctx){
-  const out = { sentences: [], stories: [], storyQuestions: [], additions: [], gloss: [], concept: null, errors: [], skipped: { sentences: 0, duplicates: 0, stories: 0, storyDuplicates: 0, badQuestions: 0, unknownWords: 0, unknownAdds: 0, additions: 0, gloss: 0 } };
+  const out = { sentences: [], stories: [], storyQuestions: [], additions: [], gloss: [], concept: null, errors: [], skipped: { sentences: 0, duplicates: 0, stories: 0, storyDuplicates: 0, badQuestions: 0, unknownWords: 0, unknownAdds: 0, additions: 0, gloss: 0, chapterUnits: [] } };
   let t = String(raw == null ? "" : raw).trim();
   if (t.length > SATZPAKET_FILE_MAX) { out.errors.push("Die Datei ist zu groß."); return out; }
   t = t.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -2969,6 +2979,8 @@ function satzpaketImport(raw, ctx){
     const qs = storyQuestionsClean(s.questions, text);
     if (Array.isArray(s.questions) && s.questions.length && !qs.length) out.skipped.badQuestions++;
     const same = old.find(o => o.text === xl || (o.unit === unit && o.title === tl));
+    // F167: in einer Fortsetzungsgeschichte hat jede Unit genau ein Kapitel; eine zweite Geschichte zur Unit würde als zusätzliches Kapitel erscheinen
+    if (ctx.series && !same && old.some(o => o.unit === unit)) { if (!out.skipped.chapterUnits.includes(unit)) out.skipped.chapterUnits.push(unit); continue; }
     if (same || units.has(unit + "|" + tl)) {
       // F165: die Geschichte steht schon im Set; kommen Fragen dazu und hat sie noch keine, werden nur die Fragen nachgetragen
       if (same && same.id && !same.hasQ && qs.length && !qDone.has(same.id)) { qDone.add(same.id); out.storyQuestions.push({ id: same.id, unit, title, questions: qs }); }
@@ -3000,6 +3012,7 @@ function satzpaketSummary(r){
   if (sk.additions) p.push(sk.additions + " Ergänzungen übersprungen (nichts Neues oder nicht brauchbar)");
   if (sk.duplicates) p.push(sk.duplicates + " Sätze gibt es schon");
   if (sk.storyDuplicates) p.push(sk.storyDuplicates + " Geschichten gibt es schon");
+  if ((sk.chapterUnits || []).length) p.push(sk.chapterUnits.map(u => "Unit " + u).join(", ") + (sk.chapterUnits.length === 1 ? " hat schon ein Kapitel" : " haben schon ein Kapitel") + ", zum Ersetzen erst das alte löschen");
   if (r.concept) p.push("ein Story-Konzept („" + r.concept.title + "“)");
   if (sk.concept) p.push("das Story-Konzept der Datei übersprungen (es gibt schon eins, es ist unvollständig oder das Set verwendet keine Konzepte)");
   if (sk.unknownAdds) p.push(sk.unknownAdds + (sk.unknownAdds === 1 ? " Ergänzung" : " Ergänzungen") + " zu einem Wort, das es im Set nicht gibt, übersprungen");

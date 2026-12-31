@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/verben.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ storyConceptClean, storyConceptProblem, storyConceptEmpty, storySummaryOf, storyChapterPlan, storyChapterBrief, storyConceptBrief, datenPlan, datenPlanText, satzpaketExport, satzpaketImport, satzpaketAnweisung, STORY_RUN_MAX, STORY_EARLIER_WORDS, STORY_CONCEPT_MAX })`, ctx);
+const R = vm.runInContext(`({ storyConceptClean, storyConceptProblem, storyConceptEmpty, storySummaryOf, storyChapterPlan, storyChapterBrief, storyConceptBrief, datenPlan, datenPlanText, storyAudienceOk, storyAudienceLabel, STORY_AUDIENCE_HINT, satzpaketExport, satzpaketImport, satzpaketSummary, satzpaketAnweisung, STORY_RUN_MAX, STORY_EARLIER_WORDS, STORY_CONCEPT_MAX })`, ctx);
 const J = x => JSON.parse(JSON.stringify(x));
 
 const W = (unit, n) => Array.from({ length: n }, (_, i) => ({ id: "u" + unit + "-w" + i, unit: String(unit), en: "word" + unit + "_" + i, de: "Wort", hint: "" }));
@@ -183,4 +183,61 @@ test("Konzept liegt nur in story_concepts, nicht in einer für Kinder lesbaren T
   assert.ok(schema.includes("create table if not exists public.story_concepts"));
   const manifest = fs.readFileSync(path.join(__dirname, "..", "supabase/deploy/manifest.txt"), "utf8").split("\n");
   assert.equal(manifest.filter(x => x.trim() === "migration-geschichten-konzept.sql").length, 1);
+});
+
+test("Zielgruppe: Set-Zielgruppe oder Konzeptfeld, sonst fehlt sie (nie raten)", () => {
+  assert.equal(R.storyAudienceOk("erwachsene", ""), true);
+  assert.equal(R.storyAudienceOk(null, "Erwachsene, trocken"), true);
+  assert.equal(R.storyAudienceOk(null, "  "), false);
+  assert.equal(R.storyAudienceOk("quatsch", ""), false);
+  assert.equal(R.storyAudienceLabel("kinder"), "Kinder");
+  assert.equal(R.storyAudienceLabel(null), "");
+});
+test("Kapitel-Eingabe trägt die Zielgruppe des Sets mit", () => {
+  const b = R.storyChapterBrief({ concept, title: "T", order, words, stories: [], unit: "1", setAudience: "erwachsene" });
+  assert.equal(b.set_audience, "Erwachsene");
+  assert.equal(R.storyChapterBrief({ concept, title: "T", order, words, stories: [], unit: "1" }).set_audience, "");
+});
+test("Daten ergänzen ohne Zielgruppe: weder Konzept-Vorschlag noch Kapitel, dafür der Hinweis", () => {
+  for (const c of [null, concept]) {
+    const p = R.datenPlan(words, {}, Object.assign({ conceptOk: true, concept: c, audienceOk: false }, base), null);
+    assert.equal(p.needConcept, false);
+    assert.equal(p.stories.length, 0);
+    assert.equal(p.noAudience, true);
+    assert.ok(R.datenPlanText(p, {}).includes(R.STORY_AUDIENCE_HINT) || R.datenPlanText(p, {}).includes("keine Zielgruppe"));
+  }
+  const ok = R.datenPlan(words, {}, Object.assign({ conceptOk: true, concept, audienceOk: true }, base), null);
+  assert.equal(ok.stories.length, 3);
+  assert.equal(ok.noAudience, false);
+});
+test("Antwortdatei in Fortsetzungs-Set: Unit mit Kapitel wird übersprungen, mit Hinweis", () => {
+  const f = file({ stories: [{ unit: "1", title: "Neu", text: "Ciao.", text_de: "Hallo." }, { unit: "2", title: "Zwei", text: "Due.", text_de: "Zwei." }] });
+  const r = R.satzpaketImport(f, ictx({ series: true, stories: [{ id: "s1", unit: "1", title: "Alt", text: "Vecchio." }] }));
+  assert.deepEqual(J(r.stories.map(s => s.unit)), ["2"]);
+  assert.deepEqual(J(r.skipped.chapterUnits), ["1"]);
+  assert.match(R.satzpaketSummary(r), /Unit 1 hat schon ein Kapitel, zum Ersetzen erst das alte löschen/);
+});
+test("Antwortdatei in Fortsetzungs-Set: zwei Geschichten zur selben Unit in der Datei ergeben nur ein Kapitel", () => {
+  const f = file({ stories: [{ unit: "2", title: "A", text: "Uno.", text_de: "Eins." }, { unit: "2", title: "B", text: "Due.", text_de: "Zwei." }] });
+  const r = R.satzpaketImport(f, ictx({ series: true }));
+  assert.equal(r.stories.length, 1);
+  assert.deepEqual(J(r.skipped.chapterUnits), ["2"]);
+});
+test("Antwortdatei in Fortsetzungs-Set: Fragen zu einer vorhandenen Geschichte werden weiter nachgetragen", () => {
+  const q = [{ q: "Wer?", options: ["a", "b", "c"], answer: 0, quote: "" }];
+  const r = R.satzpaketImport(file({ stories: [{ unit: "1", title: "Alt", text: "Vecchio.", text_de: "Alt.", questions: q }] }), ictx({ series: true, stories: [{ id: "s1", unit: "1", title: "Alt", text: "Vecchio." }] }));
+  assert.equal(r.storyQuestions.length, 1);
+  assert.equal(r.skipped.chapterUnits.length, 0);
+});
+test("Sets ohne Fortsetzung: eine zweite Geschichte zur Unit bleibt erlaubt (wie bisher)", () => {
+  const f = file({ stories: [{ unit: "1", title: "Neu", text: "Ciao.", text_de: "Hallo." }] });
+  const r = R.satzpaketImport(f, ictx({ stories: [{ id: "s1", unit: "1", title: "Alt", text: "Vecchio." }] }));
+  assert.equal(r.stories.length, 1);
+  assert.equal(r.skipped.chapterUnits.length, 0);
+});
+test("Function: Zielgruppe wird nie geraten (Konzept und Kapitel brauchen sie)", () => {
+  const f = fs.readFileSync(path.join(__dirname, "..", "supabase/functions/vokabeln-saetze/index.ts"), "utf8");
+  assert.ok(/concept && !briefIn!\.audience/.test(f));
+  assert.ok(/chapterIn && !chapterIn\.set_audience && !chapterIn\.concept\.audience/.test(f));
+  assert.ok(/set_audience/.test(f));
 });

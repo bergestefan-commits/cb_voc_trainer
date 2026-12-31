@@ -767,7 +767,7 @@ const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.
 // F167: Konzept nur, wenn es gespeichert und vollständig ist (mit gespeichertem Serientitel); unitOrder = alle Units des Sets in Lesereihenfolge
 const genConcept = () => conceptRow && !storyConceptProblem(conceptRow, seriesSaved) ? conceptRow : null;
 const genUnitOrder = () => { const d = $("deckFilter").value; return unitsOrdered(vocab.filter(v => v.deck === d).map(v => String(v.unit)), unitMetaOf(d)); };
-const genOpts = () => ({ conceptOk: conceptOk && !!me.is_operator, concept: genConcept(), unitOrder: genUnitOrder(), hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
+const genOpts = () => ({ conceptOk: conceptOk && !!me.is_operator, concept: genConcept(), audienceOk: storyAudienceOk(deckAudience, conceptRow && conceptRow.audience), unitOrder: genUnitOrder(), hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
 const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -853,10 +853,10 @@ $("genBtn").onclick = async () => {
   if (plan.stories.length) {   // F164/F167: Kapitel nacheinander, jedes im Wissen der davor (gespeicherte und in diesem Lauf neue)
     const chapterOn = conceptOk && genConcept(), order = genUnitOrder(), all = vocab.filter(v => v.deck === deckId), made = [];
     await batch(plan.stories, 1, "Kapitel", async part => {
-      const u = part[0], meta = unitMetaMap(unitMetaOf(deckId))[u.unit] || {};
+      const u = part[0], tg = unitTagMap(unitMetaOf(deckId))[u.unit] || {};
       let body;
       if (chapterOn) {
-        const brief = storyChapterBrief({ concept: chapterOn, title: seriesSaved, order, words: all, stories: storyRows.concat(made), unit: u.unit, level: meta.level, chapterTotal: order.length });
+        const brief = storyChapterBrief({ concept: chapterOn, title: seriesSaved, order, words: all, stories: storyRows.concat(made), unit: u.unit, level: tg.level, chapterTotal: order.length, setAudience: deckAudience });
         body = { lang_name: deck.lang_name, mode: "geschichte", words: brief.words, chapter: brief };
       } else body = { lang_name: deck.lang_name, mode: "geschichte", words: u.words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) };
       const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body });
@@ -1102,7 +1102,7 @@ $("packIn").onchange = async e => {
     if (r.error && r.error.code === "42703") r = await sb.from("stories").select("id,unit,title,text").eq("deck_id", deckId);   // ohne Fragen-Spalte
     if (!r.error) old = r.data || [];
   } catch (er) {}
-  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old, concepts: conceptOk, hasConcept: !!genConcept(), glossOk: !!me.is_operator, glossKnown: (await glossMissingOf(deckId)).known });
+  const r = satzpaketImport(await file.text(), { deckId, wordIds: new Set(all.map(v => v.id)), words: Object.fromEntries(all.map(v => [v.id, v])), forms: !!verbInfoFor((decks.find(d => d.id === deckId) || {}).lang), units: new Set(all.map(v => String(v.unit))), sentenceTexts: ex.texts, stories: old, concepts: conceptOk, hasConcept: !!genConcept(), series: !!seriesSaved || !!conceptRow, glossOk: !!me.is_operator, glossKnown: (await glossMissingOf(deckId)).known });
   if (r.errors.length) { msg.textContent = r.errors.join(" "); return; }
   bankProp = { deckId, rows: r.sentences.map(s => Object.assign({ use: true }, s)), concept: r.concept ? Object.assign({ use: true }, r.concept) : null, stories: r.stories.map(s => Object.assign({ use: true }, s)), storyQs: (r.storyQuestions || []).map(s => Object.assign({ use: true }, s)) };
   msg.textContent = satzpaketSummary(r) + " Prüfe sie und speichere.";
@@ -1135,7 +1135,7 @@ async function saveConceptRow(deckId, k){
 
 /* ---------- Geschichten (F97): Betreiber lässt Entwurf schreiben, Eltern/Betreiber prüfen und geben frei ---------- */
 let storyRows = [], hasStoryQ = true, hasSummary = true;   // hasStoryQ: Spalte stories.questions (F165), hasSummary: stories.summary (F167) ist da
-let conceptRow = null, conceptOk = false, seriesSaved = "";   // F167: gespeichertes Konzept, Tabelle story_concepts ist da, gespeicherter Serientitel
+let conceptRow = null, conceptOk = false, seriesSaved = "", deckAudience = null, hasAudience = false;   // F167: gespeichertes Konzept, Tabelle story_concepts ist da, gespeicherter Serientitel
 // Fragen einer Geschichte als HTML für Vorschau und Prüfliste (richtige Antwort fett)
 function storyQHtml(qs){
   if (!qs || !qs.length) return "";
@@ -1150,10 +1150,12 @@ async function storyLoad(){
     if (!r.error) storyRows = r.data || [];
   } catch (e) {}
   // F166: Serientitel des Sets (decks.story_series); fehlt die Spalte noch, bleibt das Feld weg
-  hasSeries = false; $("seriesTitle").value = ""; seriesSaved = "";
+  hasSeries = false; $("seriesTitle").value = ""; seriesSaved = ""; deckAudience = null;
   try {
-    const r = await sb.from("decks").select("story_series").eq("id", deckId).maybeSingle();
-    if (!r.error && r.data) { hasSeries = true; seriesSaved = r.data.story_series || ""; $("seriesTitle").value = seriesSaved; }
+    let r = await sb.from("decks").select("story_series,audience").eq("id", deckId).maybeSingle();
+    hasAudience = !(r.error && r.error.code === "42703");
+    if (!hasAudience) r = await sb.from("decks").select("story_series").eq("id", deckId).maybeSingle();
+    if (!r.error && r.data) { hasSeries = true; seriesSaved = r.data.story_series || ""; $("seriesTitle").value = seriesSaved; deckAudience = r.data.audience || null; }
   } catch (e) {}
   // F167: Story-Konzept (nur Betreiber sieht und ändert es; ohne Tabelle läuft alles wie bisher)
   conceptRow = null; conceptOk = false;
@@ -1179,6 +1181,7 @@ function conceptPaint(){
   conceptFieldsInit();
   $("conceptBox").hidden = !hasSeries || !(storyRows.length || conceptOk);
   $("conceptFields").hidden = !conceptOk;
+  $("audienceRow").hidden = !conceptOk || !hasAudience; $("deckAudience").value = deckAudience || "";
   for (const x of STORY_CONCEPT_FIELDS) $("concept_" + x.key).value = conceptRow ? conceptRow[x.key] : "";
 }
 const conceptRead = () => storyConceptClean(Object.fromEntries(STORY_CONCEPT_FIELDS.map(x => [x.key, $("concept_" + x.key).value])));
@@ -1186,7 +1189,11 @@ const conceptFill = c => { for (const x of STORY_CONCEPT_FIELDS) $("concept_" + 
 // Konzept von Claude vorschlagen lassen und in die Felder schreiben (nicht speichern)
 async function askConcept(deck){
   const d = $("deckFilter").value, order = genUnitOrder(), all = vocab.filter(v => v.deck === d);
-  const brief = storyConceptBrief(deck.name, order, all, unitMetaOf(d), "");
+  // Zielgruppe des Sets (gespeichert oder oben gewählt), sonst was im Feld „Zielgruppe und Ton“ steht; nie raten
+  const sel = $("audienceRow").hidden ? deckAudience : ($("deckAudience").value || null), typed = conceptRead().audience;
+  const aud = storyAudienceLabel(sel) ? storyAudienceLabel(sel) + (typed ? ". " + typed : "") : typed;
+  if (!aud) throw new Error(STORY_AUDIENCE_HINT);
+  const brief = storyConceptBrief(deck.name, order, all, unitMetaOf(d), aud);
   const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "konzept", brief } });
   if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
   const c = data && data.concept; if (!c) throw new Error("Claude hat kein Konzept geliefert.");
@@ -1205,10 +1212,12 @@ $("seriesSave").onclick = async () => {
   const deckId = $("deckFilter").value, v = storySeriesClean($("seriesTitle").value), msg = $("seriesMsg"), c = conceptRead();
   const withConcept = conceptOk && !storyConceptEmpty(c);
   if (withConcept) { const p = storyConceptProblem(c, v); if (p) { msg.textContent = p; return; } }
-  const r = await sb.from("decks").update({ story_series: v || null }).eq("id", deckId).select("id");
+  const upd = { story_series: v || null };
+  if (conceptOk && hasAudience) upd.audience = $("deckAudience").value || null;
+  const r = await sb.from("decks").update(upd).eq("id", deckId).select("id");
   if (r.error) { msg.textContent = "Fehler: " + r.error.message; return; }
   if (!(r.data || []).length) { msg.textContent = "Nicht gespeichert (keine Berechtigung für dieses Set)."; return; }
-  seriesSaved = v; $("seriesTitle").value = v;
+  seriesSaved = v; $("seriesTitle").value = v; if (upd.audience !== undefined) deckAudience = upd.audience;
   let note = "";
   if (conceptOk) {
     const w = withConcept ? await sb.from("story_concepts").upsert({ deck_id: deckId, ...c, updated_at: new Date().toISOString() }) : await sb.from("story_concepts").delete().eq("deck_id", deckId);
