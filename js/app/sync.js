@@ -126,9 +126,12 @@ async function refreshFromServer(){
     } catch (e) {}
     // F97: Geschichten; Fehler (Tabelle fehlt noch) stören nichts
     try {
-      const st = await fetchAll(() => sb.from("stories").select("id,deck_id,unit,title,text,text_de,status").eq("status", "approved").order("id"));
+      // F165: mit den Fragen (questions); fehlt die Spalte noch (42703), ohne sie nachladen
+      let st = await fetchAll(() => sb.from("stories").select("id,deck_id,unit,title,text,text_de,status,questions").eq("status", "approved").order("id"));
+      if (st.error && st.error.code === "42703") st = await fetchAll(() => sb.from("stories").select("id,deck_id,unit,title,text,text_de,status").eq("status", "approved").order("id"));
       if (!st.error) { stories = st.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "stories", stories); }
     } catch (e) {}
+    await refreshGloss();   // F165: Wörterbuch für „Wort antippen“; Fehler (Migration fehlt) stören nichts
     await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
     if (await pathAutoAdvance()) return refreshFromServer();

@@ -77,6 +77,26 @@ function countPuzzle(res){
   addDeckPoints(pts);
   return pts;
 }
+// F165: Verständnisfragen zu Geschichten. Punkte nur beim ersten Mal je Geschichte (u.<uid>.storyquiz = { id: richtige Antworten }) und für höchstens
+// STORY_POINTS_DAY Geschichten je Tag und Set (u.<uid>.storyday), beides nur im Gerät. Gewertet wird beim Start der Fragen, damit Abbrechen und Neustarten nichts bringt.
+function storyLog(){
+  const l = LS.get("u." + user.id + ".storyday", null);
+  return l && l.day === isoDay() && l.deck === deckId ? l : { day: isoDay(), deck: deckId, n: 0 };
+}
+function storyQuizDone(){ return LS.get("u." + user.id + ".storyquiz", {}); }
+// Beginnt die Fragen einer Geschichte; gibt zurück, ob es dafür Punkte gibt.
+function startStoryQuiz(id){
+  const done = storyQuizDone(), pay = done[id] == null && storyLog().n < STORY_POINTS_DAY;
+  if (done[id] == null) { done[id] = -1;   // -1 = begonnen, noch nicht fertig
+    LS.set("u." + user.id + ".storyquiz", done); }
+  if (pay) { const l = storyLog(); l.n++; LS.set("u." + user.id + ".storyday", l); }
+  return pay;
+}
+function countStoryAnswer(ok, pay){
+  const pts = pay && ok ? POINTS.story.ok : 0;
+  addDeckPoints(pts);
+  return pts;
+}
 // Tageszähler für die Regeln der Tagesaufgabe.
 function dayCounters(){
   const r = days[isoDay()] || {};

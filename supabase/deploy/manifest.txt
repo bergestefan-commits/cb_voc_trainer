@@ -57,3 +57,5 @@ migration-challenge-stufen.sql
 migration-set-loeschen.sql
 migration-verben-formen.sql
 migration-konjugation.sql
+migration-woerterbuch.sql
+migration-geschichten-fragen.sql
