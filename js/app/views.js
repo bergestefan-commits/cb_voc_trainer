@@ -12,13 +12,13 @@ const LOOK_ICON = { theme: "🎨", title: "🏷️" };   // Symbole für Farbe u
 function unitLabel(u){ return unitText(u, unitMetaOf(deckId)); }
 
 /* ---------- views ---------- */
-const VIEWS = ["login","loading","practice","session","result","list","profile","story","duel"];
+const VIEWS = ["login","loading","practice","session","result","list","profile","story","storylist","duel"];
 function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
   $("tab-admin").hidden = !(user && isParentRole(user.role));   // Verwaltung nur für Eltern und Einzelkonten
   $("tab-operator").hidden = !(user && isParentRole(user.role) && user.is_operator);   // F152: Betreiber nur mit Betreiber-Rolle
-  const tab = (view === "session" || view === "result") ? "practice" : view;
+  const tab = (view === "session" || view === "result" || view === "story" || view === "storylist") ? "practice" : view;
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.view === tab));
   if (view === "list") renderList();
   if (view === "profile") renderProfile();
@@ -244,7 +244,9 @@ function helpHtml(inOverlay){
       "<p>Links stehen Wörter auf " + (typeof curDeck === "function" && curDeck() ? curDeck().lang_name : "der Fremdsprache") + ", rechts die deutschen Bedeutungen. Tippe erst ein Wort und dann die Bedeutung dazu. Mit den Tasten 1 bis " + MATCH_PAIRS + " (links) und " + (MATCH_PAIRS + 1) + " bis " + (MATCH_PAIRS * 2) + " (rechts) geht es auch.</p>" +
       "<p>Eine Runde hat " + MATCH_BOARDS + " Bretter mit je " + MATCH_PAIRS + " Paaren, mit Wörtern, die du schon kennst. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("story", "📖", "Geschichte lesen",
-      "<p>Wenn deine Eltern eine Geschichte freigegeben haben, erscheint „Geschichte lesen“. Tippe auf ein Wort, dann hörst du es, oder lass dir alles vorlesen. Wenn du fertig gelesen hast, zeigt dir die App die deutsche Übersetzung. Das ist nur zum Üben: keine Stufen und keine Punkte, es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
+      "<p>Wenn deine Eltern eine Geschichte freigegeben haben, erscheint „Geschichte lesen“. Tippe auf ein Wort, dann hörst du es, oder lass dir alles vorlesen. Wenn du fertig gelesen hast, zeigt dir die App die deutsche Übersetzung.</p>" +
+      "<p>Manche Geschichten haben " + STORY_Q_COUNT + " Fragen zum Text. Du liest zuerst, dann wählst du bei jeder Frage eine von drei Antworten. Der Text bleibt dabei sichtbar, und nach jeder Antwort zeigt dir die App die Stelle im Text. Die deutsche Übersetzung kommt erst nach den Fragen.</p>" +
+      "<p>Deine Stufen ändern sich nicht. Für jede richtige Antwort gibt es " + POINTS.story.ok + " Punkte, aber nur beim ersten Mal je Geschichte und für höchstens " + STORY_POINTS_DAY + " Geschichten am Tag. Lesen zählt außerdem für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("dict", "🔊", "Hör-Diktat",
       "<p>Du hörst ein Wort und schreibst es auf. Das trainiert Zuhören und Rechtschreibung. Eine Runde hat höchstens " + DICT_ROUND + " Wörter, die du schon kennst.</p>" +
       "<p>Mit „Langsam anhören“ sprechen wir das Wort langsamer. Das Deutsche siehst du erst nach deiner Antwort.</p>" +
@@ -416,7 +418,9 @@ function renderHome(){
   const nextStory = pickStory(stories, deckId, LS.get("u." + user.id + ".storyseen", {}));   // F97
   $("duelFree").hidden = !(user && user.role === "kid");   // F64: nur Kinder
   $("storyFree").hidden = none || !nextStory;
-  $("storyNote").textContent = nextStory ? "Eine kurze Geschichte aus „" + nextStory.title + "“ · ändert deine Stufen nicht" : "";
+  const storyItems = storyList(stories, deckId, LS.get("u." + user.id + ".storyseen", {}), LS.get("u." + user.id + ".storyquiz", {}));
+  const nQ = storyItems.filter(i => i.hasQ && !i.quizDone).length;
+  $("storyNote").textContent = !nextStory ? "" : nQ ? (nQ === 1 ? "Mit 3 Fragen zum Text" : nQ + " Geschichten mit Fragen") + " · Punkte beim ersten Mal" : storyItems.length > 1 ? storyItems.length + " Geschichten · ändert deine Stufen nicht" : "Eine kurze Geschichte aus „" + nextStory.title + "“ · ändert deine Stufen nicht";
   $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";
   // Tempo-Runde (F96): nur mit Wörtern, die schon sicher sitzen
   const tempoOk = !none && tempoCardsOf(wordPool(), v => boxOf(v, "recognize"), () => .5).length > 0;

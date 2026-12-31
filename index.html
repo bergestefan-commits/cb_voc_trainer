@@ -219,13 +219,28 @@
     <div id="duelBody"></div>
     <div class="row"><button class="btn ghost" type="button" id="duelBack">Zurück</button></div>
   </section>
+  <section id="view-storylist" class="sheet" hidden>
+    <h2>Geschichte lesen</h2>
+    <p class="note">Such dir eine Geschichte aus. Bei Geschichten mit Fragen gibt es beim ersten Mal Punkte.</p>
+    <div class="moreList" id="storyListBox"></div>
+    <div class="row"><button class="btn ghost" type="button" id="storyListBack">Zurück</button></div>
+  </section>
   <section id="view-story" class="sheet" hidden>
     <h2 id="storyTitle"></h2>
     <p class="note" id="storyHint">Lies die Geschichte. Tipp auf ein Wort, dann hörst du es.</p>
     <div id="storyText" class="storyText"></div>
+    <div id="storyQuiz" class="storyQuiz" hidden>
+      <p class="note" id="storyQProg"></p>
+      <h3 id="storyQ"></h3>
+      <div class="choices storyOpts" id="storyOpts"></div>
+      <div class="note storyFb" id="storyQFb" role="status" hidden></div>
+      <div class="row"><button class="btn" type="button" id="storyQNext" hidden>Weiter</button></div>
+    </div>
+    <div class="note storyFb" id="storyResult" role="status" hidden></div>
     <div id="storyDe" class="storyText muted" hidden></div>
     <div class="row">
       <button class="btn ghost" type="button" id="storyListen">▶ Vorlesen</button>
+      <button class="btn" type="button" id="storyAsk" hidden>Ich habe gelesen – Fragen beantworten</button>
       <button class="btn" type="button" id="storyShowDe">Ich habe gelesen – auf Deutsch zeigen</button>
       <button class="btn green" type="button" id="storyDone" hidden>Fertig</button>
     </div>

@@ -642,25 +642,85 @@ function speak(text, whole, rate){
     speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
 }
 
-/* ---------- Geschichte lesen (F97) ---------- */
-// Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen; die Übersetzung erscheint erst nach dem Lesen.
-// Zählt wie freies Üben (Weg c), keine Stufen, keine Punkte.
-let curStory = null;
+/* ---------- Geschichte lesen (F97), mit Verständnisfragen (F165) ---------- */
+// Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen. Hat sie Fragen, beantwortet das Kind sie bei sichtbarem Text,
+// danach kommt die deutsche Übersetzung. Keine Stufen; Punkte nur für Fragen (siehe startStoryQuiz). Lesen zählt wie freies Üben (Weg c).
+let curStory = null, storyQ = null;   // storyQ = { qs: [gemischte Fragen], i, right, pay, locked }
 $("startStory").onclick = () => {
-  const k = "u." + user.id + ".storyseen";
-  curStory = pickStory(stories, deckId, LS.get(k, {}));
-  if (!curStory) return;
-  $("storyTitle").textContent = curStory.title;
-  fillExample($("storyText"), curStory.text);
-  $("storyDe").textContent = curStory.text_de || ""; $("storyDe").hidden = true;
-  $("storyShowDe").hidden = !curStory.text_de; $("storyDone").hidden = !!curStory.text_de;
+  const items = storyList(stories, deckId, LS.get("u." + user.id + ".storyseen", {}), storyQuizDone());
+  if (!items.length) return;
+  if (items.length === 1) { openStory(items[0].story); return; }
+  const box = $("storyListBox"); box.innerHTML = "";
+  for (const it of items) {
+    const d = document.createElement("div"); d.className = "moreItem";
+    const b = document.createElement("button"); b.type = "button"; b.className = "moreRow";
+    const sp = document.createElement("span"), t = document.createElement("b"), sm = document.createElement("small"), ch = document.createElement("i");
+    t.textContent = (it.read || it.quizDone ? "✓ " : "") + it.story.title; sm.textContent = storyListNote(it); ch.textContent = "›"; ch.setAttribute("aria-hidden", "true");
+    sp.append(t, sm); b.append(sp, ch); b.onclick = () => openStory(it.story); d.appendChild(b); box.appendChild(d);
+  }
+  show("storylist");
+};
+$("storyListBack").onclick = () => show("practice");
+function openStory(st){
+  curStory = st; storyQ = null;
+  $("storyTitle").textContent = st.title;
+  fillExample($("storyText"), st.text);
+  const hasQ = storyHasQuestions(st);
+  $("storyDe").textContent = st.text_de || ""; $("storyDe").hidden = true;
+  $("storyQuiz").hidden = true; $("storyResult").hidden = true;
+  $("storyAsk").hidden = !hasQ;
+  $("storyShowDe").hidden = hasQ || !st.text_de; $("storyDone").hidden = hasQ || !!st.text_de;
+  $("storyHint").textContent = hasQ ? "Lies die Geschichte. Tipp auf ein Wort, dann hörst du es. Danach kommen " + storyQuestionsClean(st.questions, st.text).length + " Fragen dazu." : "Lies die Geschichte. Tipp auf ein Wort, dann hörst du es.";
   $("storyListen").hidden = !canSpeak;
   show("story");
-};
+}
 $("storyListen").onclick = () => speak(curStory.text, true);
+$("storyAsk").onclick = () => {
+  if (!curStory) return;
+  const qs = storyQuestionsClean(curStory.questions, curStory.text).map(q => storyDeal(q, Math.random));
+  if (!qs.length) return;
+  storyQ = { qs, i: 0, right: 0, pay: startStoryQuiz(curStory.id), locked: false };
+  $("storyAsk").hidden = true; $("storyHint").textContent = "Der Text bleibt zum Nachlesen da.";
+  $("storyQuiz").hidden = false;
+  paintStoryQ();
+};
+function paintStoryQ(){
+  const Q = storyQ, q = Q.qs[Q.i];
+  Q.locked = false;
+  $("storyQProg").textContent = "Frage " + (Q.i + 1) + " von " + Q.qs.length;
+  $("storyQ").textContent = q.q;
+  const box = $("storyOpts"); box.innerHTML = "";
+  q.options.forEach((o, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "choice"; b.textContent = o;
+    b.onclick = () => answerStoryQ(i);
+    box.appendChild(b);
+  });
+  $("storyQFb").hidden = true; $("storyQNext").hidden = true;
+}
+function answerStoryQ(i){
+  const Q = storyQ; if (!Q || Q.locked) return;
+  Q.locked = true;
+  const q = Q.qs[Q.i], ok = i === q.answer;
+  if (ok) Q.right++;
+  const pts = countStoryAnswer(ok, Q.pay); Q.pts = (Q.pts || 0) + pts;
+  [...$("storyOpts").children].forEach((b, k) => { b.disabled = true; if (k === q.answer) b.classList.add("right"); else if (k === i) b.classList.add("wrong"); });
+  const fb = $("storyQFb"); fb.textContent = (ok ? "Richtig!" : "Nicht ganz. Richtig ist: „" + q.options[q.answer] + "“.") + (pts ? " +" + pts + " Punkte" : "") + (q.quote ? " Im Text: „" + q.quote + "“" : "");
+  fb.hidden = false;
+  $("storyQNext").textContent = Q.i + 1 < Q.qs.length ? "Weiter" : "Fertig mit den Fragen"; $("storyQNext").hidden = false;
+  saveLocal(); updateSync(); scheduleFlush();
+}
+$("storyQNext").onclick = () => {
+  const Q = storyQ; if (!Q) return;
+  if (Q.i + 1 < Q.qs.length) { Q.i++; paintStoryQ(); return; }
+  const done = storyQuizDone(); done[curStory.id] = Math.max(done[curStory.id] || 0, Q.right); LS.set("u." + user.id + ".storyquiz", done);
+  $("storyQuiz").hidden = true;
+  const r = $("storyResult"); r.textContent = storyResultText(Q.right, Q.qs.length, Q.pts || 0) + (!Q.pay && !Q.pts ? " Für diese Geschichte gibt es keine Punkte mehr (nur beim ersten Mal, höchstens " + STORY_POINTS_DAY + " am Tag)." : ""); r.hidden = false;
+  $("storyDe").hidden = !curStory.text_de; $("storyDone").hidden = false; storyQ = null;
+  saveLocal(); updateSync(); scheduleFlush();
+};
 $("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
 $("storyDone").onclick = () => {
   const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
   if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); countFree(); }
-  curStory = null; show("practice");
+  curStory = null; storyQ = null; show("practice");
 };
