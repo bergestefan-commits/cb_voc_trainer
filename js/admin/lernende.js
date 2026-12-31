@@ -235,9 +235,8 @@ $("inviteCopy").onclick = async () => {
 
 
 /* ---------- Personenkarte ---------- */
-// Aufgeklappt-Zustand der Set-Details pro Person; ohne eigene Wahl sind sie am Rechner offen, am Handy zu.
+// Aufgeklappt-Zustand der Details pro Person; ohne eigene Wahl sind alle zu und bleiben nach dem Neuzeichnen so, wie sie gerade sind.
 const openPersons = new Map();
-const wideScreen = () => !window.matchMedia || window.matchMedia("(min-width:721px)").matches;
 
 // Eine Karte für eine Person (Kind oder Elternteil).
 // F10: Problemwörter (meiste Fehler) und Übungskalender der letzten Wochen, aufklappbar.
@@ -338,7 +337,9 @@ async function pathSwitchTo(cur, nt, k, isAdult){
 function pathBlock(k, isAdult, ctx){
   const det = document.createElement("details"); det.className = "personSets pathBlock"; det.id = "path-" + k.user_id;
   const cur = ctx.paths.get(k.user_id), tpl = cur && ctx.tpls.find(t => t.id === cur.template_id);
-  det.open = openPersons.has("path-" + k.user_id) ? openPersons.get("path-" + k.user_id) : !!cur;
+  // Standard zu; nur wenn eine Entscheidung der Eltern wartet (Rückmeldung, Einstufungsvorschlag), bleibt der Block offen
+  const plw = ctx.places && ctx.places.get(k.user_id), waiting = !!(cur && (cur.feedback || (plw && plw.path_id === cur.id)));
+  det.open = openPersons.has("path-" + k.user_id) ? openPersons.get("path-" + k.user_id) : waiting;
   det.addEventListener("toggle", () => openPersons.set("path-" + k.user_id, det.open));
   const sum = document.createElement("summary");
   const ser = tpl && tpl.series_id ? (ctx.series || []).find(x => x.id === tpl.series_id) : null;
@@ -537,13 +538,13 @@ function personCard(p, ctx){
   }
   chip("Zuletzt geübt: " + last);
   card.append(meta, stageBlock(counts));
-  if (!isAdult) card.append(insightBlock(k.user_id, ctx, x, counted));
+  card.append(insightBlock(k.user_id, ctx, x, counted));
   if (ctx.hasPaths) card.append(pathBlock(k, isAdult, ctx));
   if (ctx.logCols) card.append(logBlock(k, p, ctx));
 
   // Pro Set: Zuweisung, Fortschritt, Sterne, Punkte und "Neue pro Tag" (aufklappbar)
   const det = document.createElement("details"); det.className = "personSets"; det.id = "sets-" + k.user_id;
-  det.open = openPersons.has(k.user_id) ? openPersons.get(k.user_id) : wideScreen();
+  det.open = openPersons.has(k.user_id) ? openPersons.get(k.user_id) : false;
   det.addEventListener("toggle", () => openPersons.set(k.user_id, det.open));
   const nAssigned = decks.filter(d => accOf(d.id)).length;
   const sum = document.createElement("summary"); sum.textContent = "Sets" + (noneChosen ? " (alle)" : " (" + nAssigned + " von " + decks.length + ")");
