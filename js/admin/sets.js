@@ -53,11 +53,12 @@ function renderDecks(){
     }
     if (edit && !d.starter) {
       const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
-        if (n) { deckMsg("Im Set „" + d.name + "“ sind noch " + n + " Wörter. Lösch zuerst die Wörter (Seite „Vokabeln“)."); return; }
+        if (n) { pendingDeckDelete = null; deckMsg("Im Set „" + d.name + "“ " + (deckCounts.has(d.id) ? "sind noch " + n + " Wörter" : "konnten die Wörter nicht gezählt werden") + ". Lösch zuerst die Wörter (Seite „Vokabeln“)."); return; }
         if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }
         pendingDeckDelete = null;
-        const { error } = await sb.from("decks").delete().eq("id", d.id);
-        if (error) { deckMsg(error.code === "23503" ? "Das Set wird noch von einer anderen Familie benutzt. Nimm zuerst die Freigabe zurück." : "Konnte nicht löschen: " + error.message); renderDecks(); return; }
+        const { data: gone, error } = await sb.from("decks").delete().eq("id", d.id).select("id");
+        if (error) { deckMsg(error.code === "23503" ? "Das Set hängt noch an anderen Daten: vielleicht archivierte Wörter (Seite „Vokabeln“, Reiter Archiv: endgültig löschen) oder eine Freigabe an eine andere Familie (zuerst zurücknehmen)." : "Konnte nicht löschen: " + error.message); renderDecks(); return; }
+        if (!gone || !gone.length) { deckMsg("Das Set „" + d.name + "“ konnte nicht gelöscht werden: Du darfst es nicht löschen, oder es ist schon weg. Lade die Seite neu."); renderDecks(); return; }
         decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
         deckMsg("Set „" + d.name + "“ gelöscht."); renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
       });
@@ -102,7 +103,10 @@ async function loadWaiting(){
   waiting = r.error ? [] : r.data || [];
   renderDecks();
 }
-function deckMsg(t){ $("deckMsg").textContent = t; }
+function deckMsg(t){
+  const el = $("deckMsg"); el.textContent = t; el.setAttribute("role", "alert");
+  try { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { /* ältere Browser */ }
+}
 $("addDeckForm").onsubmit = async e => {
   e.preventDefault();
   const name = $("deckName").value.trim(), lang_name = $("deckLangName").value.trim(), lang = $("deckLang").value.trim();
