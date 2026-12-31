@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/verben.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ verbListFor, verbInfoFor, datenPlan, datenPlanText, verbMatches, IRREGULAR_VERBS, satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
+const R = vm.runInContext(`({ storyPlan, STORY_MIN_WORDS, verbListFor, verbInfoFor, datenPlan, datenPlanText, verbMatches, IRREGULAR_VERBS, satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
 const deck = { id: "it", name: "Italienisch", lang: "it-IT", lang_name: "Italienisch" };
 const words = [
   { id: "u1-ciao", unit: "1", en: "ciao", de: "hallo", hint: "", example: "Ciao, Anna!" },
@@ -111,4 +111,19 @@ test("Verbformen hängen an der Sprache des Sets: Englisch, Spanisch, Französis
   const c = baseW(); c.forms = false;
   const r = R.satzpaketImport(file({ ergaenzungen: [{ id: "u1-go", past: "x", participle: "y" }] }), c);
   assert.equal(r.additions.length, 0);   // Sprache ohne Verbformen: past/participle werden nicht übernommen
+});
+
+test("F164: storyPlan = je Unit ohne Geschichte eine, zu kleine Units und Lückensätze zählen nicht", () => {
+  const w = (u, n, extra) => Array.from({ length: n }, (_, i) => Object.assign({ id: u + i, unit: u, en: "w" + i, de: "x" }, extra));
+  const ws = [...w("1", 5), ...w("2", 4), ...w("3", 2), ...w("4", 40), ...w("5", 5, { cloze: "a ___" })];
+  const p = R.storyPlan(ws, [{ unit: "2" }]);
+  assert.deepEqual(J(p.todo.map(t => t.unit)), ["1", "4"]);
+  assert.equal(p.todo[1].words.length, 30);   // höchstens 30 Wörter je Aufruf
+  assert.equal(p.few, 1);                      // Unit 3 (2 Wörter); Unit 5 (nur Lückensätze) hat keine Wörter für eine Geschichte und wird nicht gezählt
+  const o = { hasExample: true, hasExampleDe: true, hasForms: false, bank: false, ai: true, storyOk: true, stories: [{ unit: "2" }] };
+  const plan = R.datenPlan(ws, {}, o, null);
+  assert.equal(plan.stories.length, 2); assert.match(R.datenPlanText(plan, o), /2 Geschichten \(Claude, als Entwurf\)/);
+  assert.match(R.datenPlanText(plan, o), /1 Unit hat zu wenige Wörter/);
+  assert.equal(R.datenPlan(ws, {}, Object.assign({}, o, { storyOk: false }), null).stories.length, 0);   // Eltern: keine Geschichten
+  assert.equal(R.datenPlan(ws, {}, Object.assign({}, o, { ai: false }), null).stories.length, 0);
 });

@@ -742,7 +742,7 @@ async function saveVerbRow(m, have, state){
   }
 }
 const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.disabled; };   // KI-Läufe (Betreiber oder Konto mit Freigabe), siehe paintFeatures
-const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed() });
+const genOpts = () => ({ hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows });
 const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -765,6 +765,7 @@ function genPaint(){
     ["Ergänzungen aus der Antwortdatei", genProp.adds || [], r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(addText(r.fields))],
     ["Hauptsätze mit Übersetzung", genProp.main, r => "<b>" + esc(r.v.en) + "</b> (" + esc(r.v.de) + "): " + esc(r.example) + (r.example_de ? ' <span class="muted">· ' + esc(r.example_de) + "</span>" : "")],
     ["Übersetzungen zu vorhandenen Sätzen", genProp.tr, r => "<b>" + esc(r.v.en) + "</b>: " + esc(r.v.example) + ' <span class="muted">· ' + esc(r.example_de) + "</span>"],
+    ["Geschichten (als Entwurf, du gibst sie unten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>"],
     ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
   ] : [];
   let any = 0;
@@ -787,9 +788,9 @@ $("genBtn").onclick = async () => {
   if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
   const plan = genPlanOf(words, await genBankOf(deckId, true));
   if (!plan.total) { msg.textContent = datenPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
-  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
   const btn = $("genBtn"); btn.disabled = true;
-  const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [] };
+  const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [] };
   let problem = "";
   const batch = async (todo, size, label, run) => {
     const n = Math.ceil(todo.length / size);
@@ -815,6 +816,14 @@ $("genBtn").onclick = async () => {
       for (const s of data.sentences || []) { const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key); prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true }); }
     });
   }
+  if (plan.stories.length) {   // F164: je Unit ohne Geschichte ein Aufruf (nur Betreiber)
+    await batch(plan.stories, 1, "Geschichten", async part => {
+      const u = part[0], { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "geschichte", words: u.words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+      const st = data && data.story;
+      if (st && st.text) prop.stories.push({ unit: u.unit, title: st.title, text: st.text, text_de: st.text_de || "", use: true });
+    });
+  }
   btn.disabled = false; paintFeatures();
   genProp = prop; genPaint();
   const c = (n, one, many) => n + " " + (n === 1 ? one : many), bits = [];
@@ -822,6 +831,7 @@ $("genBtn").onclick = async () => {
   if (prop.main.length) bits.push(c(prop.main.length, "Hauptsatz", "Hauptsätze") + " mit Übersetzung");
   if (prop.tr.length) bits.push(c(prop.tr.length, "Übersetzung", "Übersetzungen"));
   if (prop.bank.length) bits.push(c(prop.bank.length, "Vorratssatz", "Vorratssätze"));
+  if (prop.stories.length) bits.push(c(prop.stories.length, "Geschichte", "Geschichten"));
   let text = bits.length ? "Ergänzt: " + bits.join(", ") + ". Prüfe die Vorschau und speichere." : "Claude hat nichts geliefert.";
   if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
   if (plan.aiMissing) text += " Weitere Sätze (" + plan.aiMissing + ") braucht Claude, das ist für dein Konto nicht freigeschaltet.";
@@ -829,6 +839,13 @@ $("genBtn").onclick = async () => {
   msg.textContent = text;
 };
 $("genDrop").onclick = () => { genNote = ""; genProp = null; genPaint(); genRefresh(); };
+// F164: Geschichte als Entwurf speichern; eine Unit mit Geschichte bekommt keine zweite (erst die alte unten löschen)
+async function saveStoryRow(deckId, r){
+  if (storyRows.some(x => String(x.unit) === String(r.unit))) throw new Error("Die Unit hat inzwischen eine Geschichte.");
+  const ins = await sb.from("stories").insert({ deck_id: deckId, unit: r.unit, title: r.title, text: r.text, text_de: r.text_de, status: "draft" });
+  if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
+  storyRows.push({ unit: r.unit, title: r.title, text: r.text, text_de: r.text_de, status: "draft" });
+}
 // F160: Ergänzung aus der Antwortdatei. Nur Felder, die beim Wort noch leer sind (zwischen Einlesen und Speichern kann sich etwas geändert haben).
 async function saveAddRow(r){
   const cur = vocab.find(x => x.id === r.v.id);
@@ -852,7 +869,7 @@ async function saveBankRow(deckId, r){
 $("genApply").onclick = async () => {
   if (!genProp) return;
   const msg = $("genPlan"), btn = $("genApply"), prop = genProp;
-  const sel = [...(prop.verbs || []).map(r => ({ r, kind: "verb" })), ...(prop.adds || []).map(r => ({ r, kind: "add" })), ...prop.main.map(r => ({ r, kind: "main" })), ...prop.tr.map(r => ({ r, kind: "tr" })), ...prop.bank.map(r => ({ r, kind: "bank" }))].filter(x => x.r.use);
+  const sel = [...(prop.verbs || []).map(r => ({ r, kind: "verb" })), ...(prop.adds || []).map(r => ({ r, kind: "add" })), ...(prop.stories || []).map(r => ({ r, kind: "story" })), ...prop.main.map(r => ({ r, kind: "main" })), ...prop.tr.map(r => ({ r, kind: "tr" })), ...prop.bank.map(r => ({ r, kind: "bank" }))].filter(x => x.r.use);
   if (!sel.length) { msg.textContent = "Nichts angehakt."; return; }
   btn.disabled = true; let ok = 0, fail = 0;
   const have = (prop.verbs || []).some(x => x.use) ? await packExistingSentences(prop.deckId) : null, vstate = { deckId: prop.deckId, noBank: false };
@@ -862,6 +879,7 @@ $("genApply").onclick = async () => {
       if (kind === "bank") await saveBankRow(prop.deckId, r);
       else if (kind === "verb") await saveVerbRow(r.m, have, vstate);
       else if (kind === "add") await saveAddRow(r);
+      else if (kind === "story") await saveStoryRow(prop.deckId, r);
       else {
         // nur die Satzfelder; ein Wort, das inzwischen einen anderen Satz hat, bleibt unberührt
         const cur = vocab.find(x => x.id === r.v.id);
@@ -877,13 +895,13 @@ $("genApply").onclick = async () => {
       r.saved = true; ok++;
     } catch (e) { r.err = e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus." : contentErrorText(e); fail++; }
   }
-  for (const k of ["verbs", "adds", "main", "tr", "bank"]) prop[k] = (prop[k] || []).filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
+  for (const k of ["verbs", "adds", "stories", "main", "tr", "bank"]) prop[k] = (prop[k] || []).filter(r => !r.saved);   // Gespeichertes verschwindet, der Rest bleibt in der Vorschau
   genBank = null; btn.disabled = false;
-  const rest = prop.verbs.length + prop.adds.length + prop.main.length + prop.tr.length + prop.bank.length;
+  const rest = prop.verbs.length + prop.adds.length + prop.stories.length + prop.main.length + prop.tr.length + prop.bank.length;
   msg.textContent = ok + (ok === 1 ? " Eintrag gespeichert" : " Einträge gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
   if (!rest) genProp = null;
   genNote = msg.textContent;
-  genPaint(); renderVocab();
+  genPaint(); renderVocab(); storyLoad();
 };
 
 /* ---------- Satz-Vorrat erzeugen (F139, nur Betreiber) ---------- */
@@ -981,7 +999,7 @@ $("packIn").onchange = async e => {
   if (r.additions.length) {   // F160: Ergänzungen zu Wörtern kommen in die gemeinsame Vorschau („Daten ergänzen“)
     const byId = new Map(all.map(v => [v.id, v]));
     if (genProp && genProp.deckId !== deckId) genProp = null;
-    genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [] };
+    genProp = genProp || { deckId, verbs: [], adds: [], main: [], tr: [], bank: [], stories: [] };
     genProp.adds = (genProp.adds || []).filter(x => !r.additions.some(a => a.id === x.v.id)).concat(r.additions.map(a => ({ v: byId.get(a.id), fields: a.fields, use: true })));
     genPaint(); msg.textContent += " Die Ergänzungen zu Wörtern stehen in der Vorschau oben („Daten ergänzen“).";
   }
@@ -996,7 +1014,7 @@ async function storyLoad(){
     const r = await sb.from("stories").select("id,unit,title,text,text_de,status").eq("deck_id", deckId).order("created_at");
     if (!r.error) storyRows = r.data || [];
   } catch (e) {}
-  storyPaint();
+  storyPaint(); genRefresh();
 }
 function storyPaint(){
   const list = $("storyList"); list.innerHTML = "";
@@ -1019,25 +1037,6 @@ function storyPaint(){
   }
 }
 $("deckFilter").addEventListener("change", storyLoad);
-$("storyGo").onclick = async () => {
-  const msg = $("bankMsg"), deckId = $("deckFilter").value, f = $("unitFilter").value;
-  const deck = decks.find(d => d.id === deckId);
-  if (!deck || !f) { msg.textContent = "Wähle ein Set und eine Unit."; return; }
-  const words = vocab.filter(v => v.deck === deckId && String(v.unit) === f).slice(0, 30);
-  if (!words.length) { msg.textContent = "Die Unit hat keine Wörter."; return; }
-  $("storyGo").disabled = true; msg.textContent = "Claude schreibt die Geschichte …";
-  try {
-    const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "geschichte", words: words.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
-    if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
-    const st = data.story;
-    const ins = await sb.from("stories").insert({ deck_id: deckId, unit: f, title: st.title, text: st.text, text_de: st.text_de, status: "draft" });
-    if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
-    msg.textContent = "Entwurf gespeichert. Lies ihn unten durch und gib ihn frei.";
-    await storyLoad();
-  } catch (e) { msg.textContent = e.message || String(e); }
-  $("storyGo").disabled = false; paintFeatures();
-};
-
 /* ---------- boot ---------- */
 parentBoot({ page: "vokabeln", onReady: async profile => {
   me = profile; showTab(TABS[location.hash.slice(1)] ? location.hash.slice(1) : "list");

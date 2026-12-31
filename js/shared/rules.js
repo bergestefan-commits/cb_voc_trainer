@@ -280,12 +280,30 @@ function verbListFor(lang){
 }
 // F160: „Daten ergänzen“ = satzPlan + Verbformen aus der festen Liste (verbMatches, ohne KI). Ein Verb-Treffer ohne Satz bekommt den Satz aus der Liste,
 // der Hauptsatz muss dafür nicht erzeugt werden. opts.hasForms: Spalten past/participle vorhanden, opts.ai: KI-Läufe erlaubt (sonst nur Verben).
+// F164: Geschichten in „Daten ergänzen“ (nur Betreiber): je Unit ohne Geschichte (Entwurf oder freigegeben) eine, wenn die Unit genug Wörter hat.
+// Die Function nimmt höchstens STORY_WORDS Wörter je Aufruf; Lückensätze zählen nicht als Wörter für eine Geschichte.
+const STORY_MIN_WORDS = 3, STORY_WORDS = 30;
+// words = Wörter im gewählten Umfang, stories = [{unit}] des Sets. Rückgabe { todo: [{unit, words}], few: Anzahl Units ohne Geschichte, aber mit zu wenigen Wörtern }
+function storyPlan(words, stories){
+  const have = new Set((stories || []).map(s => String(s.unit))), by = new Map();
+  for (const w of words || []) { if (w.cloze) continue; const u = String(w.unit); if (!by.has(u)) by.set(u, []); by.get(u).push(w); }
+  const todo = [];
+  let few = 0;
+  for (const [unit, ws] of by) {
+    if (have.has(unit)) continue;
+    if (ws.length < STORY_MIN_WORDS) { few++; continue; }
+    todo.push({ unit, words: ws.slice(0, STORY_WORDS) });
+  }
+  return { todo, few };
+}
 function datenPlan(words, bankByWord, opts, list){
   const o = opts || {}, p = satzPlan(words, bankByWord, o);
   p.verbs = o.hasForms && list ? verbMatches(words, list).matches : [];
   if (o.hasExample) { const own = new Set(p.verbs.filter(m => m.example && !String(m.w.example || "").trim()).map(m => m.w.id)); p.main = p.main.filter(w => !own.has(w.id)); }
+  const sp = o.storyOk && o.ai ? storyPlan(words, o.stories) : { todo: [], few: 0 };
+  p.stories = sp.todo; p.storyFew = sp.few;
   if (!o.ai) { p.main = []; p.tr = []; p.bank = []; p.aiMissing = satzPlan(words, bankByWord, o).total; }
-  p.total = p.main.length + p.tr.length + p.bank.length + p.verbs.length;
+  p.total = p.main.length + p.tr.length + p.bank.length + p.verbs.length + p.stories.length;
   return p;
 }
 function datenPlanText(p, opts){
@@ -293,7 +311,8 @@ function datenPlanText(p, opts){
   if (p.verbs && p.verbs.length) parts.push(n(p.verbs.length, "unregelmäßiges Verb", "unregelmäßige Verben") + " mit Formen und Sätzen aus der Liste (ohne KI)");
   const ai = satzPlanText({ main: p.main, tr: p.tr, bank: p.bank }, opts);
   if (p.main.length || p.tr.length || p.bank.length) parts.push(ai.replace(/^Wird erzeugt: /, "").replace(/\.$/, "") + " (Claude)");
-  if (parts.length) return "Wird ergänzt: " + parts.join("; ") + "." + (p.aiMissing ? " Weitere Sätze braucht Claude, das ist für dein Konto nicht freigeschaltet." : "");
+  if (p.stories && p.stories.length) parts.push(n(p.stories.length, "Geschichte", "Geschichten") + " (Claude, als Entwurf)");
+  if (parts.length) return "Wird ergänzt: " + parts.join("; ") + "." + (p.aiMissing ? " Weitere Sätze braucht Claude, das ist für dein Konto nicht freigeschaltet." : "") + (p.storyFew ? " " + n(p.storyFew, "Unit hat", "Units haben") + " zu wenige Wörter für eine Geschichte." : "");
   if (p.aiMissing) return (p.aiMissing === 1 ? "1 Eintrag braucht" : p.aiMissing + " Einträge brauchen") + " Sätze von Claude. Das ist für dein Konto nicht freigeschaltet.";
   return "Nichts zu ergänzen: " + satzPlanText({ main: [], tr: [], bank: [] }, opts).replace(/^Nichts zu erzeugen: /, "");
 }
