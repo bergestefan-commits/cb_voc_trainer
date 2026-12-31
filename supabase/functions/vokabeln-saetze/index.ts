@@ -13,6 +13,7 @@ import { reserveFeature } from "../_shared/tarif.ts";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+const MAX_GLOSS = 120;   // F165: Wörterbuch-Modus, so viele Wörter je Aufruf
 const MAX_WORDS = 40;   // bei Geschichten ebenfalls höchstens so viele Wörter
 
 const SCHEMA = {
@@ -129,6 +130,33 @@ function cleanQuestions(raw: unknown, text: string) {
   }
   return out;
 }
+// F165: Wörterbuch, kurze Bedeutung je Wortform (für „Wort antippen“)
+const SCHEMA_GLOSS = {
+  type: "object",
+  properties: {
+    entries: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          form: { type: "string", description: "Die Wortform aus der Eingabe, unverändert" },
+          de: { type: "string", description: "Kurze deutsche Bedeutung im Zusammenhang, sonst leer" },
+        },
+        required: ["form", "de"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["entries"],
+  additionalProperties: false,
+};
+const systemGloss = (lang: string) => `Du schreibst ein kleines Wörterbuch für ein Vokabeltraining (Fremdsprache: ${lang}, Lernende sprechen Deutsch, meist Kinder). Tippt ein Kind in einem Satz auf ein Wort, erscheint die Bedeutung.
+
+Regeln:
+- Eingabe: Liste von Wortformen ("en"), zu jeder ein Beispielsatz ("example"), in dem sie vorkommt. Gib für jede Form die kurze deutsche Bedeutung im Zusammenhang des Satzes: ein bis drei kurze Bedeutungen, mit "; " getrennt, höchstens 60 Zeichen, ohne Erklärung.
+- Gebeugte Formen (Mehrzahl, Zeitform, Person) übersetzt du so, dass die Form erkennbar bleibt (z. B. "went" → "ging; ist gegangen", "gatti" → "Katzen").
+- Eigennamen, Zahlen und Wörter, die du nicht sicher kennst, bekommen eine leere Bedeutung "".
+- Gib die "form" unverändert zurück, genau ein Eintrag je Eingabe.`;
 
 // F97: kurze Geschichte zu einer Unit (Entwurf, wird erst nach Prüfung für Kinder sichtbar)
 const SCHEMA_STORY = {
@@ -199,6 +227,7 @@ Deno.serve(withCors(async (req) => {
   const more = body.mode === "mehr";   // F139
   const translate = body.mode === "uebersetzen";   // F91a
   const quiz = body.mode === "fragen";   // F165: Fragen zu einer vorhandenen Geschichte
+  const gloss = body.mode === "woerterbuch";   // F165
   const lang = typeof body.lang_name === "string" && body.lang_name.trim() ? body.lang_name.trim().slice(0, 40) : "Englisch";
   const input = (Array.isArray(body.words) ? body.words : [])
     .map((w: { id?: unknown; en?: unknown; de?: unknown; hint?: unknown; example?: unknown }) => ({
@@ -209,11 +238,11 @@ Deno.serve(withCors(async (req) => {
   const sIn = (body.story && typeof body.story === "object" ? body.story : {}) as { title?: unknown; text?: unknown; text_de?: unknown };
   const storyIn = { title: String(sIn.title ?? "").slice(0, 80), text: String(sIn.text ?? "").trim().slice(0, 1200), text_de: String(sIn.text_de ?? "").trim().slice(0, 1500) };
   if (quiz ? !storyIn.text : !input.length) return json({ error: quiz ? "Keine Geschichte erhalten." : "Keine Wörter erhalten." }, 400);
-  if (input.length > MAX_WORDS) return json({ error: "Höchstens " + MAX_WORDS + " Wörter pro Aufruf." }, 413);
+  if (input.length > (gloss ? MAX_GLOSS : MAX_WORDS)) return json({ error: "Höchstens " + (gloss ? MAX_GLOSS : MAX_WORDS) + " Wörter pro Aufruf." }, 413);
 
-  if (more || story || quiz) {   // F139/F97: nur der Betreiber löst den Vorrat aus (Stefans Entscheidung); der Rest prüft use_feature
+  if (more || story || quiz || gloss) {   // F139/F97: nur der Betreiber löst den Vorrat aus (Stefans Entscheidung); der Rest prüft use_feature
     const { data: isOp } = await sb.rpc("is_operator");
-    if (isOp !== true) return json({ error: story || quiz ? "Geschichten und ihre Fragen erzeugt nur der Betreiber." : "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
+    if (isOp !== true) return json({ error: story || quiz ? "Geschichten und ihre Fragen erzeugt nur der Betreiber." : gloss ? "Das Wörterbuch füllt nur der Betreiber." : "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
   }
   const model = await modelFor(sb);
   // Erst jetzt zählen (Eingaben sind geprüft); ohne Erfolg gibt es den Versuch zurück.
@@ -226,8 +255,8 @@ Deno.serve(withCors(async (req) => {
       max_tokens: more ? 16000 : 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: outputConfig(model, { type: "json_schema", schema: quiz ? SCHEMA_QUESTIONS : story ? SCHEMA_STORY : more ? SCHEMA_MORE : translate ? SCHEMA_DE : SCHEMA }),
-      system: quiz ? systemQuestions(lang) : story ? systemStory(lang) : more ? systemMore(lang) : translate ? systemDe(lang) : system(lang),
+      output_config: outputConfig(model, { type: "json_schema", schema: gloss ? SCHEMA_GLOSS : quiz ? SCHEMA_QUESTIONS : story ? SCHEMA_STORY : more ? SCHEMA_MORE : translate ? SCHEMA_DE : SCHEMA }),
+      system: gloss ? systemGloss(lang) : quiz ? systemQuestions(lang) : story ? systemStory(lang) : more ? systemMore(lang) : translate ? systemDe(lang) : system(lang),
       messages: [{ role: "user", content: quiz ? "Geschichte (JSON):\n" + JSON.stringify(storyIn) : "Wörter (JSON):\n" + JSON.stringify(input) }],
     } as any);
     await use.record(msg);   // F49a: Kosten messen, auch wenn die Antwort unbrauchbar ist
@@ -243,6 +272,17 @@ Deno.serve(withCors(async (req) => {
       if (!questions.length) return json({ error: "Claude hat keine brauchbaren Fragen geliefert." }, 422);
       done = true;
       return json({ questions });
+    }
+    if (gloss) {
+      const seen = new Set<string>(), forms = new Set(input.map((w: { id: string }) => w.id));
+      const entries = (Array.isArray(out.entries) ? out.entries : [])
+        .map((x: { form?: unknown; de?: unknown }) => ({ form: String(x.form ?? "").trim().toLowerCase().slice(0, 60), de: String(x.de ?? "").trim().slice(0, 80) }))
+        .filter((x: { form: string; de: string }) => {
+          if (!x.form || !x.de || seen.has(x.form) || !forms.has(x.form)) return false;
+          seen.add(x.form); return true;
+        });
+      done = true;
+      return json({ entries });
     }
     if (story) {
       const t = {

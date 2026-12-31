@@ -114,7 +114,7 @@ test("F165: hat die vorhandene Geschichte schon Fragen, bleibt sie ein Duplikat;
   assert.equal(b.storyQuestions.length, 0); assert.equal(b.skipped.storyDuplicates, 1);
 });
 test("F165: Export nennt vorhandene Geschichten (mit hat_fragen) und die Anweisung erklärt die Fragen", () => {
-  const e = R.satzpaketExport(deck, words, {}, [{ unit: "1", title: "Dog", text: TEXT, text_de: "x", questions: [q()] }, { unit: "2", title: "Cat", text: "Cat." }]);
+  const e = R.satzpaketExport(deck, words, {}, [], [{ unit: "1", title: "Dog", text: TEXT, text_de: "x", questions: [q()] }, { unit: "2", title: "Cat", text: "Cat." }]);
   assert.deepEqual(J(e.vorhandene_geschichten.map(s => s.hat_fragen)), [true, false]);
   assert.ok(e.anweisung.some(l => /Verständnisfragen/.test(l) && /questions/.test(l)));
   assert.equal(R.satzpaketExport(deck, words, {}).vorhandene_geschichten, undefined);
