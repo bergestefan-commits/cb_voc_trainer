@@ -176,6 +176,9 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 /* Karteikasten: Startbildschirm */
 .actions{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 @media (max-width:520px){.actions{grid-template-columns:1fr}}
+/* F161: als Tabellenzelle kein Grid, sonst sitzt der Trennstrich der Zeile höher als bei den anderen Zellen */
+td.actions{display:table-cell;white-space:nowrap}
+td.actions .btn{margin:2px 6px 2px 0}
 .btn.hero{border-radius:var(--r-md);display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:var(--h-l);padding:12px 18px;text-align:left;font-family:var(--display);font-size:1.25rem}
 .btn.hero small{font-family:var(--body);font-size:.85rem;font-weight:600;opacity:.85}
 /* Stufen-Verteilung (admin.html) */
