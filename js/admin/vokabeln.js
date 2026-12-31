@@ -22,7 +22,7 @@ function decksLoaded(){
   // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
   if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
 }
-function vocabLoaded(){ ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; $("clozeHead").hidden = !hasCloze; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
+function vocabLoaded(){ verbPaintBtn(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("exampleHead").hidden = !hasExample; $("addExample").hidden = !hasExample; $("exampleDeHead").hidden = !hasExampleDe; $("addExampleDe").hidden = !hasExampleDe; $("formsHead").hidden = !hasForms; $("addForms").hidden = !hasForms; $("clozeHead").hidden = !hasCloze; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -567,6 +567,44 @@ async function genBankOf(deckId, fresh){
   if (fresh || !genBank || genBank.deckId !== deckId) genBank = { deckId, byWord: (await packExistingSentences(deckId)).byWord };
   return genBank.byWord;
 }
+// F158: Abgleich mit der Liste der häufigen unregelmäßigen Verben. Findet Wörter des gewählten Sets ohne Formen, zeigt sie mit den Formen
+// und übernimmt nur, was angehakt bleibt (Formen; den Satz im Simple Past nur, wo das Wort noch keinen Satz hat).
+let verbProp = null;   // { deckId, rows: [{ m, use }], have }
+function verbPaintBtn(){ const d = curDeck(); $("verbBtn").hidden = !(d && isEditable(d) && hasForms); if ($("verbBtn").hidden) { verbProp = null; verbPaint(); } }
+function verbPaint(){
+  const box = $("verbBox"), list = $("verbList"); list.innerHTML = "";
+  box.hidden = !verbProp;
+  if (!verbProp) return;
+  const n = verbProp.rows.length;
+  $("verbNote").textContent = n ? n + (n === 1 ? " Wort" : " Wörter") + " in diesem Set sind unregelmäßige Verben. Prüfe die Treffer und übernimm, was stimmt. Die Formen kommen dazu; die Wörter selbst ändern sich nicht."
+    : "Keine Treffer: Alle unregelmäßigen Verben dieses Sets haben schon Formen" + (verbProp.have ? " (" + verbProp.have + ")" : "") + ", oder es sind keine dabei.";
+  $("verbApplyRow").hidden = !n;
+  verbProp.rows.forEach((r, i) => {
+    const row = document.createElement("label"); row.className = "row"; row.style.alignItems = "center";
+    const c = document.createElement("input"); c.type = "checkbox"; c.checked = r.use; c.id = "verbUse-" + i; c.onchange = () => { r.use = c.checked; };
+    const t = document.createElement("span"); t.textContent = r.m.w.en + " (" + r.m.w.de + ")  →  " + r.m.past + " – " + r.m.participle;
+    row.append(c, t); list.append(row);
+  });
+}
+$("verbBtn").onclick = () => {
+  const { deckId, words } = packDeckWords(), r = verbMatches(words, IRREGULAR_VERBS);
+  verbProp = { deckId, have: r.haveForms, rows: r.matches.map(m => ({ m, use: true })) }; verbPaint();
+};
+$("verbDrop").onclick = () => { verbProp = null; verbPaint(); };
+$("verbApply").onclick = async () => {
+  if (!verbProp) return;
+  const btn = $("verbApply"), msg = $("verbNote"); btn.disabled = true;
+  let ok = 0, bad = 0;
+  for (const r of verbProp.rows.filter(x => x.use)) {
+    const w = r.m.w, upd = { past: r.m.past, participle: r.m.participle };
+    if (hasExample && !w.example && r.m.example) { upd.example = r.m.example; if (hasExampleDe) upd.example_de = r.m.example_de; }
+    const { error } = await sb.from("vocab").update(upd).eq("id", w.id);
+    if (error) { bad++; msg.textContent = "Konnte nicht speichern: " + contentErrorText(error); } else { Object.assign(w, upd); ok++; }
+  }
+  btn.disabled = false;
+  if (!bad) { verbProp = null; verbPaint(); alertMsg(ok + (ok === 1 ? " Verb" : " Verben") + " mit Formen gespeichert."); } else verbPaint();
+  renderVocab();
+};
 const genOpts = () => ({ hasExample, hasExampleDe, bank: !!me.is_operator });
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -928,3 +966,4 @@ $("tagAiApply").onclick = async () => {
   setUnitMeta(rows); tagProp = null; msg.textContent = rows.length + (rows.length === 1 ? " Unit" : " Units") + " eingeordnet.";
   renderFilter();
 };
+$("deckFilter").addEventListener("change", verbPaintBtn);   // F158

@@ -27,6 +27,7 @@ function pickRound(kind, dir, path){
   if (kind === "duel") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F64
   if (kind === "check") return ((path && path.cards) || []).map(c => ({ w: c.w, dir: c.dir, rep: 0 }));   // F145: Unit-/Etappen-Check, Karten vorher gewählt
   if (kind === "jump" || kind === "placement") return shuffle((path && path.words || []).map(w => ({ w, dir: "recognize", rep: 0 })));   // F123: Sprungtest, F103: Einstufung, Wörter vorher gewählt
+  if (kind === "pattern") return patternCardsOf(patternEntries(), Math.random);   // F158: Muster-Runde
   if (kind === "hard") return shuffle(hardCardsOf(hardEntries(), unitsOff).map(c => ({ ...c, rep: 0 })));
   return [];
 }
@@ -61,6 +62,7 @@ for (const v of DUE_DIRS) $("due-" + v).onclick = () => {
 $("dueGo").onclick = () => start("due", $("dueGo").dataset.dir || dueDir);
 $("startNew").onclick = () => start("new");
 $("startHard").onclick = () => start("hard");
+$("startPattern").onclick = () => start("pattern");   // F158
 $("startAhead").onclick = () => start("ahead");
 $("startDict").onclick = () => start("dictate");
 $("startPuzzle").onclick = () => start("puzzle");
@@ -75,7 +77,7 @@ $("quit").onclick = () => { stopTempoClock(); S = null; flush(); show("practice"
 
 function renderCard(){
   const c = S.round[S.i], w = c.w;
-  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
+  const kind = S.kind === "due" ? "Wiederholen" : S.kind === "new" ? "Neu" : S.kind === "hard" ? "Schwierig" : S.kind === "pattern" ? "Muster" : S.kind === "ahead" ? "Vorziehen" : S.kind === "jump" ? "Sprungtest" : S.kind === "placement" ? "Einstufung" : S.kind === "check" ? "Check" : S.kind === "dictate" ? "Hör-Diktat" : S.kind === "puzzle" ? "Satz-Puzzle" : S.kind === "match" ? "Paare finden" : S.kind === "tempo" ? "Tempo" : S.kind === "duel" ? "Duell" : "Frei";
   // Langzeit-Check (F05): gelerntes Wort kommt nach langer Pause zurück
   const label = c.rep ? "Nochmal" : S.kind === "due" && checkCard(w, c.dir) ? "Langzeit-Check" : kind;
   if (S.kind !== "tempo") {   // in der Tempo-Runde zeigt die Uhr den Rest
@@ -507,6 +509,7 @@ function finish(){
      S.kind === "puzzle" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Satz-Puzzle nicht zurück. Punkte gibt es für die ersten " + PUZZLE_POINTS_DAY + " Sätze am Tag." :
      S.kind === "dictate" ? "<br>Zum Üben: Fehler werfen deine Wörter beim Hör-Diktat nicht zurück. Punkte gibt es für die ersten " + DICT_POINTS_DAY + " Antworten am Tag." :
      S.kind === "ahead" ? "<br>Vorgezogene Wörter ändern deine Stufen und Termine nicht und geben keine Punkte. Heute hältst du so deine Flamme." :
+     S.kind === "pattern" ? "<br>Die Muster-Runde ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Es zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist." :
      S.kind === "hard" ? "<br>Schwierige Wörter üben zählt nicht für Stufen und Punkte. Bleib dran, dann werden sie leichter!" : "<br>Die neuen Wörter kommen morgen zum ersten Mal zur Wiederholung.");
   // Belohnungen dieser Runde
   // Tagesaufgabe: Weg (a), (b) oder (c) prüfen (Regeln in js/shared/rules.js).

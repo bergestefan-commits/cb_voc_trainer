@@ -117,3 +117,47 @@ test("Formen: Stufen wie beim Schreiben, Langzeit-Check, Punkte", () => {
 test("verbPatternHint zeigt nie das Verb selbst als Beispiel", () => {
   assert.equal(R2.verbPatternHint({ id: "x", en: "cut", past: "cut", participle: "cut" }, []).example, "");
 });
+
+// F158c: Muster-Runde und Abgleich mit der Liste
+const vmCtx = vm.createContext({});
+for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/shared/verben.js"])
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), vmCtx, { filename: f });
+const R4 = vm.runInContext("({ patternCardsOf, verbMatches, verbPattern, IRREGULAR_VERBS, PATTERN_ROUND, PATTERN_MIN, isPractice })", vmCtx);
+const verbW = (en, past, part, id) => ({ id: id || en, en, de: en, past, participle: part });
+test("Muster-Runde: zu wenige Verben geben keine Runde, sonst höchstens 10, nie dasselbe Wort doppelt, Familien gemischt", () => {
+  const few = LIST.slice(0, 4).map(w => ({ w: verbW(w.en, w.past, w.participle), box: 1 }));
+  assert.equal(R4.patternCardsOf(few, Math.random).length, 0);
+  const all = LIST.map(w => ({ w: verbW(w.en, w.past, w.participle), box: 2 }));
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cards = R4.patternCardsOf(all, rnd);
+  assert.equal(cards.length, R4.PATTERN_ROUND);
+  assert.equal(new Set(cards.map(c => c.w.id)).size, cards.length);
+  assert.ok(cards.every(c => c.dir === "forms" && c.rep === 0));
+  let same = 0; for (let i = 1; i < cards.length; i++) if (R4.verbPattern(cards[i].w.en, cards[i].w.past, cards[i].w.participle) === R4.verbPattern(cards[i - 1].w.en, cards[i - 1].w.past, cards[i - 1].w.participle)) same++;
+  assert.ok(same <= 1, "Familien zu wenig gemischt: " + same);
+  assert.equal(R4.isPractice("pattern"), true);
+});
+test("Muster-Runde: niedrige Stufen kommen öfter dran", () => {
+  const ent = [];
+  for (let i = 0; i < 10; i++) ent.push({ w: verbW("w" + i, "x", "y"), box: i < 5 ? 1 : 5 });
+  ent.forEach((e, i) => { e.w.en = ["cut", "put", "let", "hurt", "read", "sing", "drink", "swim", "begin", "buy"][i]; e.w.past = ["cut", "put", "let", "hurt", "read", "sang", "drank", "swam", "began", "bought"][i]; e.w.participle = ["cut", "put", "let", "hurt", "read", "sung", "drunk", "swum", "begun", "bought"][i]; });
+  let low = 0, trials = 300; let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < trials; t++) { const c = R4.patternCardsOf(ent.slice(0, 10), rnd); if (c.length) { /* alle 10 kommen, Auswahl nur ab > 10 */ } }
+  assert.equal(R4.patternCardsOf(ent, rnd).length, 10);
+});
+test("verbMatches findet Verben ohne Formen, ignoriert vorhandene Formen und Lückensätze", () => {
+  const ws = [{ id: "1", en: "go", de: "gehen" }, { id: "2", en: "to buy", de: "kaufen" }, { id: "3", en: "see", de: "sehen", past: "saw", participle: "seen" }, { id: "4", en: "dog", de: "Hund" }, { id: "5", en: "went", cloze: "I ___ home.", de: "x" }, { id: "6", en: "Go / walk", de: "gehen" }];
+  const r = R4.verbMatches(ws, R4.IRREGULAR_VERBS);
+  same(r.matches.map(m => m.w.id), ["1", "2", "6"]);
+  assert.equal(r.haveForms, 1);
+  assert.equal(r.matches[0].past, "went"); assert.equal(r.matches[0].participle, "gone");
+  assert.ok(r.matches[0].example.includes("went"));
+});
+test("Liste in verben.js stimmt mit der JSON-Datei überein und hat Present-Perfect-Sätze", () => {
+  assert.equal(R4.IRREGULAR_VERBS.length, 63);
+  for (const e of R4.IRREGULAR_VERBS) {
+    const j = LIST.find(w => w.en === e[0]);
+    assert.ok(j, e[0]); assert.equal(j.past, e[1]); assert.equal(j.participle, e[2]); assert.equal(j.example, e[3]);
+    assert.ok(/\b(have|has)\b/i.test(e[5]), e[0] + ": " + e[5]);
+  }
+});

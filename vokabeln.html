@@ -105,8 +105,14 @@
           <label class="label" for="unitFilter">Unit</label>
           <select id="unitFilter" class="chip"></select>
           <button class="btn ghost" type="button" id="genBtn" data-feature="example_sentences" hidden>Sätze erzeugen</button>
+          <button class="btn ghost" type="button" id="verbBtn" hidden>Unregelmäßige Verben erkennen</button>
         </div>
         <div class="note" id="genPlan" role="status" aria-live="polite"></div>
+        <div id="verbBox" hidden style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+          <p class="note" id="verbNote" role="status" aria-live="polite"></p>
+          <div id="verbList" style="display:flex;flex-direction:column;gap:6px"></div>
+          <div class="row" id="verbApplyRow"><button class="btn green small" type="button" id="verbApply">Ausgewählte übernehmen</button><button class="btn ghost small" type="button" id="verbDrop">Verwerfen</button></div>
+        </div>
         <div id="genPreview" hidden style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
           <div id="genList" style="display:flex;flex-direction:column;gap:6px"></div>
           <div class="row"><button class="btn green small" type="button" id="genApply">Ausgewählte speichern</button><button class="btn ghost small" type="button" id="genDrop">Verwerfen</button></div>
@@ -252,6 +258,7 @@
 <script src="js/shared/rules.js"></script>
 <script src="js/shared/parent.js"></script>
 <script src="js/shared/inhalt.js"></script>
+<script src="js/shared/verben.js"></script>
 <script src="js/admin/common.js"></script>
 <script src="js/admin/sets.js"></script>
 <script src="js/admin/vokabeln.js"></script>

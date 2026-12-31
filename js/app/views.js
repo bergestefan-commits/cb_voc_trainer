@@ -229,6 +229,10 @@ function helpHtml(inOverlay){
       "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +
       "<p>Kannst du ein Wort schon schreiben, schreibst du es. Sonst wählst du die richtige Antwort aus.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Hast du ein Wort gelernt, ist es nicht mehr schwierig.</p>"),
+    sec("verbs", "🔤", "Unregelmäßige Verben",
+      "<p>Bei manchen englischen Verben ändern sich die Formen unregelmäßig: go – went – gone. Zuerst lernst du das Verb wie jedes andere Wort. Sitzt es, kommen die Formen als eigene Übung dran.</p>" +
+      "<p>Erst wählst du das richtige Paar aus, später schreibst du beide Formen. Ein Hinweis zeigt dir das Muster, zum Beispiel „i – a – u, wie sing – sang – sung“. Nach jeder Antwort hörst du alle drei Formen.</p>" +
+      "<p>In der <b>Muster-Runde</b> übst du alle Verben, die du schon übst, bunt gemischt. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("ahead", "⏩", "Wörter vorziehen",
       "<p>Ist heute nichts fällig und kannst du weder schwierige Wörter noch Hör-Diktat oder Satz-Puzzle üben, erscheint „Wörter vorziehen“. Du übst Wörter, die bald wieder dran wären.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen und Termine ändern sich nicht und es gibt keine Punkte. Hast du " + FREE_MIN_WORDS + " Wörter geübt, ist die Tagesaufgabe geschafft. Mehr als ein Mal am Tag bringt das nichts extra.</p>"),
@@ -418,6 +422,10 @@ function renderHome(){
   $("tempoFree").hidden = !tempoOk;
   const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
+  // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
+  const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
+  $("patternFree").hidden = !patternOk;
+  $("patternNote").textContent = "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;

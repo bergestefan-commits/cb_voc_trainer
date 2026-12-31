@@ -86,6 +86,8 @@ function keepVisibleDecks(){
 function newLimit(id){ const a = access[id || deckId]; return newLimitOf(a && a.new_per_day); }
 function newToday(id){ const ids = new Set(wordsOf(id || deckId).map(w => w.id)); return newLog().ids.filter(x => ids.has(x)).length; }
 function newLeft(){ return newLeftOf(newLimit(), newToday()); }
+// F158: Verben des Sets, deren Formen schon geübt werden (Stufe ≥ 1), aus den gewählten Units, für die Muster-Runde
+function patternEntries(){ return words().filter(w => isVerb(w) && unitOn(unitKey(w)) && boxOf(w, "forms") >= 1).map(w => ({ w, box: boxOf(w, "forms") })); }
 // Schon eingeführte Wörter (Erkennen ab Stufe 1) aus den gewählten Units: Grundlage für Hör-Diktat und Satz-Puzzle.
 function freePool(){ return words().filter(v => unitOn(unitKey(v)) && boxOf(v, "recognize") >= 1); }
 // Wörter für Hör-Diktat, Paare finden und Tempo (F51, F52, F96): Lückensätze (F18) haben als Lösung ein einzelnes Wort ohne Bedeutung dazu (de ist der Satz) und bleiben draußen.

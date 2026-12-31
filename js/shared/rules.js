@@ -71,7 +71,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["duel", "hard", "pattern", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -841,6 +841,39 @@ const formsTyped = p => !!p && p.box >= FORMS_TYPE_FROM;
 function formsCardDir(dir, baseDue, isVerbWord, formsIsDue, typed){
   if (baseDue || !isVerbWord || !formsIsDue) return dir;
   return (typed ? "recall" : "recognize") === dir ? "forms" : dir;
+}
+
+// F158: Muster-Runde: alle Verben, deren Formen schon geübt werden, bunt gemischt nach Familien (damit man die Muster nicht nur an der Unit erkennt).
+// Übung ohne Wirkung auf Stufen und Punkte. entries = [{ w, box }] (box = Stufe der Formen, ≥ 1); schwächere Stufen kommen öfter dran;
+// zwei Verben derselben Familie stehen möglichst nicht nebeneinander. Zu wenige Verben geben keine Runde.
+const PATTERN_ROUND = 10, PATTERN_MIN = 5;
+function patternCardsOf(entries, rnd){
+  const ok = (entries || []).filter(e => e && e.w && verbPattern(e.w.en, e.w.past, e.w.participle));
+  if (ok.length < PATTERN_MIN) return [];
+  const keyed = ok.map(e => ({ e, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - Math.min(LEARNED, Math.max(1, e.box || 1)))) })).sort((a, b) => b.k - a.k);
+  // Familien der Reihe nach abwechseln (je Familie die „dringendsten“ zuerst), so sind alle Muster vertreten und keine zwei gleichen stehen nebeneinander
+  const groups = new Map();
+  for (const x of keyed) { const f = verbPattern(x.e.w.en, x.e.w.past, x.e.w.participle); if (!groups.has(f)) groups.set(f, []); groups.get(f).push(x.e.w); }
+  const lists = [...groups.values()], out = [];
+  while (out.length < PATTERN_ROUND && lists.some(l => l.length)) {
+    for (const l of lists) { if (out.length >= PATTERN_ROUND) break; if (l.length) out.push({ w: l.shift(), dir: "forms", rep: 0 }); }
+  }
+  return out;
+}
+// F158: Abgleich eines Sets mit der Liste der häufigen unregelmäßigen Verben (js/shared/verben.js). list = [[Grundform, Past, Participle, Satz, Übersetzung, …]].
+// Findet Wörter ohne Formen, deren Fremdwort (erste Alternative, ohne „to“) einer Grundform der Liste entspricht; Lückensätze zählen nicht.
+// Rückgabe: { matches: [{ w, past, participle, example, example_de }], haveForms: Anzahl der Wörter, die schon Formen haben }
+function verbMatches(words, list){
+  const key = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
+  const by = new Map((list || []).map(e => [key(e[0]), e]));
+  const matches = []; let haveForms = 0;
+  for (const w of words || []) {
+    if (!w || w.cloze) continue;
+    const e = by.get(key(w.en)); if (!e) continue;
+    if (w.past || w.participle) { haveForms++; continue; }
+    matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4] });
+  }
+  return { matches, haveForms };
 }
 
 // F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.
