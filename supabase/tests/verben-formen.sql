@@ -8,6 +8,7 @@ insert into auth.users (id, email, raw_app_meta_data) values
   ('a0000000-0000-0000-0000-000000000002', 'kind_a1@test.local', '{"account_id":"aaaaaaaa-0000-0000-0000-00000000000a","role":"kid"}');
 insert into public.decks (id, name, lang, lang_name) values ('d-vf', 'Verben', 'en-GB', 'Englisch');
 insert into public.vocab (id, deck, unit, en, de, past, participle, sort) values ('vf-go', 'd-vf', '1', 'go', 'gehen', 'went', 'gone', 1);
+insert into public.vocab (id, deck, unit, en, de, past, participle, sort) values ('vf-be', 'd-vf', '1', 'be', 'sein', 'was / were', 'been', 3);
 insert into public.vocab (id, deck, unit, en, de, sort) values ('vf-dog', 'd-vf', '1', 'dog', 'Hund', 2);
 
 do $$
@@ -20,12 +21,14 @@ begin
     raise exception 'unbekannte Richtung hätte abgelehnt werden müssen';
   exception when check_violation then null; end;
   -- Datenschritt: Prüfregel zurücksetzen, Lernstand der alten Art anlegen, Migration erneut laufen lassen
+  delete from public.progress where direction = 'forms';   -- auch auf einer schon migrierten Datenbank (alte Regel ließe sich sonst nicht setzen; alles wird zurückgerollt)
   delete from public.progress where user_id = k;
   alter table public.progress drop constraint progress_direction_check;
   alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall'));
   insert into public.progress (user_id, word_id, direction, box, right_count, wrong_count, last_seen) values
     (k, 'vf-go', 'recall', 5, 7, 1, now() - interval '3 days'), (k, 'vf-go', 'recognize', 6, 2, 0, now() - interval '3 days'),
-    (k, 'vf-dog', 'recall', 5, 4, 0, now());
+    (k, 'vf-dog', 'recall', 5, 4, 0, now()),
+    (k, 'vf-be', 'recall', 6, 9, 0, now() - interval '3 days');
 end $$;
 
 \ir ../migration-verben-formen.sql
@@ -36,13 +39,17 @@ begin
   select box, right_count into b, r from public.progress where user_id = k and word_id = 'vf-go' and direction = 'forms';
   if b is distinct from 5 or r is distinct from 7 then raise exception 'Formen übernehmen den Stand von Schreiben, ist % / %', b, r; end if;
   select box into b from public.progress where user_id = k and word_id = 'vf-go' and direction = 'recall';
-  if b is distinct from 2 then raise exception 'Schreiben der Grundform sollte auf Stufe 2 stehen, ist %', b; end if;
+  if b is distinct from 5 then raise exception 'Schreiben der Grundform behält seine Stufe, ist %', b; end if;
   select box into b from public.progress where user_id = k and word_id = 'vf-go' and direction = 'recognize';
   if b is distinct from 6 then raise exception 'Erkennen bleibt unverändert'; end if;
   select box into b from public.progress where user_id = k and word_id = 'vf-dog' and direction = 'recall';
   if b is distinct from 5 then raise exception 'Wörter ohne Formen bleiben unverändert'; end if;
   select count(*) into n from public.progress where user_id = k and word_id = 'vf-dog' and direction = 'forms';
   if n <> 0 then raise exception 'Wörter ohne Formen bekommen keine Formen-Zeile'; end if;
+  select box into b from public.progress where user_id = k and word_id = 'vf-be' and direction = 'forms';
+  if b is distinct from 6 then raise exception 'gelernte Verben bleiben gelernt (Formen), ist %', b; end if;
+  select box into b from public.progress where user_id = k and word_id = 'vf-be' and direction = 'recall';
+  if b is distinct from 6 then raise exception 'gelernte Grundform behält Stufe 6, ist %', b; end if;
   -- zweiter Lauf ändert nichts mehr
   update public.progress set box = 3 where user_id = k and word_id = 'vf-go' and direction = 'recall';
 end $$;

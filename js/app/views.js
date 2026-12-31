@@ -424,8 +424,11 @@ function renderHome(){
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
   // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
   const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
-  $("patternFree").hidden = !patternOk;
-  $("patternNote").textContent = "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht";
+  const patternReady = patternEntries().length, hasVerbs = vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
+  $("patternFree").hidden = none || !(patternOk || hasVerbs);
+  $("startPattern").disabled = !patternOk;
+  $("patternNote").textContent = patternOk ? "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht"
+    : "Die Runde startet, sobald du " + PATTERN_MIN + " Verben mit ihren Formen übst" + (patternReady ? " (schon " + patternReady + ")" : "") + ".";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;

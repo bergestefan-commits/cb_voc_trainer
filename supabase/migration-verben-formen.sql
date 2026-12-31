@@ -2,8 +2,9 @@
 -- Erst wird die Grundform gelernt wie jede Vokabel (Erkennen, Schreiben), dann kommen die Formen (went – gone) mit eigenem Lernstand dran.
 -- Einmaliger Datenschritt (nur beim ersten Lauf, erkennbar an der Prüfregel): Bisher stand der Lernstand eines Verbs mit Formen in den
 -- Richtungen Erkennen und Schreiben, denn die Formen-Karten ersetzten die Wort-Karten. Dieser Stand wird zum Lernstand der Formen:
---   Formen = Zeile „Schreiben“ (sonst „Erkennen“) mit allen Zählern; das Schreiben der Grundform fängt höchstens auf Stufe 2 an.
--- Nichts geht verloren: die Zeilen Erkennen und Schreiben bleiben (Schreiben nur mit niedrigerer Stufe), Punkte und Tage ändern sich nicht.
+--   Formen = Kopie der Zeile „Schreiben“ (sonst „Erkennen“) mit allen Zählern.
+-- Die Zeilen Erkennen und Schreiben der Grundform bleiben unverändert (auch gelernte Wörter bleiben gelernt, der Langzeit-Check fängt Lücken später auf);
+-- niemand steht nach dem Update schlechter da. Punkte und Tage ändern sich nicht.
 
 do $$
 begin
@@ -26,11 +27,6 @@ begin
     where p.direction = 'recognize' and p.box >= 1
     on conflict (user_id, word_id, direction) do nothing;
 
-    update public.progress p
-       set box = least(p.box, 2), checks = 0, updated_at = now()
-      from public.vocab v
-     where v.id = p.word_id and v.past is not null and p.direction = 'recall' and p.box > 2
-       and exists (select 1 from public.progress f where f.user_id = p.user_id and f.word_id = p.word_id and f.direction = 'forms');
   end if;
 end $$;
 
