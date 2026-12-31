@@ -283,9 +283,9 @@ function helpHtml(inOverlay){
       "<p>Bei Level " + andList(LEVEL_BADGES) + " bekommst du ein Abzeichen.</p>" +
       "<p>Außerdem schaltest du mit jedem Level etwas frei: neue Avatare, Farben " + LOOK_ICON.theme + " für die App und Titel " + LOOK_ICON.title +
       ". Aussuchen kannst du sie im Reiter „Ich“ unter „Mein Look“.</p>" +
-      '<table class="helpLv"><tr><th>Level</th>' + lv.map(n => "<td>" + n + "</td>").join("") + "</tr>" +
-      "<tr><th>ab Punkten</th>" + lv.map(n => '<td class="num">' + fmtNum(levelStart(n)) + "</td>").join("") + "</tr>" +
-      "<tr><th>neu</th>" + lv.map(n => "<td>" + newUnlocks(n - 1, n).map(u => u.kind === "avatar" ? u.icon : LOOK_ICON[u.kind]).join("") + "</td>").join("") + "</tr></table>" +
+      '<table class="helpLv"><tr><th>Level</th><th>ab Punkten</th><th>neu</th></tr>' +
+      lv.map(n => "<tr><td>" + n + '</td><td class="num">' + fmtNum(levelStart(n)) + "</td><td>" +
+        newUnlocks(n - 1, n).map(u => u.kind === "avatar" ? u.icon : LOOK_ICON[u.kind]).join("") + "</td></tr>").join("") + "</table>" +
       '<p class="note">Auf den Set-Karten stehen nur die Wortpunkte, ohne Bonus.</p>'),
     sec("stars", '<span class="stars"><i class="on">★</i></span>', "Sterne pro Unit",
       "<p>Jede Unit kann bis zu 3 Sterne bekommen:</p><ul class=\"helpStars\">" +
