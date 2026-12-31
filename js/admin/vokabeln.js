@@ -176,7 +176,7 @@ async function doRename(deck, old, neu){
 const VOCAB_PAGE = 50;
 let vocabPage = 0;
 $("unitFilter").onchange = () => { vocabPage = 0; renderVocab(); };
-$("deckFilter").onchange = () => { if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
+$("deckFilter").onchange = () => { genNote = ""; genPaint(); if (!$("tabSets").hidden) showTab("list"); paintImportDeck(); $("importBtn").disabled = true; vocabPage = 0; selWords.clear(); renderFilter(); renderVocab(); paintLock(); if (!$("tabArchive").hidden) renderArchive(); if (!$("tabLog").hidden) paintLog(); };
 $("vocabSearch").oninput = () => { vocabPage = 0; renderVocab(); };
 $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };

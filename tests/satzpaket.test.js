@@ -81,7 +81,8 @@ test("Import: Ergänzungen füllen nur Leeres, ohne Sätze oder Geschichten gül
   assert.deepEqual(J(r.additions[0].fields), { example: "La casa è grande.", example_de: "Das Haus ist groß." });
   assert.deepEqual(J(r.additions[1].fields), { example_de: "Nur Übersetzung" });   // Satz vorhanden: bleibt, Übersetzung fehlt
   assert.deepEqual(J(r.additions[2].fields), { past: "went", participle: "gone" });
-  assert.equal(r.skipped.unknownWords, 1); assert.equal(r.skipped.additions, 1);
+  assert.equal(r.skipped.unknownAdds, 1); assert.equal(r.skipped.unknownWords, 0); assert.equal(r.skipped.additions, 1);
+  assert.match(R.satzpaketSummary(r), /1 Ergänzung zu einem Wort, das es im Set nicht gibt/);
   assert.match(R.satzpaketSummary(r), /3 Ergänzungen zu Wörtern/);
 });
 test("Import: alte Antwortdatei (nur sentences) liest weiter, additions leer", () => {

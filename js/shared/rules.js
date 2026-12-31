@@ -2368,7 +2368,7 @@ function satzpaketExport(deck, words, existing){
 // Rückgabe: { sentences: [{text,text_de,word_ids}], stories: [{unit,title,text,text_de}], errors: [Text], skipped: { sentences, duplicates, stories, storyDuplicates } }
 // errors != [] und keine Inhalte = Datei unbrauchbar. Einzelne schlechte Einträge werden übersprungen und gezählt.
 function satzpaketImport(raw, ctx){
-  const out = { sentences: [], stories: [], additions: [], errors: [], skipped: { sentences: 0, duplicates: 0, stories: 0, storyDuplicates: 0, unknownWords: 0, additions: 0 } };
+  const out = { sentences: [], stories: [], additions: [], errors: [], skipped: { sentences: 0, duplicates: 0, stories: 0, storyDuplicates: 0, unknownWords: 0, unknownAdds: 0, additions: 0 } };
   let t = String(raw == null ? "" : raw).trim();
   if (t.length > SATZPAKET_FILE_MAX) { out.errors.push("Die Datei ist zu groß."); return out; }
   t = t.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -2388,7 +2388,7 @@ function satzpaketImport(raw, ctx){
   const addSeen = new Set();
   for (const a of adds) {
     const id = String((a && a.id) || ""), w = ctx.words && ctx.words[id];
-    if (!w) { out.skipped.unknownWords++; continue; }
+    if (!w) { out.skipped.unknownAdds++; continue; }
     const f = {}, ex = clean(a.example), de = clean(a.example_de), pa = clean(a.past), pp = clean(a.participle);
     const hasEx = String(w.example || "").trim();
     if (ex && !hasEx && ex.length <= SATZPAKET_SENTENCE_MAX) { f.example = ex; if (de && de.length <= SATZPAKET_SENTENCE_MAX) f.example_de = de; }
@@ -2428,6 +2428,7 @@ function satzpaketSummary(r){
   if (sk.additions) p.push(sk.additions + " Ergänzungen übersprungen (nichts Neues oder nicht brauchbar)");
   if (sk.duplicates) p.push(sk.duplicates + " Sätze gibt es schon");
   if (sk.storyDuplicates) p.push(sk.storyDuplicates + " Geschichten gibt es schon");
+  if (sk.unknownAdds) p.push(sk.unknownAdds + (sk.unknownAdds === 1 ? " Ergänzung" : " Ergänzungen") + " zu einem Wort, das es im Set nicht gibt, übersprungen");
   if (sk.unknownWords) p.push(sk.unknownWords + " Sätze mit unbekannter Wort-Id übersprungen");
   if (sk.sentences) p.push(sk.sentences + " unbrauchbare Sätze übersprungen");
   if (sk.stories) p.push(sk.stories + " unbrauchbare Geschichten übersprungen");
