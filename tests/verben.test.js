@@ -36,3 +36,48 @@ test("importForms: fehlt alles, bleibt der alte Wert; beide leer löscht; nur ei
   assert.equal(R.importForms({ en: "go", past: "went" }, old), undefined);
   same(R.importForms({ en: "go", past: " went ", participle: "gone" }, null), { past: "went", participle: "gone" });
 });
+
+// F158: Muster und Vorlesetext
+const R2 = vm.runInContext(`({ verbPattern, verbPatternHint, verbSpeech, VERB_PATTERNS })`, ctx);
+const LIST = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "docs/unregelmaessige-verben-entwurf.json"), "utf8")).words;
+test("verbPattern erkennt die Familien", () => {
+  const p = (a, b, c) => R2.verbPattern(a, b, c);
+  assert.equal(p("cut", "cut", "cut"), "gleich");
+  assert.equal(p("buy", "bought", "bought"), "ought");
+  assert.equal(p("teach", "taught", "taught"), "ought");
+  assert.equal(p("pay", "paid", "paid"), "abb");
+  assert.equal(p("come", "came", "come"), "aba");
+  assert.equal(p("sing", "sang", "sung"), "iau");
+  assert.equal(p("write", "wrote", "written"), "en");
+  assert.equal(p("go", "went", "gone"), "rest");
+  assert.equal(p("do", "did", "done"), "rest");
+  assert.equal(p("be", "was / were", "been"), "rest");
+  assert.equal(p("learn", "learnt / learned", "learnt / learned"), "abb");
+  assert.equal(p("go", "", ""), null);
+});
+test("jedes Verb der Liste hat ein Muster und die Units folgen den Mustern", () => {
+  const byUnit = {};
+  for (const w of LIST) { const id = R2.verbPattern(w.en, w.past, w.participle); assert.ok(id, w.en); (byUnit[w.unit] = byUnit[w.unit] || new Set()).add(id); }
+  assert.equal(LIST.length, 63);
+  assert.deepEqual([...byUnit["2"]], ["gleich"]);
+  assert.deepEqual([...byUnit["3"]], ["ought"]);
+  assert.deepEqual([...byUnit["8"]], ["en"]);
+  assert.deepEqual([...byUnit["9"]], ["en"]);
+});
+test("Beispielsätze der Liste sind kurz genug und enthalten die Form", () => {
+  for (const w of LIST) {
+    const forms = (w.past + " / " + w.en).toLowerCase().split(" / ");
+    assert.ok(forms.some(f => new RegExp("\\b" + f + "\\b").test(w.example.toLowerCase())) || w.en === "be", w.en + ": " + w.example);
+    assert.ok(w.example.length <= 200 && w.example_de.length <= 200);
+  }
+});
+test("verbPatternHint nimmt ein Verb derselben Familie als Beispiel", () => {
+  const pool = [{ id: "a", en: "sing", past: "sang", participle: "sung" }, { id: "b", en: "drink", past: "drank", participle: "drunk" }];
+  assert.equal(R2.verbPatternHint(pool[1], pool).example, "sing – sang – sung");
+  assert.equal(R2.verbPatternHint(pool[0], [pool[0]]).example, "sing – sang – sung");
+  assert.equal(R2.verbPatternHint({ id: "z", en: "go" }, pool), null);
+});
+test("verbSpeech liest alle Formen", () => {
+  assert.equal(R2.verbSpeech({ en: "begin", past: "began", participle: "begun" }), "begin, began, begun");
+  assert.equal(R2.verbSpeech({ en: "be", past: "was / were", participle: "been" }), "be, was, were, been");
+});

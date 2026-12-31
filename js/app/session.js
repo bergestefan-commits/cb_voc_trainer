@@ -317,7 +317,7 @@ function markChoices(chosen){
   }
   $("mcSkip").disabled = true;
 }
-$("speak").onclick = () => { const w = S.round[S.i].w; if (isCloze(w)) speak(clozeFill(w), true); else speak(w.en); };   // F18: der ganze Satz mit Lösung
+$("speak").onclick = () => { const w = S.round[S.i].w; if (isCloze(w)) speak(clozeFill(w), true); else if (isVerb(w) && S.answered) speak(verbSpeech(w), true, .8); else speak(w.en); };   // F158: nach der Antwort alle drei Formen   // F18: der ganze Satz mit Lösung
 $("speakSlow").onclick = () => speak(S.round[S.i].w.en, false, .6);
 $("exampleSpeak").onclick = () => speak((S.round[S.i].s || S.round[S.i].w).text || S.round[S.i].w.example, true);
 $("writeForm").onsubmit = e => {
@@ -375,6 +375,7 @@ function grade(res, puz, skipped){
     (clozeCard && res !== "ok" && w.hint ? '<span class="muted">Hinweis: ' + esc(w.hint) + "</span>" : "");   // F18: Hinweis nach falscher Antwort
   comboAfter(fb);
   $("speak").hidden = !canSpeak; $("next").hidden = false; setTimeout(() => $("next").focus(), 30);
+  if (verbCard && canSpeak && !listenPausedNow()) speak(verbSpeech(w), true, .8);   // F158: nach der Antwort „go, went, gone“ vorlesen (nicht in der Hörpause)
   showExample(c, true);
   S.logInfo = answerInfo(c, res, skipped);
   record(c, res);

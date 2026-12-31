@@ -788,6 +788,43 @@ function importForms(w, old){
   return { past: p, participle: q };
 }
 
+// F158: Muster unregelmäßiger Verben. Aus Grundform, Simple Past und Past Participle abgeleitet (nichts wird gespeichert),
+// damit jedes Set mit Formen die Familien kennt. Alternativen (" / ") zählen mit der ersten Form.
+const VERB_PATTERNS = [
+  { id: "gleich", name: "Alle drei Formen gleich", example: "cut – cut – cut" },
+  { id: "ought", name: "-ought / -aught", example: "buy – bought – bought" },
+  { id: "abb", name: "Zwei Formen gleich", example: "pay – paid – paid" },
+  { id: "aba", name: "Grundform kommt zurück", example: "come – came – come" },
+  { id: "iau", name: "i – a – u", example: "sing – sang – sung" },
+  { id: "en", name: "Endung -n / -en", example: "write – wrote – written" },
+  { id: "rest", name: "Ausnahmen", example: "go – went – gone" }];
+function verbPattern(en, past, participle){
+  const f = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
+  const b = f(en), p = f(past), q = f(participle);
+  if (!b || !p || !q) return null;
+  if (b === p && p === q) return "gleich";
+  if (b === "be") return "rest";
+  if (p === q) return /(ought|aught)$/.test(p) ? "ought" : "abb";
+  if (q === b) return "aba";
+  if (b.replace("i", "a") === p && b.replace("i", "u") === q) return "iau";
+  if (/(en|wn|rn)$/.test(q)) return "en";
+  return "rest";
+}
+const verbPatternOf = id => VERB_PATTERNS.find(x => x.id === id) || null;
+// Eine Zeile für „so wie …“: nimmt aus der Familie ein anderes Verb als Beispiel (sing – sang – sung), sonst das feste Beispiel.
+function verbPatternHint(w, pool){
+  const id = verbPattern(w.en, w.past, w.participle), pat = verbPatternOf(id);
+  if (!pat) return null;
+  const first = x => String(x).split("/")[0].trim();
+  const mate = (pool || []).find(v => v.id !== w.id && first(v.en) !== first(w.en) && verbPattern(v.en, v.past, v.participle) === id);
+  return { id, name: pat.name, example: mate ? first(mate.en) + " – " + first(mate.past) + " – " + first(mate.participle) : pat.example };
+}
+// Text zum Vorlesen: alle drei Formen im Rhythmus „go, went, gone“ (Alternativen nacheinander, „was, were, been“).
+function verbSpeech(w){
+  const a = x => String(x || "").split("/").map(t => t.trim()).filter(Boolean).join(", ");
+  return [String(w.en || "").split("/")[0].replace(/^to\s+/i, "").trim(), a(w.past), a(w.participle)].filter(Boolean).join(", ");
+}
+
 // F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.
 // clozeProblem: Text mit dem Grund, warum der Satz nicht geht, oder "" (leer ist erlaubt = kein Lückensatz).
 function clozeProblem(text){
