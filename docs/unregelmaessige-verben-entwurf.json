@@ -1,446 +1,572 @@
 {
- "_hinweis": "ENTWURF von Claude (F06), noch von Stefan gegenzulesen. Nicht aus einem Schulbuch abgeschrieben. Import: Verwaltung > Vokabeln > Import in ein eigenes Set (z. B. „Unregelmäßige Verben“). Unit-Namen: 1 = Alltag; 2 = Essen, Geld und Dinge; 3 = Schule und Sprache; 4 = Bewegung; 5 = Gefühle und Sinne; 6 = Weitere wichtige Verben.",
+ "_hinweis": "ENTWURF von Claude (F06, neu geordnet in F158), noch von Stefan gegenzulesen. Nicht aus einem Schulbuch abgeschrieben. Die Units folgen den Mustern der Verben. Unit-Namen: 1 = Alltag ; 2 = Alle Formen gleich ; 3 = Endung -ought / -aught ; 4 = Zwei Formen gleich I ; 5 = Zwei Formen gleich II ; 6 = Kurzer Vokal, dann -t ; 7 = Vokalwechsel i – a – u ; 8 = Endung -en ; 9 = Endung -n: ew, own, awn, orn. Je Verb: Grundform (en), Deutsch, Simple Past (past), Past Participle (participle), ein Satz im Simple Past (example/example_de). Der Satz im Present Perfect steht in docs/unregelmaessige-verben-uebersicht.md und in js/shared/verben.js. Britisches Englisch.",
  "words": [
   {
    "unit": "1",
    "en": "be",
    "de": "sein",
    "past": "was / were",
-   "participle": "been"
+   "participle": "been",
+   "example": "Yesterday I was very tired.",
+   "example_de": "Gestern war ich sehr müde."
   },
   {
    "unit": "1",
    "en": "have",
    "de": "haben",
    "past": "had",
-   "participle": "had"
+   "participle": "had",
+   "example": "We had pizza for dinner.",
+   "example_de": "Wir hatten Pizza zum Abendessen."
   },
   {
    "unit": "1",
    "en": "do",
    "de": "tun, machen",
    "past": "did",
-   "participle": "done"
+   "participle": "done",
+   "example": "Tom did his homework after school.",
+   "example_de": "Tom hat nach der Schule seine Hausaufgaben gemacht."
   },
   {
    "unit": "1",
    "en": "go",
    "de": "gehen, fahren",
    "past": "went",
-   "participle": "gone"
+   "participle": "gone",
+   "example": "We went to the zoo yesterday.",
+   "example_de": "Wir sind gestern in den Zoo gegangen."
   },
   {
    "unit": "1",
    "en": "come",
    "de": "kommen",
    "past": "came",
-   "participle": "come"
+   "participle": "come",
+   "example": "Grandpa came to our house on Sunday.",
+   "example_de": "Opa kam am Sonntag zu uns."
   },
   {
    "unit": "1",
    "en": "get",
    "de": "bekommen, werden",
    "past": "got",
-   "participle": "got / gotten"
+   "participle": "got / gotten",
+   "example": "I got a new bike for my birthday.",
+   "example_de": "Ich habe zum Geburtstag ein neues Fahrrad bekommen."
   },
   {
    "unit": "1",
    "en": "make",
    "de": "machen, herstellen",
    "past": "made",
-   "participle": "made"
+   "participle": "made",
+   "example": "Dad made pancakes this morning.",
+   "example_de": "Papa hat heute Morgen Pfannkuchen gemacht."
   },
   {
    "unit": "1",
    "en": "take",
    "de": "nehmen",
    "past": "took",
-   "participle": "taken"
+   "participle": "taken",
+   "example": "She took her umbrella to school.",
+   "example_de": "Sie nahm ihren Regenschirm mit zur Schule."
   },
   {
    "unit": "1",
    "en": "give",
    "de": "geben",
    "past": "gave",
-   "participle": "given"
+   "participle": "given",
+   "example": "Lena gave me a nice present.",
+   "example_de": "Lena schenkte mir ein schönes Geschenk."
   },
   {
    "unit": "1",
    "en": "see",
    "de": "sehen",
    "past": "saw",
-   "participle": "seen"
+   "participle": "seen",
+   "example": "I saw a fox in the garden.",
+   "example_de": "Ich sah einen Fuchs im Garten."
   },
   {
-   "unit": "2",
-   "en": "eat",
-   "de": "essen",
-   "past": "ate",
-   "participle": "eaten"
-  },
-  {
-   "unit": "2",
-   "en": "drink",
-   "de": "trinken",
-   "past": "drank",
-   "participle": "drunk"
-  },
-  {
-   "unit": "2",
-   "en": "buy",
-   "de": "kaufen",
-   "past": "bought",
-   "participle": "bought"
-  },
-  {
-   "unit": "2",
-   "en": "pay",
-   "de": "bezahlen",
-   "past": "paid",
-   "participle": "paid"
-  },
-  {
-   "unit": "2",
-   "en": "sell",
-   "de": "verkaufen",
-   "past": "sold",
-   "participle": "sold"
+   "unit": "1",
+   "en": "run",
+   "de": "rennen",
+   "past": "ran",
+   "participle": "run",
+   "example": "I ran to the bus stop.",
+   "example_de": "Ich rannte zur Bushaltestelle."
   },
   {
    "unit": "2",
    "en": "cut",
    "de": "schneiden",
    "past": "cut",
-   "participle": "cut"
+   "participle": "cut",
+   "example": "I cut the apple into four pieces.",
+   "example_de": "Ich schnitt den Apfel in vier Stücke."
   },
   {
    "unit": "2",
+   "en": "put",
+   "de": "legen, stellen",
+   "past": "put",
+   "participle": "put",
+   "example": "She put her bag on the chair.",
+   "example_de": "Sie stellte ihre Tasche auf den Stuhl."
+  },
+  {
+   "unit": "2",
+   "en": "let",
+   "de": "lassen, erlauben",
+   "past": "let",
+   "participle": "let",
+   "example": "Mum let me stay up late.",
+   "example_de": "Mama ließ mich lange aufbleiben."
+  },
+  {
+   "unit": "2",
+   "en": "hurt",
+   "de": "wehtun, verletzen",
+   "past": "hurt",
+   "participle": "hurt",
+   "example": "I hurt my knee when I fell.",
+   "example_de": "Ich habe mir das Knie wehgetan, als ich fiel."
+  },
+  {
+   "unit": "2",
+   "en": "read",
+   "de": "lesen",
+   "past": "read",
+   "participle": "read",
+   "example": "Yesterday I read a funny book.",
+   "example_de": "Gestern las ich ein lustiges Buch."
+  },
+  {
+   "unit": "3",
+   "en": "buy",
+   "de": "kaufen",
+   "past": "bought",
+   "participle": "bought",
+   "example": "Mum bought some apples at the market.",
+   "example_de": "Mama kaufte auf dem Markt ein paar Äpfel."
+  },
+  {
+   "unit": "3",
    "en": "bring",
    "de": "bringen",
    "past": "brought",
-   "participle": "brought"
-  },
-  {
-   "unit": "2",
-   "en": "spend",
-   "de": "ausgeben, verbringen",
-   "past": "spent",
-   "participle": "spent"
-  },
-  {
-   "unit": "2",
-   "en": "lose",
-   "de": "verlieren",
-   "past": "lost",
-   "participle": "lost"
-  },
-  {
-   "unit": "2",
-   "en": "find",
-   "de": "finden",
-   "past": "found",
-   "participle": "found"
-  },
-  {
-   "unit": "3",
-   "en": "know",
-   "de": "wissen, kennen",
-   "past": "knew",
-   "participle": "known"
-  },
-  {
-   "unit": "3",
-   "en": "learn",
-   "de": "lernen",
-   "past": "learnt / learned",
-   "participle": "learnt / learned"
-  },
-  {
-   "unit": "3",
-   "en": "teach",
-   "de": "unterrichten",
-   "past": "taught",
-   "participle": "taught"
+   "participle": "brought",
+   "example": "Ben brought his football to school.",
+   "example_de": "Ben brachte seinen Fußball mit zur Schule."
   },
   {
    "unit": "3",
    "en": "think",
    "de": "denken",
    "past": "thought",
-   "participle": "thought"
+   "participle": "thought",
+   "example": "I thought the film was great.",
+   "example_de": "Ich fand den Film toll."
   },
   {
    "unit": "3",
-   "en": "read",
-   "de": "lesen",
-   "past": "read",
-   "participle": "read"
+   "en": "teach",
+   "de": "unterrichten",
+   "past": "taught",
+   "participle": "taught",
+   "example": "Mr Smith taught us a new song.",
+   "example_de": "Herr Smith brachte uns ein neues Lied bei."
   },
   {
-   "unit": "3",
-   "en": "write",
-   "de": "schreiben",
-   "past": "wrote",
-   "participle": "written"
+   "unit": "4",
+   "en": "pay",
+   "de": "bezahlen",
+   "past": "paid",
+   "participle": "paid",
+   "example": "Dad paid for the ice creams.",
+   "example_de": "Papa bezahlte die Eisbecher."
   },
   {
-   "unit": "3",
-   "en": "speak",
-   "de": "sprechen",
-   "past": "spoke",
-   "participle": "spoken"
-  },
-  {
-   "unit": "3",
+   "unit": "4",
    "en": "say",
    "de": "sagen",
    "past": "said",
-   "participle": "said"
+   "participle": "said",
+   "example": "Tom said hello to everyone.",
+   "example_de": "Tom sagte allen Hallo."
   },
   {
-   "unit": "3",
+   "unit": "4",
+   "en": "sell",
+   "de": "verkaufen",
+   "past": "sold",
+   "participle": "sold",
+   "example": "We sold our old toys at the market.",
+   "example_de": "Wir verkauften unsere alten Spielsachen auf dem Flohmarkt."
+  },
+  {
+   "unit": "4",
    "en": "tell",
    "de": "erzählen, sagen",
    "past": "told",
-   "participle": "told"
-  },
-  {
-   "unit": "3",
-   "en": "understand",
-   "de": "verstehen",
-   "past": "understood",
-   "participle": "understood"
+   "participle": "told",
+   "example": "Dad told us a funny story.",
+   "example_de": "Papa erzählte uns eine lustige Geschichte."
   },
   {
    "unit": "4",
-   "en": "run",
-   "de": "rennen",
-   "past": "ran",
-   "participle": "run"
+   "en": "find",
+   "de": "finden",
+   "past": "found",
+   "participle": "found",
+   "example": "I found a coin under the bed.",
+   "example_de": "Ich fand eine Münze unter dem Bett."
   },
   {
    "unit": "4",
-   "en": "swim",
-   "de": "schwimmen",
-   "past": "swam",
-   "participle": "swum"
+   "en": "hold",
+   "de": "halten",
+   "past": "held",
+   "participle": "held",
+   "example": "She held the baby very gently.",
+   "example_de": "Sie hielt das Baby ganz sanft."
   },
   {
    "unit": "4",
-   "en": "fly",
-   "de": "fliegen",
-   "past": "flew",
-   "participle": "flown"
-  },
-  {
-   "unit": "4",
-   "en": "drive",
-   "de": "fahren (Auto)",
-   "past": "drove",
-   "participle": "driven"
-  },
-  {
-   "unit": "4",
-   "en": "ride",
-   "de": "reiten, Rad fahren",
-   "past": "rode",
-   "participle": "ridden"
-  },
-  {
-   "unit": "4",
-   "en": "fall",
-   "de": "fallen",
-   "past": "fell",
-   "participle": "fallen"
+   "en": "hear",
+   "de": "hören",
+   "past": "heard",
+   "participle": "heard",
+   "example": "I heard a loud noise last night.",
+   "example_de": "Ich hörte letzte Nacht ein lautes Geräusch."
   },
   {
    "unit": "4",
    "en": "sit",
    "de": "sitzen",
    "past": "sat",
-   "participle": "sat"
+   "participle": "sat",
+   "example": "We sat in the front row.",
+   "example_de": "Wir saßen in der ersten Reihe."
   },
   {
    "unit": "4",
    "en": "stand",
    "de": "stehen",
    "past": "stood",
-   "participle": "stood"
+   "participle": "stood",
+   "example": "He stood next to the door.",
+   "example_de": "Er stand neben der Tür."
   },
   {
    "unit": "4",
-   "en": "leave",
-   "de": "verlassen, abfahren",
-   "past": "left",
-   "participle": "left"
+   "en": "understand",
+   "de": "verstehen",
+   "past": "understood",
+   "participle": "understood",
+   "example": "I understood the question at once.",
+   "example_de": "Ich verstand die Frage sofort."
   },
   {
    "unit": "5",
-   "en": "feel",
-   "de": "fühlen",
-   "past": "felt",
-   "participle": "felt"
-  },
-  {
-   "unit": "5",
-   "en": "hear",
-   "de": "hören",
-   "past": "heard",
-   "participle": "heard"
-  },
-  {
-   "unit": "5",
-   "en": "smell",
-   "de": "riechen",
-   "past": "smelt / smelled",
-   "participle": "smelt / smelled"
-  },
-  {
-   "unit": "5",
-   "en": "sing",
-   "de": "singen",
-   "past": "sang",
-   "participle": "sung"
-  },
-  {
-   "unit": "5",
-   "en": "sleep",
-   "de": "schlafen",
-   "past": "slept",
-   "participle": "slept"
-  },
-  {
-   "unit": "5",
-   "en": "dream",
-   "de": "träumen",
-   "past": "dreamt / dreamed",
-   "participle": "dreamt / dreamed"
-  },
-  {
-   "unit": "5",
-   "en": "wake",
-   "de": "aufwachen",
-   "past": "woke",
-   "participle": "woken"
-  },
-  {
-   "unit": "5",
-   "en": "forget",
-   "de": "vergessen",
-   "past": "forgot",
-   "participle": "forgotten"
-  },
-  {
-   "unit": "5",
-   "en": "hide",
-   "de": "verstecken",
-   "past": "hid",
-   "participle": "hidden"
-  },
-  {
-   "unit": "5",
-   "en": "hurt",
-   "de": "wehtun, verletzen",
-   "past": "hurt",
-   "participle": "hurt"
-  },
-  {
-   "unit": "6",
-   "en": "begin",
-   "de": "anfangen",
-   "past": "began",
-   "participle": "begun"
-  },
-  {
-   "unit": "6",
-   "en": "break",
-   "de": "kaputtmachen, brechen",
-   "past": "broke",
-   "participle": "broken"
-  },
-  {
-   "unit": "6",
    "en": "build",
    "de": "bauen",
    "past": "built",
-   "participle": "built"
+   "participle": "built",
+   "example": "We built a big sandcastle.",
+   "example_de": "Wir bauten eine große Sandburg."
   },
   {
-   "unit": "6",
-   "en": "choose",
-   "de": "wählen",
-   "past": "chose",
-   "participle": "chosen"
+   "unit": "5",
+   "en": "send",
+   "de": "schicken",
+   "past": "sent",
+   "participle": "sent",
+   "example": "Gran sent me a card.",
+   "example_de": "Oma schickte mir eine Karte."
   },
   {
-   "unit": "6",
-   "en": "draw",
-   "de": "zeichnen",
-   "past": "drew",
-   "participle": "drawn"
+   "unit": "5",
+   "en": "spend",
+   "de": "ausgeben, verbringen",
+   "past": "spent",
+   "participle": "spent",
+   "example": "We spent a week at the sea.",
+   "example_de": "Wir verbrachten eine Woche am Meer."
   },
   {
-   "unit": "6",
-   "en": "grow",
-   "de": "wachsen, anbauen",
-   "past": "grew",
-   "participle": "grown"
+   "unit": "5",
+   "en": "lose",
+   "de": "verlieren",
+   "past": "lost",
+   "participle": "lost",
+   "example": "I lost my key at school.",
+   "example_de": "Ich verlor meinen Schlüssel in der Schule."
   },
   {
-   "unit": "6",
-   "en": "hold",
-   "de": "halten",
-   "past": "held",
-   "participle": "held"
+   "unit": "5",
+   "en": "meet",
+   "de": "treffen",
+   "past": "met",
+   "participle": "met",
+   "example": "I met my cousin at the station.",
+   "example_de": "Ich traf meinen Cousin am Bahnhof."
+  },
+  {
+   "unit": "5",
+   "en": "leave",
+   "de": "verlassen, abfahren",
+   "past": "left",
+   "participle": "left",
+   "example": "The bus left at eight o'clock.",
+   "example_de": "Der Bus fuhr um acht Uhr ab."
   },
   {
    "unit": "6",
    "en": "keep",
    "de": "behalten",
    "past": "kept",
-   "participle": "kept"
+   "participle": "kept",
+   "example": "I kept my old teddy bear.",
+   "example_de": "Ich behielt meinen alten Teddybären."
   },
   {
    "unit": "6",
-   "en": "let",
-   "de": "lassen, erlauben",
-   "past": "let",
-   "participle": "let"
+   "en": "sleep",
+   "de": "schlafen",
+   "past": "slept",
+   "participle": "slept",
+   "example": "The baby slept all night.",
+   "example_de": "Das Baby schlief die ganze Nacht."
   },
   {
    "unit": "6",
-   "en": "meet",
-   "de": "treffen",
-   "past": "met",
-   "participle": "met"
+   "en": "feel",
+   "de": "fühlen",
+   "past": "felt",
+   "participle": "felt",
+   "example": "I felt sick after the ride.",
+   "example_de": "Mir war nach der Fahrt schlecht."
   },
   {
    "unit": "6",
-   "en": "put",
-   "de": "legen, stellen",
-   "past": "put",
-   "participle": "put"
+   "en": "learn",
+   "de": "lernen",
+   "past": "learnt / learned",
+   "participle": "learnt / learned",
+   "example": "We learnt ten new words today.",
+   "example_de": "Wir haben heute zehn neue Wörter gelernt."
   },
   {
    "unit": "6",
-   "en": "send",
-   "de": "schicken",
-   "past": "sent",
-   "participle": "sent"
+   "en": "smell",
+   "de": "riechen",
+   "past": "smelt / smelled",
+   "participle": "smelt / smelled",
+   "example": "The soup smelt really good.",
+   "example_de": "Die Suppe roch richtig gut."
   },
   {
    "unit": "6",
+   "en": "dream",
+   "de": "träumen",
+   "past": "dreamt / dreamed",
+   "participle": "dreamt / dreamed",
+   "example": "I dreamt about a dragon last night.",
+   "example_de": "Ich habe letzte Nacht von einem Drachen geträumt."
+  },
+  {
+   "unit": "7",
+   "en": "begin",
+   "de": "anfangen",
+   "past": "began",
+   "participle": "begun",
+   "example": "The film began at six.",
+   "example_de": "Der Film begann um sechs."
+  },
+  {
+   "unit": "7",
+   "en": "drink",
+   "de": "trinken",
+   "past": "drank",
+   "participle": "drunk",
+   "example": "I drank a glass of milk.",
+   "example_de": "Ich trank ein Glas Milch."
+  },
+  {
+   "unit": "7",
+   "en": "sing",
+   "de": "singen",
+   "past": "sang",
+   "participle": "sung",
+   "example": "We sang a song at the party.",
+   "example_de": "Wir sangen auf der Party ein Lied."
+  },
+  {
+   "unit": "7",
+   "en": "swim",
+   "de": "schwimmen",
+   "past": "swam",
+   "participle": "swum",
+   "example": "Ella swam ten lengths.",
+   "example_de": "Ella schwamm zehn Bahnen."
+  },
+  {
+   "unit": "8",
+   "en": "eat",
+   "de": "essen",
+   "past": "ate",
+   "participle": "eaten",
+   "example": "We ate pasta for lunch.",
+   "example_de": "Wir aßen Nudeln zum Mittagessen."
+  },
+  {
+   "unit": "8",
+   "en": "speak",
+   "de": "sprechen",
+   "past": "spoke",
+   "participle": "spoken",
+   "example": "She spoke very quietly.",
+   "example_de": "Sie sprach ganz leise."
+  },
+  {
+   "unit": "8",
+   "en": "write",
+   "de": "schreiben",
+   "past": "wrote",
+   "participle": "written",
+   "example": "He wrote a letter to his gran.",
+   "example_de": "Er schrieb einen Brief an seine Oma."
+  },
+  {
+   "unit": "8",
+   "en": "break",
+   "de": "kaputtmachen, brechen",
+   "past": "broke",
+   "participle": "broken",
+   "example": "Tom broke his pencil.",
+   "example_de": "Tom brach seinen Bleistift ab."
+  },
+  {
+   "unit": "8",
+   "en": "choose",
+   "de": "wählen",
+   "past": "chose",
+   "participle": "chosen",
+   "example": "Lena chose the red dress.",
+   "example_de": "Lena wählte das rote Kleid."
+  },
+  {
+   "unit": "8",
+   "en": "forget",
+   "de": "vergessen",
+   "past": "forgot",
+   "participle": "forgotten",
+   "example": "I forgot my PE kit.",
+   "example_de": "Ich vergaß meine Sportsachen."
+  },
+  {
+   "unit": "8",
+   "en": "hide",
+   "de": "verstecken",
+   "past": "hid",
+   "participle": "hidden",
+   "example": "The cat hid under the sofa.",
+   "example_de": "Die Katze versteckte sich unter dem Sofa."
+  },
+  {
+   "unit": "8",
+   "en": "ride",
+   "de": "reiten, Rad fahren",
+   "past": "rode",
+   "participle": "ridden",
+   "example": "We rode our bikes to school.",
+   "example_de": "Wir fuhren mit dem Rad zur Schule."
+  },
+  {
+   "unit": "8",
+   "en": "drive",
+   "de": "fahren (Auto)",
+   "past": "drove",
+   "participle": "driven",
+   "example": "Dad drove us to the beach.",
+   "example_de": "Papa fuhr uns zum Strand."
+  },
+  {
+   "unit": "8",
+   "en": "wake",
+   "de": "aufwachen",
+   "past": "woke",
+   "participle": "woken",
+   "example": "I woke up at seven.",
+   "example_de": "Ich wachte um sieben auf."
+  },
+  {
+   "unit": "8",
+   "en": "fall",
+   "de": "fallen",
+   "past": "fell",
+   "participle": "fallen",
+   "example": "Tom fell off his bike.",
+   "example_de": "Tom fiel von seinem Fahrrad."
+  },
+  {
+   "unit": "9",
+   "en": "know",
+   "de": "wissen, kennen",
+   "past": "knew",
+   "participle": "known",
+   "example": "I knew the answer.",
+   "example_de": "Ich wusste die Antwort."
+  },
+  {
+   "unit": "9",
+   "en": "grow",
+   "de": "wachsen, anbauen",
+   "past": "grew",
+   "participle": "grown",
+   "example": "The tree grew very tall.",
+   "example_de": "Der Baum wurde sehr hoch."
+  },
+  {
+   "unit": "9",
    "en": "throw",
    "de": "werfen",
    "past": "threw",
-   "participle": "thrown"
+   "participle": "thrown",
+   "example": "She threw the ball to me.",
+   "example_de": "Sie warf mir den Ball zu."
   },
   {
-   "unit": "6",
+   "unit": "9",
+   "en": "draw",
+   "de": "zeichnen",
+   "past": "drew",
+   "participle": "drawn",
+   "example": "I drew a picture of my cat.",
+   "example_de": "Ich zeichnete ein Bild von meiner Katze."
+  },
+  {
+   "unit": "9",
+   "en": "fly",
+   "de": "fliegen",
+   "past": "flew",
+   "participle": "flown",
+   "example": "The birds flew south.",
+   "example_de": "Die Vögel flogen nach Süden."
+  },
+  {
+   "unit": "9",
    "en": "wear",
    "de": "tragen (Kleidung)",
    "past": "wore",
-   "participle": "worn"
+   "participle": "worn",
+   "example": "She wore a blue coat.",
+   "example_de": "Sie trug einen blauen Mantel."
   }
  ]
 }

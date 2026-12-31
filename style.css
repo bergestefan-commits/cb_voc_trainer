@@ -344,7 +344,8 @@ body.noScroll{overflow:hidden}
 @keyframes helpHl{0%,40%{background:color-mix(in srgb,#f2b01e 22%,var(--sheet))}100%{background:transparent}}
 table.helpLv{width:auto;font-size:.9rem}
 table.helpLv th,table.helpLv td{padding:4px 8px;text-align:center}
-table.helpLv th{text-align:left}
+table.helpLv th{text-align:left;font-size:.8rem}
+table.helpLv{max-width:100%}
 #helpBox{display:flex;flex-direction:column;gap:4px;margin-top:10px}
 @media (prefers-reduced-motion:reduce){.helpSec.hl{animation:none;background:color-mix(in srgb,#f2b01e 14%,var(--sheet))}}
 /* Freischaltungen pro Level (F31): Farbthemen. data-theme steht am <html> und an den Vorschau-Knöpfen. */

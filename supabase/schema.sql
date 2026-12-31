@@ -90,7 +90,7 @@ alter table public.progress alter column box set default 0;
 -- bestehende Zeilen werden "recall", dazu je eine "recognize"-Zeile mit derselben Stufe.
 alter table public.progress add column if not exists direction text not null default 'recall';
 alter table public.progress drop constraint if exists progress_direction_check;
-alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall'));
+alter table public.progress add constraint progress_direction_check check (direction in ('recognize', 'recall', 'forms'));   -- 'forms' = F158 (migration-verben-formen.sql)
 do $$
 declare
   pk text;
@@ -3878,7 +3878,7 @@ create table if not exists public.answer_log (
   id          uuid primary key,                                         -- vom Gerät erzeugt: doppeltes Hochladen ist harmlos
   user_id     uuid not null references public.profiles(id) on delete cascade,
   word_id     text not null check (char_length(word_id) <= 120),        -- ohne Fremdschlüssel: Wort-Löschungen kosten nichts
-  dir         text not null check (dir in ('recognize','recall','dictate','puzzle')),
+  dir         text not null check (dir in ('recognize','recall','dictate','puzzle','forms')),   -- 'forms' = F158
   kind        text not null check (kind ~ '^[a-z]{2,12}$'),             -- Übungsart (due, new, free, hard, dictate, puzzle, check, ahead, ...)
   res         text not null check (res in ('ok','near','no')),
   err         smallint not null default 0 check (err between 0 and 4), -- 0 keine, 1 weiß nicht/leer, 2 Tippfehler, 3 falsch, 4 richtiges Wort, falsche Form

@@ -10,6 +10,9 @@
 // Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt (Schreiben kommt zum Langzeit-Check zurück, F05).
 // Abstand in Tagen je Stufe: Eine Karte ist fällig, wenn letzte Übung + Abstand erreicht ist.
 const DIRS = ["recognize", "recall"];
+// F158: Verbformen sind eine eigene Übung mit eigenem Lernstand (progress.direction "forms"): erst die Grundform lernen (Erkennen ab FORMS_FROM),
+// dann kommen die Formen dran; bis Stufe FORMS_TYPE_FROM-1 wählt man das richtige Paar, danach tippt man beide Formen.
+const FORMS_FROM = 3, FORMS_TYPE_FROM = 3;
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
 const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
@@ -36,7 +39,7 @@ function intervalOf(box, checks){
   return INTERVAL_DAYS[box];
 }
 // Ist diese Karte (Zeile p einer Richtung) ein Langzeit-Check?
-const isCheck = (dir, p) => dir === "recall" && !!p && p.box >= LEARNED;
+const isCheck = (dir, p) => (dir === "recall" || dir === "forms") && !!p && p.box >= LEARNED;
 // Neue Stufe und Check-Zähler nach einer gewerteten Antwort (res = "ok" | "near" | "no").
 // Normal: richtig +1 (höchstens 6), fast richtig bleibt, falsch zurück auf 1. Check: siehe oben.
 function stepOf(dir, p, res){
@@ -54,7 +57,7 @@ function dueDayOf(p){ return p && p.last_seen ? dayNum(p.last_seen) + intervalOf
 // Ob Schreiben überhaupt schon freigeschaltet ist (Erkennen ≥ RECALL_FROM), prüft model.js.
 function rowDue(dir, p, today){
   if (!p || p.box < 1 || p.box > LEARNED) return false;
-  if (p.box === LEARNED && dir !== "recall") return false;
+  if (p.box === LEARNED && dir !== "recall" && dir !== "forms") return false;
   return today >= dueDayOf(p);
 }
 
@@ -68,7 +71,7 @@ function newRoundSize(left, available){ return Math.max(0, Math.min(left, availa
 
 /* ---------- Meine schwierigen Wörter (F08) ---------- */
 // Übungsrunden ohne Wirkung auf Stufen: "ahead" (Wörter vorziehen), "hard" (schwierige Wörter; "Frei üben" gibt es seit 0.79.0 nicht mehr).
-const PRACTICE_KINDS = ["duel", "hard", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
+const PRACTICE_KINDS = ["duel", "hard", "pattern", "dictate", "puzzle", "match", "tempo", "ahead", "jump", "placement", "check"];   // "jump" = Sprungtest des Lernpfads (F123): nur Test, ändert nichts   // "dictate" (F51) und "puzzle" (F91b) ändern die Stufen nicht, geben aber (begrenzt) Punkte
 const POINT_PRACTICE = ["dictate", "puzzle"];
 const isPractice = kind => PRACTICE_KINDS.includes(kind);
 // entries = [{ w, unit, rg, rc, wrong, right }]: pro Wort die Stufen Erkennen (rg) und Schreiben (rc)
@@ -182,7 +185,8 @@ function calendarOf(today, weeks, stateOf, practicedOn){
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
 const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 },
   dictate: { ok: 8, near: 4, no: 0 },         // F51 Hör-Diktat
-  puzzle: { ok: 8, near: 4, no: 0 } };        // F91b Satz-Puzzle
+  puzzle: { ok: 8, near: 4, no: 0 },          // F91b Satz-Puzzle
+  forms: { ok: 12, near: 6, no: 0 } };        // F158 Verbformen
 // F51: Punkte gibt es nur für die ersten DICT_POINTS_DAY Antworten je Tag und Set (eine volle Runde), gezählt im Gerät.
 // Auf mehreren Geräten kann der Deckel mehrfach greifen; Obergrenzen setzt zusätzlich F28 (max. POINTS_MAX_PER_ANSWER je Antwort).
 const DICT_POINTS_DAY = 10;
@@ -242,6 +246,13 @@ function satzPlanText(p, opts){
   if (p.bank.length) parts.push("Vorrat für " + n(p.bank.length, "Wort", "Wörter") + " (je " + SATZ_VORRAT_MIN + " Sätze)");
   if (parts.length) return "Wird erzeugt: " + parts.join(", ") + ".";
   return "Nichts zu erzeugen: Alle Wörter haben Satz und Übersetzung" + (opts && opts.bank ? " und mindestens " + SATZ_VORRAT_MIN + " Vorratssätze" : "") + ".";
+}
+// F158: Auf einer Formen-Karte zuerst Sätze, in denen eine der Formen vorkommt (Simple Past oder Past Participle), sonst alle Sätze des Worts.
+function verbSentencesFor(w, list){
+  const forms = [w.past, w.participle].flatMap(x => String(x || "").split("/")).map(x => x.trim().toLowerCase()).filter(Boolean);
+  const has = s => { const t = String(s.text || "").toLowerCase().replace(/[^a-z' ]/g, " "); return forms.some(f => (" " + t + " ").includes(" " + f + " ")); };
+  const hit = (list || []).filter(has);
+  return hit.length ? hit : (list || []);
 }
 // F139: Satz-Vorrat. Mehrere Sätze je Wort; jedes Mal ein anderer, der Reihe nach.
 // list = [{text, text_de}], n = Zähler (z. B. bisherige Antworten), needDe = nur Sätze mit Übersetzung (Puzzle)
@@ -788,6 +799,90 @@ function importForms(w, old){
   return { past: p, participle: q };
 }
 
+// F158: Muster unregelmäßiger Verben. Aus Grundform, Simple Past und Past Participle abgeleitet (nichts wird gespeichert),
+// damit jedes Set mit Formen die Familien kennt. Alternativen (" / ") zählen mit der ersten Form.
+const VERB_PATTERNS = [
+  { id: "gleich", name: "Alle drei Formen gleich", example: "cut – cut – cut" },
+  { id: "ought", name: "-ought / -aught", example: "buy – bought – bought" },
+  { id: "abb", name: "Zwei Formen gleich", example: "pay – paid – paid" },
+  { id: "aba", name: "Grundform kommt zurück", example: "come – came – come" },
+  { id: "iau", name: "i – a – u", example: "sing – sang – sung" },
+  { id: "en", name: "Endung -n / -en", example: "write – wrote – written" },
+  { id: "rest", name: "Ausnahmen", example: "go – went – gone" }];
+function verbPattern(en, past, participle){
+  const f = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
+  const b = f(en), p = f(past), q = f(participle);
+  if (!b || !p || !q) return null;
+  if (b === p && p === q) return "gleich";
+  if (b === "be") return "rest";
+  if (p === q) return /(ought|aught)$/.test(p) ? "ought" : "abb";
+  if (q === b) return "aba";
+  if (b.replace("i", "a") === p && b.replace("i", "u") === q) return "iau";
+  if (/(en|wn|rn)$/.test(q)) return "en";
+  return "rest";
+}
+const verbPatternOf = id => VERB_PATTERNS.find(x => x.id === id) || null;
+// Eine Zeile für „so wie …“: nimmt aus der Familie ein anderes Verb als Beispiel (sing – sang – sung), sonst das feste Beispiel.
+function verbPatternHint(w, pool){
+  const id = verbPattern(w.en, w.past, w.participle), pat = verbPatternOf(id);
+  if (!pat) return null;
+  const first = x => String(x).split("/")[0].trim();
+  const mate = (pool || []).find(v => v.id !== w.id && first(v.en) !== first(w.en) && verbPattern(v.en, v.past, v.participle) === id);
+  const own = first(w.en) + " – " + first(w.past || "") + " – " + first(w.participle || "");
+  // ohne anderes Verb der Familie das feste Beispiel – aber nie das Verb selbst
+  return { id, name: pat.name, example: mate ? first(mate.en) + " – " + first(mate.past) + " – " + first(mate.participle) : pat.example === own ? "" : pat.example };
+}
+// Text zum Vorlesen: alle drei Formen im Rhythmus „go, went, gone“ (Alternativen nacheinander, „was, were, been“).
+function verbSpeech(w){
+  const a = x => String(x || "").split("/").map(t => t.trim()).filter(Boolean).join(", ");
+  return [String(w.en || "").split("/")[0].replace(/^to\s+/i, "").trim(), a(w.past), a(w.participle)].filter(Boolean).join(", ");
+}
+
+// F158: Ist die Formen-Übung eines Verbs heute dran? p = Zeile der Richtung "forms" (oder null), recBox = Stufe beim Erkennen der Grundform.
+// Ohne Zeile ist sie dran, sobald die Grundform sitzt (Erkennen ≥ FORMS_FROM); mit Zeile gilt der normale Termin.
+function formsDue(p, recBox, today){ return p ? rowDue("forms", p, today) : (recBox || 0) >= FORMS_FROM; }
+// Wird die Karte getippt (beide Formen) oder ausgewählt (Paar)? Neue Karten (ohne Zeile) sind eine Auswahl.
+const formsTyped = p => !!p && p.box >= FORMS_TYPE_FROM;
+// Welche Karte kommt für ein Wort, dessen Richtung dir (recall = tippen, recognize = auswählen) fällig ist? Ist die Grundform-Karte
+// selbst fällig, kommt sie zuerst; sonst die Formen-Karte, wenn sie zu dieser Richtung passt (baseDue = Grundform dieser Richtung fällig).
+function formsCardDir(dir, baseDue, isVerbWord, formsIsDue, typed){
+  if (baseDue || !isVerbWord || !formsIsDue) return dir;
+  return (typed ? "recall" : "recognize") === dir ? "forms" : dir;
+}
+
+// F158: Muster-Runde: alle Verben, deren Formen schon geübt werden, bunt gemischt nach Familien (damit man die Muster nicht nur an der Unit erkennt).
+// Übung ohne Wirkung auf Stufen und Punkte. entries = [{ w, box }] (box = Stufe der Formen, ≥ 1); schwächere Stufen kommen öfter dran;
+// zwei Verben derselben Familie stehen möglichst nicht nebeneinander. Zu wenige Verben geben keine Runde.
+const PATTERN_ROUND = 10, PATTERN_MIN = 5;
+function patternCardsOf(entries, rnd){
+  const ok = (entries || []).filter(e => e && e.w && verbPattern(e.w.en, e.w.past, e.w.participle));
+  if (ok.length < PATTERN_MIN) return [];
+  const keyed = ok.map(e => ({ e, k: Math.pow(rnd(), 1 / Math.pow(2, LEARNED - Math.min(LEARNED, Math.max(1, e.box || 1)))) })).sort((a, b) => b.k - a.k);
+  // Familien der Reihe nach abwechseln (je Familie die „dringendsten“ zuerst), so sind alle Muster vertreten und keine zwei gleichen stehen nebeneinander
+  const groups = new Map();
+  for (const x of keyed) { const f = verbPattern(x.e.w.en, x.e.w.past, x.e.w.participle); if (!groups.has(f)) groups.set(f, []); groups.get(f).push(x.e.w); }
+  const lists = [...groups.values()], out = [];
+  while (out.length < PATTERN_ROUND && lists.some(l => l.length)) {
+    for (const l of lists) { if (out.length >= PATTERN_ROUND) break; if (l.length) out.push({ w: l.shift(), dir: "forms", rep: 0 }); }
+  }
+  return out;
+}
+// F158: Abgleich eines Sets mit der Liste der häufigen unregelmäßigen Verben (js/shared/verben.js). list = [[Grundform, Past, Participle, Satz, Übersetzung, …]].
+// Findet Wörter ohne Formen, deren Fremdwort (erste Alternative, ohne „to“) einer Grundform der Liste entspricht; Lückensätze zählen nicht.
+// Rückgabe: { matches: [{ w, past, participle, example, example_de, perfect, perfect_de }], haveForms: Anzahl der Wörter, die schon Formen haben }
+function verbMatches(words, list){
+  const key = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
+  const by = new Map((list || []).map(e => [key(e[0]), e]));
+  const matches = []; let haveForms = 0;
+  for (const w of words || []) {
+    if (!w || w.cloze) continue;
+    const e = by.get(key(w.en)); if (!e) continue;
+    if (w.past || w.participle) { haveForms++; continue; }
+    matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4], perfect: e[5], perfect_de: e[6] });
+  }
+  return { matches, haveForms };
+}
+
 // F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.
 // clozeProblem: Text mit dem Grund, warum der Satz nicht geht, oder "" (leer ist erlaubt = kein Lückensatz).
 function clozeProblem(text){
@@ -902,7 +997,7 @@ const ANSWER_LOG_LOCAL_MAX = 1000;      // höchstens so viele Zeilen warten im 
 const ANSWER_LOG_BATCH = 200;           // Zeilen je Upload
 const ANSWER_LOG_MS_MAX = 600;          // Antwortzeit in Zehntelsekunden, bei 60 s gekappt
 const ANSWER_LOG_KINDS = ["due", "new", "free", "hard", "dictate", "puzzle", "check", "ahead", "tempo"];   // Übungsarten, die protokolliert werden (nicht: Duell, Sprungtest, Einstufung, Paare finden)
-const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle"];
+const ANSWER_LOG_DIRS = ["recognize", "recall", "dictate", "puzzle", "forms"];   // "forms" = Verbformen (F158, migration-verben-formen.sql)
 // Grobe Fehlerart ohne Text: 0 richtig, 1 „weiß nicht“ oder leer, 2 Tippfehler (fast richtig), 3 falsch, 4 richtiges Wort, nur Akzent/Schreibweise (fast richtig)
 function answerErr(res, o){
   o = o || {};
@@ -915,7 +1010,7 @@ function answerErr(res, o){
 // o: { id, wordId, dir, kind, res, err, givenId, before: {box,last_seen,checks}|null, afterBox, rep, ms, sess, pos, now: Date }
 function answerLogRow(o){
   if (!o || !o.wordId || !ANSWER_LOG_KINDS.includes(o.kind) || !ANSWER_LOG_DIRS.includes(o.dir) || !["ok", "near", "no"].includes(o.res)) return null;
-  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall";
+  const now = o.now && typeof o.now.getTime === "function" ? o.now : new Date(), b = o.before || null, progressDir = o.dir === "recognize" || o.dir === "recall" || o.dir === "forms";
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
   const boxBefore = progressDir ? (b ? b.box : 0) : null;
   const gap = progressDir && b && b.last_seen ? clamp(dayNum(now) - dayNum(b.last_seen), 0, 3700) : null;

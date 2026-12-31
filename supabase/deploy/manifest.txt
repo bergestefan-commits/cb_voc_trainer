@@ -55,3 +55,4 @@ migration-pfad-checks.sql
 migration-antwortverlauf.sql
 migration-challenge-stufen.sql
 migration-set-loeschen.sql
+migration-verben-formen.sql

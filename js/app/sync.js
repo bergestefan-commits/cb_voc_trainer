@@ -167,7 +167,11 @@ async function pushAnswerLog(){
     while (answerLog.length && user && user.id === uid) {
       const batch = answerLog.slice(0, ANSWER_LOG_BATCH);
       const { error } = await sb.from("answer_log").upsert(batch.map(r => ({ ...r, user_id: uid })), { onConflict: "id", ignoreDuplicates: true });
-      if (error) { if (["42P01", "PGRST205"].includes(error.code)) { answerLog = []; saveAnswerLog(); } break; }   // Tabelle fehlt (Migration noch nicht gelaufen): nichts sammeln
+      if (error) {
+        if (["42P01", "PGRST205"].includes(error.code)) { answerLog = []; saveAnswerLog(); }
+        else if (error.code === "23514" && answerLog.some(r => r.dir === "forms")) { answerLog = answerLog.filter(r => r.dir !== "forms"); saveAnswerLog(); }   // F158: Datenbank kennt die Richtung forms noch nicht (migration-verben-formen.sql): Formen nicht protokollieren, der Rest geht weiter
+        break;
+      }   // Tabelle fehlt (Migration noch nicht gelaufen): nichts sammeln
       const sent = new Set(batch.map(r => r.id));
       answerLog = answerLog.filter(r => !sent.has(r.id)); saveAnswerLog();
     }
@@ -183,7 +187,7 @@ function saveLocal(){
   LS.set(k + "badges", badges); LS.set(k + "badgequeue", badgeQueue);
 }
 // Alles, was noch hochgeladen werden muss (Lernstand, Tage, Set-Tage, Abzeichen). Fix 16.
-function pendingCount(){ return Object.keys(queue).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length + Object.keys(pathQueue).length; }
+function pendingCount(){ return Object.keys(queue).filter(k => !(noFormsDir && isFormsKey(k))).length + Object.keys(dayQueue).length + Object.keys(deckDayQueue).length + Object.keys(badgeQueue).length + Object.keys(pathQueue).length; }
 // Belohnungen vom Server holen. Fehler (z. B. Tabelle noch nicht angelegt) stören den Rest nicht.
 // Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
 async function refreshRewards(){
@@ -218,14 +222,19 @@ async function refreshRewards(){
   saveLocal();
 }
 // Eine Warteschlange hochladen. Nur Einträge, die sich währenddessen nicht geändert haben, werden entfernt.
-async function push(table, q, toRow, opts){
-  const keys = Object.keys(q); if (!keys.length) return;
+async function push(table, q, toRow, opts, pick){
+  const keys = Object.keys(q).filter(k => !pick || pick(k)); if (!keys.length) return null;
   const sent = { ...q }, now = new Date().toISOString();
   try {
     const { error } = await sb.from(table).upsert(keys.map(k => toRow(k, sent[k], now)), opts);
     if (!error) { for (const k of keys) if (q[k] === sent[k]) delete q[k]; saveLocal(); }
-  } catch (e) {}
+    return error || null;
+  } catch (e) { return e; }
 }
+// F158: Formen-Lernstand (Richtung "forms") braucht migration-verben-formen.sql. Fehlt sie (Fehler 23514 = Prüfregel), bleibt er auf dem Gerät
+// und wird beim nächsten Start noch einmal versucht; er zählt bis dahin nicht als wartend.
+let noFormsDir = false;
+const isFormsKey = k => k.endsWith("|forms");
 // F31: Auswahl von Avatar, Farbe und Titel hochladen. Zählt nicht als wartendes Ergebnis.
 async function pushLook(){
   if (!lookDirty) return;
@@ -247,7 +256,14 @@ async function flush(){
   await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction,
       box: r.box, right_count: r.right_count || 0, wrong_count: r.wrong_count || 0, last_seen: r.last_seen,
       ...(hasChecks ? { checks: r.checks || 0 } : {}), ...(hasFirstOk ? { first_ok: r.first_ok == null ? null : r.first_ok } : {}), updated_at: now }; },
-    { onConflict: "user_id,word_id,direction" });
+    { onConflict: "user_id,word_id,direction" }, k => !isFormsKey(k));
+  if (!noFormsDir && Object.keys(queue).some(isFormsKey)) {
+    const fe = await push("progress", queue, (k, r, now) => { const [word_id, direction] = splitKey(k); return { user_id: uid, word_id, direction,
+        box: r.box, right_count: r.right_count || 0, wrong_count: r.wrong_count || 0, last_seen: r.last_seen,
+        ...(hasChecks ? { checks: r.checks || 0 } : {}), ...(hasFirstOk ? { first_ok: r.first_ok == null ? null : r.first_ok } : {}), updated_at: now }; },
+      { onConflict: "user_id,word_id,direction" }, isFormsKey);
+    if (fe && fe.code === "23514") noFormsDir = true;
+  }
   await push("practice_days", dayQueue, (d, r, now) => ({ profile_id: uid, datum: d, words: r.words, recall_words: r.recall_words || 0, ...(hasRecallRight && r.recall_right != null ? { recall_right: r.recall_right } : {}), points: r.points, qualified: r.qualified, joker: !!r.joker, updated_at: now }),
     { onConflict: "profile_id,datum" });
   await push("deck_days", deckDayQueue, (k, r, now) => { const [datum, deck_id] = splitDay(k); return { profile_id: uid, datum, deck_id, words: r.words, points: r.points, updated_at: now }; },

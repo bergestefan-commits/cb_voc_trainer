@@ -229,6 +229,10 @@ function helpHtml(inOverlay){
       "<p>Hier übst du die Wörter, bei denen du dich am häufigsten vertan hast. Es kommen höchstens " + HARD_ROUND + " auf einmal.</p>" +
       "<p>Kannst du ein Wort schon schreiben, schreibst du es. Sonst wählst du die richtige Antwort aus.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Hast du ein Wort gelernt, ist es nicht mehr schwierig.</p>"),
+    sec("verbs", "🔤", "Unregelmäßige Verben",
+      "<p>Bei manchen englischen Verben ändern sich die Formen unregelmäßig: go – went – gone. Zuerst lernst du das Verb wie jedes andere Wort. Sitzt es, kommen die Formen als eigene Übung dran.</p>" +
+      "<p>Erst wählst du das richtige Paar aus, später schreibst du beide Formen. Ein Hinweis zeigt dir das Muster, zum Beispiel „i – a – u, wie sing – sang – sung“. Nach jeder Antwort hörst du alle drei Formen.</p>" +
+      "<p>In der <b>Muster-Runde</b> übst du alle Verben, die du schon übst, bunt gemischt. Das ist nur zum Üben: Deine Stufen ändern sich nicht und es gibt keine Punkte. Zählt aber für die Tagesaufgabe, wenn sonst nichts zu tun ist.</p>"),
     sec("ahead", "⏩", "Wörter vorziehen",
       "<p>Ist heute nichts fällig und kannst du weder schwierige Wörter noch Hör-Diktat oder Satz-Puzzle üben, erscheint „Wörter vorziehen“. Du übst Wörter, die bald wieder dran wären.</p>" +
       "<p>Das ist nur zum Üben: Deine Stufen und Termine ändern sich nicht und es gibt keine Punkte. Hast du " + FREE_MIN_WORDS + " Wörter geübt, ist die Tagesaufgabe geschafft. Mehr als ein Mal am Tag bringt das nichts extra.</p>"),
@@ -283,9 +287,9 @@ function helpHtml(inOverlay){
       "<p>Bei Level " + andList(LEVEL_BADGES) + " bekommst du ein Abzeichen.</p>" +
       "<p>Außerdem schaltest du mit jedem Level etwas frei: neue Avatare, Farben " + LOOK_ICON.theme + " für die App und Titel " + LOOK_ICON.title +
       ". Aussuchen kannst du sie im Reiter „Ich“ unter „Mein Look“.</p>" +
-      '<table class="helpLv"><tr><th>Level</th>' + lv.map(n => "<td>" + n + "</td>").join("") + "</tr>" +
-      "<tr><th>ab Punkten</th>" + lv.map(n => '<td class="num">' + fmtNum(levelStart(n)) + "</td>").join("") + "</tr>" +
-      "<tr><th>neu</th>" + lv.map(n => "<td>" + newUnlocks(n - 1, n).map(u => u.kind === "avatar" ? u.icon : LOOK_ICON[u.kind]).join("") + "</td>").join("") + "</tr></table>" +
+      '<table class="helpLv"><tr><th>Level</th><th>ab Punkten</th><th>neu</th></tr>' +
+      lv.map(n => "<tr><td>" + n + '</td><td class="num">' + fmtNum(levelStart(n)) + "</td><td>" +
+        newUnlocks(n - 1, n).map(u => u.kind === "avatar" ? u.icon : LOOK_ICON[u.kind]).join("") + "</td></tr>").join("") + "</table>" +
       '<p class="note">Auf den Set-Karten stehen nur die Wortpunkte, ohne Bonus.</p>'),
     sec("stars", '<span class="stars"><i class="on">★</i></span>', "Sterne pro Unit",
       "<p>Jede Unit kann bis zu 3 Sterne bekommen:</p><ul class=\"helpStars\">" +
@@ -418,6 +422,13 @@ function renderHome(){
   $("tempoFree").hidden = !tempoOk;
   const tbest = user ? LS.get("u." + user.id + ".tempobest." + deckId, 0) : 0;
   $("tempoNote").textContent = TEMPO_SECONDS + " Sekunden: so viele Wörter wie möglich erkennen" + (tbest ? " · Rekord " + tbest : "");
+  // Muster-Runde (F158): Verben aus den gewählten Units, deren Formen schon geübt werden
+  const patternOk = !none && patternCardsOf(patternEntries(), () => .5).length > 0;
+  const patternReady = patternEntries().length, hasVerbs = vocab.some(isVerb);   // Hinweis nur, wenn es in den Sets Verben mit Formen gibt
+  $("patternFree").hidden = none || !(patternOk || hasVerbs);
+  $("startPattern").disabled = !patternOk;
+  $("patternNote").textContent = patternOk ? "Verben nach Familien gemischt, z. B. sing – sang – sung · ändert deine Stufen nicht"
+    : "Die Runde startet, sobald du " + PATTERN_MIN + " Verben mit ihren Formen übst" + (patternReady ? " (schon " + patternReady + ")" : "") + ".";
   // Meine schwierigen Wörter (F08): Wörter mit den meisten Fehlern aus den gewählten Units.
   const hard = hardCount();
   $("startHard").disabled = !hard;
@@ -478,7 +489,7 @@ $("dueOther").onclick = () => { unitsOff = new Set(); saveUnits(); renderHome();
 /* ---------- list ---------- */
 let listUnit = "";
 function dotsHtml(w, dir){
-  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : "erkennen";
+  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : dir === "forms" ? "Formen" : "erkennen";
   const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" + (isDue(w, dir) ? ", Langzeit-Check heute" : "") : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
   return '<span class="dots" title="' + name + ": " + state + '" aria-label="' + name + " Stufe " + lvl + " von " + LEARNED + '">' +
     Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
@@ -515,7 +526,7 @@ function renderList(){
         (isCloze(w) ? '<div class="note">' + esc(w.cloze) + "</div>" : "") +   // F18: der Satz mit Lücke (die Lösung steht vorn)   // F06: Formen unregelmäßiger Verben
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
-        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
+        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + (isVerb(w) && (row(w, "forms") || boxOf(w, "recognize") >= FORMS_FROM) ? dotsHtml(w, "forms") : "") + "</span>";
       // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
       if (canSpeak) {
         const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;
