@@ -785,7 +785,9 @@ async function genRefresh(){
 let genProp = null;   // { deckId, verbs: [{ m, use, err }], main: [{ v, example, example_de, use, err }], tr: [...], bank: [{ text, text_de, word_ids, use, err }] }
 const addText = f => [f.past ? f.past + " – " + f.participle : "", f.example || "", f.example_de ? "· " + f.example_de : ""].filter(Boolean).join("  ");
 // Die gemeinsame Vorschau steht auf „Liste“ (Daten ergänzen) oder, beim Einlesen einer Antwortdatei, auf „Import“ unter dem Satz-Vorrat
+let genWhere = "list";
 function genPlace(where){
+  genWhere = where;
   const p = $("genPreview");
   if (where === "import") $("bankApplyRow").insertAdjacentElement("afterend", p);
   else $("genPlan").insertAdjacentElement("afterend", p);
@@ -818,7 +820,6 @@ function genPaint(){
   $("genPreview").hidden = !any;
 }
 $("genBtn").onclick = async () => {
-  genPlace("list");
   const msg = $("genPlan"), { deckId, deck, words } = packDeckWords();
   genNote = "";
   if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
@@ -826,7 +827,8 @@ $("genBtn").onclick = async () => {
   await glossMissingOf(deckId, true);
   const plan = genPlanOf(words, by0);
   if (!plan.total) { msg.textContent = datenPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
-  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.storyQ, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  if (genProp && [genProp.verbs, genProp.adds, genProp.main, genProp.tr, genProp.bank, genProp.stories, genProp.storyQ, genProp.gloss].some(l => l && l.length) && !confirm("Die letzte Vorschau " + (genWhere === "import" ? "(liegt auf dem Reiter Import) " : "") + "ist noch nicht gespeichert. Verwerfen und neu ergänzen?")) return;
+  genPlace("list");
   const btn = $("genBtn"); btn.disabled = true;
   const prop = { deckId, verbs: plan.verbs.map(m => ({ m, use: true })), adds: [], main: [], tr: [], bank: [], stories: [], storyQ: [], gloss: [] };
   let problem = "", conceptAsked = false;
@@ -998,7 +1000,7 @@ $("genApply").onclick = async () => {
   const rest = prop.verbs.length + prop.adds.length + prop.stories.length + prop.storyQ.length + prop.main.length + prop.tr.length + prop.bank.length + prop.gloss.length;
   msg.textContent = ok + (ok === 1 ? " Eintrag gespeichert" : " Einträge gespeichert") + (fail ? ", " + fail + " nicht gespeichert (siehe Vorschau, dort bleiben sie)" : "") + (rest && !fail ? ". Nicht angehakte bleiben in der Vorschau." : ".");
   if (!rest) genProp = null;
-  genNote = msg.textContent;
+  genNote = msg.textContent; if (genWhere === "import") $("bankMsg").textContent = msg.textContent;
   genPaint(); renderVocab(); storyLoad();
 };
 
