@@ -251,14 +251,31 @@ function satzPlanText(p, opts){
 // für alle Sprachen so; was sie bedeuten, steht hier (Englisch: Simple Past und Past Participle). Eine Sprache ohne Eintrag hat keine Liste, keine Formen
 // aus der KI und keinen Satz in der Antwortdatei dazu. Neue Sprache: Eintrag hier + Liste in js/shared/verben.js (verbListFor).
 const VERB_FORMS_INFO = {
-  en: { past: "Simple Past", participle: "Past Participle", what: "unregelmäßigen Verben (Grundform in \"en\")", ai: "Simple Past und Past Participle" },
+  en: { past: "Simple Past", participle: "Past Participle", what: "unregelmäßigen Verben (Grundform in \"en\")", ai: "Simple Past und Past Participle",
+        q: "Wie heißen Simple Past und Past Participle?", qPick: "Welche Formen passen: Simple Past – Past Participle?", ph1: "Simple Past …", ph2: "Past Participle …",
+        example: "went – gone", patterns: true },
+  // F161: Spanisch, Französisch, Italienisch. Die zwei Formen sind die Ich-Form im Präsens (ohne Pronomen) und das Partizip (tengo – tenido).
+  es: { past: "Ich-Form im Präsens (yo)", participle: "Partizip (participio)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „yo“ und Partizip)",
+        ai: "die Ich-Form im Präsens ohne Pronomen (yo, z. B. tengo) und das Partizip (z. B. tenido)",
+        q: "Wie heißen die Ich-Form (yo …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (yo …) – Partizip?", ph1: "yo … (Ich-Form)", ph2: "Partizip …",
+        example: "tengo – tenido", patterns: false },
+  fr: { past: "Ich-Form im Präsens (je)", participle: "Partizip (participe passé)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „je“ und Partizip)",
+        ai: "die Ich-Form im Präsens ohne Pronomen (je, z. B. vais) und das participe passé (z. B. allé)",
+        q: "Wie heißen die Ich-Form (je …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (je …) – Partizip?", ph1: "je … (Ich-Form)", ph2: "Partizip …",
+        example: "vais – allé", patterns: false },
+  it: { past: "Ich-Form im Präsens (io)", participle: "Partizip (participio passato)", what: "unregelmäßigen Verben (Grundform in \"en\"; Formen: Ich-Form im Präsens ohne „io“ und Partizip)",
+        ai: "die Ich-Form im Präsens ohne Pronomen (io, z. B. vado) und das participio passato (z. B. andato)",
+        q: "Wie heißen die Ich-Form (io …) und das Partizip?", qPick: "Welche Formen passen: Ich-Form (io …) – Partizip?", ph1: "io … (Ich-Form)", ph2: "Partizip …",
+        example: "vado – andato", patterns: false },
 };
 function verbLangOf(lang){ return String(lang || "").split("-")[0].toLowerCase(); }
 function verbInfoFor(lang){ return Object.prototype.hasOwnProperty.call(VERB_FORMS_INFO, verbLangOf(lang)) ? VERB_FORMS_INFO[verbLangOf(lang)] : null; }
 // Liste der Verben für die Sprache des Sets oder null (IRREGULAR_VERBS steht in js/shared/verben.js und wird erst beim Aufruf gelesen)
 function verbListFor(lang){
   const l = verbLangOf(lang);
-  return verbInfoFor(lang) && l === "en" && typeof IRREGULAR_VERBS !== "undefined" ? IRREGULAR_VERBS : null;
+  if (!verbInfoFor(lang)) return null;
+  if (l === "en") return typeof IRREGULAR_VERBS !== "undefined" ? IRREGULAR_VERBS : null;
+  return typeof IRREGULAR_VERBS_BY_LANG !== "undefined" && IRREGULAR_VERBS_BY_LANG[l] ? IRREGULAR_VERBS_BY_LANG[l] : null;   // F161: es, fr, it (js/shared/verben-sprachen.js)
 }
 // F160: „Daten ergänzen“ = satzPlan + Verbformen aus der festen Liste (verbMatches, ohne KI). Ein Verb-Treffer ohne Satz bekommt den Satz aus der Liste,
 // der Hauptsatz muss dafür nicht erzeugt werden. opts.hasForms: Spalten past/participle vorhanden, opts.ai: KI-Läufe erlaubt (sonst nur Verben).
@@ -282,7 +299,7 @@ function datenPlanText(p, opts){
 // F158: Auf einer Formen-Karte zuerst Sätze, in denen eine der Formen vorkommt (Simple Past oder Past Participle), sonst alle Sätze des Worts.
 function verbSentencesFor(w, list){
   const forms = [w.past, w.participle].flatMap(x => String(x || "").split("/")).map(x => x.trim().toLowerCase()).filter(Boolean);
-  const has = s => { const t = String(s.text || "").toLowerCase().replace(/[^a-z' ]/g, " "); return forms.some(f => (" " + t + " ").includes(" " + f + " ")); };
+  const has = s => { const t = String(s.text || "").toLowerCase().replace(/[^\p{L}'’ ]/gu, " ").replace(/’/g, "'");   // F161: auch Buchstaben mit Akzent return forms.some(f => (" " + t + " ").includes(" " + f + " ")); };
   const hit = (list || []).filter(has);
   return hit.length ? hit : (list || []);
 }
@@ -938,15 +955,32 @@ function patternCardsOf(entries, rnd){
 // F158: Abgleich eines Sets mit der Liste der häufigen unregelmäßigen Verben (js/shared/verben.js). list = [[Grundform, Past, Participle, Satz, Übersetzung, …]].
 // Findet Wörter ohne Formen, deren Fremdwort (erste Alternative, ohne „to“) einer Grundform der Liste entspricht; Lückensätze zählen nicht.
 // Rückgabe: { matches: [{ w, past, participle, example, example_de, perfect, perfect_de }], haveForms: Anzahl der Wörter, die schon Formen haben }
+// F161: Reflexive Verben („irse“, „se mettre“, „mettersi“) finden das Verb der Liste auch ohne Reflexivzusatz; die Ich-Form bekommt dann „me“/„mi“ vorn
+// (me voy, m'habille, mi metto), das Partizip bleibt. Die Beispielsätze der Liste passen dann nicht und bleiben leer.
+function verbKey(x){
+  return String(x || "").split("/")[0].replace(/\([^)]*\)/g, " ").replace(/^to\s+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function verbReflexive(key){   // → { base, pre } oder null
+  let m;
+  if ((m = /^se\s+(.+)$/.exec(key)) || (m = /^s['’]\s*(.+)$/.exec(key))) return { base: m[1], pre: "me " };   // fr
+  if ((m = /^(.+)(?:r)se$/.exec(key))) return { base: m[1] + "r", pre: "me " };      // es: irse, ponerse
+  if ((m = /^(.+)rsi$/.exec(key))) return { base: m[1] + "re", pre: "mi " };       // it: mettersi
+  return null;
+}
 function verbMatches(words, list){
-  const key = x => String(x || "").split("/")[0].replace(/^to\s+/i, "").trim().toLowerCase();
-  const by = new Map((list || []).map(e => [key(e[0]), e]));
+  const by = new Map((list || []).map(e => [verbKey(e[0]), e]));
   const matches = []; let haveForms = 0;
   for (const w of words || []) {
     if (!w || w.cloze) continue;
-    const e = by.get(key(w.en)); if (!e) continue;
+    const key = verbKey(w.en); let e = by.get(key), refl = null;
+    if (!e) { const r = verbReflexive(key); if (r && by.has(r.base)) { e = by.get(r.base); refl = r; } }
+    if (!e) continue;
     if (w.past || w.participle) { haveForms++; continue; }
-    matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4], perfect: e[5], perfect_de: e[6] });
+    if (refl) {   // Ich-Form mit Reflexivpronomen; frz. m' vor Vokal, sonst me
+      const vowel = /^[aeiouyhàâäéèêëîïôöùûü]/i.test(e[1]);
+      const pre = key.startsWith("s'") || key.startsWith("s’") ? (vowel ? "m'" : "me ") : refl.pre;
+      matches.push({ w, past: pre + e[1], participle: e[2], example: "", example_de: "", perfect: "", perfect_de: "" });
+    } else matches.push({ w, past: e[1], participle: e[2], example: e[3], example_de: e[4], perfect: e[5], perfect_de: e[6] });
   }
   return { matches, haveForms };
 }
