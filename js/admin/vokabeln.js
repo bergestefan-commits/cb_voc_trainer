@@ -26,8 +26,8 @@ function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); rende
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
-const TABS = { sets: "tabSets", list: "tabList", import: "tabImport", archive: "tabArchive", log: "tabLog" };
-const TAB_BTN = { sets: "allSetsBtn", list: "tabBtnList", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
+const TABS = { sets: "tabSets", list: "tabList", stories: "tabStories", import: "tabImport", archive: "tabArchive", log: "tabLog" };
+const TAB_BTN = { sets: "allSetsBtn", list: "tabBtnList", stories: "tabBtnStories", import: "tabBtnImport", archive: "tabBtnArchive", log: "tabBtnLog" };
 function showTab(which, newDeck){
   for (const k of Object.keys(TABS)) { $(TABS[k]).hidden = k !== which; $(TAB_BTN[k]).setAttribute("aria-pressed", k === which); }
   $("viewTabs").hidden = which === "sets";   // die Reiter gelten für das gewählte Set, die Übersicht zeigt alle
@@ -43,6 +43,7 @@ function showTab(which, newDeck){
 $("allSetsBtn").onclick = () => showTab("sets");
 $("newSetBtn").onclick = () => showTab("sets", true);
 $("tabBtnList").onclick = () => showTab("list");
+$("tabBtnStories").onclick = () => showTab("stories");
 $("tabBtnImport").onclick = () => showTab("import");
 $("tabBtnArchive").onclick = () => showTab("archive");
 $("tabBtnLog").onclick = () => showTab("log");
@@ -1230,14 +1231,14 @@ $("seriesSave").onclick = async () => {
 };
 function storyPaint(){
   const list = $("storyList"); list.innerHTML = "";
-  $("storyBox").hidden = !storyRows.length;
+  $("storyBox").hidden = !storyRows.length; $("storiesEmpty").hidden = !!storyRows.length;
   for (const st of storyRows) {
-    const d = document.createElement("div"); d.className = "note";
-    d.innerHTML = "<b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i><br>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
+    const d = document.createElement("details"); d.className = "note";
+    d.innerHTML = "<summary><b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i></summary>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
     const mk = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = label; b.onclick = fn; d.appendChild(b); d.appendChild(document.createTextNode(" ")); };
     mk(st.status === "approved" ? "Zurück zum Entwurf" : "Freigeben", async () => {
       const r = await sb.from("stories").update({ status: st.status === "approved" ? "draft" : "approved" }).eq("id", st.id);
-      if (r.error) { $("bankMsg").textContent = "Fehler: " + r.error.message; return; }
+      if (r.error) { $("storyMsg").textContent = "Fehler: " + r.error.message; return; }
       storyLoad();
     });
     if (storyHasQuestions(st)) {
@@ -1245,7 +1246,7 @@ function storyPaint(){
       mk("Fragen entfernen", async function(){
         if (!qArmed) { qArmed = true; this.textContent = "Wirklich?"; return; }
         const r = await sb.from("stories").update({ questions: null }).eq("id", st.id);
-        if (r.error) { $("bankMsg").textContent = "Fehler: " + r.error.message; return; }
+        if (r.error) { $("storyMsg").textContent = "Fehler: " + r.error.message; return; }
         storyLoad();
       });
     }
