@@ -170,6 +170,7 @@ $("pagePrev").onclick = () => { vocabPage--; renderVocab(); $("vocabSearch").scr
 $("pageNext").onclick = () => { vocabPage++; renderVocab(); $("vocabSearch").scrollIntoView({ block: "start" }); };
 let pendingDelete = null;
 function renderVocab(){
+  genRefresh();
   const f = $("unitFilter").value, deck = $("deckFilter").value;
   const inDeck = vocab.filter(v => v.deck === deck);
   const q = ($("vocabSearch").value || "").trim().toLowerCase();
@@ -535,7 +536,7 @@ $("photoIn").onchange = async () => {
   }
 };
 
-/* ---------- Beispielsätze ergänzen (F57) ---------- */
+/* ---------- Beispielsätze: Aufruf der Funktion (F57, F91a), Knopf siehe F153 ---------- */
 const EXAMPLE_BATCH = 40;   // so viele Wörter pro Aufruf der Funktion vokabeln-saetze
 async function askExamples(langName, words, mode){
   const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: langName, words, ...(mode ? { mode } : {}) } });
@@ -546,70 +547,76 @@ async function askExamples(langName, words, mode){
   }
   return data.words || [];
 }
-$("exampleBtn").onclick = async () => {
-  showTab("import");
-  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
-  if (!hasExample) { msg.className = "feedback no"; msg.textContent = "Führe zuerst migration-beispielsatz.sql in Supabase aus."; return; }
-  const deckId = $("deckFilter").value, f = $("unitFilter").value;
-  const deck = decks.find(d => d.id === deckId);
-  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f) && !(v.example || "").trim());
-  if (!deck || !todo.length) { msg.textContent = "Alle Wörter in dieser Auswahl haben schon einen Beispielsatz."; return; }
-  $("exampleBtn").disabled = true; $("previewBtn").disabled = true; $("importBtn").disabled = true;
-  const done = [], batches = Math.ceil(todo.length / EXAMPLE_BATCH); let problem = "";
-  for (let i = 0; i < batches; i++) {
-    msg.className = "feedback info"; msg.textContent = "Beispielsätze: Paket " + (i + 1) + " von " + batches + " …";
-    const part = todo.slice(i * EXAMPLE_BATCH, (i + 1) * EXAMPLE_BATCH);
-    try {
-      const res = await askExamples(deck.lang_name, part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })));
-      const byId = new Map(part.map(v => [v.id, v]));
-      for (const r of res) { const v = byId.get(r.id); if (v && r.example) done.push({ id: v.id, unit: String(v.unit), en: v.en, de: v.de, example: r.example, ...(r.example_de ? { example_de: r.example_de } : {}) }); }
-    } catch (e) { problem = e.message || String(e); break; }   // fertige Pakete bleiben erhalten
+/* ---------- F153: Sätze erzeugen (ein Knopf: Hauptsatz, Übersetzung, für den Betreiber auch der Vorrat) ---------- */
+// Hauptsätze und Übersetzungen kommen in die Import-Vorschau (Reiter Import), der Vorrat in die Liste unten (Block Satz-Vorrat).
+let genBank = null, genTok = 0;   // genBank = { deckId, byWord }: Vorratssätze je Wort (nur Betreiber)
+async function genBankOf(deckId, fresh){
+  if (!me.is_operator) return {};
+  if (fresh || !genBank || genBank.deckId !== deckId) genBank = { deckId, byWord: (await packExistingSentences(deckId)).byWord };
+  return genBank.byWord;
+}
+const genOpts = () => ({ hasExample, hasExampleDe, bank: !!me.is_operator });
+async function genRefresh(){
+  const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
+  if (!deck || !words.length) { el.textContent = ""; return; }
+  if (!isEditable(deck)) { el.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
+  const by = await genBankOf(deckId);
+  if (tok !== genTok) return;
+  el.textContent = satzPlanText(satzPlan(words, by, genOpts()), genOpts());
+}
+$("genBtn").onclick = async () => {
+  const msg = $("genPlan"), { deckId, deck, words } = packDeckWords();
+  if (!deck || !isEditable(deck)) { msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
+  const plan = satzPlan(words, await genBankOf(deckId, true), genOpts());
+  if (!plan.total) { msg.textContent = satzPlanText(plan, genOpts()); return; }   // nichts fehlt: kein Aufruf
+  const btns = ["genBtn", "previewBtn", "importBtn"].map($), was = btns.map(b => b.disabled);
+  btns.forEach(b => { b.disabled = true; });
+  const done = new Map(), mk = (v, extra) => ({ id: v.id, unit: String(v.unit), en: v.en, de: v.de, ...extra });
+  let problem = "", bankN = 0;
+  const batch = async (todo, size, label, run) => {
+    const n = Math.ceil(todo.length / size);
+    for (let i = 0; i < n && !problem; i++) {
+      msg.textContent = label + ": Paket " + (i + 1) + " von " + n + " …";
+      try { await run(todo.slice(i * size, (i + 1) * size)); } catch (e) { problem = e.message || String(e); }   // fertige Pakete bleiben erhalten
+    }
+  };
+  const ask = (part, mode) => askExamples(deck.lang_name, part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "", ...(mode ? { example: v.example } : {}) })), mode);
+  await batch(plan.main, EXAMPLE_BATCH, "Hauptsätze", async part => {
+    const by = new Map(part.map(v => [v.id, v]));
+    for (const r of await ask(part)) { const v = by.get(r.id); if (v && r.example) done.set(v.id, mk(v, { example: r.example, ...(r.example_de ? { example_de: r.example_de } : {}) })); }
+  });
+  const trDone = new Set();
+  await batch(plan.tr, EXAMPLE_BATCH, "Übersetzungen", async part => {
+    const by = new Map(part.map(v => [v.id, v]));
+    for (const r of await ask(part, "uebersetzen")) { const v = by.get(r.id); if (v && r.example_de) { done.set(v.id, mk(v, { example: v.example, example_de: r.example_de })); trDone.add(v.id); } }
+  });
+  if (plan.bank.length) {
+    bankProp = { deckId, rows: [] }; const seen = new Set();
+    await batch(plan.bank, BANK_BATCH, "Satz-Vorrat", async part => {
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+      for (const s of data.sentences || []) { const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key); bankProp.rows.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true }); }
+    });
+    bankN = bankProp.rows.length; bankPaint();
   }
-  $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
+  btns.forEach((b, i) => { b.disabled = was[i]; });
   paintFeatures();
-  if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Sätze geliefert."; return; }
-  $("importText").value = JSON.stringify(done, null, 1);
-  $("previewBtn").click();
-  const missing = todo.length - done.length;
-  if (problem) msg.textContent += " Achtung: " + problem + " Es fehlen noch " + missing + " Wörter, starte „Beispielsätze ergänzen“ später nochmal.";
-  else if (missing) msg.textContent += " Für " + missing + " Wörter gab es keinen Satz.";
-  msg.scrollIntoView({ block: "nearest" });
-};
-
-/* ---------- Sätze übersetzen (F91a) ---------- */
-// Wörter mit Satz, aber ohne deutsche Übersetzung: Claude übersetzt, du prüfst in der Import-Vorschau und speicherst nur, was angehakt bleibt.
-// Der Knopf folgt dem Knopf „Beispielsätze ergänzen“ (gleiches Kontingent: sichtbar und aktiv nur mit Freigabe), damit der Tarif-Hinweis nur einmal erscheint.
-new MutationObserver(() => { $("translateBtn").hidden = $("exampleBtn").hidden; if (!$("exampleBtn").hidden) $("translateBtn").disabled = $("exampleBtn").disabled; })
-  .observe($("exampleBtn"), { attributes: true, attributeFilter: ["hidden", "disabled"] });
-$("translateBtn").onclick = async () => {
-  showTab("import");
-  const msg = $("importMsg"); msg.hidden = false; msg.className = "feedback info";
-  if (!hasExampleDe) { msg.className = "feedback no"; msg.textContent = "Führe zuerst migration-satz-uebersetzung.sql in Supabase aus."; return; }
-  const deckId = $("deckFilter").value, f = $("unitFilter").value;
-  const deck = decks.find(d => d.id === deckId);
-  if (!deck || !isEditable(deck)) { msg.className = "feedback no"; msg.textContent = "Dieses Set kann nur sein Besitzer ändern."; return; }
-  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f) && (v.example || "").trim() && !(v.example_de || "").trim());
-  if (!todo.length) { msg.textContent = "Alle Sätze in dieser Auswahl haben schon eine Übersetzung."; return; }
-  $("translateBtn").disabled = true; $("exampleBtn").disabled = true; $("previewBtn").disabled = true; $("importBtn").disabled = true;
-  const done = [], batches = Math.ceil(todo.length / EXAMPLE_BATCH); let problem = "";
-  for (let i = 0; i < batches; i++) {
-    msg.className = "feedback info"; msg.textContent = "Sätze übersetzen: Paket " + (i + 1) + " von " + batches + " …";
-    const part = todo.slice(i * EXAMPLE_BATCH, (i + 1) * EXAMPLE_BATCH);
-    try {
-      const res = await askExamples(deck.lang_name, part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "", example: v.example })), "uebersetzen");
-      const byId = new Map(part.map(v => [v.id, v]));
-      for (const r of res) { const v = byId.get(r.id); if (v && r.example_de) done.push({ id: v.id, unit: String(v.unit), en: v.en, de: v.de, example: v.example, example_de: r.example_de }); }
-    } catch (e) { problem = e.message || String(e); break; }   // fertige Pakete bleiben erhalten
+  const out = [...done.values()];
+  const main = out.filter(o => !trDone.has(o.id)).length, tr = trDone.size;
+  const bits = [];
+  if (main) bits.push(main + (main === 1 ? " Hauptsatz" : " Hauptsätze") + " mit Übersetzung");
+  if (tr) bits.push(tr + (tr === 1 ? " Übersetzung" : " Übersetzungen"));
+  if (bankN) bits.push(bankN + (bankN === 1 ? " Vorratssatz" : " Vorratssätze"));
+  let text = bits.length ? "Erzeugt: " + bits.join(", ") + ". Prüfe und speichere" + (out.length && bankN ? ": Hauptsätze und Übersetzungen im Reiter Import, der Vorrat im Block Satz-Vorrat" : out.length ? " im Reiter Import" : " im Block Satz-Vorrat") + "." : "Claude hat nichts geliefert.";
+  if (bankN) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
+  if (problem) text += " Achtung: " + problem + " Starte „Sätze erzeugen“ später nochmal, es wird nur ergänzt, was noch fehlt.";
+  msg.textContent = text;
+  if (out.length) {
+    $("importText").value = JSON.stringify(out, null, 1);
+    $("previewBtn").click();
+    const im = $("importMsg"); im.hidden = false; im.className = "feedback info"; im.textContent = text;
+    showTab("import");
   }
-  $("translateBtn").disabled = false; $("exampleBtn").disabled = false; $("previewBtn").disabled = false;
-  paintFeatures();
-  if (!done.length) { msg.className = "feedback no"; msg.textContent = problem || "Claude hat keine Übersetzungen geliefert."; return; }
-  $("importText").value = JSON.stringify(done, null, 1);
-  $("previewBtn").click();
-  const missing = todo.length - done.length;
-  if (problem) msg.textContent += " Achtung: " + problem + " Es fehlen noch " + missing + " Sätze, starte „Sätze übersetzen“ später nochmal.";
-  else if (missing) msg.textContent += " Für " + missing + " Sätze gab es keine Übersetzung.";
-  msg.scrollIntoView({ block: "nearest" });
 };
 
 /* ---------- Satz-Vorrat erzeugen (F139, nur Betreiber) ---------- */
@@ -634,30 +641,6 @@ function bankPaint(){
     list.appendChild(l);
   });
 }
-$("bankGo").onclick = async () => {
-  const msg = $("bankMsg"), deckId = $("deckFilter").value, f = $("unitFilter").value;
-  const deck = decks.find(d => d.id === deckId);
-  const todo = vocab.filter(v => v.deck === deckId && (!f || String(v.unit) === f));
-  if (!deck || !todo.length) { msg.textContent = "Wähle ein Set mit Wörtern."; return; }
-  $("bankGo").disabled = true; bankProp = { deckId, rows: [] };
-  const seen = new Set(); let problem = "";
-  const batches = Math.ceil(todo.length / BANK_BATCH);
-  for (let i = 0; i < batches; i++) {
-    msg.textContent = "Satz-Vorrat: Paket " + (i + 1) + " von " + batches + " …";
-    const part = todo.slice(i * BANK_BATCH, (i + 1) * BANK_BATCH);
-    try {
-      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
-      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
-      for (const s of data.sentences || []) {
-        const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
-        bankProp.rows.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true });
-      }
-    } catch (e) { problem = e.message || String(e); break; }
-  }
-  $("bankGo").disabled = false; paintFeatures();
-  msg.textContent = bankProp.rows.length ? bankProp.rows.length + " Sätze. Prüfe sie und speichere." + (problem ? " Achtung: " + problem : "") : (problem || "Claude hat keine Sätze geliefert.");
-  bankPaint();
-};
 $("bankDrop").onclick = () => { bankProp = null; $("packStories").innerHTML = ""; $("bankMsg").textContent = ""; bankPaint(); };
 $("bankApply").onclick = async () => {
   const msg = $("bankMsg"); if (!bankProp) return;
@@ -680,6 +663,7 @@ $("bankApply").onclick = async () => {
       if (ins.error) throw ins.error.code === "42P01" ? new Error("Führe zuerst migration-geschichten.sql aus.") : ins.error;
       ns++;
     }
+    genBank = null; genRefresh();
     msg.textContent = n + " Sätze gespeichert" + (stories.length ? ", " + ns + " Geschichten als Entwurf (bitte unten prüfen und freigeben)" : "") + "."; bankProp = null; bankPaint(); storyLoad();
   } catch (e) {
     msg.textContent = (e.code === "42P01" ? "Führe zuerst migration-satz-vorrat.sql aus. " : "Fehler: " + (e.message || e) + ". ") + n + " Sätze sind schon gespeichert.";

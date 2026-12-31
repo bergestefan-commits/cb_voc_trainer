@@ -19,7 +19,7 @@ async function deleteDeck(d){
     renderDecks(); return;
   }
   decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
-  deckMsg("Set „" + d.name + "“ gelöscht" + (data ? " (" + data + " Wörter)." : "."));
+  deckMsg("Set „" + d.name + "“ gelöscht" + (data ? " (" + data + (data === 1 ? " Wort)." : " Wörter).") : "."));
   renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
 }
 function tagHtml(text){
@@ -67,7 +67,7 @@ function renderDecks(){
       if (pendingDeckDelete === d.id && pendingTotal > 0) {
         // Set mit Wörtern: Name eintippen, dann geht alles weg (aktive und archivierte Wörter samt Lernstand)
         const box = document.createElement("div"); box.className = "note";
-        box.innerHTML = "<b>Set „" + esc(d.name) + "“ samt " + pendingTotal + " Wörtern löschen?</b> Auch der Lernstand dazu geht verloren. Das geht nicht rückgängig. Tipp zur Bestätigung den Namen des Sets ein:";
+        box.innerHTML = "<b>Set „" + esc(d.name) + "“ samt " + pendingTotal + (pendingTotal === 1 ? " Wort" : " Wörtern") + " löschen?</b> Auch der Lernstand dazu geht verloren. Das geht nicht rückgängig. Tipp zur Bestätigung den Namen des Sets ein:";
         const inp = document.createElement("input"); inp.id = "deck-del-name-" + d.id; inp.setAttribute("aria-label", "Name des Sets zur Bestätigung"); inp.autocomplete = "off";
         const go = btn("deck-del-go", "Endgültig löschen", "danger", () => deleteDeck(d));
         go.disabled = true; inp.oninput = () => { go.disabled = inp.value.trim() !== d.name.trim(); };
