@@ -72,18 +72,21 @@
   </section>
 
   <section id="view-account" class="sheet" hidden>
-    <h2>Passwort ändern</h2>
-    <p class="note" id="magicHint" hidden>Du bist mit dem Link angemeldet. Wenn du dich künftig mit Passwort anmelden möchtest, setze hier eines.</p>
-    <form id="changeForm" class="row">
-      <div class="field" id="oldPwField"><label class="label" for="oldPw">Altes Passwort</label>
-        <input class="textIn" id="oldPw" type="password" autocomplete="current-password"></div>
-      <div class="field"><label class="label" for="changePw">Neues Passwort (mindestens 8 Zeichen)</label>
-        <input class="textIn" id="changePw" type="password" minlength="8" autocomplete="new-password" required></div>
-      <div class="field"><label class="label" for="changePw2">Neues Passwort noch einmal</label>
-        <input class="textIn" id="changePw2" type="password" minlength="8" autocomplete="new-password" required></div>
-      <button class="btn" type="submit" id="changeGo">Passwort speichern</button>
-    </form>
-    <div class="feedback" id="changeMsg" hidden aria-live="polite"></div>
+    <div id="familySection" hidden>
+      <h2>Familie</h2>
+      <label class="note" for="familyName">Name deiner Familie</label>
+      <div class="row">
+        <input class="textIn" id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge" style="flex:1;min-width:180px">
+        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
+      </div>
+      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst.</p>
+      <div class="note">Dein Konto-Code</div>
+      <div class="row">
+        <b id="accountCode" class="bigCode"></b>
+        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
+      </div>
+      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können.</p>
+    </div>
     <div id="planSection" hidden>
       <h2 style="margin-top:24px">Mein Tarif</h2>
       <p><b id="planName"></b> <span class="muted" id="planUntil"></span></p>
@@ -102,21 +105,18 @@
       <button class="btn" id="portalGo" type="button" hidden>Abo verwalten</button>
       <div class="feedback" id="billingMsg" hidden aria-live="polite"></div>
     </div>
-    <div id="familySection" hidden>
-      <h2 style="margin-top:24px">Familie</h2>
-      <label class="note" for="familyName">Name deiner Familie</label>
-      <div class="row">
-        <input class="textIn" id="familyName" maxlength="60" autocomplete="off" placeholder="z. B. Familie Berge" style="flex:1;min-width:180px">
-        <button class="btn ghost small" type="button" id="saveFamilyName">Speichern</button>
-      </div>
-      <p class="note" id="familyNameMsg" aria-live="polite">Diesen Namen sehen Familien, mit denen du Sets teilst.</p>
-      <div class="note">Dein Konto-Code</div>
-      <div class="row">
-        <b id="accountCode" class="bigCode"></b>
-        <button class="btn ghost small" type="button" id="copyCode">Kopieren</button>
-      </div>
-      <p class="note">Diesen Code gibst du anderen Familien, damit sie dir Sets teilen können.</p>
-    </div>
+    <h2 style="margin-top:24px">Passwort ändern</h2>
+    <p class="note" id="magicHint" hidden>Du bist mit dem Link angemeldet. Wenn du dich künftig mit Passwort anmelden möchtest, setze hier eines.</p>
+    <form id="changeForm" class="row">
+      <div class="field" id="oldPwField"><label class="label" for="oldPw">Altes Passwort</label>
+        <input class="textIn" id="oldPw" type="password" autocomplete="current-password"></div>
+      <div class="field"><label class="label" for="changePw">Neues Passwort (mindestens 8 Zeichen)</label>
+        <input class="textIn" id="changePw" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div class="field"><label class="label" for="changePw2">Neues Passwort noch einmal</label>
+        <input class="textIn" id="changePw2" type="password" minlength="8" autocomplete="new-password" required></div>
+      <button class="btn" type="submit" id="changeGo">Passwort speichern</button>
+    </form>
+    <div class="feedback" id="changeMsg" hidden aria-live="polite"></div>
     <h2 style="margin-top:24px">Meine Daten</h2>
     <p class="note">Hier lädst du alle Daten deines Kontos als Datei herunter: dein Konto, deine Kinder mit Lernstand, Punkten und Abzeichen und deine eigenen Sets mit Vokabeln. Passwörter und PINs sind nicht enthalten.</p>
     <p><button class="btn ghost" type="button" id="exportGo">Daten herunterladen</button></p>
