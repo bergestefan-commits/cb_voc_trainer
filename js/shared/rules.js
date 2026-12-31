@@ -218,6 +218,31 @@ function puzzleTokens(sentence){
   return tokens.length >= PUZZLE_MIN_TOKENS && tokens.length <= PUZZLE_MAX_TOKENS ? { tokens, end } : null;
 }
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
+// F153: ein Knopf „Sätze erzeugen“. Was fehlt, wird je Wort gezählt: Hauptsatz, Übersetzung, (nur Betreiber) Satz-Vorrat.
+// Ein Wort gilt als mit Vorrat versorgt, wenn mindestens SATZ_VORRAT_MIN Vorratssätze mit ihm verknüpft sind (so viele schreibt die Funktion je Wort).
+const SATZ_VORRAT_MIN = 3;
+// words = [{id, example, example_de}], bankByWord = { wordId: [Satz, …] }, opts = { hasExample, hasExampleDe, bank }
+function satzPlan(words, bankByWord, opts){
+  const o = opts || {}, by = bankByWord || {};
+  const p = { main: [], tr: [], bank: [] };
+  for (const w of words || []) {
+    const ex = String(w.example || "").trim(), de = String(w.example_de || "").trim();
+    if (!ex) { if (o.hasExample) p.main.push(w); }
+    else if (!de && o.hasExampleDe) p.tr.push(w);
+    if (o.bank && (by[w.id] || []).length < SATZ_VORRAT_MIN) p.bank.push(w);
+  }
+  p.total = p.main.length + p.tr.length + p.bank.length;
+  return p;
+}
+function satzPlanText(p, opts){
+  const n = (k, one, many) => k + " " + (k === 1 ? one : many);
+  const parts = [];
+  if (p.main.length) parts.push(n(p.main.length, "Hauptsatz", "Hauptsätze"));
+  if (p.tr.length) parts.push(n(p.tr.length, "Übersetzung", "Übersetzungen"));
+  if (p.bank.length) parts.push("Vorrat für " + n(p.bank.length, "Wort", "Wörter") + " (je " + SATZ_VORRAT_MIN + " Sätze)");
+  if (parts.length) return "Wird erzeugt: " + parts.join(", ") + ".";
+  return "Nichts zu erzeugen: Alle Wörter haben Satz und Übersetzung" + (opts && opts.bank ? " und mindestens " + SATZ_VORRAT_MIN + " Vorratssätze" : "") + ".";
+}
 // F139: Satz-Vorrat. Mehrere Sätze je Wort; jedes Mal ein anderer, der Reihe nach.
 // list = [{text, text_de}], n = Zähler (z. B. bisherige Antworten), needDe = nur Sätze mit Übersetzung (Puzzle)
 function pickSentence(list, n, needDe){
@@ -785,7 +810,6 @@ function isParentRole(role){ return role === "parent" || role === "admin"; }
 // F69: Navigation der Eltern-Seiten. id = Seitenkennung, href = Datei. Betreiber-Seiten (betreiber.html) erreicht der Betreiber über einen Knopf im Kopf.
 const PARENT_NAV = [
   { id: "lernende", href: "admin.html", label: "Lernende", icon: "🧒" },
-  { id: "sets", href: "sets.html", label: "Sets", icon: "📚" },
   { id: "vokabeln", href: "vokabeln.html", label: "Vokabeln", icon: "✏️" },
   { id: "pfade", href: "pfade.html", label: "Lernpfade", icon: "🧭" },
   { id: "ranglisten", href: "ranglisten.html", label: "Ranglisten", icon: "🏆" },
@@ -1213,7 +1237,7 @@ function userKeysToPurge(allKeys, prefix, keepUid){
 // Datenbankfunktion has_feature und in den Edge Functions). "set_workshop" kommt erst, wenn die Set-Werkstatt für Eltern gebaut ist.
 const FEATURES = [
   { id: "photo_import", label: "Foto auslesen", hint: "Vokabeln aus einem Foto der Buchseite (vokabeln.html, Reiter Import)" },
-  { id: "example_sentences", label: "Beispielsätze ergänzen", hint: "Claude schreibt Sätze zu Wörtern ohne Satz (vokabeln.html, Reiter Import)" }
+  { id: "example_sentences", label: "Sätze erzeugen", hint: "Claude schreibt Sätze mit Übersetzung zu Wörtern, denen sie fehlen (vokabeln.html)" }
 ];
 // KI-Aufrufe, die nur der Betreiber auslöst (kein Kontingent, aber in der Kostenübersicht)
 const AI_OPERATOR_FEATURES = [{ id: "set_workshop", label: "Set-Werkstatt" }, { id: "path_gaps", label: "Lernpfad: Lücken füllen" }, { id: "unit_tags", label: "Units einordnen (Themen, Niveau)" }];
@@ -1222,7 +1246,7 @@ const featureLabel = id => (FEATURES.concat(AI_OPERATOR_FEATURES).find(f => f.id
 const PLANS = [["beta", "Beta"], ["free", "Gratis"], ["family", "Familie"], ["single", "Einzel"], ["family_month", "Familie (monatlich)"], ["single_month", "Einzel (monatlich)"]];
 const planLabel = id => (PLANS.find(p => p[0] === id) || [id, id])[1];
 const PLAN_KEYS = [["kids", "Kinder"], ["decks", "Eigene Sets"], ["shared_in", "Geteilte Sets von anderen"], ["rank_groups", "Eigene Ranglisten"],
-  ["photo_import", "Foto auslesen"], ["example_sentences", "Beispielsätze ergänzen"]];
+  ["photo_import", "Foto auslesen"], ["example_sentences", "Sätze erzeugen"]];
 const planFeature = key => FEATURES.some(f => f.id === key);
 // "2 von 3", "unbegrenzt", "1 von 30 in diesem Monat", "nicht enthalten". limit = { value, period } oder undefined.
 function usageText(used, limit){

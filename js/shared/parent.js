@@ -20,15 +20,17 @@ const APP_NAV_ITEMS = [
   { id: "profile", label: "Ich", href: "./#profile", svg: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.2-4 4.2-6 8-6s6.8 2 8 6"/>' },
   { id: "admin", label: "Verwaltung", href: "admin.html", svg: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' },
 ];
-function renderAppNav(){
+// F152: "Betreiber" steht auf dieser Ebene, nur für Konten mit Betreiber-Rolle (nicht mehr in der zweiten Leiste).
+const APP_NAV_OPERATOR = { id: "betreiber", label: "Betreiber", href: "betreiber.html", svg: '<path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-5h6v5"/><path d="M9 10h.01M15 10h.01"/>' };
+function renderAppNav(profile, activeId){
   const old = document.getElementById("appNav"); if (old) old.remove();
   const nav = document.createElement("nav");
   nav.id = "appNav"; nav.className = "appNav"; nav.setAttribute("aria-label", "App");
-  for (const it of APP_NAV_ITEMS) {
+  for (const it of (profile && profile.is_operator ? APP_NAV_ITEMS.concat([APP_NAV_OPERATOR]) : APP_NAV_ITEMS)) {
     const a = document.createElement("a"); a.href = it.href; a.id = "appnav-" + it.id;
     a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + it.svg + "</svg>";
     const tx = document.createElement("span"); tx.textContent = it.label; a.append(tx);
-    if (it.id === "admin") a.setAttribute("aria-current", "page");
+    if (it.id === (activeId || "admin")) a.setAttribute("aria-current", "page");
     nav.append(a);
   }
   document.querySelector("header").insertAdjacentElement("afterend", nav);
@@ -39,8 +41,6 @@ function renderParentNav(profile, pageId){
   const old = document.getElementById("mainNav"); if (old) old.remove();
   const items = navItemsFor(profile);
   if (!items.length) return;
-  // Der Betreiber kommt von hier in seinen Bereich: letzter Punkt, nur für ihn sichtbar
-  if (profile.is_operator) items.push({ id: "betreiber", href: "betreiber.html", label: "Betreiber", icon: "🏢" });
   const nav = document.createElement("nav");
   nav.id = "mainNav"; nav.className = "mainNav"; nav.style.setProperty("--cols", items.length); nav.setAttribute("aria-label", "Bereiche");
   for (const it of items) {
@@ -55,7 +55,7 @@ function renderParentNav(profile, pageId){
   const header = document.querySelector("header");
   header.insertAdjacentElement("afterend", nav);
   document.body.classList.add("hasNav");
-  renderAppNav();
+  renderAppNav(profile, "admin");
   // Betreiber-Link nur für den Betreiber (steht im Kopf der Seite)
   for (const el of document.querySelectorAll(".operator-only")) el.hidden = !profile.is_operator;
   paintFeatures(profile);
@@ -109,7 +109,7 @@ function renderOperatorNav(profile, pageId){
   }
   document.querySelector("header").insertAdjacentElement("afterend", nav);
   document.body.classList.add("hasNav");
-  renderAppNav();
+  renderAppNav(profile, "betreiber");
 }
 
 function parentInject(){

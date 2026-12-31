@@ -1,14 +1,32 @@
-// Vokabelheft – Seite "Sets" (sets.html, F69): eigene Sets anlegen, teilen, für alle freigeben; von anderen geteilte Sets.
+// Vokabelheft – Übersicht "Alle Sets" auf der Seite Vokabeln (F154, früher sets.html, F69): eigene Sets anlegen, umbenennen, teilen,
+// für alle freigeben, löschen; von anderen geteilte Sets. Wird auf vokabeln.html vor vokabeln.js geladen und von dessen decksLoaded() aufgerufen.
 // Braucht vorher: js/shared/parent.js und js/admin/common.js.
 
 function deckLoadError(msg){ $("decksBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
-function decksLoaded(){
+function setsLoaded(){
   loadWaiting();
   renderDecks();
   loadDeckCounts().then(renderDecks);   // Wortzahlen kommen als Zählung, nicht aus der geladenen Wortliste
 }
+// Set in der Auswahl oben wählen und seine Liste öffnen (Knopf „Öffnen“ in der Übersicht)
+function openDeck(id, tab){
+  $("deckFilter").value = id; $("deckFilter").onchange(); showTab(tab || "list");
+}
 
-let pendingDeckDelete = null;
+let pendingDeckDelete = null, pendingTotal = 0;
+// Set samt Wörtern löschen (F151): eine Datenbank-Funktion, ganz oder gar nicht. Gründe für eine Sperre kommen als Fehlertext zurück.
+async function deleteDeck(d){
+  pendingDeckDelete = null;
+  const { data, error } = await sb.rpc("delete_deck_with_words", { p_deck: d.id });
+  if (error) {
+    const missing = error.code === "42883" || error.code === "PGRST202";
+    deckMsg(missing ? "Löschen ist noch nicht eingerichtet (Migration migration-set-loeschen.sql fehlt)." : error.code === "VH006" ? error.message : "Konnte nicht löschen: " + error.message);
+    renderDecks(); return;
+  }
+  decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
+  deckMsg("Set „" + d.name + "“ gelöscht" + (data ? " (" + data + (data === 1 ? " Wort)." : " Wörter).") : "."));
+  renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
+}
 function tagHtml(text){
   const cls = text === "Premium" ? "premium" : text === "Antrag läuft" ? "antrag" : text.startsWith("privat") ? "privat" : text === "für alle" ? "neu" : "geteilt";
   return '<span class="tag ' + cls + '">' + esc(text) + "</span>";
@@ -16,7 +34,7 @@ function tagHtml(text){
 function renderDecks(){
   const body = $("decksBody"); body.innerHTML = "";
   const mine = decks.filter(isMine), others = decks.filter(d => !isMine(d));
-  if (!mine.length) body.innerHTML = '<tr><td colspan="6" class="muted">Noch kein eigenes Set. Leg unten eins an.</td></tr>';
+  if (!mine.length) body.innerHTML = '<tr><td colspan="6" class="muted">Noch kein eigenes Set. Leg hier eins an.</td></tr>';
   for (const d of mine) {
     const tr = document.createElement("tr");
     const edit = isEditable(d);
@@ -33,7 +51,6 @@ function renderDecks(){
       };
       td.append(inp); tr.append(td);
     }
-    const n = deckCounts.has(d.id) ? deckCounts.get(d.id) : 1;   // Zahl unbekannt: wie "nicht leer" behandeln
     const count = document.createElement("td"); count.className = "num"; count.textContent = countText(d); tr.append(count);
     const st = document.createElement("td");
     if (hasSharing) {
@@ -46,22 +63,35 @@ function renderDecks(){
     tr.append(st);
     const td = document.createElement("td"); td.className = "actions";
     const btn = (id, text, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.id = id + "-" + d.id; b.textContent = text; b.onclick = fn; td.append(b, " "); return b; };
+    btn("deck-open", "Öffnen", "ghost", () => openDeck(d.id));
     // Starter-Sets gehören dem Betreiber für alle: hier weder teilen noch löschen (Betreiber-Bereich, Seite Sets)
     if (d.starter) { const note = document.createElement("span"); note.className = "muted"; note.textContent = "Starter-Set, vom Betreiber verwaltet"; td.append(note); }
     if (hasSharing && edit && d.visibility !== "premium" && !d.starter) {
       btn("deck-share", "Teilen", "ghost", () => openShare(d));
     }
     if (edit && !d.starter) {
-      const del = btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
-        if (n) { deckMsg("Im Set „" + d.name + "“ sind noch " + n + " Wörter. Lösch zuerst die Wörter (Seite „Vokabeln“)."); return; }
-        if (pendingDeckDelete !== d.id) { pendingDeckDelete = d.id; renderDecks(); return; }
-        pendingDeckDelete = null;
-        const { error } = await sb.from("decks").delete().eq("id", d.id);
-        if (error) { deckMsg(error.code === "23503" ? "Das Set wird noch von einer anderen Familie benutzt. Nimm zuerst die Freigabe zurück." : "Konnte nicht löschen: " + error.message); renderDecks(); return; }
-        decks = decks.filter(x => x.id !== d.id); access = access.filter(a => a.deck_id !== d.id);
-        deckMsg("Set „" + d.name + "“ gelöscht."); renderDecks(); renderDeckSelects(); renderFilter(); renderVocab(); loadKids();
-      });
-      del.id = "deck-del-" + d.id;
+      if (pendingDeckDelete === d.id && pendingTotal > 0) {
+        // Set mit Wörtern: Name eintippen, dann geht alles weg (aktive und archivierte Wörter samt Lernstand)
+        const box = document.createElement("div"); box.className = "note";
+        box.innerHTML = "<b>Set „" + esc(d.name) + "“ samt " + pendingTotal + (pendingTotal === 1 ? " Wort" : " Wörtern") + " löschen?</b> Auch der Lernstand dazu geht verloren. Das geht nicht rückgängig. Tipp zur Bestätigung den Namen des Sets ein:";
+        const inp = document.createElement("input"); inp.id = "deck-del-name-" + d.id; inp.setAttribute("aria-label", "Name des Sets zur Bestätigung"); inp.autocomplete = "off";
+        const go = btn("deck-del-go", "Endgültig löschen", "danger", () => deleteDeck(d));
+        go.disabled = true; inp.oninput = () => { go.disabled = inp.value.trim() !== d.name.trim(); };
+        const no = btn("deck-del-no", "Abbrechen", "ghost", () => { pendingDeckDelete = null; renderDecks(); });
+        td.prepend(box, inp, " "); td.append(no);
+      } else {
+        btn("deck-del", pendingDeckDelete === d.id ? "Wirklich?" : "Löschen", "danger", async () => {
+          if (pendingDeckDelete !== d.id) {
+            // Alle Wörter zählen, auch archivierte (die zählt die Liste oben nicht mit)
+            let r = await sb.from("vocab").select("id", { count: "exact", head: true }).eq("deck", d.id);
+            if (r.error) { deckMsg("Konnte die Wörter nicht zählen: " + r.error.message); return; }
+            pendingDeckDelete = d.id; pendingTotal = r.count || 0; renderDecks();
+            if (pendingTotal) deckMsg("Im Set „" + d.name + "“ sind " + pendingTotal + " Wörter. Zum Löschen musst du den Namen des Sets eintippen.");
+            return;
+          }
+          deleteDeck(d);
+        });
+      }
     }
     tr.append(td); body.append(tr);
   }
@@ -74,6 +104,8 @@ function renderDecks(){
     tr.innerHTML = "<td>" + esc(d.name) + "</td><td>" + esc(d.lang_name) + '</td><td class="num">' + countText(d) +
       "</td><td>" + tagHtml(deckBadge(d, false, 0, publisherName)) + "</td>";
     const td = document.createElement("td");
+    const ob2 = document.createElement("button"); ob2.className = "btn ghost small"; ob2.id = "deck-open-" + d.id; ob2.textContent = "Öffnen"; ob2.onclick = () => openDeck(d.id);
+    td.append(ob2, " ");
     if (named.has(d.id)) {
       const b = document.createElement("button"); b.className = "btn ghost small"; b.id = "deck-hide-" + d.id; b.textContent = "Nicht mehr anzeigen";
       b.onclick = () => hideShared(d.id, d.name);
@@ -102,7 +134,10 @@ async function loadWaiting(){
   waiting = r.error ? [] : r.data || [];
   renderDecks();
 }
-function deckMsg(t){ $("deckMsg").textContent = t; }
+function deckMsg(t){
+  const el = $("deckMsg"); el.textContent = t; el.setAttribute("role", "alert");
+  try { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { /* ältere Browser */ }
+}
 $("addDeckForm").onsubmit = async e => {
   e.preventDefault();
   const name = $("deckName").value.trim(), lang_name = $("deckLangName").value.trim(), lang = $("deckLang").value.trim();
@@ -115,6 +150,7 @@ $("addDeckForm").onsubmit = async e => {
   if (error) { deckMsg(error.code === "23505" ? "Diesen Namen gibt es schon. Nimm einen anderen." : error.code === "VH001" ? error.message + " Möchtest du mehr, schau unter „Mein Konto“." : "Konnte nicht anlegen: " + error.message); return; }
   $("deckName").value = ""; $("deckLangName").value = ""; $("deckLang").value = "";
   deckMsg("Set „" + name + "“ angelegt (privat)."); await loadDecks(); loadKids();
+  openDeck(id, "import");   // das neue Set ist gleich gewählt, im Import wartet der nächste Schritt
 };
 
 /* ---------- Teilen (F42) ---------- */
@@ -193,5 +229,3 @@ async function setShareStatus(d, status){
   await loadDecks(); loadKids();
 }
 
-/* ---------- boot ---------- */
-parentBoot({ page: "sets", onReady: async profile => { me = profile; await loadDecks(); } });

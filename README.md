@@ -8,7 +8,7 @@ Die Kinder melden sich mit Benutzername und PIN an. Neue Vokabeln pflegt nur der
 | Datei | Zweck |
 |---|---|
 | `index.html` | App für die Kinder (Üben, Wörter, Profil) |
-| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `sets.html`, `vokabeln.html` (Liste und Import), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
+| `admin.html` | Verwaltung, Seite „Lernende“ (Personen als Karten). Weitere Seiten der Verwaltung (Menü unten bzw. oben): `vokabeln.html` (Alle Sets, Liste, Import; `sets.html` leitet dorthin um), `pfade.html` (eigene Lernpfade), `ranglisten.html`, `konto.html` |
 | `js/shared/` | Was beide Seiten brauchen: Verbindung zu Supabase, Datum, **Regeln** (Intervalle, Punkte, Level, Sterne, Abzeichen) |
 | `js/app/` | Programmteile der Kinder-App (Antwortprüfung, Lernstand, Belohnungen, Speichern, Bildschirme, Übungsrunden, Start) |
 | `js/admin/` | Programm der Verwaltung |
@@ -149,7 +149,7 @@ Im Import-JSON heißt das Feld `hint`: `{"en": "bench", "de": "Bank", "hint": "z
 
 **Beispielsätze (F57):** Jedes Wort kann einen kurzen Beispielsatz in der Fremdsprache haben (höchstens 200 Zeichen). Er erscheint bei neuen Wörtern gleich auf der Karte und bei allen Wörtern nach der Antwort, nie vor dem Schreiben (sonst wäre die Lösung verraten). Im Import-JSON heißt das Feld `example`: `{"en": "bench", "de": "Bank", "example": "We sat on a bench in the park."}`.
 Fehlt `example` im Import, bleibt ein vorhandener Satz stehen; `""` löscht ihn. Die Foto-Funktion liefert einen Satz mit (den gedruckten, sonst einen einfachen neuen).
-Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Beispielsätze ergänzen** (Claude schreibt sie, du prüfst sie in der Import-Vorschau).
+Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Sätze erzeugen** (Claude schreibt fehlende Sätze samt deutscher Übersetzung, du prüfst sie in einer Vorschau direkt unter dem Knopf; vorher steht da, was erzeugt wird).
 
 **Einmalig einrichten für F57:** (1) `supabase/migration-beispielsatz.sql` im SQL Editor ausführen (zuerst im Test-Projekt, dann im echten). Die App läuft auch ohne, zeigt dann aber keine Sätze. (2) Die Funktion `vokabeln-foto` neu deployen und die neue Funktion `vokabeln-saetze` (`supabase/functions/vokabeln-saetze/index.ts`) wie `vokabeln-foto` anlegen (gleiches Secret, gleiche Einstellung für „Verify JWT“): `supabase functions deploy vokabeln-foto vokabeln-saetze`.
 
@@ -294,7 +294,7 @@ Ohne die Migration läuft die App weiter, dann kommt jedes gelernte Wort einfach
 
 Es kann mehrere Vokabelsets geben, z. B. „Englisch“ für die Kinder und „Französisch“ für dich.
 
-- **Set anlegen:** Auf der Seite `sets.html` (Menü **Sets**) Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
+- **Set anlegen:** Auf der Seite `vokabeln.html` (Menü **Vokabeln**, Knopf **+ Neues Set**) Name, Sprache (z. B. `Französisch`) und Sprachcode (z. B. `fr-FR`) eintragen.
   Der Sprachcode bestimmt die Vorlesestimme, die Sprache die Beschriftung in der App („Was heißt das auf Französisch?“).
 - **Wer sieht was:** Unter **Lernende** hakst du pro Kind die Sets an. Darunter stehen unter **Erwachsene** die Admin-Konten, auch deins:
   Ohne Häkchen siehst du in der Lern-App alle Sets, mit Häkchen nur die angehakten (z. B. nur „Französisch Papa“). „Neue pro Tag“ stellst du dort genauso ein wie bei den Kindern.
@@ -467,7 +467,7 @@ Tests: `deno test --allow-env --allow-read --import-map=supabase/tests/personen-
 Einmalig `supabase/migration-betreiber.sql` im SQL Editor ausführen (zuerst lokal, dann live), danach `supabase functions deploy vokabeln-foto vokabeln-saetze` (die Functions prüfen jetzt die Freigabe des Kontos und schreiben das Nutzungsprotokoll). Bis zum Deploy laufen die alten Functions unverändert weiter (nur Betreiber). Wichtig: Die Migration vor dem Deploy ausführen, sonst fehlt die Datenbankfunktion `has_feature` und auch der Betreiber bekommt eine Fehlermeldung.
 
 - **Konten** (`betreiber.html`): alle Konten mit Tarif, Personen, Sets/Wörtern, zuletzt aktiv und KI-Aufrufen der letzten 30 Tage. Der Betreiber sieht nur Zählwerte, keine Lerndaten. Der Tarif ist bis F46 nur eine Anzeige.
-- **Funktionsfreigaben:** Haken „Foto auslesen“ und „Beispielsätze ergänzen“ je Konto. Eltern des Kontos sehen die Knöpfe dann auf der Seite Vokabeln (Reiter Import) und die Functions lassen sie durch. Achtung Datenschutz: Das Foto einer Buchseite geht dann auch im Auftrag von Eltern an die Claude-API (Anthropic); die Datenschutzerklärung nennt Anthropic ggf. noch nicht für Eltern-Aufrufe.
+- **Funktionsfreigaben:** Haken „Foto auslesen“ und „Sätze erzeugen“ (Beispielsätze) je Konto. Eltern des Kontos sehen die Knöpfe dann auf der Seite Vokabeln (Reiter Import) und die Functions lassen sie durch. Achtung Datenschutz: Das Foto einer Buchseite geht dann auch im Auftrag von Eltern an die Claude-API (Anthropic); die Datenschutzerklärung nennt Anthropic ggf. noch nicht für Eltern-Aufrufe.
 - **System** (`betreiber-system.html`): Schalter „Foto-Funktion“ (Notbremse bei Kosten, gilt für alle, auch für dich) und Ranglisten-Moderation (alle Ranglisten ausschalten oder löschen, ohne Beitrittscode).
 - Test: `psql … -f supabase/tests/betreiber.sql` (Transaktion mit Rollback).
 

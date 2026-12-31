@@ -23,12 +23,79 @@
     <div class="row" style="align-items:center">
       <label class="label" for="deckFilter">Set</label>
       <select id="deckFilter" class="chip"></select>
+      <button class="chip" type="button" id="allSetsBtn" aria-pressed="false">Alle Sets</button>
+      <button class="chip" type="button" id="newSetBtn">+ Neues Set</button>
     </div>
-    <div class="tabs" role="group" aria-label="Ansicht">
+    <div class="tabs" id="viewTabs" role="group" aria-label="Ansicht">
       <button class="chip" type="button" id="tabBtnList" aria-pressed="true">Liste</button>
       <button class="chip" type="button" id="tabBtnImport" aria-pressed="false">Import</button>
       <button class="chip" type="button" id="tabBtnArchive" aria-pressed="false">Archiv <span id="archiveCount"></span></button>
       <button class="chip" type="button" id="tabBtnLog" aria-pressed="false">Verlauf</button>
+    </div>
+    <div id="tabSets" style="display:flex;flex-direction:column;gap:18px" hidden>
+    <section class="sheet">
+      <h2>Alle Sets</h2>
+      <div class="tablewrap">
+        <table class="rt">
+          <thead><tr><th>Name</th><th>Sprache</th><th style="width:110px">Sprachcode</th><th class="num">Wörter</th><th>Status</th><th style="min-width:250px"></th></tr></thead>
+          <tbody id="decksBody"></tbody>
+        </table>
+      </div>
+      <section id="newDeckBox" hidden style="display:flex;flex-direction:column;gap:8px">
+      <h3 class="smallH">Neues Set</h3>
+      <form class="row" id="addDeckForm" autocomplete="off">
+        <input class="textIn" id="deckName" style="flex:1;min-width:140px" placeholder="Name, z. B. Französisch Papa" required aria-label="Name des Sets">
+        <input class="textIn" id="deckLangName" style="flex:1;min-width:120px" placeholder="Sprache, z. B. Französisch" required aria-label="Sprache">
+        <input class="textIn" id="deckLang" style="max-width:110px" placeholder="fr-FR" required aria-label="Sprachcode">
+        <button class="btn" type="submit">Set anlegen</button>
+      </form>
+      </section>
+      <details class="helpBox"><summary>So funktioniert es</summary><p class="note">Der Sprachcode bestimmt die Vorlesestimme, z. B. <code>en-GB</code>, <code>fr-FR</code>, <code>es-ES</code>, <code>it-IT</code>. Neue Sets sind <b>privat</b>: Nur dein Konto sieht sie. Wer welches Set übt, legst du auf der Seite „Lernende“ fest.
+        Mit <b>Teilen</b> gibst du ein Set anderen Familien frei (sie brauchen nur ihren Konto-Code), mit <b>Für alle freigeben</b> bittest du den Betreiber, es für alle sichtbar zu machen. Geteilte Sets können die anderen nur lesen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p></details>
+      <div id="deckMsg" class="note" aria-live="polite"></div>
+      <div id="othersWrap" hidden>
+        <h3>Von anderen geteilt</h3>
+        <p class="note" id="waitingNote" hidden>Manche Sets warten auf Platz: In deinem Tarif ist nur eine bestimmte Zahl geteilter Sets enthalten. Blende ein anderes geteiltes Set aus, dann rückt das nächste nach.</p>
+        <div class="tablewrap">
+          <table class="rt">
+            <thead><tr><th>Name</th><th>Sprache</th><th class="num">Wörter</th><th>Status</th><th style="width:170px"></th></tr></thead>
+            <tbody id="othersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Mit Familien teilen</h2>
+      <p class="note">Die andere Familie findet ihren Konto-Code in der Verwaltung. Sie sieht das Set sofort (nur lesen) und kann es ausblenden. Du kannst die Freigabe jederzeit entfernen. Teile nur Vokabeln, die du selbst zusammengestellt hast, nicht abgeschriebene Schulbuchlisten.</p>
+      <p class="note">Den Code der anderen Familie findet sie auf der Seite „Konto“ („Dein Konto-Code“). Dein eigener Code: <b id="shareOwnCode"></b>. Er wird von der anderen Familie gebraucht, wenn sie dir etwas teilen will.</p>
+      <form class="row" id="shareForm" autocomplete="off">
+        <input class="textIn" id="shareCode" style="flex:1;min-width:140px;text-transform:uppercase" maxlength="8" placeholder="Konto-Code, z. B. K7M2Q9XA" required aria-label="Konto-Code der anderen Familie">
+        <button class="btn" type="submit">Teilen</button>
+      </form>
+      <div id="shareMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn ghost" type="button" id="shareClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="shareListDialog" aria-labelledby="shareListTitle">
+      <h2 id="shareListTitle">Geteilt mit</h2>
+      <ul id="shareList" class="plainList"></ul>
+      <h3 class="smallH">Für alle</h3>
+      <p class="note" id="shareAllText"></p>
+      <div class="row" id="shareAllActions"></div>
+      <div id="shareListMsg" class="note" aria-live="polite"></div>
+      <div class="row"><button class="btn" type="button" id="shareListShare">Mit einer Familie teilen</button> <button class="btn ghost" type="button" id="shareListClose">Schließen</button></div>
+    </dialog>
+
+    <dialog id="requestDialog" aria-labelledby="requestTitle">
+      <h2 id="requestTitle">Für alle freigeben beantragen</h2>
+      <p class="note">Der Betreiber prüft das Set. Erst nach der Freigabe sehen es alle Familien (nur lesen). Du kannst den Antrag oder die Freigabe jederzeit zurückziehen.</p>
+      <label class="check"><input type="checkbox" id="requestOk"> <span>Ich habe diese Vokabeln selbst zusammengestellt, nicht aus einem Schulbuch abgeschrieben.</span></label>
+      <div class="row">
+        <button class="btn" type="button" id="requestGo" disabled>Antrag senden</button>
+        <button class="btn ghost" type="button" id="requestClose">Abbrechen</button>
+      </div>
+    </dialog>
     </div>
     <div id="tabList" style="display:flex;flex-direction:column;gap:18px">
     <section class="sheet">
@@ -37,8 +104,12 @@
         <div class="row">
           <label class="label" for="unitFilter">Unit</label>
           <select id="unitFilter" class="chip"></select>
-          <button class="btn ghost" type="button" id="exampleBtn" data-feature="example_sentences" hidden>Beispielsätze ergänzen</button>
-          <button class="btn ghost" type="button" id="translateBtn" hidden>Sätze übersetzen</button>
+          <button class="btn ghost" type="button" id="genBtn" data-feature="example_sentences" hidden>Sätze erzeugen</button>
+        </div>
+        <div class="note" id="genPlan" role="status" aria-live="polite"></div>
+        <div id="genPreview" hidden style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+          <div id="genList" style="display:flex;flex-direction:column;gap:6px"></div>
+          <div class="row"><button class="btn green small" type="button" id="genApply">Ausgewählte speichern</button><button class="btn ghost small" type="button" id="genDrop">Verwerfen</button></div>
         </div>
         <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
           <h4 class="smallH">Geschichten (F97)</h4>
@@ -47,9 +118,8 @@
         </div>
         <div class="operator-only" hidden id="bankBox"><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           <h4 class="smallH">Satz-Vorrat (F139)</h4>
-          <p class="note">Claude schreibt zu jedem Wort der gewählten Unit (oder des Sets) drei Sätze. Du siehst sie erst durch und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
+          <p class="note">Der Knopf „Sätze erzeugen“ oben schreibt (nur für dich als Betreiber) auch den Vorrat: drei Sätze je Wort, das noch weniger hat. Du siehst sie in der gemeinsamen Vorschau unter dem Knopf und speicherst und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
           <div class="row" style="align-items:center">
-            <button class="btn ghost small" type="button" id="bankGo">Satz-Vorrat erzeugen</button>
             <button class="btn ghost small" type="button" id="storyGo">Geschichte zur Unit schreiben lassen</button>
             <span class="note" id="bankMsg" role="status"></span>
           </div>
@@ -128,7 +198,7 @@
         <b>Verb: Past – Participle</b> (nur bei unregelmäßigen Verben): trag die Grundform ins Fremdsprachen-Feld ein (z. B. „go“) und hier „went – gone“. Alternativen schreibst du mit „ / “ („got – got / gotten“). Dann fragt die App bei diesem Wort die beiden Formen ab (auswählen, später tippen). Feld leeren = normales Wort.
         <b>Lückensatz</b> (Grammatik-Übung): Satz mit der Lücke <code>___</code>, z. B. „She ___ (go) to school.“. Die <b>Lösung</b> („goes“) kommt ins Fremdsprachen-Feld, die Übersetzung des Satzes ins Deutsch-Feld, der <b>Hinweis</b> („he/she/it bekommt -s“) erscheint nach einer falschen Antwort. Unregelmäßige Plurale gehen genauso: „one mouse, two ___“ mit der Lösung „mice“. Mehrere richtige Lösungen mit „ / “.</p></details>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
-      <p class="note" data-feature="example_sentences" hidden><b>Beispielsätze ergänzen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ohne Satz einen kurzen Satz schreiben. Du siehst sie oben in der Import-Vorschau und speicherst nur die, die du angehakt lässt. Vorhandene Sätze bleiben unverändert. <b>Sätze übersetzen</b> ergänzt die deutsche Übersetzung für Wörter, die einen Satz, aber noch keine Übersetzung haben; auch das siehst du erst in der Vorschau und speicherst nur, was du angehakt lässt. Beides zählt zum Kontingent „Beispielsätze“.</p>
+      <p class="note" data-feature="example_sentences" hidden><b>Sätze erzeugen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ergänzen, was fehlt: einen kurzen Satz mit deutscher Übersetzung, bei Wörtern mit Satz ohne Übersetzung nur die Übersetzung. Vorher steht unter dem Knopf, was erzeugt wird; fehlt nichts, gibt es keinen Aufruf. Alles Erzeugte (Sätze, Übersetzungen, beim Betreiber der Vorrat) siehst du danach in einer Vorschau direkt unter dem Knopf, gruppiert und mit Häkchen je Satz; „Ausgewählte speichern“ sichert nur, was angehakt ist, und was nicht klappt, bleibt dort stehen. Gespeicherte Sätze ändern am Wort sonst nichts. Vorhandene Sätze bleiben unverändert. Das zählt zum Kontingent „Beispielsätze“. Der Betreiber bekommt zusätzlich den Satz-Vorrat (Block unten).</p>
     </section>
     </div>
     <div id="tabArchive" style="display:flex;flex-direction:column;gap:18px" hidden>
@@ -183,6 +253,7 @@
 <script src="js/shared/parent.js"></script>
 <script src="js/shared/inhalt.js"></script>
 <script src="js/admin/common.js"></script>
+<script src="js/admin/sets.js"></script>
 <script src="js/admin/vokabeln.js"></script>
 </body>
 </html>
