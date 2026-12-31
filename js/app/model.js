@@ -37,6 +37,7 @@ function upgradeMap(m){
 function recallOpen(w){ return boxOf(w, "recognize") >= RECALL_FROM; }
 // Fällig nach Stufe und letzter Übung; gelernte Wörter beim Schreiben zum Langzeit-Check (rowDue in rules.js, F05).
 function isDue(w, dir, today){
+  if (dir === "forms") return formsDueNow(w, today);   // F158
   const p = row(w, dir);
   if (dir === "recall" && !recallOpen(w)) return false;
   return rowDue(dir, p, today == null ? dayNum(Date.now()) : today);
@@ -46,7 +47,18 @@ function checkCard(w, dir){ return isCheck(dir, row(w, dir)); }
 // Pro Wort: Unit und ob Schreiben (rc) bzw. Erkennen (rg) heute fällig ist (Eingabe für die Regeln in rules.js).
 function dueEntries(list){
   const t = dayNum(Date.now());
-  return (list || words()).map(w => ({ w, unit: unitKey(w), rc: isDue(w, "recall", t), rg: isDue(w, "recognize", t) }));
+  return (list || words()).map(w => {
+    // F158: Formen eines Verbs zählen mit: getippt (Stufe ≥ FORMS_TYPE_FROM) beim Schreiben, davor beim Erkennen
+    const rf = formsDueNow(w, t), typed = formsTyped(row(w, "forms"));
+    return { w, unit: unitKey(w), rc: isDue(w, "recall", t) || (rf && typed), rg: isDue(w, "recognize", t) || (rf && !typed) };
+  });
+}
+// F158: Ist die Formen-Übung dieses Verbs heute dran? (nur Wörter mit Formen, siehe formsDue in rules.js)
+function formsDueNow(w, t){ return isVerb(w) && formsDue(row(w, "forms"), boxOf(w, "recognize"), t == null ? dayNum(Date.now()) : t); }
+// F158: Richtung einer fälligen Karte: statt Erkennen/Schreiben der Grundform kommt die Formen-Karte, wenn die Grundform nicht selbst dran ist.
+function cardDirFor(w, dir){
+  if (dir !== "recall" && dir !== "recognize") return dir;
+  return formsCardDir(dir, isDue(w, dir), isVerb(w), formsDueNow(w), formsTyped(row(w, "forms")));
 }
 // Fällige Karten einer Variante ("recall", "recognize", "mixed"), siehe dueCardsOf in rules.js.
 // off = abgewählte Units; ohne off zählen alle Units (Set-Karten, Überblick).

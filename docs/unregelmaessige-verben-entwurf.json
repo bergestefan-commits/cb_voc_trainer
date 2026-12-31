@@ -92,6 +92,15 @@
    "example_de": "Ich sah einen Fuchs im Garten."
   },
   {
+   "unit": "1",
+   "en": "run",
+   "de": "rennen",
+   "past": "ran",
+   "participle": "run",
+   "example": "I ran to the bus stop.",
+   "example_de": "Ich rannte zur Bushaltestelle."
+  },
+  {
    "unit": "2",
    "en": "cut",
    "de": "schneiden",
@@ -107,7 +116,7 @@
    "past": "put",
    "participle": "put",
    "example": "She put her bag on the chair.",
-   "example_de": "Sie legte ihre Tasche auf den Stuhl."
+   "example_de": "Sie stellte ihre Tasche auf den Stuhl."
   },
   {
    "unit": "2",
@@ -405,15 +414,6 @@
    "participle": "swum",
    "example": "Ella swam ten lengths.",
    "example_de": "Ella schwamm zehn Bahnen."
-  },
-  {
-   "unit": "7",
-   "en": "run",
-   "de": "rennen",
-   "past": "ran",
-   "participle": "run",
-   "example": "I ran to the bus stop.",
-   "example_de": "Ich rannte zur Bushaltestelle."
   },
   {
    "unit": "8",

@@ -10,6 +10,9 @@
 // Stufe 0 = neu, 1–5 = im Kasten, 6 = gelernt (Schreiben kommt zum Langzeit-Check zurück, F05).
 // Abstand in Tagen je Stufe: Eine Karte ist fällig, wenn letzte Übung + Abstand erreicht ist.
 const DIRS = ["recognize", "recall"];
+// F158: Verbformen sind eine eigene Übung mit eigenem Lernstand (progress.direction "forms"): erst die Grundform lernen (Erkennen ab FORMS_FROM),
+// dann kommen die Formen dran; bis Stufe FORMS_TYPE_FROM-1 wählt man das richtige Paar, danach tippt man beide Formen.
+const FORMS_FROM = 3, FORMS_TYPE_FROM = 3;
 const INTERVAL_DAYS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 };
 const LEARNED = 6;
 const RECALL_FROM = 2;            // Abrufen wird freigeschaltet, sobald Erkennen diese Stufe erreicht
@@ -36,7 +39,7 @@ function intervalOf(box, checks){
   return INTERVAL_DAYS[box];
 }
 // Ist diese Karte (Zeile p einer Richtung) ein Langzeit-Check?
-const isCheck = (dir, p) => dir === "recall" && !!p && p.box >= LEARNED;
+const isCheck = (dir, p) => (dir === "recall" || dir === "forms") && !!p && p.box >= LEARNED;
 // Neue Stufe und Check-Zähler nach einer gewerteten Antwort (res = "ok" | "near" | "no").
 // Normal: richtig +1 (höchstens 6), fast richtig bleibt, falsch zurück auf 1. Check: siehe oben.
 function stepOf(dir, p, res){
@@ -54,7 +57,7 @@ function dueDayOf(p){ return p && p.last_seen ? dayNum(p.last_seen) + intervalOf
 // Ob Schreiben überhaupt schon freigeschaltet ist (Erkennen ≥ RECALL_FROM), prüft model.js.
 function rowDue(dir, p, today){
   if (!p || p.box < 1 || p.box > LEARNED) return false;
-  if (p.box === LEARNED && dir !== "recall") return false;
+  if (p.box === LEARNED && dir !== "recall" && dir !== "forms") return false;
   return today >= dueDayOf(p);
 }
 
@@ -182,7 +185,8 @@ function calendarOf(today, weeks, stateOf, practicedOn){
 // Punkte gibt es nur in gewerteten Runden ("Heute fällig", "Neue Wörter"), nur beim ersten Versuch.
 const POINTS = { recognize: { ok: 10, near: 0, no: 0 }, recall: { ok: 15, near: 7, no: 0 },
   dictate: { ok: 8, near: 4, no: 0 },         // F51 Hör-Diktat
-  puzzle: { ok: 8, near: 4, no: 0 } };        // F91b Satz-Puzzle
+  puzzle: { ok: 8, near: 4, no: 0 },          // F91b Satz-Puzzle
+  forms: { ok: 12, near: 6, no: 0 } };        // F158 Verbformen
 // F51: Punkte gibt es nur für die ersten DICT_POINTS_DAY Antworten je Tag und Set (eine volle Runde), gezählt im Gerät.
 // Auf mehreren Geräten kann der Deckel mehrfach greifen; Obergrenzen setzt zusätzlich F28 (max. POINTS_MAX_PER_ANSWER je Antwort).
 const DICT_POINTS_DAY = 10;
@@ -817,12 +821,26 @@ function verbPatternHint(w, pool){
   if (!pat) return null;
   const first = x => String(x).split("/")[0].trim();
   const mate = (pool || []).find(v => v.id !== w.id && first(v.en) !== first(w.en) && verbPattern(v.en, v.past, v.participle) === id);
-  return { id, name: pat.name, example: mate ? first(mate.en) + " – " + first(mate.past) + " – " + first(mate.participle) : pat.example };
+  const own = first(w.en) + " – " + first(w.past || "") + " – " + first(w.participle || "");
+  // ohne anderes Verb der Familie das feste Beispiel – aber nie das Verb selbst
+  return { id, name: pat.name, example: mate ? first(mate.en) + " – " + first(mate.past) + " – " + first(mate.participle) : pat.example === own ? "" : pat.example };
 }
 // Text zum Vorlesen: alle drei Formen im Rhythmus „go, went, gone“ (Alternativen nacheinander, „was, were, been“).
 function verbSpeech(w){
   const a = x => String(x || "").split("/").map(t => t.trim()).filter(Boolean).join(", ");
   return [String(w.en || "").split("/")[0].replace(/^to\s+/i, "").trim(), a(w.past), a(w.participle)].filter(Boolean).join(", ");
+}
+
+// F158: Ist die Formen-Übung eines Verbs heute dran? p = Zeile der Richtung "forms" (oder null), recBox = Stufe beim Erkennen der Grundform.
+// Ohne Zeile ist sie dran, sobald die Grundform sitzt (Erkennen ≥ FORMS_FROM); mit Zeile gilt der normale Termin.
+function formsDue(p, recBox, today){ return p ? rowDue("forms", p, today) : (recBox || 0) >= FORMS_FROM; }
+// Wird die Karte getippt (beide Formen) oder ausgewählt (Paar)? Neue Karten (ohne Zeile) sind eine Auswahl.
+const formsTyped = p => !!p && p.box >= FORMS_TYPE_FROM;
+// Welche Karte kommt für ein Wort, dessen Richtung dir (recall = tippen, recognize = auswählen) fällig ist? Ist die Grundform-Karte
+// selbst fällig, kommt sie zuerst; sonst die Formen-Karte, wenn sie zu dieser Richtung passt (baseDue = Grundform dieser Richtung fällig).
+function formsCardDir(dir, baseDue, isVerbWord, formsIsDue, typed){
+  if (baseDue || !isVerbWord || !formsIsDue) return dir;
+  return (typed ? "recall" : "recognize") === dir ? "forms" : dir;
 }
 
 // F18: Lückensatz (vocab.cloze) aus der Verwaltung oder dem Import. Der Satz braucht die Lücke „___“ und ist höchstens EXAMPLE_MAX lang.

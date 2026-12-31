@@ -4,8 +4,7 @@ Britisches Englisch, nicht aus einem Schulbuch abgeschrieben. Die Units folgen d
 
 `read` wird geschrieben gleich, gesprochen aber „red“ (Past und Participle).
 
-
-## Unit 1: Alltag (10 Verben)
+## Unit 1: Alltag (11 Verben)
 
 | Grundform | Deutsch | Simple Past – Past Participle | Muster | Satz Simple Past | Satz Present Perfect |
 |---|---|---|---|---|---|
@@ -19,13 +18,14 @@ Britisches Englisch, nicht aus einem Schulbuch abgeschrieben. Die Units folgen d
 | **take** | nehmen | took – taken | Endung -n/-en | She took her umbrella to school.<br>_Sie nahm ihren Regenschirm mit zur Schule._ | I have taken a photo of the cat.<br>_Ich habe ein Foto von der Katze gemacht._ |
 | **give** | geben | gave – given | Endung -n/-en | Lena gave me a nice present.<br>_Lena schenkte mir ein schönes Geschenk._ | He has given the dog some water.<br>_Er hat dem Hund Wasser gegeben._ |
 | **see** | sehen | saw – seen | Endung -n/-en | I saw a fox in the garden.<br>_Ich sah einen Fuchs im Garten._ | Have you seen my new shoes?<br>_Hast du meine neuen Schuhe gesehen?_ |
+| **run** | rennen | ran – run | Grundform kommt zurück | I ran to the bus stop.<br>_Ich rannte zur Bushaltestelle._ | He has run a long way.<br>_Er ist weit gelaufen._ |
 
 ## Unit 2: Alle Formen gleich (5 Verben)
 
 | Grundform | Deutsch | Simple Past – Past Participle | Muster | Satz Simple Past | Satz Present Perfect |
 |---|---|---|---|---|---|
 | **cut** | schneiden | cut – cut | Alle gleich | I cut the apple into four pieces.<br>_Ich schnitt den Apfel in vier Stücke._ | Dad has cut the grass.<br>_Papa hat den Rasen gemäht._ |
-| **put** | legen, stellen | put – put | Alle gleich | She put her bag on the chair.<br>_Sie legte ihre Tasche auf den Stuhl._ | I have put my books in my bag.<br>_Ich habe meine Bücher in meine Tasche gepackt._ |
+| **put** | legen, stellen | put – put | Alle gleich | She put her bag on the chair.<br>_Sie stellte ihre Tasche auf den Stuhl._ | I have put my books in my bag.<br>_Ich habe meine Bücher in meine Tasche gepackt._ |
 | **let** | lassen, erlauben | let – let | Alle gleich | Mum let me stay up late.<br>_Mama ließ mich lange aufbleiben._ | They have let the cat out.<br>_Sie haben die Katze rausgelassen._ |
 | **hurt** | wehtun, verletzen | hurt – hurt | Alle gleich | I hurt my knee when I fell.<br>_Ich habe mir das Knie wehgetan, als ich fiel._ | He has hurt his hand.<br>_Er hat sich die Hand verletzt._ |
 | **read** | lesen | read – read | Alle gleich | Yesterday I read a funny book.<br>_Gestern las ich ein lustiges Buch._ | We have read this story before.<br>_Wir haben diese Geschichte schon einmal gelesen._ |
@@ -76,7 +76,7 @@ Britisches Englisch, nicht aus einem Schulbuch abgeschrieben. Die Units folgen d
 | **smell** | riechen | smelt / smelled – smelt / smelled | Zwei gleich | The soup smelt really good.<br>_Die Suppe roch richtig gut._ | The kitchen has smelt of cake all day.<br>_In der Küche hat es den ganzen Tag nach Kuchen gerochen._ |
 | **dream** | träumen | dreamt / dreamed – dreamt / dreamed | Zwei gleich | I dreamt about a dragon last night.<br>_Ich habe letzte Nacht von einem Drachen geträumt._ | I have always dreamt of a dog.<br>_Ich habe schon immer von einem Hund geträumt._ |
 
-## Unit 7: Vokalwechsel i – a – u (5 Verben)
+## Unit 7: Vokalwechsel i – a – u (4 Verben)
 
 | Grundform | Deutsch | Simple Past – Past Participle | Muster | Satz Simple Past | Satz Present Perfect |
 |---|---|---|---|---|---|
@@ -84,7 +84,6 @@ Britisches Englisch, nicht aus einem Schulbuch abgeschrieben. Die Units folgen d
 | **drink** | trinken | drank – drunk | i – a – u | I drank a glass of milk.<br>_Ich trank ein Glas Milch._ | He has drunk all his juice.<br>_Er hat seinen ganzen Saft ausgetrunken._ |
 | **sing** | singen | sang – sung | i – a – u | We sang a song at the party.<br>_Wir sangen auf der Party ein Lied._ | Mia has sung that song twice.<br>_Mia hat das Lied zweimal gesungen._ |
 | **swim** | schwimmen | swam – swum | i – a – u | Ella swam ten lengths.<br>_Ella schwamm zehn Bahnen._ | I have swum in the sea.<br>_Ich bin im Meer geschwommen._ |
-| **run** | rennen | ran – run | Grundform kommt zurück | I ran to the bus stop.<br>_Ich rannte zur Bushaltestelle._ | He has run a long way.<br>_Er ist weit gelaufen._ |
 
 ## Unit 8: Endung -en (11 Verben)
 

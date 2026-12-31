@@ -74,10 +74,46 @@ test("Beispielsätze der Liste sind kurz genug und enthalten die Form", () => {
 test("verbPatternHint nimmt ein Verb derselben Familie als Beispiel", () => {
   const pool = [{ id: "a", en: "sing", past: "sang", participle: "sung" }, { id: "b", en: "drink", past: "drank", participle: "drunk" }];
   assert.equal(R2.verbPatternHint(pool[1], pool).example, "sing – sang – sung");
-  assert.equal(R2.verbPatternHint(pool[0], [pool[0]]).example, "sing – sang – sung");
+  assert.equal(R2.verbPatternHint(pool[1], [pool[1]]).example, "sing – sang – sung");   // kein anderes Verb im Set: festes Beispiel
   assert.equal(R2.verbPatternHint({ id: "z", en: "go" }, pool), null);
 });
 test("verbSpeech liest alle Formen", () => {
   assert.equal(R2.verbSpeech({ en: "begin", past: "began", participle: "begun" }), "begin, began, begun");
   assert.equal(R2.verbSpeech({ en: "be", past: "was / were", participle: "been" }), "be, was, were, been");
+});
+
+// F158: Formen als eigene Übung
+const R3 = vm.runInContext(`({ formsDue, formsTyped, formsCardDir, rowDue, stepOf, isCheck, POINTS, FORMS_FROM, FORMS_TYPE_FROM, dayNum })`, ctx);
+test("Formen sind dran, sobald die Grundform sitzt, danach nach dem normalen Termin", () => {
+  const today = R3.dayNum(new Date("2026-12-31T10:00:00"));
+  assert.equal(R3.formsDue(null, 2, today), false);
+  assert.equal(R3.formsDue(null, R3.FORMS_FROM, today), true);
+  const p = { box: 2, last_seen: new Date("2026-12-31T08:00:00").toISOString() };
+  assert.equal(R3.formsDue(p, 6, today), false);   // heute schon geübt, Stufe 2 = 3 Tage Abstand
+  assert.equal(R3.formsDue({ ...p, last_seen: new Date("2026-12-27T08:00:00").toISOString() }, 0, today), true);
+});
+test("neue Formen-Karten werden ausgewählt, ab Stufe 3 getippt", () => {
+  assert.equal(R3.formsTyped(null), false);
+  assert.equal(R3.formsTyped({ box: 2 }), false);
+  assert.equal(R3.formsTyped({ box: R3.FORMS_TYPE_FROM }), true);
+});
+test("formsCardDir: die Grundform-Karte hat Vorrang, sonst passt die Formen-Karte zur Richtung", () => {
+  assert.equal(R3.formsCardDir("recall", true, true, true, true), "recall");
+  assert.equal(R3.formsCardDir("recall", false, true, true, true), "forms");
+  assert.equal(R3.formsCardDir("recognize", false, true, true, false), "forms");
+  assert.equal(R3.formsCardDir("recall", false, true, true, false), "recall");   // Auswahl-Karte kommt beim Erkennen, nicht beim Schreiben
+  assert.equal(R3.formsCardDir("recognize", false, true, true, true), "recognize");
+  assert.equal(R3.formsCardDir("recall", false, false, true, true), "recall");   // kein Verb
+  assert.equal(R3.formsCardDir("recall", false, true, false, true), "recall");   // Formen nicht dran
+});
+test("Formen: Stufen wie beim Schreiben, Langzeit-Check, Punkte", () => {
+  assert.equal(R3.stepOf("forms", { box: 3 }, "ok").box, 4);
+  assert.equal(R3.stepOf("forms", { box: 3 }, "no").box, 1);
+  assert.equal(R3.isCheck("forms", { box: 6 }), true);
+  assert.equal(R3.rowDue("forms", { box: 6, checks: 0, last_seen: new Date("2026-01-01").toISOString() }, R3.dayNum(new Date("2026-12-31"))), true);
+  assert.equal(R3.rowDue("recognize", { box: 6, last_seen: new Date("2026-01-01").toISOString() }, R3.dayNum(new Date("2026-12-31"))), false);
+  assert.deepEqual({ ...R3.POINTS.forms }, { ok: 12, near: 6, no: 0 });
+});
+test("verbPatternHint zeigt nie das Verb selbst als Beispiel", () => {
+  assert.equal(R2.verbPatternHint({ id: "x", en: "cut", past: "cut", participle: "cut" }, []).example, "");
 });

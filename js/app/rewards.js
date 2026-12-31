@@ -131,11 +131,11 @@ function qualifyToday(){
   if (S) { S.dayDone = true; const st = streak(); if (MILESTONES.includes(st)) S.milestone = st; }
 }
 // Eine gewertete Antwort (erster Versuch) zählen: Tag gesamt + Set, Punkte nach Richtung.
-function countAnswer(dir, res){
+function countAnswer(dir, res, asRecall){   // asRecall (F158): getippte Verbformen zählen wie Schreiben
   const d = isoDay(), pts = POINTS[dir][res] || 0;
   const r = { words: 0, recall_words: 0, points: 0, qualified: false, ...(days[d] || {}) };
   r.words++;
-  if (dir === "recall") {
+  if (dir === "recall" || asRecall) {
     r.recall_words = (r.recall_words || 0) + 1;
     // F68b: richtige Schreib-Antworten für die Schreib-Woche; ein Tag ohne den Wert (älter) startet bei allen bisherigen Schreib-Antworten
     r.recall_right = (r.recall_right == null ? r.recall_words - 1 : r.recall_right) + (res === "ok" ? 1 : 0);

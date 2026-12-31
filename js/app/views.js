@@ -478,7 +478,7 @@ $("dueOther").onclick = () => { unitsOff = new Set(); saveUnits(); renderHome();
 /* ---------- list ---------- */
 let listUnit = "";
 function dotsHtml(w, dir){
-  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : "erkennen";
+  const lvl = boxOf(w, dir), name = dir === "recall" ? "schreiben" : dir === "forms" ? "Formen" : "erkennen";
   const state = lvl === 0 ? "neu" : lvl >= LEARNED ? "gelernt" + (isDue(w, dir) ? ", Langzeit-Check heute" : "") : "Stufe " + lvl + (isDue(w, dir) ? ", heute fällig" : "");
   return '<span class="dots" title="' + name + ": " + state + '" aria-label="' + name + " Stufe " + lvl + " von " + LEARNED + '">' +
     Array.from({length: LEARNED}, (_,i) => '<i class="' + (i < lvl ? "on" : "") + '"></i>').join("") + "</span>";
@@ -515,7 +515,7 @@ function renderList(){
         (isCloze(w) ? '<div class="note">' + esc(w.cloze) + "</div>" : "") +   // F18: der Satz mit Lücke (die Lösung steht vorn)   // F06: Formen unregelmäßiger Verben
         (w.hint ? ' <span class="note">(' + esc(w.hint) + ")</span>" : "") +
         (w.example ? '<div class="note example">' + esc(w.example) + (w.example_de ? "<br>" + esc(w.example_de) : "") + "</div>" : "") + "</span>" +
-        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + "</span>";
+        '<span class="levels">' + dotsHtml(w, "recognize") + dotsHtml(w, "recall") + (isVerb(w) && (row(w, "forms") || boxOf(w, "recognize") >= FORMS_FROM) ? dotsHtml(w, "forms") : "") + "</span>";
       // F112: in der Wörterliste (alles steht ohnehin da) Wort und Satzwörter antippen zum Anhören
       if (canSpeak) {
         const en = li.querySelector(".en"); en.classList.add("tappable"); en.setAttribute("role", "button"); en.tabIndex = 0;

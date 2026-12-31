@@ -70,7 +70,7 @@ async function duelStart(groupId, friendId){
   try {
     const g = duelGroups.find(x => x.id === groupId);
     const deck = decks.find(d => d.name === g.deck_name) || decks.find(d => d.id === deckId);
-    const pool = deck ? vocab.filter(w => w.deck === deck.id && !isCloze(w) && !isVerb(w)) : [];
+    const pool = deck ? vocab.filter(w => w.deck === deck.id && !isCloze(w)) : [];
     const words = duelWordsOf(pool, Math.random);
     if (!words) { duelPaint("In diesem Set sind noch nicht genug Wörter für ein Duell."); return; }
     start("duel", null, { words, create: { group: groupId, friend: friendId } });
