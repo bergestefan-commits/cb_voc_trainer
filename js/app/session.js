@@ -663,7 +663,42 @@ function speak(text, whole, rate){
 // Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen. Hat sie Fragen, beantwortet das Kind sie bei sichtbarem Text,
 // danach kommt die deutsche Übersetzung. Keine Stufen; Punkte nur für Fragen (siehe startStoryQuiz). Lesen zählt wie freies Üben (Weg c).
 let curStory = null, storyQ = null;   // storyQ = { qs: [gemischte Fragen], i, right, pay, locked }
+// F166: Kapitel einer Fortsetzungsgeschichte (nur mit Serientitel am Set), sonst null
+function unitBegun(u){ const ws = words().filter(w => unitKey(w) === u); return !ws.length || ws.some(w => boxOf(w, "recognize") >= 1); }
+const storySeries = () => storySeriesClean(curDeck().story_series);
+function storyChaptersNow(){
+  if (!storySeries()) return null;
+  return storyChapters(stories, deckId, LS.get("u." + user.id + ".storyseen", {}), storyQuizDone(), { meta: unitMetaOf(deckId), off: unitsOff, begun: unitBegun });
+}
+let chaptersOpen = false;   // früher gelesene Kapitel aufgeklappt
+function showChapters(items){
+  const title = storySeries();
+  $("storyListTitle").textContent = title;
+  const reads = items.filter(i => i.read).length;
+  $("storyListNote").textContent = reads + " von " + items.length + " Kapiteln gelesen. Das nächste Kapitel öffnet sich, wenn du das davor gelesen hast.";
+  const box = $("storyListBox"); box.innerHTML = "";
+  const win = storyChapterWindow(items, chaptersOpen);
+  const addRow = (label, small, onclick, locked) => {
+    const d = document.createElement("div"); d.className = "moreItem";
+    const b = document.createElement("button"); b.type = "button"; b.className = "moreRow"; b.disabled = !!locked;
+    const sp = document.createElement("span"), t = document.createElement("b"), sm = document.createElement("small"), ch = document.createElement("i");
+    t.textContent = label; sm.textContent = small; ch.textContent = locked ? "🔒" : "›"; ch.setAttribute("aria-hidden", "true");
+    sp.append(t, sm); b.append(sp, ch); if (onclick) b.onclick = onclick; d.appendChild(b); box.appendChild(d);
+  };
+  if (win.hiddenRead) addRow("Frühere Kapitel anzeigen (" + win.hiddenRead + ")", "", () => { chaptersOpen = true; showChapters(items); });
+  for (const it of win.shown) {
+    const locked = it.state === "locked";
+    addRow((it.state === "read" ? "✓ " : "") + "Kapitel " + it.n + (locked ? "" : " · " + it.story.title), storyChapterNote(it, unitLabel(String(it.story.unit))), locked ? null : () => openStory(it.story), locked);
+  }
+  const end = $("storyListEnd"); end.hidden = false;
+  end.textContent = (win.hiddenLocked ? "… und " + win.hiddenLocked + (win.hiddenLocked === 1 ? " weiteres Kapitel. " : " weitere Kapitel. ") : "") + "Fortsetzung folgt …";
+  show("storylist");
+}
 $("startStory").onclick = () => {
+  const ch = storyChaptersNow();
+  if (ch && ch.length) { chaptersOpen = false; showChapters(ch); return; }
+  $("storyListTitle").textContent = "Geschichte lesen"; $("storyListNote").textContent = "Such dir eine Geschichte aus. Bei Geschichten mit Fragen gibt es beim ersten Mal Punkte.";
+  $("storyListEnd").hidden = true;
   const items = storyList(stories, deckId, LS.get("u." + user.id + ".storyseen", {}), storyQuizDone());
   if (!items.length) return;
   if (items.length === 1) { openStory(items[0].story); return; }
@@ -680,7 +715,14 @@ $("startStory").onclick = () => {
 $("storyListBack").onclick = () => show("practice");
 function openStory(st){
   curStory = st; storyQ = null;
-  $("storyTitle").textContent = st.title;
+  // F166: Rückblick (letzter Satz des Kapitels davor) und Hinweis „Fortsetzung folgt“ beim letzten Kapitel
+  const chs = storyChaptersNow(), me = chs && chs.find(i => i.story.id === st.id), rc = $("storyRecap");
+  rc.hidden = true; rc.textContent = "";
+  if (me) {
+    const prev = chs[me.n - 2];
+    if (prev) { rc.textContent = "Zuletzt: „" + storyLastSentence(prev.story.text) + "“"; rc.hidden = false; }
+  }
+  $("storyTitle").textContent = me ? "Kapitel " + me.n + " · " + st.title : st.title;
   fillExample($("storyText"), st.text, true);
   const hasQ = storyHasQuestions(st);
   $("storyDe").textContent = st.text_de || ""; $("storyDe").hidden = true;
@@ -738,6 +780,8 @@ $("storyQNext").onclick = () => {
 $("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
 $("storyDone").onclick = () => {
   const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
-  if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); countFree(); }
-  curStory = null; storyQ = null; show("practice");
+  if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); queueStoryRead(curStory.id); countFree(); }
+  const wasChapter = curStory && storyChaptersNow();
+  curStory = null; storyQ = null;
+  if (wasChapter && wasChapter.length) { chaptersOpen = false; showChapters(storyChaptersNow()); } else show("practice");   // F166: Kapitel → zurück zur Übersicht, dort steht das nächste
 };

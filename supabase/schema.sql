@@ -4090,3 +4090,25 @@ create policy "word_gloss_write" on public.word_gloss for all to authenticated
 drop view if exists public.progress_overview;
 alter table public.profiles drop constraint if exists profiles_new_per_day_check;
 alter table public.profiles drop column if exists new_per_day;
+
+-- ========== F166: Geschichten als Kapitel (identisch mit migration-geschichten-kapitel.sql) ==========
+
+alter table public.decks add column if not exists story_series text;
+alter table public.decks drop constraint if exists decks_story_series_len;
+alter table public.decks add constraint decks_story_series_len check (story_series is null or char_length(btrim(story_series)) between 1 and 60);
+
+create table if not exists public.story_reads (
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  story_id   uuid not null references public.stories(id) on delete cascade,
+  read_at    timestamptz not null default now(),
+  primary key (profile_id, story_id)
+);
+alter table public.story_reads enable row level security;
+drop policy if exists story_reads_read on public.story_reads;
+create policy story_reads_read on public.story_reads for select to authenticated
+  using (profile_id = auth.uid() or public.can_manage(profile_id));
+drop policy if exists story_reads_insert on public.story_reads;
+create policy story_reads_insert on public.story_reads for insert to authenticated
+  with check (profile_id = auth.uid());
+revoke all on public.story_reads from anon;
+revoke update, delete, truncate on public.story_reads from authenticated;

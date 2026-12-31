@@ -220,14 +220,16 @@
     <div class="row"><button class="btn ghost" type="button" id="duelBack">Zurück</button></div>
   </section>
   <section id="view-storylist" class="sheet" hidden>
-    <h2>Geschichte lesen</h2>
-    <p class="note">Such dir eine Geschichte aus. Bei Geschichten mit Fragen gibt es beim ersten Mal Punkte.</p>
+    <h2 id="storyListTitle">Geschichte lesen</h2>
+    <p class="note" id="storyListNote">Such dir eine Geschichte aus. Bei Geschichten mit Fragen gibt es beim ersten Mal Punkte.</p>
     <div class="moreList" id="storyListBox"></div>
+    <p class="note storyEnd" id="storyListEnd" hidden></p>
     <div class="row"><button class="btn ghost" type="button" id="storyListBack">Zurück</button></div>
   </section>
   <section id="view-story" class="sheet" hidden>
     <h2 id="storyTitle"></h2>
     <p class="note" id="storyHint">Lies die Geschichte. Tipp auf ein Wort: Du hörst es und siehst, was es auf Deutsch heißt.</p>
+    <p class="note storyRecap" id="storyRecap" hidden></p>
     <div id="storyText" class="storyText"></div>
     <div id="storyQuiz" class="storyQuiz" hidden>
       <p class="note" id="storyQProg"></p>

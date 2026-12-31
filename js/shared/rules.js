@@ -398,6 +398,58 @@ function storyResultText(right, total, pts){
   const head = right === total ? "Alles richtig!" : right === 0 ? "Diesmal keine richtig. Lies noch einmal und probier es später wieder." : right + " von " + total + " richtig.";
   return head + (pts ? " +" + pts + " Punkte" : "");
 }
+// F166: Geschichten als Kapitel. Hat das Set einen Serientitel (decks.story_series), sind die freigegebenen Geschichten Kapitel in der Reihenfolge der Units.
+// Ein Kapitel öffnet sich, wenn das davor gelesen ist (richtige Antworten sind keine Bedingung) und die Unit des Kapitels begonnen ist.
+// Kapitel abgewählter Units werden übersprungen: sie blockieren nichts, sind aber weiter lesbar. Nach dem letzten Kapitel steht immer „Fortsetzung folgt“.
+const STORY_SERIES_MAX = 60;
+function storySeriesClean(raw){ return String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, STORY_SERIES_MAX); }
+// Kapitel eines Sets in Lesereihenfolge. opts: { meta: deck_units, off: Set abgewählter Units, begun: unit => Unit begonnen (Standard: ja) }
+// state: "read" | "open" | "locked" (why: "prev" = Kapitel davor fehlt, "unit" = Wörter der Unit noch nicht begonnen) | "skipped" (Unit abgewählt)
+function storyChapters(stories, deckId, seen, quiz, opts){
+  const o = opts || {}, sn = seen || {}, qz = quiz || {}, off = o.off || new Set(), begun = o.begun || (() => true);
+  const mine = (stories || []).filter(s => s.deck_id === deckId && s.status === "approved");
+  const order = unitsOrdered(mine.map(s => String(s.unit)), o.meta);
+  mine.sort((a, b) => (order.indexOf(String(a.unit)) - order.indexOf(String(b.unit))) || String(a.title).localeCompare(String(b.title)) || String(a.id).localeCompare(String(b.id)));
+  let prevOk = true;
+  return mine.map((s, i) => {
+    const read = !!sn[s.id], it = { story: s, n: i + 1, hasQ: storyHasQuestions(s), read, quizDone: qz[s.id] != null && qz[s.id] >= 0, state: "", why: "" };
+    if (off.has(String(s.unit)) && !read) it.state = "skipped";
+    else if (read) { it.state = "read"; prevOk = true; }
+    else if (!prevOk) { it.state = "locked"; it.why = "prev"; }
+    else if (!begun(String(s.unit))) { it.state = "locked"; it.why = "unit"; prevOk = false; }
+    else { it.state = "open"; prevOk = false; }
+    return it;
+  });
+}
+// Nächstes Kapitel zum Lesen: das offene, sonst null
+const storyNextChapter = items => (items || []).find(i => i.state === "open") || null;
+// Letzter Satz eines Textes (Rückblick beim Öffnen des nächsten Kapitels), höchstens 160 Zeichen
+function storyLastSentence(text){
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  const m = t.match(/[^.!?…]+(?:[.!?…]+["”')]*)?/g);
+  const last = (m || []).map(x => x.trim()).filter(Boolean).pop() || t;
+  return last.length > 160 ? last.slice(0, 157).trimEnd() + "…" : last;
+}
+// Zeile unter dem Kapitel in der Liste
+function storyChapterNote(it, unitLabel){
+  if (it.state === "locked") return it.why === "unit" ? "Gesperrt · lerne erst Wörter aus " + unitLabel : "Gesperrt · lies erst das Kapitel davor";
+  if (it.state === "skipped") return "Übersprungen · Unit abgewählt";
+  if (it.state === "open") return it.hasQ ? "Neu · mit Fragen" : "Neu";
+  return it.hasQ ? (it.quizDone ? "Gelesen · Fragen erledigt" : "Gelesen · Fragen noch offen") : "Gelesen";
+}
+// Was die lange Liste zeigt: gelesene Kapitel bis auf die letzten `keepRead` einklappen, von den gesperrten nur die nächsten `showLocked`.
+function storyChapterWindow(items, expanded, keepRead, showLocked){
+  const kr = keepRead == null ? 3 : keepRead, sl = showLocked == null ? 2 : showLocked, all = items || [];
+  const reads = all.filter(i => i.state === "read");
+  const hideRead = expanded ? 0 : Math.max(0, reads.length - kr), hiddenReadSet = new Set(reads.slice(0, hideRead));
+  let shownLocked = 0, hiddenLocked = 0;
+  const shown = all.filter(i => {
+    if (hiddenReadSet.has(i)) return false;
+    if (i.state === "locked") { if (shownLocked < sl) { shownLocked++; return true; } hiddenLocked++; return false; }
+    return true;
+  });
+  return { shown, hiddenRead: hideRead, hiddenLocked };
+}
 // F64: Freunde-Duelle
 const DUEL_CARDS = 10;
 const DUEL_EMOJIS = [

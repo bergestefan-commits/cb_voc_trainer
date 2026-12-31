@@ -420,6 +420,13 @@ function renderHome(){
   $("storyFree").hidden = none || !nextStory;
   const storyItems = storyList(stories, deckId, LS.get("u." + user.id + ".storyseen", {}), LS.get("u." + user.id + ".storyquiz", {}));
   const nQ = storyItems.filter(i => i.hasQ && !i.quizDone).length;
+  const chs = storyChaptersNow();   // F166
+  if (chs && chs.length) {
+    const nx = storyNextChapter(chs), lk = chs.find(i => i.state === "locked" && i.why === "unit");
+    $("storyFree").hidden = none;
+    const lead = lk ? "Lerne Wörter aus " + unitLabel(String(lk.story.unit)) + " für das nächste Kapitel" : "Alles gelesen · Fortsetzung folgt";
+    $("storyNote").textContent = storySeries() + " · " + (nx ? "Kapitel " + nx.n + " wartet" : lead);
+  } else
   $("storyNote").textContent = !nextStory ? "" : nQ ? (nQ === 1 ? "Mit 3 Fragen zum Text" : nQ + " Geschichten mit Fragen") + " · Punkte beim ersten Mal" : storyItems.length > 1 ? storyItems.length + " Geschichten · ändert deine Stufen nicht" : "Eine kurze Geschichte aus „" + nextStory.title + "“ · ändert deine Stufen nicht";
   $("matchNote").textContent = "Fremdwörter und Bedeutungen zuordnen · ändert deine Stufen nicht";
   // Tempo-Runde (F96): nur mit Wörtern, die schon sicher sitzen

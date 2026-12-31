@@ -80,11 +80,13 @@ async function fetchVocab(){
 // F42: Sets laden. Der Betreiber darf Sets anderer Konten mit offenem Antrag prüfen; die gehören nicht in seine Lern-App.
 // Ohne migration-sets-eigentuemer.sql (Fehler 42703) gibt es die Spalten noch nicht, dann wie vorher laden.
 async function fetchDecks(){
-  const r = await sb.from("decks").select("id,name,lang,lang_name,sort,owner_account,share_status").order("sort").order("name");
+  // F166: story_series (Kapitel-Geschichten); fehlt die Spalte (42703), ohne sie laden
+  let r = await sb.from("decks").select("id,name,lang,lang_name,sort,owner_account,share_status,story_series").order("sort").order("name");
+  if (r.error && r.error.code === "42703") r = await sb.from("decks").select("id,name,lang,lang_name,sort,owner_account,share_status").order("sort").order("name");
   if (r.error && r.error.code === "42703") return sb.from("decks").select("id,name,lang,lang_name,sort").order("sort").order("name");
   if (r.error) return r;
   const mine = user && user.account_id;
-  return { data: r.data.filter(d => !mine || d.share_status !== "requested" || d.owner_account === mine).map(({ id, name, lang, lang_name, sort }) => ({ id, name, lang, lang_name, sort })), error: null };
+  return { data: r.data.filter(d => !mine || d.share_status !== "requested" || d.owner_account === mine).map(({ id, name, lang, lang_name, sort, story_series }) => ({ id, name, lang, lang_name, sort, story_series: story_series || null })), error: null };
 }
 async function refreshFromServer(){
   if (!user) return false;
@@ -131,6 +133,7 @@ async function refreshFromServer(){
       if (st.error && st.error.code === "42703") st = await fetchAll(() => sb.from("stories").select("id,deck_id,unit,title,text,text_de,status").eq("status", "approved").order("id"));
       if (!st.error) { stories = st.data.filter(r => decks.some(d => d.id === r.deck_id)); LS.set(k + "stories", stories); }
     } catch (e) {}
+    await syncStoryReads();   // F166: Gelesenes zwischen Geräten abgleichen; Fehler (Tabelle fehlt noch) stören nichts
     await refreshGloss();   // F165: Wörterbuch für „Wort antippen“; Fehler (Migration fehlt) stören nichts
     await loadPath();   // F87: Lernpfad; Fehler (Migration fehlt) stören nichts
     // Aufbauende Pfade: ist der Pfad geschafft, startet der Folgepfad; dann alles neu laden (neue Sets, neue Wörter)
@@ -247,11 +250,42 @@ async function pushLook(){
     if (!error && look === sent) { lookDirty = false; saveLook(); }
   } catch (e) {}
 }
+// F166: Gelesene Geschichten (u.<uid>.storyseen = { id: Zeit }) liegen auch auf dem Server (story_reads), damit Handy und iPad gleich weit sind.
+// Warteschlange u.<uid>.storyq = [ids]. Zählt nicht als wartendes Ergebnis; ohne die Migration bleibt alles im Gerät.
+function queueStoryRead(id){
+  if (!user) return;
+  const k = "u." + user.id + ".storyq", q = LS.get(k, []);
+  if (!q.includes(id)) { q.push(id); LS.set(k, q); }
+  scheduleFlush();
+}
+async function syncStoryReads(){
+  try {
+    const uid = user.id, kseen = "u." + uid + ".storyseen", kq = "u." + uid + ".storyq";
+    const r = await fetchAll(() => sb.from("story_reads").select("story_id,read_at").eq("profile_id", uid).order("story_id"));
+    if (r.error) return;
+    const seen = LS.get(kseen, {}), onServer = new Set(r.data.map(x => x.story_id)), known = new Set(stories.map(s => s.id));
+    for (const x of r.data) if (!seen[x.story_id]) seen[x.story_id] = Date.parse(x.read_at) || Date.now();
+    LS.set(kseen, seen);
+    const q = new Set(LS.get(kq, []));
+    for (const id of Object.keys(seen)) if (!onServer.has(id) && known.has(id)) q.add(id);   // schon im Gerät gelesen, aber noch nicht gemeldet
+    LS.set(kq, [...q].filter(id => !onServer.has(id)));
+  } catch (e) {}
+}
+async function pushStoryReads(){
+  if (!user) return;
+  try {
+    const kq = "u." + user.id + ".storyq", q = LS.get(kq, []).filter(id => stories.some(s => s.id === id));
+    if (!q.length) { if (LS.get(kq, []).length) LS.set(kq, []); return; }
+    const seen = LS.get("u." + user.id + ".storyseen", {});
+    const { error } = await sb.from("story_reads").upsert(q.map(id => ({ profile_id: user.id, story_id: id, read_at: new Date(seen[id] || Date.now()).toISOString() })), { onConflict: "profile_id,story_id", ignoreDuplicates: true });
+    if (!error) LS.set(kq, LS.get(kq, []).filter(id => !q.includes(id)));
+  } catch (e) {}
+}
 let flushAgain = false;
 async function flush(){
   if (!user) return;
   if (flushing) { flushAgain = true; return; }   // läuft schon ein Speichern, danach noch einmal (sonst bliebe Neues ungespeichert und der Pfadwechsel aus)
-  pushLook(); pushAnswerLog();
+  pushLook(); pushAnswerLog(); pushStoryReads();
   if (!pendingCount()) { updateSync(); pathAdvanceSoon(); return; }
   flushing = true;
   const uid = user.id;

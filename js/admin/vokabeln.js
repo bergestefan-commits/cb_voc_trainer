@@ -1109,11 +1109,25 @@ async function storyLoad(){
     if (r.error && r.error.code === "42703") { hasStoryQ = false; r = await sb.from("stories").select("id,unit,title,text,text_de,status").eq("deck_id", deckId).order("created_at"); }
     if (!r.error) storyRows = r.data || [];
   } catch (e) {}
+  // F166: Serientitel des Sets (decks.story_series); fehlt die Spalte noch, bleibt das Feld weg
+  hasSeries = false; $("seriesTitle").value = "";
+  try {
+    const r = await sb.from("decks").select("story_series").eq("id", deckId).maybeSingle();
+    if (!r.error && r.data) { hasSeries = true; $("seriesTitle").value = r.data.story_series || ""; }
+  } catch (e) {}
   storyPaint(); genRefresh();
 }
+let hasSeries = false;
+$("seriesSave").onclick = async () => {
+  const deckId = $("deckFilter").value, v = storySeriesClean($("seriesTitle").value), msg = $("seriesMsg");
+  const r = await sb.from("decks").update({ story_series: v || null }).eq("id", deckId).select("id");
+  msg.textContent = r.error ? "Fehler: " + r.error.message : !(r.data || []).length ? "Nicht gespeichert (keine Berechtigung für dieses Set)." : v ? "Gespeichert. Die Geschichten sind jetzt Kapitel." : "Gespeichert. Die Geschichten sind wieder lose.";
+  $("seriesTitle").value = v;
+};
 function storyPaint(){
   const list = $("storyList"); list.innerHTML = "";
   $("storyBox").hidden = !storyRows.length;
+  $("seriesRow").hidden = !hasSeries;
   for (const st of storyRows) {
     const d = document.createElement("div"); d.className = "note";
     d.innerHTML = "<b>" + esc(st.title) + "</b> · Unit " + esc(st.unit) + " · <i>" + (st.status === "approved" ? "freigegeben" : "Entwurf") + "</i><br>" + esc(st.text) + "<br><span class=\"muted\">" + esc(st.text_de || "") + "</span>" + (storyHasQuestions(st) ? storyQHtml(storyQuestionsClean(st.questions, st.text)) : '<br><i class="muted">Keine Fragen (Kinder lesen nur)</i><br>');
