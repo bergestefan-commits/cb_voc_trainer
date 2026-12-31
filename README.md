@@ -149,7 +149,7 @@ Im Import-JSON heißt das Feld `hint`: `{"en": "bench", "de": "Bank", "hint": "z
 
 **Beispielsätze (F57):** Jedes Wort kann einen kurzen Beispielsatz in der Fremdsprache haben (höchstens 200 Zeichen). Er erscheint bei neuen Wörtern gleich auf der Karte und bei allen Wörtern nach der Antwort, nie vor dem Schreiben (sonst wäre die Lösung verraten). Im Import-JSON heißt das Feld `example`: `{"en": "bench", "de": "Bank", "example": "We sat on a bench in the park."}`.
 Fehlt `example` im Import, bleibt ein vorhandener Satz stehen; `""` löscht ihn. Die Foto-Funktion liefert einen Satz mit (den gedruckten, sonst einen einfachen neuen).
-Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Sätze erzeugen** (Claude schreibt fehlende Sätze samt deutscher Übersetzung, du prüfst sie in der Import-Vorschau; vorher steht da, was erzeugt wird).
+Für schon vorhandene Wörter gibt es in der Verwaltung bei **Alle Vokabeln** den Knopf **Sätze erzeugen** (Claude schreibt fehlende Sätze samt deutscher Übersetzung, du prüfst sie in einer Vorschau direkt unter dem Knopf; vorher steht da, was erzeugt wird).
 
 **Einmalig einrichten für F57:** (1) `supabase/migration-beispielsatz.sql` im SQL Editor ausführen (zuerst im Test-Projekt, dann im echten). Die App läuft auch ohne, zeigt dann aber keine Sätze. (2) Die Funktion `vokabeln-foto` neu deployen und die neue Funktion `vokabeln-saetze` (`supabase/functions/vokabeln-saetze/index.ts`) wie `vokabeln-foto` anlegen (gleiches Secret, gleiche Einstellung für „Verify JWT“): `supabase functions deploy vokabeln-foto vokabeln-saetze`.
 

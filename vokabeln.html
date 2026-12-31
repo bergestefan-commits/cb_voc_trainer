@@ -40,6 +40,10 @@
           <button class="btn ghost" type="button" id="genBtn" data-feature="example_sentences" hidden>Sätze erzeugen</button>
         </div>
         <div class="note" id="genPlan" role="status" aria-live="polite"></div>
+        <div id="genPreview" hidden style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+          <div id="genList" style="display:flex;flex-direction:column;gap:6px"></div>
+          <div class="row"><button class="btn green small" type="button" id="genApply">Ausgewählte speichern</button><button class="btn ghost small" type="button" id="genDrop">Verwerfen</button></div>
+        </div>
         <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
           <h4 class="smallH">Geschichten (F97)</h4>
           <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast.</p>
@@ -47,7 +51,7 @@
         </div>
         <div class="operator-only" hidden id="bankBox"><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           <h4 class="smallH">Satz-Vorrat (F139)</h4>
-          <p class="note">Der Knopf „Sätze erzeugen“ oben schreibt (nur für dich als Betreiber) auch den Vorrat: drei Sätze je Wort, das noch weniger hat. Du siehst sie erst durch und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
+          <p class="note">Der Knopf „Sätze erzeugen“ oben schreibt (nur für dich als Betreiber) auch den Vorrat: drei Sätze je Wort, das noch weniger hat. Du siehst sie in der gemeinsamen Vorschau unter dem Knopf und speicherst und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
           <div class="row" style="align-items:center">
             <button class="btn ghost small" type="button" id="storyGo">Geschichte zur Unit schreiben lassen</button>
             <span class="note" id="bankMsg" role="status"></span>
@@ -127,7 +131,7 @@
         <b>Verb: Past – Participle</b> (nur bei unregelmäßigen Verben): trag die Grundform ins Fremdsprachen-Feld ein (z. B. „go“) und hier „went – gone“. Alternativen schreibst du mit „ / “ („got – got / gotten“). Dann fragt die App bei diesem Wort die beiden Formen ab (auswählen, später tippen). Feld leeren = normales Wort.
         <b>Lückensatz</b> (Grammatik-Übung): Satz mit der Lücke <code>___</code>, z. B. „She ___ (go) to school.“. Die <b>Lösung</b> („goes“) kommt ins Fremdsprachen-Feld, die Übersetzung des Satzes ins Deutsch-Feld, der <b>Hinweis</b> („he/she/it bekommt -s“) erscheint nach einer falschen Antwort. Unregelmäßige Plurale gehen genauso: „one mouse, two ___“ mit der Lösung „mice“. Mehrere richtige Lösungen mit „ / “.</p></details>
       <div id="vocabMsg" class="note" aria-live="polite"></div>
-      <p class="note" data-feature="example_sentences" hidden><b>Sätze erzeugen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ergänzen, was fehlt: einen kurzen Satz mit deutscher Übersetzung, bei Wörtern mit Satz ohne Übersetzung nur die Übersetzung. Vorher steht unter dem Knopf, was erzeugt wird; fehlt nichts, gibt es keinen Aufruf. Die Sätze siehst du im Reiter Import in der Vorschau und speicherst nur, was du angehakt lässt. Vorhandene Sätze bleiben unverändert. Das zählt zum Kontingent „Beispielsätze“. Der Betreiber bekommt zusätzlich den Satz-Vorrat (Block unten).</p>
+      <p class="note" data-feature="example_sentences" hidden><b>Sätze erzeugen</b> lässt Claude für alle Wörter des gewählten Sets (und der gewählten Unit) ergänzen, was fehlt: einen kurzen Satz mit deutscher Übersetzung, bei Wörtern mit Satz ohne Übersetzung nur die Übersetzung. Vorher steht unter dem Knopf, was erzeugt wird; fehlt nichts, gibt es keinen Aufruf. Alles Erzeugte (Sätze, Übersetzungen, beim Betreiber der Vorrat) siehst du danach in einer Vorschau direkt unter dem Knopf, gruppiert und mit Häkchen je Satz; „Ausgewählte speichern“ sichert nur, was angehakt ist, und was nicht klappt, bleibt dort stehen. Gespeicherte Sätze ändern am Wort sonst nichts. Vorhandene Sätze bleiben unverändert. Das zählt zum Kontingent „Beispielsätze“. Der Betreiber bekommt zusätzlich den Satz-Vorrat (Block unten).</p>
     </section>
     </div>
     <div id="tabArchive" style="display:flex;flex-direction:column;gap:18px" hidden>
