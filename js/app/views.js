@@ -293,7 +293,7 @@ function helpHtml(inOverlay){
       "<li>" + starsHtml(3) + " Du schreibst alle Wörter sicher: gelernt!</li></ul>" +
       "<p>Kommen neue Wörter dazu oder vergisst du eins, kann ein Stern auch wieder weggehen.</p>"),
     sec("badges", "🏅", "Abzeichen",
-      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen. Dazu kommen jede Woche eine neue Challenge und  ein Monatsziel. Beide haben drei Stufen: Bronze, Silber und Gold. Je mehr du übst, desto höher kommst du (beim Monatsziel: an 20, 25 oder an jedem Tag des Monats).</p>" +
+      "<p>Abzeichen gibt es für besondere Erfolge, zum Beispiel eine lange Serie, ein hohes Level oder eine Unit mit 3 Sternen. Dazu kommen jede Woche eine neue Challenge und ein Monatsziel. Beide haben drei Stufen: Bronze, Silber und Gold. Je mehr du übst, desto höher kommst du (beim Monatsziel: an 20, 25 oder an jedem Tag des Monats).</p>" +
       "<p>Alle findest du im Reiter „Ich“ unter „Abzeichen“. Graue hast du noch nicht; darunter steht, was du dafür tun musst, und ein Balken zeigt, wie weit du schon bist.</p>" +
       (inOverlay ? '<button class="linkBtn" type="button" id="helpToBadges">Zu meinen Abzeichen</button>' : ""))
   ].join("");
