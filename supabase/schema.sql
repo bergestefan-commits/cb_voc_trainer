@@ -4058,11 +4058,12 @@ begin
   return old;
 end $$;
 
+-- ========== F165: Verständnisfragen zu Geschichten (identisch mit migration-geschichten-fragen.sql) ==========
 alter table public.stories add column if not exists questions jsonb;
 alter table public.stories drop constraint if exists stories_questions_ok;
 alter table public.stories add constraint stories_questions_ok check (
   questions is null or (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 5 and char_length(questions::text) <= 4000));
-=======
+
 -- ========== F165: Wörterbuch je Sprache (identisch mit migration-woerterbuch.sql) ==========
 -- F165: Wörterbuch je Sprache. Wiederholbar, nach migration-konten.sql.
 -- Tippt ein Kind in einem Beispielsatz oder einer Geschichte auf ein Wort, das nicht im eigenen Set steht, zeigt die App hier die
@@ -4084,7 +4085,6 @@ create policy "word_gloss_read" on public.word_gloss for select to authenticated
 create policy "word_gloss_write" on public.word_gloss for all to authenticated
   using (public.is_operator()) with check (public.is_operator());
 
--- ========== F165: Verständnisfragen zu Geschichten (identisch mit migration-geschichten-fragen.sql) ===
 -- ========== Aufräumen (identisch mit migration-aufraeumen.sql, F14) ==========
 -- Löscht Reste, die die App nicht mehr benutzt. Steht am Ende, damit ältere Blöcke oben nichts zurückholen.
 drop view if exists public.progress_overview;
