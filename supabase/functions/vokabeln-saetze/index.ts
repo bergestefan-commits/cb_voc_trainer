@@ -307,7 +307,7 @@ Deno.serve(withCors(async (req) => {
   if (concept ? !briefIn!.units.length : quiz ? !storyIn.text : !input.length) return json({ error: concept ? "Keine Units erhalten." : quiz ? "Keine Geschichte erhalten." : "Keine Wörter erhalten." }, 400);
   if (input.length > (gloss ? MAX_GLOSS : MAX_WORDS)) return json({ error: "Höchstens " + (gloss ? MAX_GLOSS : MAX_WORDS) + " Wörter pro Aufruf." }, 413);
 
-  if (more || story || quiz || gloss || concept) {   // F139/F97: nur der Betreiber löst den Vorrat aus (Stefans Entscheidung); der Rest prüft use_feature
+  if (story || quiz || gloss || concept) {   // F97: nur der Betreiber schreibt Geschichten, Fragen, Wörterbuch und Konzept. F173: Sätze („mehr“) darf jedes Konto mit Freigabe example_sentences, use_feature prüft Tarif und Kontingent
     const { data: isOp } = await sb.rpc("is_operator");
     if (isOp !== true) return json({ error: story || quiz || concept ? "Geschichten, ihre Fragen und das Story-Konzept erzeugt nur der Betreiber." : gloss ? "Das Wörterbuch füllt nur der Betreiber." : "Den Satz-Vorrat erzeugt nur der Betreiber." }, 403);
   }
