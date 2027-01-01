@@ -215,14 +215,14 @@
           </div>
             <div id="audienceRow" class="row" style="align-items:center" hidden><label class="label" for="deckAudience">Zielgruppe des Sets</label><select id="deckAudience" class="chip"><option value="">nicht festgelegt</option><option value="kinder">Kinder</option><option value="erwachsene">Erwachsene</option></select><span class="note">Bestimmt den Ton der Geschichte. Ohne Zielgruppe schreibt Claude weder Konzept noch Kapitel.</span></div>
             <div id="conceptFields" style="display:flex;flex-direction:column;gap:6px" hidden>
-              <p class="note">Das Konzept (F167) steht hinter den Kapiteln: Claude bekommt es bei jedem Kapitel mit und schreibt genau einen Schritt weiter. Es verrät die Auflösung, deshalb sehen es Kinder nie. Ist das Konzept leer, schlägt „Daten ergänzen“ zuerst eins vor, du prüfst und änderst es, erst danach entstehen Kapitel (nacheinander in der Reihenfolge der Units, höchstens 10 je Lauf). Der Titel oben ist der Titel der Geschichte.</p>
+              <p class="note">Das Konzept steht hinter den Kapiteln: Claude bekommt es bei jedem Kapitel mit und schreibt genau einen Schritt weiter. Es verrät die Auflösung, deshalb sehen es Kinder nie. Ist das Konzept leer, schlägt „Daten ergänzen“ zuerst eins vor, du prüfst und änderst es, erst danach entstehen Kapitel (nacheinander in der Reihenfolge der Units, höchstens 10 je Lauf). Der Titel oben ist der Titel der Geschichte.</p>
               <div id="conceptForm" style="display:flex;flex-direction:column;gap:6px"></div>
               <div class="row" style="align-items:center"><button class="btn ghost small" type="button" id="conceptAsk">Konzept vorschlagen lassen</button><span class="note">Der Vorschlag füllt nur die Felder, gespeichert wird erst mit „Titel und Konzept speichern“.</span></div>
             </div>
           </div>
         </details>
         <div id="storyBox" style="display:flex;flex-direction:column;gap:6px;margin-top:8px" hidden>
-          <h4 class="smallH">Kapitel und Geschichten (F97)</h4>
+          <h4 class="smallH">Kapitel und Geschichten</h4>
           <p class="note">Entwürfe sehen Kinder erst, wenn du sie geprüft und freigegeben hast. „Daten ergänzen“ (Reiter Liste) schreibt (nur für den Betreiber) je Unit ohne Geschichte ein Kapitel (mit Story-Konzept, siehe oben, sonst eine einzelne Geschichte), mit drei Verständnisfragen zum Ankreuzen (die richtige Antwort ist mit ✓ markiert, dazu die Textstelle). Prüfe Geschichte und Fragen zusammen, bevor du freigibst. Hat eine ältere Geschichte noch keine Fragen, ergänzt „Daten ergänzen“ sie. Für eine weitere Geschichte zu einer Unit löschst du erst die alte.</p>
           <span class="note" id="storyMsg" role="status"></span>
           <div id="storyList" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -255,7 +255,7 @@
     </section>
     <section class="sheet operator-only" hidden>
         <div id="bankBox"><div style="display:flex;flex-direction:column;gap:8px">
-          <h4 class="smallH">Satz-Vorrat (F139)</h4>
+          <h4 class="smallH">Satz-Vorrat</h4>
           <p class="note">Der Knopf „Daten ergänzen“ auf dem Reiter Liste schreibt (nur für dich als Betreiber) auch den Vorrat: drei Sätze je Wort, das noch weniger hat. Du siehst sie in der gemeinsamen Vorschau unter dem Knopf auf dem Reiter Liste und speicherst nur, was angehakt bleibt. Die App zeigt dann abwechselnd verschiedene Sätze. Claude sieht nur Fremdwort, Deutsch und Hinweis.</p>
           <div class="row" style="align-items:center">
             <span class="note" id="bankMsg" role="status"></span>
