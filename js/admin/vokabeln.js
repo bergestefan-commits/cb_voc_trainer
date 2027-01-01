@@ -228,7 +228,7 @@ function renderVocab(){
       const cap = document.createElement("span"); cap.className = "note"; cap.textContent = DETAIL_LABEL[field];
       lab.append(cap, wordInput(w, field, canEdit)); grid.append(lab);
     }
-    tdD.append(grid); drow.append(tdD); paintDet();
+    tdD.append(grid); tdD.append(sentBox(w, canEdit)); drow.append(tdD); paintDet();
     if (formsText(w)) conjAttach(tdD, (curDeck() || {}).lang, w.en);   // F161b: Konjugationstabelle in den Details (Spanisch, Französisch, Italienisch)
     if (canEdit) {
       const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.id = "del-" + w.id;
@@ -251,6 +251,79 @@ function renderVocab(){
     tr.append(tdAct); body.append(tr, drow);
   }
   paintDetailsAll(); paintMoveBar();
+}
+// F172: Alle Sätze eines Worts aus dem Satz-Vorrat (vocab_sentences) in den Details. Lesen darf, wer das Set sieht; ändern/löschen nur, wer es bearbeiten darf (RLS, wie der Import).
+// Ein Satz kann mehrere Wörter abdecken: Änderungen und Löschen wirken dann für alle diese Wörter (steht dabei). Der Hauptsatz (example) oben bleibt eigenes Feld.
+let sentByDeck = {};   // deckId -> { byWord: { wordId: [satz] }, missing: bool } oder Promise
+const sentBoxes = {};  // wordId -> Container (zum Neuzeichnen, wenn ein geteilter Satz geändert wurde)
+function sentLoad(deckId){
+  if (!sentByDeck[deckId]) sentByDeck[deckId] = (async () => {
+    const out = { byWord: {}, missing: false };
+    try {
+      const r = await fetchAll(() => sb.from("vocab_sentences").select("id,text,text_de,sort,sentence_words(word_id)").eq("deck_id", deckId).order("sort").order("id"));
+      if (r.error) { out.missing = r.error.code === "42P01"; out.failed = !out.missing; return out; }
+      for (const row of r.data) {
+        const st = { id: row.id, text: row.text, text_de: row.text_de || "", words: (row.sentence_words || []).map(l => l.word_id) };
+        for (const id of st.words) (out.byWord[id] = out.byWord[id] || []).push(st);
+      }
+    } catch (e) { out.failed = true; }
+    return out;
+  })();
+  return sentByDeck[deckId];
+}
+function sentBox(w, canEdit){
+  const box = document.createElement("div"); box.className = "sentBox"; box.hidden = true;
+  sentBoxes[w.id] = box;
+  const deckId = w.deck;
+  sentLoad(deckId).then(d => { if (d.failed) { sentByDeck[deckId] = null; return; } sentPaint(w, box, d, canEdit); });
+  return box;
+}
+function sentPaint(w, box, d, canEdit){
+  const list = d.byWord[w.id] || [];
+  box.innerHTML = ""; box.hidden = d.missing || !list.length;
+  if (box.hidden) return;
+  const head = document.createElement("div"); head.className = "note"; head.textContent = "Alle Sätze zu diesem Wort (" + list.length + ")" + (canEdit ? " – ändern speichert beim Verlassen des Felds" : "");
+  box.append(head);
+  const byId = id => vocab.find(x => x.id === id);
+  for (const st of list) {
+    const row = document.createElement("div"); row.className = "sentRow";
+    const mk = (key, label) => {
+      const inp = document.createElement("input"); inp.value = st[key] || ""; inp.maxLength = EXAMPLE_MAX; inp.setAttribute("aria-label", label); inp.placeholder = key === "text_de" ? "Übersetzung fehlt" : "";
+      if (!canEdit) { inp.disabled = true; return inp; }
+      inp.onchange = async () => {
+        const v = inp.value.trim();
+        if (key === "text" && !v) { inp.value = st.text; flash(inp, "failed"); alertMsg("Der Satz darf nicht leer sein. Zum Entfernen nimm „Satz löschen“."); return; }
+        const { error } = await sb.from("vocab_sentences").update({ [key]: v || null }).eq("id", st.id);
+        if (error) { inp.value = st[key] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); return; }
+        st[key] = v; inp.value = v; flash(inp, "saved"); alertMsg("Satz gespeichert.");
+        if (st.words.length > 1) sentRepaint(st.words, d);
+      };
+      return inp;
+    };
+    row.append(mk("text", "Satz"), mk("text_de", "Übersetzung"));
+    if (canEdit) {
+      const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small"; del.textContent = "Satz löschen";
+      let ask = false;
+      del.onclick = async () => {
+        if (!ask) { ask = true; del.textContent = "Wirklich?"; setTimeout(() => { ask = false; del.textContent = "Satz löschen"; }, 4000); return; }
+        const { error } = await sb.from("vocab_sentences").delete().eq("id", st.id);
+        if (error) { alertMsg("Konnte nicht löschen: " + contentErrorText(error)); return; }
+        for (const id of st.words) if (d.byWord[id]) d.byWord[id] = d.byWord[id].filter(x => x !== st);
+        alertMsg("Satz gelöscht."); sentRepaint(st.words.concat(w.id), d);
+      };
+      row.append(del);
+    }
+    box.append(row);
+    if (st.words.length > 1) {
+      const n = document.createElement("div"); n.className = "note";
+      const others = st.words.filter(id => id !== w.id).map(id => (byId(id) || {}).en).filter(Boolean);
+      n.textContent = "Dieser Satz gehört auch zu: " + others.join(", ") + (canEdit ? " – Änderung und Löschen gelten für alle." : ".");
+      box.append(n);
+    }
+  }
+}
+function sentRepaint(ids, d){
+  for (const id of new Set(ids)) { const b = sentBoxes[id], w = vocab.find(x => x.id === id); if (b && w && b.isConnected) sentPaint(w, b, d, isEditable(curDeck())); }
 }
 // F159: ein Eingabefeld eines Worts; speichert beim Verlassen. Wird in der Zeile (Unit, Fremdwort, Deutsch) und in den Details benutzt.
 const DETAIL_LABEL = { hint: "Hinweis", example: "Beispielsatz", example_de: "Satz auf Deutsch", forms: "Verb: Past – Participle", cloze: "Lückensatz" };
@@ -954,6 +1027,7 @@ async function saveAddRow(r){
   Object.assign(cur, upd);
 }
 async function saveBankRow(deckId, r){
+  sentByDeck[deckId] = null;   // F172: Anzeige in den Details neu laden
   const ins = await sb.from("vocab_sentences").insert({ deck_id: deckId, text: r.text, text_de: r.text_de }).select("id").single();
   if (ins.error) throw ins.error;
   const lk = await sb.from("sentence_words").insert(r.word_ids.map(w => ({ sentence_id: ins.data.id, word_id: w })));

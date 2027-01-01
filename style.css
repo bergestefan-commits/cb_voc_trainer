@@ -657,9 +657,13 @@ tr.detailRow td{padding-top:0}
 .detailGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px;padding:6px 0 10px}
 .detailField{display:flex;flex-direction:column;gap:2px}
 .detailField.wide{grid-column:span 2}
+.sentBox{display:flex;flex-direction:column;gap:6px;padding:4px 0 10px;border-top:1px dashed var(--line,#ddd)}
+.sentRow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
+.sentRow input{width:100%}
 .detailField input{width:100%}
 @media (max-width:720px){
   .detailField.wide{grid-column:auto}
+  .sentRow{grid-template-columns:1fr}
   table.rt tr.detailRow{margin-top:-14px;border-top-left-radius:0;border-top-right-radius:0;box-shadow:none;border-top:1px dashed var(--line,#ddd)}
 }
 
