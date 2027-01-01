@@ -229,11 +229,26 @@ function puzzleTokens(sentence){
 // wird der erste gespeicherte Satz sein Hauptsatz. Übersetzungen zu vorhandenen Hauptsätzen ohne Übersetzung zählt p.tr.
 const SATZ_VORRAT_MIN = 3;
 // Anzahl verschiedener Sätze eines Worts: Hauptsatz plus Vorratssätze (texts = Texte), Groß-/Kleinschreibung und Leerzeichen am Rand egal
-function satzKnown(w, texts){
+function satzKnownSet(w, texts){
   const set = new Set((texts || []).map(t => String(t == null ? "" : t).trim().toLowerCase()).filter(Boolean));
   const ex = String((w && w.example) || "").trim().toLowerCase();
   if (ex) set.add(ex);
-  return set.size;
+  return set;
+}
+function satzKnown(w, texts){ return satzKnownSet(w, texts).size; }
+// Nimmt von den Sätzen der KI nur die neuen: nicht doppelt (seen, über Pakete hinweg), nicht, was das Wort schon hat (knownOf: id → Set klein), und je Wort nur so viele, wie fehlen (needOf: id → Zahl).
+// Ändert needOf und knownOf und gibt [{text, text_de, word_ids}] zurück (word_ids nur die Wörter, die den Satz noch brauchen).
+function satzAccept(sentences, needOf, knownOf, seen){
+  const sn = seen || new Set(), out = [];
+  for (const s of sentences || []) {
+    const text = String((s && s.text) || "").trim(), key = text.toLowerCase();
+    const ids = ((s && s.word_ids) || []).filter(id => (needOf.get(id) || 0) > 0 && !(knownOf.get(id) && knownOf.get(id).has(key)));
+    if (!text || sn.has(key) || !ids.length) continue;
+    sn.add(key);
+    for (const id of ids) { needOf.set(id, needOf.get(id) - 1); if (!knownOf.has(id)) knownOf.set(id, new Set()); knownOf.get(id).add(key); }
+    out.push({ text, text_de: (s && s.text_de) || "", word_ids: ids });
+  }
+  return out;
 }
 function satzNeed(w, texts){ return Math.max(0, SATZ_VORRAT_MIN - satzKnown(w, texts)); }
 // words = [{id, example, example_de}], bankByWord = { wordId: [Text, …] }, opts = { hasExample, hasExampleDe, bank }

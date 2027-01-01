@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext("({ satzPlan, satzPlanText, SATZ_VORRAT_MIN, satzKnown, satzNeed })", ctx);
+const R = vm.runInContext("({ satzPlan, satzPlanText, SATZ_VORRAT_MIN, satzKnown, satzNeed, satzKnownSet, satzAccept })", ctx);
 const words = [
   { id: "a" },                                              // kein Satz
   { id: "b", example: "Ciao!" },                            // Satz ohne Übersetzung
@@ -41,4 +41,19 @@ test("Nichts fehlt: Gesamtzahl 0 und klare Meldung (kein Aufruf)", () => {
 test("Ohne Migration (Spalten fehlen) wird nichts davon geplant", () => {
   const p = R.satzPlan(words, {}, { hasExample: false, hasExampleDe: false, bank: false });
   assert.equal(p.total, 0);
+});
+
+test("satzAccept: schon vorhandene und doppelte Sätze kommen nicht nochmal, je Wort höchstens so viele wie fehlen (F173)", () => {
+  const w = { id: "a", example: "The cat sleeps." };
+  const need = new Map([["a", R.satzNeed(w, ["B."])]]), known = new Map([["a", R.satzKnownSet(w, ["B."])]]);
+  assert.equal(need.get("a"), 1);
+  const out = R.satzAccept([
+    { text: "the cat sleeps. ", text_de: "x", word_ids: ["a"] },   // Hauptsatz nochmal
+    { text: "b.", text_de: "x", word_ids: ["a"] },                // Vorratssatz nochmal
+    { text: "C.", text_de: "c", word_ids: ["a"] },                // neu
+    { text: "D.", text_de: "d", word_ids: ["a"] },                // zu viel
+  ], need, known);
+  assert.equal(out.map(s => s.text).join("|"), "C.");
+  assert.equal(need.get("a"), 0);
+  assert.equal(R.satzAccept([{ text: "C.", word_ids: ["a"] }], need, known).length, 0);   // und ein zweites Mal auch nicht
 });

@@ -86,6 +86,7 @@ Regeln:
 - Ein Satz darf mehrere Wörter der Eingabe enthalten; trag dann alle ihre ids in "word_ids" ein. Jedes Wort braucht am Ende mindestens drei Sätze.
 - Ist "en" selbst schon ein Satz, schreib dafür keinen Satz.
 - "text_de": die natürliche deutsche Übersetzung (kein Wort-für-Wort), höchstens 200 Zeichen. "text" höchstens 200 Zeichen.
+- "have" (falls vorhanden) sind Sätze, die das Wort schon hat: schreib keinen davon nochmal und wähle andere Situationen.
 - Verwende nur ids aus der Eingabe, unverändert.`;
 
 // F165: Verständnisfragen zu einer Geschichte (Ankreuzen, drei Antworten, genau eine richtig)
@@ -281,6 +282,7 @@ Deno.serve(withCors(async (req) => {
     .map((w: { id?: unknown; en?: unknown; de?: unknown; hint?: unknown; example?: unknown }) => ({
       id: String(w?.id ?? ""), en: String(w?.en ?? "").slice(0, 200), de: String(w?.de ?? "").slice(0, 200), hint: String(w?.hint ?? "").slice(0, 200),
       example: String(w?.example ?? "").slice(0, 200),
+      have: (Array.isArray((w as { have?: unknown })?.have) ? (w as { have: unknown[] }).have : []).slice(0, 5).map((x) => String(x).slice(0, 200)),   // F173: Sätze, die das Wort schon hat
     }))
     .filter((w: { id: string; en: string; example: string }) => w.id && w.en && (!translate || w.example));
   const sIn = (body.story && typeof body.story === "object" ? body.story : {}) as { title?: unknown; text?: unknown; text_de?: unknown };

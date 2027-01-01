@@ -751,7 +751,7 @@ async function importFill(list){
     const part = fresh.slice(i, i + BANK_BATCH), byId = new Map(part.map(p => [p.row.id, p]));
     $("importMsg").textContent = "Claude ergänzt Sätze: Paket " + (Math.floor(i / BANK_BATCH) + 1) + " von " + Math.ceil(fresh.length / BANK_BATCH) + " …";
     try {
-      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(p => ({ id: p.row.id, en: p.row.en, de: p.row.de, hint: p.row.hint || "" })) } });
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(p => ({ id: p.row.id, en: p.row.en, de: p.row.de, hint: p.row.hint || "", have: [...p.knownSet].slice(0, 5) })) } });
       if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
       for (const p of part) importAi.set(kOf(p), []);
       for (const x of data.sentences || []) for (const id of x.word_ids || []) { const p = byId.get(id); if (p) importAi.get(kOf(p)).push({ text: x.text, text_de: x.text_de }); }
@@ -1018,16 +1018,11 @@ $("genBtn").onclick = async () => {
     for (const r of await ask(part, "uebersetzen")) { const v = by.get(r.id); if (v && r.example_de) prop.tr.push({ v, example: v.example, example_de: r.example_de, use: true }); }
   });
   if (plan.bank.length) {
-    const seen = new Set(), needOf = new Map(plan.bank.map(v => [v.id, satzNeed(v, by0[v.id])]));   // F173: höchstens so viele neue Sätze, wie bis drei fehlen
+    const seen = new Set(), needOf = new Map(plan.bank.map(v => [v.id, satzNeed(v, by0[v.id])])), knownOf = new Map(plan.bank.map(v => [v.id, satzKnownSet(v, by0[v.id])]));   // F173: höchstens so viele neue Sätze, wie bis drei fehlen
     await batch(plan.bank, BANK_BATCH, "Sätze", async part => {
-      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "", have: [...knownOf.get(v.id)].slice(0, 5) })) } });   // F173: vorhandene Sätze mitgeben, damit wirklich neue kommen
       if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
-      for (const s of data.sentences || []) {
-        const key = s.text.toLowerCase(), ids = s.word_ids.filter(id => (needOf.get(id) || 0) > 0);
-        if (seen.has(key) || !ids.length) continue;
-        seen.add(key); ids.forEach(id => needOf.set(id, needOf.get(id) - 1));
-        prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: ids, use: true });
-      }
+      for (const s of satzAccept(data.sentences, needOf, knownOf, seen)) prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true });   // F173: dieselbe Prüfung wie beim Import
     });
   }
   if (plan.needConcept) {   // F167: erst das Konzept; die Kapitel folgen im nächsten Lauf, wenn der Betreiber es geprüft und gespeichert hat
