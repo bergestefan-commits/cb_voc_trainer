@@ -1075,6 +1075,26 @@ function exampleVisible(kind, dir, answered){
   if (answered) return true;
   return kind === "new" && dir === "recognize";
 }
+// F173: Import und Foto-Auslese liefern bis zu IMPORT_SENTENCES (3) Sätze je Wort. Quellen: `sentences` (Liste aus Texten oder {text, text_de}) und das alte
+// Feld `example`/`example_de` (zählt als einer der drei, steht vorn). Gibt eine Liste [{text, text_de}] ohne Doppelte (Groß-/Kleinschreibung egal), getrimmt, höchstens EXAMPLE_MAX Zeichen.
+const IMPORT_SENTENCES = 3;
+function importSentences(w, max){
+  const lim = max || IMPORT_SENTENCES, out = [], seen = new Set();
+  const add = (t, d) => {
+    const text = String(t == null ? "" : t).replace(/\s+/g, " ").trim().slice(0, EXAMPLE_MAX), k = text.toLowerCase();
+    if (!text || seen.has(k) || out.length >= lim) return;
+    seen.add(k);
+    const de = String(d == null ? "" : d).replace(/\s+/g, " ").trim().slice(0, EXAMPLE_MAX);
+    out.push({ text, text_de: de });
+  };
+  if (!w) return out;
+  add(w.example, w.example_de);
+  for (const x of Array.isArray(w.sentences) ? w.sentences : []) {
+    if (typeof x === "string") add(x, "");
+    else if (x && typeof x === "object") add(x.text, x.text_de);
+  }
+  return out;
+}
 // Neuer Wert für Hinweis oder Beispielsatz beim Import. undefined/null = Feld fehlt: alter Wert bleibt;
 // "" oder nur Leerzeichen = löschen (null); sonst getrimmter Text, auf max Zeichen gekürzt.
 function importText(raw, old, max){
