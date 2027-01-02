@@ -13,6 +13,7 @@ let dueDir = "mixed";       // zuletzt gewählte Variante bei "Heute fällig": "
 let sentenceBank = {};     // F139: Satz-Vorrat je Wort-Id: [{text, text_de}]; leer ohne Migration
 let stories = [];          // F97: freigegebene Geschichten (id, deck_id, unit, title, text, text_de, status); leer ohne Migration
 let unitMeta = [];          // F11: Namen und Reihenfolge der Units (deck_units: deck_id, unit, title, sort); leer ohne Migration
+let dailyMinutes = null;    // F187: Zeitbudget der Person (5, 10, 15; null = nicht eingestellt, Verhalten wie früher); leer ohne Migration
 let access = {};            // deck_id -> {new_per_day}: eigene Zuweisungen (deck_access); leer = keine Auswahl
 const DUE_DIRS = ["recall", "recognize", "mixed"];
 

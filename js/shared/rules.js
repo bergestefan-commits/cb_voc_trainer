@@ -2465,12 +2465,168 @@ function pathPerDay(o){
   if ((o.answers || 0) >= PATH_ERR_MIN && (o.errRate || 0) > PATH_ERR) n = Math.max(1, Math.floor(n / 2));
   return Math.min(n, remaining);
 }
+/* ---------- F187: Zeitbudget fürs tägliche Lernen ----------
+   Ein Wert je Person: 5, 10 oder 15 Minuten (profiles.daily_minutes, null = nicht eingestellt, gerechnet wird mit 10). Die App schätzt die
+   Zeit nicht aus Antwortzeiten (das wäre F146 Schritt 2), sondern rechnet mit festen Sekunden je Karte. timeBudgetPlan() teilt die Zeit
+   in drei Blöcke; F188 setzt die Tageseinheit daraus zusammen. Reine Regeln, kein DOM, kein Datum.
+   Vorrang (von oben nach unten):
+   1. Fällige Wiederholungen. Bleiben nach dem Aufwärmen Karten fällig, nimmt der Hauptteil sie auch noch, und es gibt heute keine neuen Wörter
+      ("neue Wörter erst, wenn die alten sitzen").
+   2. Das Limit der Eltern für neue Wörter (deck_access.new_per_day) und eine Pause des Pfads: harte Obergrenze, das Budget hebt sie nie an.
+   3. Das Zeitbudget deckelt die neuen Wörter (timeBudgetNewCap). Ist die Tagesportion aus Zieldatum oder Tempo größer, wird sie gekürzt
+      (cut = true) und das Zieldatum kann knapp werden; pathReach rechnet dafür mit perDayMax.
+   4. Zieldatum und Tempo bestimmen nur die Portion (pathPerDay), sie verlängern den Tag nie.
+   5. Die Tagesaufgabe (DAY_MIN_WORDS gewertete Antworten) ist unabhängig vom Budget und schon mit 5 Minuten zu schaffen. */
+const TIME_BUDGETS = [5, 10, 15];
+const TIME_BUDGET_DEFAULT = 10;
+// Anteile der Zeit: Aufwärmen 30 %, Hauptteil 50 %, Abschluss 20 % (bei 10 Minuten 3 / 5 / 2)
+const TIME_SPLIT = { warmup: 0.3, main: 0.5, closing: 0.2 };
+// Feste Sekunden je Karte (Schätzung für Kinder und Erwachsene, keine Messung)
+const CARD_SECONDS = { recognize: 8, recall: 15, dictate: 20, puzzle: 30, intro: 12 };
+// Neue Wörter je Einführungstag (Konzept Abschnitt 9: Mission = Unit mit etwa 20 Wörtern in etwa 7 Tagen, 3 davon Einführung; 10 Min = 5, 15 Min = 7 neue Wörter,
+// 5 Min = 3). Der Rest der Zeit gehört dem Wiederholen und Üben, alte Wörter sollen sitzen, bevor neue kommen.
+const TIME_NEW_WORDS = { 5: 3, 10: 5, 15: 7 };
+const TIME_NEW_MAX_WRONG = 0.2;    // nach dem Aufwärmen: höchstens jede fünfte Karte falsch, sonst heute keine neuen Wörter
+function timeBudgetOk(m){ return TIME_BUDGETS.includes(m); }
+// Wert einer Person (null/ungültig = Standard)
+function timeBudgetOf(m){ return timeBudgetOk(Number(m)) ? Number(m) : TIME_BUDGET_DEFAULT; }
+function timeBudgetText(m){ return timeBudgetOf(m) + " Minuten am Tag"; }
+// Wie viele neue Wörter am Tag erlaubt das Budget? 5 Min = 3, 10 Min = 5, 15 Min = 7
+function timeBudgetNewCap(m){ return TIME_NEW_WORDS[timeBudgetOf(m)]; }
+// Höchste Tagesportion für pathReach; nur bei ausdrücklich eingestelltem Budget (null = wie früher)
+function timeBudgetPerDayMax(m){ return timeBudgetOk(Number(m)) ? Math.min(PATH_PER_DAY_MAX, timeBudgetNewCap(Number(m))) : PATH_PER_DAY_MAX; }
+// Die Tagesportion des Pfads, gedeckelt durch das Budget. Ohne eingestelltes Budget (null) bleibt sie unverändert.
+function timeBudgetPerDay(perDay, m){ return timeBudgetOk(Number(m)) ? Math.min(perDay, timeBudgetNewCap(Number(m))) : perDay; }
+// Die Einheit für heute. o = { minutes, due (fällige Karten), newLeft (neue Wörter, die Pfad und Limit heute noch erlauben, null = ohne Grenze),
+// newAvail (neue Wörter, die es überhaupt gibt) }. Ergebnis:
+// { minutes, seconds, warmup: {sec, cards}, main: {sec, dueCards, newWords, newSec, practiceSec, practiceCards}, closing: {sec}, backlog, cut, scored }
+// backlog = nach dem Aufwärmen bleibt Fälliges; cut = das Budget kürzt die Portion; scored = geschätzte Antworten (Aufwärmen, Fälliges, Neues, Übungskarten)
+function timeBudgetPlan(o){
+  o = o || {};
+  const minutes = timeBudgetOf(o.minutes), seconds = minutes * 60;
+  const sec = k => Math.round(seconds * TIME_SPLIT[k]);
+  const due = Math.max(0, Math.floor(o.due || 0));
+  const warmCap = Math.floor(sec("warmup") / CARD_SECONDS.recall);
+  const warmCards = Math.min(due, warmCap);
+  const dueLeft = due - warmCards;
+  const mainSec = sec("main");
+  const backlog = dueLeft > 0;
+  const dueMain = backlog ? Math.min(dueLeft, Math.floor(mainSec / CARD_SECONDS.recall)) : 0;
+  let newWords = 0, cut = false;
+  if (!backlog) {
+    const want = Math.max(0, Math.min(o.newAvail || 0, o.newLeft == null ? Infinity : o.newLeft));
+    const cap = timeBudgetNewCap(minutes);
+    newWords = Math.min(want, cap);
+    cut = want > cap;
+  }
+  const newSec = newWords * CARD_SECONDS.intro;
+  const practiceSec = Math.max(0, mainSec - dueMain * CARD_SECONDS.recall - newSec);
+  const practiceCards = Math.floor(practiceSec / CARD_SECONDS.recall);   // grobe Schätzung: Übungskarten zu je CARD_SECONDS.recall
+  return { minutes, seconds, warmup: { sec: sec("warmup"), cards: warmCards }, main: { sec: mainSec, dueCards: dueMain, newWords, newSec, practiceSec, practiceCards }, closing: { sec: sec("closing") }, backlog, cut, scored: warmCards + dueMain + newWords + practiceCards };
+}
+// Nach dem Aufwärmen: dürfen heute neue Wörter kommen? asked/wrong = Karten und Fehler im Aufwärmen, left = noch fällige Karten.
+function warmupAllowsNew(o){
+  o = o || {};
+  if ((o.left || 0) > 0) return false;
+  const asked = o.asked || 0;
+  return asked === 0 || (o.wrong || 0) / asked <= TIME_NEW_MAX_WRONG;
+}
+/* ---------- F188: Tageseinheit mit festem Ablauf ----------
+   „Heute lernen“ spielt mit eingestelltem Zeitbudget (F187) Aufwärmen, Hauptteil und Abschluss in einem Durchgang ab. Die Runden sind die
+   bekannten (Wiederholen, neue Wörter, Geschichte mit Fragen, Diktat/Puzzle/Check); jede zählt für Punkte, Stufen, Tagesaufgabe und Antwortverlauf
+   wie sonst. Was es für die Unit nicht gibt, wird übersprungen. Spätere Schritte (Dialog, Lückensätze, Sprechen) kommen als neue Schritt-Namen dazu.
+   Der Abschluss fasst zusammen, was gut lief und was wackelt; „Das kannst du jetzt“ gehört nicht hierher (M3). */
+const DAY_UNIT_STEPS = ["warm", "backlog", "new", "story", "part", "drill"];   // Reihenfolge; danach kommt der Abschluss ("closing")
+const DAY_UNIT_GOOD = 0.8;   // ab diesem Anteil richtiger Antworten lief ein Schritt gut
+const DAY_UNIT_SHAKY_MAX = 6;
+const DAY_UNIT_DRILL_MIN = 4, DAY_UNIT_STORY_SEC = 60;   // Festigen lohnt ab 4 Karten; Geschichte mit Fragen grob 1 Minute
+const DAY_UNIT_NAMES = { warm: "Aufwärmen", backlog: "Wiederholen", new: "Neue Wörter", story: "Geschichte lesen", part: "Üben", drill: "Festigen", closing: "Abschluss" };
+// Der Plan für den Tag, einmal beim Start gerechnet und dann gemerkt (so bleibt er beim Weitermachen gleich).
+// o = { minutes, due, newLeft, newAvail } wie timeBudgetPlan. Ergebnis: { minutes, warmCap, dueCap, newWords }
+function dayUnitPlanOf(o){
+  const p = timeBudgetPlan(o);
+  return { minutes: p.minutes, warmCap: p.warmup.cards, dueCap: p.main.dueCards, newWords: p.main.newWords, practiceCards: p.main.practiceCards };
+}
+// Der nächste Schritt. o = { done: {schritt: true}, plan, dueNow (jetzt fällige Karten), warm: {asked, wrong} (Aufwärmen),
+// newAllowed (so viele neue Wörter erlauben Pfad und Limit jetzt), storyOk, partOk, drillN (Karten zum Festigen, 0 = nichts Sinnvolles) }.
+// Ergebnis: { step, n } (n = Karten, nur warm/backlog/new/drill)
+function dayUnitNext(o){
+  const done = o.done || {}, plan = o.plan || {}, due = Math.max(0, o.dueNow || 0), w = o.warm || {};
+  if (!done.warm && due > 0 && plan.warmCap > 0) return { step: "warm", n: Math.min(due, plan.warmCap) };
+  if (!done.backlog && due > 0 && plan.dueCap > 0) return { step: "backlog", n: Math.min(due, plan.dueCap) };
+  // neue Wörter erst, wenn nichts mehr fällig ist und das Aufwärmen gut lief
+  const n = Math.min(Math.max(0, o.newAllowed || 0), plan.newWords || 0);
+  if (!done.new && due === 0 && n > 0 && warmupAllowsNew({ left: due, asked: w.asked, wrong: w.wrong })) return { step: "new", n };
+  if (!done.story && o.storyOk) return { step: "story", n: 0 };
+  if (!done.part && due === 0 && o.partOk) return { step: "part", n: 0 };
+  // freie Zeit: heutige und letzte Wörter noch einmal üben (ändert keine Stufen), nur wenn sinnvoll viel übrig ist
+  if (!done.drill && due === 0 && (o.drillN || 0) >= DAY_UNIT_DRILL_MIN) return { step: "drill", n: o.drillN };
+  return { step: "closing", n: 0 };
+}
+// Festigen: freie Zeit der Tageseinheit füllen mit den heute eingeführten und den zuletzt gelernten Wörtern. Es ändert nichts an den Stufen
+// (Runde „check“ im Auffrischmodus). entries = [{w, today (heute eingeführt), last (Zeit der letzten Antwort), recall (Schreiben schon offen)}].
+// Erst Erkennen aller Wörter, dann Schreiben (noch nicht offen: Erkennen), dann das noch einmal in neuer Reihenfolge (höchstens n Karten). Unter DAY_UNIT_DRILL_MIN: leer.
+function drillCardsOf(entries, n, rnd){
+  n = Math.max(0, Math.floor(n || 0));
+  const sh = a => { const l = a.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const es = (entries || []).slice().sort((a, b) => (b.today - a.today) || ((b.last || 0) - (a.last || 0))).slice(0, n);
+  const again = () => sh(es).map(e => ({ w: e.w, dir: e.recall ? "recall" : "recognize" }));   // Schreiben, solange es offen ist, sonst noch einmal Erkennen
+  const cards = [...sh(es).map(e => ({ w: e.w, dir: "recognize" })), ...again(), ...again()].slice(0, n);
+  return cards.length >= DAY_UNIT_DRILL_MIN ? cards : [];
+}
+// Grobe Dauer in Sekunden aus den Ergebnissen res (wie dayUnitSummary) mit den festen Sekunden je Karte
+function dayUnitSeconds(res){
+  res = res || {}; const n = k => (res[k] && res[k].n) || 0;
+  const part = res.part ? n("part") * (res.part.label === "Satz-Puzzle" ? CARD_SECONDS.puzzle : res.part.label === "Hör-Diktat" ? CARD_SECONDS.dictate : CARD_SECONDS.recall) : 0;
+  return (n("warm") + n("backlog")) * CARD_SECONDS.recall + n("new") * CARD_SECONDS.intro + (res.story ? DAY_UNIT_STORY_SEC : 0) + part + n("drill") * 12;
+}
+// Ergebnis eines Schritts für den Abschluss: results = [{res: "ok"|"near"|"wrong", w: {en, de}}] -> { n, ok, miss: [{en, de}] } (miss höchstens DAY_UNIT_SHAKY_MAX)
+function dayUnitResult(results){
+  const l = (results || []).filter(r => !r.rep);
+  return { n: l.length, ok: l.filter(r => r.res === "ok").length, miss: l.filter(r => r.res !== "ok" && r.w).map(r => ({ en: r.w.en, de: r.w.de })).slice(0, DAY_UNIT_SHAKY_MAX) };
+}
+// Abschluss aus den gemerkten Ergebnissen res = { schritt: {n, ok, miss, label?, read?} }, newWords = neu eingeführte Wörter heute.
+// Ergebnis: { any, good: [Text], shaky: [Text], words: [{en, de}] }
+function dayUnitSummary(res, newWords){
+  const good = [], shaky = [], seen = new Set(), words = [];
+  res = res || {};
+  for (const k of DAY_UNIT_STEPS) {
+    const r = res[k]; if (!r) continue;
+    const name = r.label || DAY_UNIT_NAMES[k];
+    if (k === "new") { if (r.n) good.push((newWords || r.n) + ((newWords || r.n) === 1 ? " neues Wort kennengelernt" : " neue Wörter kennengelernt")); continue; }
+    if (k === "story" && r.read) { good.push("Geschichte gelesen"); continue; }
+    if (!r.n) continue;
+    const line = name + ": " + r.ok + " von " + r.n + " richtig";
+    (r.ok / r.n >= DAY_UNIT_GOOD ? good : shaky).push(line);
+    for (const m of r.miss || []) { const key = String(m.en).toLowerCase(); if (!seen.has(key) && words.length < DAY_UNIT_SHAKY_MAX) { seen.add(key); words.push(m); } }
+  }
+  return { any: good.length + shaky.length > 0, good, shaky, words };
+}
+
+/* ---------- F189: Erst hören, dann Wörter antippen ----------
+   Ein Text in der Tageseinheit (heute die Geschichte der Unit, später Dialog M5 und Audiodatei M6) läuft in Stufen:
+   "guess" (nur der Titel: worum könnte es gehen?) → "hear" (Text anhören, noch ohne Text) → "read" (lesen, Wörter antippen = nur hören)
+   → "after" (nach den Fragen: Bedeutungen antippen). Jede Stufe lässt sich überspringen; ohne Sprachausgabe beginnt es bei "read".
+   Außerhalb der Tageseinheit (guided = false) bleibt alles wie bisher: gleich lesen, Bedeutung beim Antippen. */
+const TEXT_STAGES = ["guess", "hear", "read", "after"];
+function textStageStart(guided, canSpeak){ return guided && canSpeak ? "guess" : "read"; }
+// action: "hear" (anhören starten), "read" (jetzt lesen / überspringen), "done" (Fragen oder Übersetzung fertig)
+function textStageNext(stage, action){
+  if (action === "hear") return stage === "guess" || stage === "hear" ? "hear" : stage;
+  if (action === "read") return stage === "guess" || stage === "hear" ? "read" : stage;
+  if (action === "done") return stage === "read" ? "after" : stage;
+  return stage;
+}
+// Ist der Text in dieser Stufe sichtbar? Bedeutung beim Antippen erlaubt? guided = false: immer sichtbar, immer mit Bedeutung.
+const textStageShowsText = (guided, stage) => !guided || (stage !== "guess" && stage !== "hear");
+const textStageGloss = (guided, stage) => !guided || stage === "after";
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
-function pathReach(stats, daysLeft, gate){
+// perDayMax (F187, freiwillig) = höchste Tagesportion, die das Zeitbudget erlaubt
+function pathReach(stats, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
-  let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), steps = 0;
   for (const s of stats) { const need = Math.max(0, s.total - s.intro), cost = need > 0 ? need + (gate || 0) * PATH_PER_DAY_MAX : 0; if (cost > cap) break; cap -= cost; steps++; }
   return { steps, of: stats.length, all: steps === stats.length };
 }
@@ -2532,9 +2688,9 @@ function pathSeriesNeeds(m, curRemaining, perUnit){
 // Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
 const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
 // Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
-function pathSeriesReach(needs, daysLeft, gate){
+function pathSeriesReach(needs, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
-  let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), n = 0, label = "";
   for (const x of needs) { const cost = x.words + (x.words > 0 ? (gate || 0) * PATH_PER_DAY_MAX * Math.max(1, x.units || 1) : 0); if (cost > cap) break; cap -= cost; n++; label = x.label; }
   return { all: n === needs.length, done: n, of: needs.length, label };
 }

@@ -87,6 +87,7 @@ async function startFor(uid){
   deckDays = LS.get(k + "deckdays", {}); deckDayQueue = LS.get(k + "deckdayqueue", {});
   badges = LS.get(k + "badges", {}); badgeQueue = LS.get(k + "badgequeue", {});
   answerLog = LS.get(k + "anslog", []); if (!Array.isArray(answerLog)) answerLog = []; logOn = LS.get(k + "logon", false) === true;   // F146a
+  { const m = LS.get(k + "minutes", null); dailyMinutes = timeBudgetOk(m) ? m : null; }
   look = { ...LOOK_DEFAULT, ...(LS.get(k + "look", null) || {}) }; lookDirty = !!LS.get(k + "lookdirty", false);
   upgradeRewards(k);
   if (vocab.length) afterLoad();
