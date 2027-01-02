@@ -320,9 +320,15 @@ function renderPath(){
       h += '<p class="feedback info">' + esc(pathBlockedText(parent ? "parent" : "kid", pathData.payments)) + "</p>";
       if (parent && pathData.payments) h += '<a class="btn ghost" href="konto.html" style="text-decoration:none">Tarif ansehen</a>';
     }
-    const canStart = i.due > 0 || left > 0 || more > 0 || !!part;
+    // F188: Tageseinheit (nur mit eingestelltem Zeitbudget): fester Ablauf Aufwärmen, Hauptteil, Abschluss
+    const uMode = unitMode(i), uRun = uMode ? unitRun(i) : null, uNext = uMode ? dayUnitNext(unitCtx(i, uRun || unitFreshRun(i))) : null, uDone = unitRun(i) && unitRun(i).closed;
+    if (uMode) h += '<p class="note">Tageseinheit · ' + timeBudgetText(dailyMinutes) + ": erst wiederholen, dann Neues und Üben. Am Ende siehst du, was gut lief." +
+      (uRun && Object.keys(uRun.done).length ? " Schon geschafft: " + DAY_UNIT_STEPS.filter(k => uRun.done[k] && uRun.res[k]).map(k => DAY_UNIT_NAMES[k]).join(", ") + "." : "") + "</p>";
+    else if (uDone) h += '<p class="note">Die Tageseinheit ist für heute geschafft.</p>';
+    const canStart = uMode ? uNext.step !== "closing" : i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (!i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
+      (uMode ? (uRun && Object.keys(uRun.done).length ? "Tageseinheit fortsetzen" : "Tageseinheit starten")
+        : !i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
   // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
   if (state === "lern" && !i.blocked) {
@@ -432,6 +438,7 @@ async function pathSendFeedback(v){
 // "Heute lernen": erst wiederholen, was fällig ist, danach die neuen Wörter der Tagesportion.
 function startPathToday(){
   const i = pathInfo(); if (!i || !i.ready) return;
+  if (unitMode(i)) return unitContinue();   // F188: mit Zeitbudget läuft die Tageseinheit
   applyPath();
   // Set mit Fälligem zuerst, sonst das Set der aktuellen Unit
   const variants = pathDueVariants(i.focus);   // F106: Schreiben aus/normal/viel
@@ -441,6 +448,10 @@ function startPathToday(){
   // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl
   const pr = { deck: target, off: i.openOff[target], newPath: true };
   for (const v of variants) if (dueFor(v, null, pr.off).length) return start("due", v, pr);
+  return startPathRest(i, target, pr);
+}
+// Nach dem Fälligen: Übungsteil der Unit, danach neue Wörter (gemeinsam für „Heute lernen“ und die Tageseinheit)
+function startPathRest(i, target, pr){
   // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
   const cur = i.stats[i.curIdx];
   if (!i.paused && !i.blocked && pathStageKind(cur.stage) === "check") return startPathCheck(i, cur);
@@ -606,6 +617,7 @@ function finishCheck(){
   const P = S.path, ok = S.results.filter(r => r.res === "ok").length, n = S.results.length, miss = S.results.filter(r => r.res !== "ok");
   const stage = P.check === "stage", refresh = P.check === "refresh", pass = stage ? stageCheckPassed(ok, n) : true;
   if (P.pathId) pathMarkDone(P);   // F145: Check ist zu Ende gespielt (gespeichert wie Diktat und Puzzle)
+  if (S.dayStep) unitStepDone(S.dayStep, S.results, P);   // F188
   $("score").textContent = ok + " / " + n;
   $("resultTitle").textContent = refresh ? "Gut gemacht!" : !miss.length ? "Alles sitzt!" : stage ? (pass ? "Die Etappe sitzt gut!" : "Ein paar Wörter wackeln noch") : "Fast alles sitzt";
   $("resultRewards").innerHTML = "";
@@ -614,10 +626,11 @@ function finishCheck(){
     : miss.length ? "Diese Wörter kommen ab morgen wieder dran: " + list + "." + (stage && !pass ? "<br>Du kannst sie gleich noch einmal üben." : "")
     : "Keine Fehler. Der Check hat nichts verändert.";
   const again = stage && !pass && miss.length;
-  const deck = P.deck, cards = miss.map(r => ({ w: r.w, dir: r.dir }));
+  const deck = P.deck, cards = miss.map(r => ({ w: r.w, dir: r.dir })), dayStep = S.dayStep;
   S = null;
   $("again").hidden = !again; $("again").textContent = "Auffrischrunde";
   resultAgain = again ? () => start("check", null, { deck, cards, check: "refresh", refresh: true }) : null;
+  if (dayStep && !again) { $("again").hidden = false; $("again").textContent = unitNextLabel(); resultAgain = unitContinue; }   // F188
   flush(); show("result");
 }
 
@@ -627,4 +640,117 @@ function pathGoalHtml(c){
   if (c.situation) h += "<p>" + esc(c.situation) + "</p>";
   if (c.kann && c.kann.length) h += '<p class="note">Am Ende willst du das können:</p><ul>' + c.kann.map(k => "<li>" + esc(k) + "</li>").join("") + "</ul>";
   return h + "</div>";
+}
+
+// ---------- F188: Tageseinheit ----------
+// Mit eingestelltem Zeitbudget (F187) ersetzt die Tageseinheit „Heute lernen“: Aufwärmen (fällige Wörter), Hauptteil (mehr Fälliges, neue Wörter,
+// Geschichte mit Fragen, Diktat/Puzzle/Check der Unit) und Abschluss mit Zusammenfassung. Jede Runde ist eine der bekannten Runden und zählt wie
+// sonst (Punkte, Stufen, Tagesaufgabe, Antwortverlauf). Gemerkt wird je Tag nur, welche Schritte fertig sind (u.<uid>.dayunit); wer abbricht,
+// macht mit „Tageseinheit fortsetzen“ weiter, beantwortete Karten sind nicht mehr fällig und zählen so nicht doppelt.
+let unitStoryId = null, unitStoryRes = null;   // Geschichte, die gerade als Schritt der Tageseinheit läuft
+const unitLSKey = () => "u." + user.id + ".dayunit";
+function unitRun(i){ const r = user ? LS.get(unitLSKey(), null) : null; return r && r.day === isoDay() && r.pathId === i.p.id ? r : null; }
+function unitSave(r){ if (user) LS.set(unitLSKey(), r); }
+function unitMode(i){
+  if (!user || !timeBudgetOk(Number(dailyMinutes)) || !i || !i.ready || i.finished || i.paused || i.blocked || i.cur.hidden) return false;
+  const r = unitRun(i); return !(r && r.closed);
+}
+// Wie viele neue Wörter Pfad und Limit der Eltern heute noch erlauben (wie „left“ auf der Pfad-Karte)
+function unitNewLeft(i){ const c = i.cur; return i.paused ? 0 : Math.min(i.recLeft, newLeftOf(newLimit(c.deck), newToday(c.deck)), pathNewPool(c.deck).length); }
+function unitFreshRun(i){
+  const left = unitNewLeft(i);
+  return { day: isoDay(), pathId: i.p.id, plan: dayUnitPlanOf({ minutes: dailyMinutes, due: i.due, newLeft: left, newAvail: left }), done: {}, res: {}, warm: { asked: 0, wrong: 0 }, closed: false };
+}
+// Geschichte zur aktuellen Unit, die noch nicht gelesen ist (bei Kapitel-Reihen nur ein offenes Kapitel)
+function unitStoryFor(i){
+  const c = i.cur, seen = LS.get("u." + user.id + ".storyseen", {}), quiz = storyQuizDone(), d = decks.find(x => x.id === c.deck);
+  if (!d) return null;
+  if (storySeriesClean(d.story_series)) {
+    const chs = storyChapters(stories, c.deck, seen, quiz, { meta: unitMetaOf(c.deck), off: new Set(i.openOff[c.deck] || []), begun: u => { const ws = wordsOf(c.deck).filter(w => unitKey(w) === u); return !ws.length || ws.some(w => boxOf(w, "recognize") >= 1); } });
+    const it = (chs || []).find(x => x.state === "open" && String(x.story.unit) === c.unit);
+    return it ? it.story : null;
+  }
+  const it = storyList(stories, c.deck, seen, quiz).find(x => String(x.story.unit) === c.unit && !x.read && !x.quizDone);
+  return it ? it.story : null;
+}
+function unitCtx(i, run){
+  const c = i.cur;
+  return { done: run.done, plan: run.plan, dueNow: i.due, warm: run.warm, newAllowed: unitNewLeft(i),
+    storyOk: !c.hidden && !!unitStoryFor(i), partOk: !i.paused && !i.blocked && !!pathStageKind(c.stage) };
+}
+// Startet den nächsten Schritt; false, wenn er keine Karten hat (dann wird er übersprungen)
+function unitRunStep(i, nx){
+  const c = i.cur;
+  if (nx.step === "story") {
+    const st = unitStoryFor(i); if (!st) return false;
+    if (deckId !== c.deck) selectDeck(c.deck);
+    unitStoryId = st.id; unitStoryRes = null; openStory(st); return true;
+  }
+  applyPath();
+  const before = S;
+  if (nx.step === "warm" || nx.step === "backlog") {
+    const variants = pathDueVariants(i.focus);
+    const withDue = [...i.stats.slice(0, i.cap), ...i.reviewStats].find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
+    const target = withDue ? withDue.deck : c.deck;
+    if (deckId !== target) selectDeck(target);
+    const pr = { deck: target, off: i.openOff[target], newPath: true, limit: nx.n };
+    for (const v of variants) if (dueFor(v, null, pr.off).length) { start("due", v, pr); break; }
+  } else if (nx.step === "new") {
+    if (deckId !== c.deck) selectDeck(c.deck);
+    start("new", null, { deck: c.deck, off: i.openOff[c.deck], newPath: true, max: nx.n });
+  } else if (nx.step === "part") {
+    const k = pathStageKind(c.stage);
+    if (k === "check") startPathCheck(i, c);
+    else start(k, null, { deck: c.deck, unit: c.unit, kind: k, part: c.stage, pool: k === "dictate" ? c.dictPool : c.puzzlePool, pathId: i.p.id });
+  }
+  if (S && S !== before) { S.dayStep = nx.step; return true; }
+  return false;
+}
+// Weiter mit dem nächsten Schritt (Knopf auf der Pfad-Karte und auf jeder Ergebnisseite der Tageseinheit)
+function unitContinue(){
+  const i = pathInfo(); if (!i || !i.ready) return show("practice");
+  const run = unitRun(i) || unitFreshRun(i);
+  for (let g = 0; g < 8; g++) {
+    const nx = dayUnitNext(unitCtx(i, run));
+    if (nx.step === "closing") return unitClose(i, run);
+    if (unitRunStep(i, nx)) { unitSave(run); return; }
+    run.done[nx.step] = true;   // nichts zu tun: Schritt überspringen
+  }
+  unitClose(i, run);
+}
+// Ergebnis eines Schritts merken (S = die beendete Runde)
+function unitStepDone(step, results, path){
+  const r = user ? LS.get(unitLSKey(), null) : null; if (!r || r.day !== isoDay()) return;
+  r.done[step] = true; r.res[step] = dayUnitResult(results);
+  if (step === "part" && path) r.res[step].label = path.kind === "dictate" ? "Hör-Diktat" : path.kind === "puzzle" ? "Satz-Puzzle" : "Check";
+  if (step === "warm") r.warm = { asked: r.res.warm.n, wrong: r.res.warm.n - r.res.warm.ok };
+  unitSave(r);
+}
+function unitStoryDone(res){
+  const r = user ? LS.get(unitLSKey(), null) : null;
+  if (r && r.day === isoDay()) { r.done.story = true; r.res.story = res; unitSave(r); }
+  unitContinue();
+}
+// Text für den Weiter-Knopf auf der Ergebnisseite
+function unitNextLabel(){
+  const i = pathInfo(); if (!i || !i.ready) return "Weiter";
+  const nx = dayUnitNext(unitCtx(i, unitRun(i) || unitFreshRun(i)));
+  return nx.step === "closing" ? "Zum Abschluss" : "Weiter: " + DAY_UNIT_NAMES[nx.step];
+}
+function unitClose(i, run){
+  run.closed = true; unitSave(run);
+  const sm = dayUnitSummary(run.res, i.introducedToday);
+  let ok = 0, n = 0;
+  for (const k of Object.keys(run.res)) if (k !== "new" && run.res[k].n) { ok += run.res[k].ok; n += run.res[k].n; }
+  $("score").textContent = n ? ok + " / " + n : "–";
+  $("resultTitle").textContent = sm.any ? "Tageseinheit geschafft!" : "Heute war nichts mehr zu tun.";
+  let h = sm.good.map(t => "✓ " + esc(t)).join("<br>");
+  if (sm.shaky.length) h += (h ? "<br>" : "") + "Das wackelt noch: " + sm.shaky.map(esc).join(", ");
+  if (sm.words.length) h += "<br>Diese Wörter kommen bald wieder dran: " + sm.words.map(w => "<b>" + esc(w.en) + "</b> (" + esc(w.de) + ")").join(", ") + ".";
+  const dueLeft = (pathInfo() || {}).due || 0;   // neue Wörter erst, wenn die alten sitzen: bleibt Fälliges, sagt der Abschluss das
+  $("resultList").innerHTML = (h || "Du hast alles erledigt.") + (dueLeft ? "<br>Es sind noch " + dueLeft + (dueLeft === 1 ? " Wort" : " Wörter") + " fällig. Neue Wörter gibt es erst, wenn die alten sitzen." : "") + "<br>Morgen geht es weiter.";
+  const st = streak();
+  $("resultRewards").innerHTML = st ? '<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>" : "";
+  $("again").hidden = true; resultAgain = null;
+  flush(); show("result");
 }

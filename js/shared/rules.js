@@ -2531,6 +2531,56 @@ function warmupAllowsNew(o){
   const asked = o.asked || 0;
   return asked === 0 || (o.wrong || 0) / asked <= TIME_NEW_MAX_WRONG;
 }
+/* ---------- F188: Tageseinheit mit festem Ablauf ----------
+   „Heute lernen“ spielt mit eingestelltem Zeitbudget (F187) Aufwärmen, Hauptteil und Abschluss in einem Durchgang ab. Die Runden sind die
+   bekannten (Wiederholen, neue Wörter, Geschichte mit Fragen, Diktat/Puzzle/Check); jede zählt für Punkte, Stufen, Tagesaufgabe und Antwortverlauf
+   wie sonst. Was es für die Unit nicht gibt, wird übersprungen. Spätere Schritte (Dialog, Lückensätze, Sprechen) kommen als neue Schritt-Namen dazu.
+   Der Abschluss fasst zusammen, was gut lief und was wackelt; „Das kannst du jetzt“ gehört nicht hierher (M3). */
+const DAY_UNIT_STEPS = ["warm", "backlog", "new", "story", "part"];   // Reihenfolge; danach kommt der Abschluss ("closing")
+const DAY_UNIT_GOOD = 0.8;   // ab diesem Anteil richtiger Antworten lief ein Schritt gut
+const DAY_UNIT_SHAKY_MAX = 6;
+const DAY_UNIT_NAMES = { warm: "Aufwärmen", backlog: "Wiederholen", new: "Neue Wörter", story: "Geschichte lesen", part: "Üben", closing: "Abschluss" };
+// Der Plan für den Tag, einmal beim Start gerechnet und dann gemerkt (so bleibt er beim Weitermachen gleich).
+// o = { minutes, due, newLeft, newAvail } wie timeBudgetPlan. Ergebnis: { minutes, warmCap, dueCap, newWords }
+function dayUnitPlanOf(o){
+  const p = timeBudgetPlan(o);
+  return { minutes: p.minutes, warmCap: p.warmup.cards, dueCap: p.main.dueCards, newWords: p.main.newWords };
+}
+// Der nächste Schritt. o = { done: {schritt: true}, plan, dueNow (jetzt fällige Karten), warm: {asked, wrong} (Aufwärmen),
+// newAllowed (so viele neue Wörter erlauben Pfad und Limit jetzt), storyOk, partOk }. Ergebnis: { step, n } (n = Karten, nur warm/backlog/new)
+function dayUnitNext(o){
+  const done = o.done || {}, plan = o.plan || {}, due = Math.max(0, o.dueNow || 0), w = o.warm || {};
+  if (!done.warm && due > 0 && plan.warmCap > 0) return { step: "warm", n: Math.min(due, plan.warmCap) };
+  if (!done.backlog && due > 0 && plan.dueCap > 0) return { step: "backlog", n: Math.min(due, plan.dueCap) };
+  // neue Wörter erst, wenn nichts mehr fällig ist und das Aufwärmen gut lief
+  const n = Math.min(Math.max(0, o.newAllowed || 0), plan.newWords || 0);
+  if (!done.new && due === 0 && n > 0 && warmupAllowsNew({ left: due, asked: w.asked, wrong: w.wrong })) return { step: "new", n };
+  if (!done.story && o.storyOk) return { step: "story", n: 0 };
+  if (!done.part && due === 0 && o.partOk) return { step: "part", n: 0 };
+  return { step: "closing", n: 0 };
+}
+// Ergebnis eines Schritts für den Abschluss: results = [{res: "ok"|"near"|"wrong", w: {en, de}}] -> { n, ok, miss: [{en, de}] } (miss höchstens DAY_UNIT_SHAKY_MAX)
+function dayUnitResult(results){
+  const l = (results || []).filter(r => !r.rep);
+  return { n: l.length, ok: l.filter(r => r.res === "ok").length, miss: l.filter(r => r.res !== "ok" && r.w).map(r => ({ en: r.w.en, de: r.w.de })).slice(0, DAY_UNIT_SHAKY_MAX) };
+}
+// Abschluss aus den gemerkten Ergebnissen res = { schritt: {n, ok, miss, label?, read?} }, newWords = neu eingeführte Wörter heute.
+// Ergebnis: { any, good: [Text], shaky: [Text], words: [{en, de}] }
+function dayUnitSummary(res, newWords){
+  const good = [], shaky = [], seen = new Set(), words = [];
+  res = res || {};
+  for (const k of DAY_UNIT_STEPS) {
+    const r = res[k]; if (!r) continue;
+    const name = r.label || DAY_UNIT_NAMES[k];
+    if (k === "new") { if (r.n) good.push((newWords || r.n) + ((newWords || r.n) === 1 ? " neues Wort kennengelernt" : " neue Wörter kennengelernt")); continue; }
+    if (k === "story" && r.read) { good.push("Geschichte gelesen"); continue; }
+    if (!r.n) continue;
+    const line = name + ": " + r.ok + " von " + r.n + " richtig";
+    (r.ok / r.n >= DAY_UNIT_GOOD ? good : shaky).push(line);
+    for (const m of r.miss || []) { const key = String(m.en).toLowerCase(); if (!seen.has(key) && words.length < DAY_UNIT_SHAKY_MAX) { seen.add(key); words.push(m); } }
+  }
+  return { any: good.length + shaky.length > 0, good, shaky, words };
+}
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
