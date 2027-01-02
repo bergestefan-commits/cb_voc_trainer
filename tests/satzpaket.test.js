@@ -21,7 +21,7 @@ test("Export enthält nur Wortdaten und eindeutige Ids, auch bei doppeltem Wort"
   const e = R.satzpaketExport(deck, words, { "u1-casa": [] });
   assert.equal(e.format, "vokabelheft-satzpaket");
   assert.equal(JSON.stringify(e.woerter.map(w => w.id)), JSON.stringify(["u1-ciao", "u1-ciao-2", "u2-casa"]));
-  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "example", "example_de", "hint", "id", "participle", "past", "unit", "vorhandene_saetze"]));
+  assert.equal(JSON.stringify(Object.keys(e.woerter[0]).sort()), JSON.stringify(["de", "en", "example", "example_de", "hint", "id", "luecken", "participle", "past", "unit", "vorhandene_saetze"]));
   assert.equal(JSON.stringify(e.woerter[0].vorhandene_saetze), JSON.stringify(["Ciao, Anna!"]));
   assert.ok(e.anweisung.length > 3);
 });
@@ -126,4 +126,20 @@ test("F164: storyPlan = je Unit ohne Geschichte eine, zu kleine Units und Lücke
   assert.match(R.datenPlanText(plan, o), /1 Unit hat zu wenige Wörter/);
   assert.equal(R.datenPlan(ws, {}, Object.assign({}, o, { storyOk: false }), null).stories.length, 0);   // Eltern: keine Geschichten
   assert.equal(R.datenPlan(ws, {}, Object.assign({}, o, { ai: false }), null).stories.length, 0);
+});
+
+test("F174: Export nimmt alle Wörter mit, markiert je Wort die Lücken", () => {
+  const ws = [
+    { id: "a", unit: "1", en: "house", de: "Haus", example: "A house.", example_de: "" },
+    { id: "b", unit: "1", en: "dog", de: "Hund", example: "", example_de: "" },
+    { id: "c", unit: "1", en: "cat", de: "Katze", example: "", example_de: "" },
+  ];
+  const e = R.satzpaketExport({ id: "en", name: "E", lang: "en-GB", lang_name: "Englisch" }, ws, { b: ["One.", "Two.", "Three."], c: ["x"] });
+  assert.equal(e.woerter.length, 3);
+  assert.equal(JSON.stringify(e.woerter[0].luecken), JSON.stringify({ saetze: 2, uebersetzung: true }));
+  assert.equal(JSON.stringify(e.woerter[1].luecken), "{}");
+  assert.equal(e.woerter[2].luecken.saetze, 2);
+  assert.ok(e.anweisung.some(t => t.includes("luecken")));
+  const v = R.satzpaketExport({ id: "en", name: "E", lang: "en-GB", lang_name: "Englisch" }, [{ id: "g", unit: "1", en: "go", de: "gehen", example: "", example_de: "" }], { g: ["a", "b", "c"] });
+  assert.equal(v.woerter[0].luecken.verbformen, true);
 });
