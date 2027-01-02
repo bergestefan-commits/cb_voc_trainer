@@ -2481,25 +2481,24 @@ const TIME_BUDGET_DEFAULT = 10;
 const TIME_SPLIT = { warmup: 0.3, main: 0.5, closing: 0.2 };
 // Feste Sekunden je Karte (Schätzung für Kinder und Erwachsene, keine Messung)
 const CARD_SECONDS = { recognize: 8, recall: 15, dictate: 20, puzzle: 30, intro: 12 };
-const TIME_NEW_SHARE = 0.4;        // so viel vom Hauptteil darf das Kennenlernen neuer Wörter höchstens belegen (Rest: Üben und Wiederholen)
+// Neue Wörter je Einführungstag (Konzept Abschnitt 9: Mission = Unit mit etwa 20 Wörtern in etwa 7 Tagen, 3 davon Einführung; 10 Min = 5, 15 Min = 7 neue Wörter,
+// 5 Min = 3). Der Rest der Zeit gehört dem Wiederholen und Üben, alte Wörter sollen sitzen, bevor neue kommen.
+const TIME_NEW_WORDS = { 5: 3, 10: 5, 15: 7 };
 const TIME_NEW_MAX_WRONG = 0.2;    // nach dem Aufwärmen: höchstens jede fünfte Karte falsch, sonst heute keine neuen Wörter
 function timeBudgetOk(m){ return TIME_BUDGETS.includes(m); }
 // Wert einer Person (null/ungültig = Standard)
 function timeBudgetOf(m){ return timeBudgetOk(Number(m)) ? Number(m) : TIME_BUDGET_DEFAULT; }
 function timeBudgetText(m){ return timeBudgetOf(m) + " Minuten am Tag"; }
-// Wie viele neue Wörter passen in das Budget? 5 Min = 5, 10 Min = 10, 15 Min = 15 (wie die Tempos locker, normal, intensiv)
-function timeBudgetNewCap(m){
-  const main = timeBudgetOf(m) * 60 * TIME_SPLIT.main;
-  return Math.floor(main * TIME_NEW_SHARE / CARD_SECONDS.intro);
-}
+// Wie viele neue Wörter am Tag erlaubt das Budget? 5 Min = 3, 10 Min = 5, 15 Min = 7
+function timeBudgetNewCap(m){ return TIME_NEW_WORDS[timeBudgetOf(m)]; }
 // Höchste Tagesportion für pathReach; nur bei ausdrücklich eingestelltem Budget (null = wie früher)
 function timeBudgetPerDayMax(m){ return timeBudgetOk(Number(m)) ? Math.min(PATH_PER_DAY_MAX, timeBudgetNewCap(Number(m))) : PATH_PER_DAY_MAX; }
 // Die Tagesportion des Pfads, gedeckelt durch das Budget. Ohne eingestelltes Budget (null) bleibt sie unverändert.
 function timeBudgetPerDay(perDay, m){ return timeBudgetOk(Number(m)) ? Math.min(perDay, timeBudgetNewCap(Number(m))) : perDay; }
 // Die Einheit für heute. o = { minutes, due (fällige Karten), newLeft (neue Wörter, die Pfad und Limit heute noch erlauben, null = ohne Grenze),
 // newAvail (neue Wörter, die es überhaupt gibt) }. Ergebnis:
-// { minutes, seconds, warmup: {sec, cards}, main: {sec, dueCards, newWords, newSec, practiceSec}, closing: {sec}, backlog, cut, scored }
-// backlog = nach dem Aufwärmen bleibt Fälliges; cut = das Budget kürzt die Portion; scored = geschätzte gewertete Antworten (Aufwärmen + Neues)
+// { minutes, seconds, warmup: {sec, cards}, main: {sec, dueCards, newWords, newSec, practiceSec, practiceCards}, closing: {sec}, backlog, cut, scored }
+// backlog = nach dem Aufwärmen bleibt Fälliges; cut = das Budget kürzt die Portion; scored = geschätzte Antworten (Aufwärmen, Fälliges, Neues, Übungskarten)
 function timeBudgetPlan(o){
   o = o || {};
   const minutes = timeBudgetOf(o.minutes), seconds = minutes * 60;
@@ -2520,7 +2519,8 @@ function timeBudgetPlan(o){
   }
   const newSec = newWords * CARD_SECONDS.intro;
   const practiceSec = Math.max(0, mainSec - dueMain * CARD_SECONDS.recall - newSec);
-  return { minutes, seconds, warmup: { sec: sec("warmup"), cards: warmCards }, main: { sec: mainSec, dueCards: dueMain, newWords, newSec, practiceSec }, closing: { sec: sec("closing") }, backlog, cut, scored: warmCards + dueMain + newWords };
+  const practiceCards = Math.floor(practiceSec / CARD_SECONDS.recall);   // grobe Schätzung: Übungskarten zu je CARD_SECONDS.recall
+  return { minutes, seconds, warmup: { sec: sec("warmup"), cards: warmCards }, main: { sec: mainSec, dueCards: dueMain, newWords, newSec, practiceSec, practiceCards }, closing: { sec: sec("closing") }, backlog, cut, scored: warmCards + dueMain + newWords + practiceCards };
 }
 // Nach dem Aufwärmen: dürfen heute neue Wörter kommen? asked/wrong = Karten und Fehler im Aufwärmen, left = noch fällige Karten.
 function warmupAllowsNew(o){

@@ -43,9 +43,9 @@ test("viel Rückstand: auch der Hauptteil füllt sich nur mit Fälligem", () => 
   assert.equal(p.main.dueCards, 20); assert.equal(p.main.newWords, 0); assert.equal(p.main.practiceSec, 0);
 });
 test("passt alles Fällige ins Aufwärmen, gibt es neue Wörter", () => {
-  const p = R.timeBudgetPlan({ minutes: 10, due: 12, newLeft: 6, newAvail: 30 });
-  assert.equal(p.backlog, false); assert.equal(p.main.newWords, 6); assert.equal(p.main.newSec, 72);
-  assert.equal(p.main.practiceSec, 300 - 72);
+  const p = R.timeBudgetPlan({ minutes: 10, due: 12, newLeft: 4, newAvail: 30 });
+  assert.equal(p.backlog, false); assert.equal(p.main.newWords, 4); assert.equal(p.main.newSec, 48);
+  assert.equal(p.main.practiceSec, 300 - 48); assert.equal(p.main.practiceCards, 16);
 });
 
 test("Limit der Eltern und Pause sind harte Obergrenzen, das Budget hebt sie nie an", () => {
@@ -56,41 +56,43 @@ test("Limit der Eltern und Pause sind harte Obergrenzen, das Budget hebt sie nie
 });
 
 test("das Budget deckelt die Tagesportion und meldet es (cut)", () => {
-  assert.equal(R.timeBudgetNewCap(5), 5); assert.equal(R.timeBudgetNewCap(10), 10); assert.equal(R.timeBudgetNewCap(15), 15);
+  assert.equal(R.timeBudgetNewCap(5), 3); assert.equal(R.timeBudgetNewCap(10), 5); assert.equal(R.timeBudgetNewCap(15), 7); assert.equal(R.timeBudgetNewCap(null), 5);
   const p5 = R.timeBudgetPlan({ minutes: 5, due: 0, newLeft: 10, newAvail: 30 });
-  assert.equal(p5.main.newWords, 5); assert.equal(p5.cut, true);
+  assert.equal(p5.main.newWords, 3); assert.equal(p5.cut, true);
   const p10 = R.timeBudgetPlan({ minutes: 10, due: 0, newLeft: 10, newAvail: 30 });
-  assert.equal(p10.main.newWords, 10); assert.equal(p10.cut, false);
+  assert.equal(p10.main.newWords, 5); assert.equal(p10.cut, true);
+  assert.equal(R.timeBudgetPlan({ minutes: 15, due: 0, newLeft: 10, newAvail: 30 }).main.newWords, 7);
+  assert.equal(R.timeBudgetPlan({ minutes: 10, due: 0, newLeft: 5, newAvail: 30 }).cut, false);
   assert.equal(R.timeBudgetPlan({ minutes: 5, due: 0, newLeft: 3, newAvail: 30 }).cut, false);
-  assert.equal(R.timeBudgetPlan({ minutes: 5, due: 0, newLeft: 30, newAvail: 4 }).cut, false);   // es gibt nur 4
+  assert.equal(R.timeBudgetPlan({ minutes: 5, due: 0, newLeft: 30, newAvail: 3 }).cut, false);   // es gibt nur 4
 });
 
 test("Deckel der Portion nur bei eingestelltem Budget, sonst wie früher", () => {
   assert.equal(R.timeBudgetPerDay(12, null), 12);
   assert.equal(R.timeBudgetPerDay(12, undefined), 12);
-  assert.equal(R.timeBudgetPerDay(12, 5), 5);
-  assert.equal(R.timeBudgetPerDay(12, 10), 10);
-  assert.equal(R.timeBudgetPerDay(12, 15), 12);
-  assert.equal(R.timeBudgetPerDay(3, 5), 3);
+  assert.equal(R.timeBudgetPerDay(12, 5), 3);
+  assert.equal(R.timeBudgetPerDay(12, 10), 5);
+  assert.equal(R.timeBudgetPerDay(12, 15), 7);
+  assert.equal(R.timeBudgetPerDay(2, 5), 2);
   assert.equal(R.timeBudgetPerDayMax(null), R.PATH_PER_DAY_MAX);
-  assert.equal(R.timeBudgetPerDayMax(5), 5); assert.equal(R.timeBudgetPerDayMax(15), R.PATH_PER_DAY_MAX);
+  assert.equal(R.timeBudgetPerDayMax(5), 3); assert.equal(R.timeBudgetPerDayMax(15), 7);
 });
 
 test("pathReach rechnet mit dem Budget, ohne den Wert wie früher", () => {
   const stats = [{ total: 30, intro: 0 }, { total: 30, intro: 0 }, { total: 30, intro: 0 }];
   assert.equal(R.pathReach(stats, 6, 0).steps, 3);                      // 6 Tage × 15 = 90
-  assert.equal(R.pathReach(stats, 5, 0, R.timeBudgetPerDayMax(5)).steps, 0); // 5 × 5 = 25 < 30
-  assert.equal(R.pathReach(stats, 6, 0, R.timeBudgetPerDayMax(5)).steps, 1); // 30
+  assert.equal(R.pathReach(stats, 9, 0, R.timeBudgetPerDayMax(5)).steps, 0); // 9 × 3 = 27 < 30
+  assert.equal(R.pathReach(stats, 10, 0, R.timeBudgetPerDayMax(5)).steps, 1); // 30
   assert.equal(R.pathReach(stats, null, 0, 4).all, true);
   const needs = [{ words: 30, label: "A" }, { words: 30, label: "B" }];
   assert.equal(R.pathSeriesReach(needs, 6, 0).done, 2);
-  assert.equal(R.pathSeriesReach(needs, 5, 0, 5).done, 0);
+  assert.equal(R.pathSeriesReach(needs, 9, 0, 3).done, 0);
 });
 
 test("Tagesaufgabe: schon das kleinste Budget liefert genug gewertete Antworten", () => {
   for (const m of R.TIME_BUDGETS) {
     const p = R.timeBudgetPlan({ minutes: m, due: 6, newLeft: 10, newAvail: 30 });
-    assert.ok(p.scored >= R.DAY_MIN_WORDS || m === 5, m + " Min: " + p.scored);
+    assert.ok(p.scored >= R.DAY_MIN_WORDS, m + " Min: " + p.scored);
   }
   // 5 Minuten mit reichlich Fälligem und neuen Wörtern: Aufwärmen 6 + Hauptteil
   assert.ok(R.timeBudgetPlan({ minutes: 5, due: 40, newLeft: 10, newAvail: 30 }).scored >= R.DAY_MIN_WORDS);
@@ -99,7 +101,7 @@ test("Tagesaufgabe: schon das kleinste Budget liefert genug gewertete Antworten"
 
 test("ohne Angaben und ohne Fälliges: nur Zeit, keine Karten", () => {
   const p = R.timeBudgetPlan({});
-  assert.equal(p.minutes, 10); assert.equal(p.warmup.cards, 0); assert.equal(p.main.newWords, 0); assert.equal(p.backlog, false); assert.equal(p.scored, 0);
+  assert.equal(p.minutes, 10); assert.equal(p.warmup.cards, 0); assert.equal(p.main.newWords, 0); assert.equal(p.backlog, false); assert.equal(p.scored, p.main.practiceCards);
   assert.equal(R.timeBudgetPlan({ minutes: 7 }).minutes, 10);
 });
 
