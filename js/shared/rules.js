@@ -2356,6 +2356,8 @@ function pathMergeSteps(oldSteps, newSteps){
     return x;
   });
 }
+// Schritte eines Pfads so, wie der Editor sie bearbeitet (Set, Unit, Typ, Erklärung, Titel, Situation, Kann-Sätze; nichts darf hier verloren gehen).
+const pathEditorSteps = tpl => pathSteps(tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: s.typ || "vokabeln", ...(s.erklaerung ? { erklaerung: s.erklaerung } : {}), ...pathStepExtrasOf(s) }));
 const pathStepExtrasSig = x => JSON.stringify(pathStepExtrasOf(x));
 function pathExtrasChanged(oldSteps, newSteps){
   const byKey = new Map((oldSteps || []).map(x => [x.deck + "|" + x.unit, x]));
