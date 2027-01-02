@@ -17,6 +17,7 @@ function show(view){
   for (const v of VIEWS) $("view-" + v).hidden = v !== view;
   $("nav").hidden = ["login","loading"].includes(view);
   if (view !== "result" && $("dayFeel")) $("dayFeel").hidden = true;   // F190
+  if (view !== "story" && typeof unitStoryId !== "undefined" && unitStoryId) { unitStoryId = null; unitStoryRes = null; }   // F190: wer die Geschichte der Tageseinheit ohne „Fertig“ verlässt, liest sie danach normal (nicht in der Hör-Reihenfolge)
   $("tab-admin").hidden = !(user && isParentRole(user.role));   // Verwaltung nur für Eltern und Einzelkonten
   $("tab-operator").hidden = !(user && isParentRole(user.role) && user.is_operator);   // F152: Betreiber nur mit Betreiber-Rolle
   const tab = (view === "session" || view === "result" || view === "story" || view === "storylist") ? "practice" : view;
