@@ -4,7 +4,8 @@
 
 // Sets, Units (mit Anzahl Wörter) und Unit-Namen laden, soweit die angemeldete Person sie sehen darf (RLS).
 async function peLoadData(){
-  const d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");
+  let d = await sb.from("decks").select("id,name,lang,lang_name,visibility,owner_account").order("sort").order("name");
+  if (d.error && d.error.code === "42703") d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");   // vor F42 ohne Eigentümer
   if (d.error) throw d.error;
   let v = await fetchAll(() => sb.from("vocab").select("id,deck,unit,archived_at").order("id"));   // F133: archivierte Wörter zählen nicht
   if (v.error && v.error.code === "42703") v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
@@ -258,12 +259,35 @@ function peOpen(o){
   paintAll();
 }
 
-// F182: Lernpfad (oder großen Pfad mit allen Etappen) als Datei laden. series = Zeile aus path_series oder null, templates = die Pfade (bei Serie alle Etappen).
-function peDownload(series, templates, decks){
-  const data = pathExportBuild(series, templates, decks, isoDay());
+// F183: Wörter, Sätze, Geschichten und Unit-Namen der Sets, die die Pfade benutzen. Fehlt eine Spalte oder Tabelle (Migration nicht gelaufen), wird sie weggelassen.
+// F183: Eltern bekommen nur Inhalte ihrer eigenen Sets (Premium-, Starter- und geteilte Sets anderer bleiben beim Verweis, auch unfreigegebene Geschichten);
+// der Betreiber darf alles. opts = { operator, accountId }; deck.owner_account fehlt = Stand vor F42, dann gehört alles dem Konto.
+function peContentDecks(templates, decks, opts){
+  const ids = [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))], o = opts || {};
+  if (o.operator) return ids;   // der Betreiber darf alles, auch Sets, die der Editor nicht anbietet
+  return ids.filter(id => { const d = (decks || []).find(x => x.id === id); return !!d && (!!o.operator || d.owner_account == null || d.owner_account === o.accountId); });
+}
+async function peLoadContent(templates, deckIds){
+  deckIds = deckIds || [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))]; const out = {};
+  const soft = async (cols, fn) => { for (const c of cols) { const r = await fn(c); if (!r.error) return r.data || []; if (!["42703", "42P01", "PGRST204", "PGRST205"].includes(r.error.code)) throw new Error(r.error.message); } return []; };
+  for (const id of deckIds) {
+    const words = await soft(["id,unit,en,de,hint,example,example_de,past,participle,cloze,sort", "id,unit,en,de,hint,example,example_de,past,participle,sort", "id,unit,en,de,hint,sort"], c => fetchAll(() => sb.from("vocab").select(c).eq("deck", id).order("sort").order("id")));
+    const sent = await soft(["id,text,text_de,sort,sentence_words(word_id)"], c => fetchAll(() => sb.from("vocab_sentences").select(c).eq("deck_id", id).order("sort").order("id")));
+    const stories = await soft(["id,unit,title,text,text_de,status,questions,summary,created_at", "id,unit,title,text,text_de,status,questions,created_at", "id,unit,title,text,text_de,status,created_at"], c => fetchAll(() => sb.from("stories").select(c).eq("deck_id", id).order("created_at")));
+    const meta = await soft(["unit,title"], c => fetchAll(() => sb.from("deck_units").select(c).eq("deck_id", id).order("unit")));
+    out[id] = { words, sentences: sent.map(x => ({ text: x.text, text_de: x.text_de, word_ids: (x.sentence_words || []).map(l => l.word_id) })), stories, unitMeta: meta };
+  }
+  return out;
+}
+// F182/F183: Lernpaket (Pfad oder großer Pfad mit allen Etappen, dazu Wörter, Sätze und Geschichten der benutzten Units) als Datei laden.
+// series = Zeile aus path_series oder null, templates = die Pfade (bei Serie alle Etappen). Rückgabe { name, pfade, units, woerter, geschichten }
+async function peDownload(series, templates, decks, opts){
+  const content = await peLoadContent(templates, peContentDecks(templates, decks, opts));
+  const data = pathExportBuild(series, templates, decks, isoDay(), content);
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const a = document.createElement("a"), name = pathExportName(series, templates);
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  return { name, pfade: data.pfade.length, units: data.pfade.reduce((n, p) => n + p.steps.length, 0) };
+  const sum = k => data.sets.reduce((n, x) => n + (x[k] || []).length, 0);
+  return { name, pfade: data.pfade.length, units: data.pfade.reduce((n, p) => n + p.steps.length, 0), woerter: sum("woerter"), geschichten: sum("geschichten") };
 }

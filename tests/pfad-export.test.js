@@ -65,3 +65,53 @@ test("Einlesen: Serie mit anderer Sprache einer Etappe wird abgelehnt", () => {
   const d = plain(R.pathExportBuild(series, stages, decks, null)); d.pfade[0].lang = "es";
   assert.match(R.pathExportParse(d, ["it-a1", "it-a2"], decks).problem, /Sprache/);
 });
+
+// F183: Lernpaket mit Wörtern, Sätzen und Geschichten
+test("Lernpaket: Wörter, Sätze, Geschichten nur der benutzten Units, in Pfad-Reihenfolge, mit Lücken", () => {
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null, steps: [{ deck: "it-a1", unit: "2" }, { deck: "it-a1", unit: "1" }] });
+  const content = { "it-a1": {
+    words: [
+      { id: "u1-ciao", unit: "1", en: "ciao", de: "hallo", hint: null, example: "Ciao!", example_de: null, sort: 1 },
+      { id: "u2-casa", unit: "2", en: "casa", de: "Haus", sort: 1, past: null, participle: null },
+      { id: "u3-x", unit: "3", en: "x", de: "y", sort: 1 },
+    ],
+    sentences: [{ text: "Ciao a tutti", text_de: "Hallo zusammen", word_ids: ["u1-ciao", "u3-x"] }, { text: "nur fremd", word_ids: ["u3-x"] }],
+    stories: [{ id: "s1", unit: "2", title: "Haus", text: "La casa.", text_de: "Das Haus.", status: "approved", questions: [{ q: "?" }] }, { id: "s2", unit: "3", title: "weg", text: "x" }],
+    unitMeta: [{ unit: "1", title: "Begrüßen" }, { unit: "3", title: "weg" }],
+  } };
+  const d = plain(R.pathExportBuild(null, [tpl], decks, "2027-01-02", content));
+  const s = d.sets[0];
+  assert.deepEqual(s.woerter.map(w => w.id), ["u2-casa", "u1-ciao"]);
+  assert.deepEqual(s.saetze, [{ text: "Ciao a tutti", text_de: "Hallo zusammen", word_ids: ["u1-ciao"] }]);
+  assert.deepEqual(s.geschichten.map(g => [g.id, g.status, g.questions.length]), [["s1", "approved", 1]]);
+  assert.deepEqual(s.unit_namen, [{ unit: "1", name: "Begrüßen" }]);
+  const ciao = s.woerter[1];
+  assert.equal(ciao.luecken.uebersetzung, true);      // Hauptsatz ohne Übersetzung
+  assert.ok(ciao.luecken.saetze > 0);                   // Satz-Vorrat noch nicht voll
+  assert.ok(!("past" in s.woerter[0]));
+});
+
+test("Lernpaket: ohne Inhalt bleibt das Format wie F182, mit Inhalt wird es weiter eingelesen", () => {
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null });
+  assert.ok(!("woerter" in plain(R.pathExportBuild(null, [tpl], decks, null)).sets[0]));
+  const d = plain(R.pathExportBuild(null, [tpl], decks, null, { "it-a1": { words: [{ id: "w", unit: "1", en: "a", de: "b" }], sentences: [], stories: [], unitMeta: [] } }));
+  assert.equal(d.sets[0].woerter.length, 1);
+  const r = plain(R.pathExportParse(d, ["it-a1"], decks));
+  assert.ok(r.ok, r.problem); assert.equal(r.pfade[0].id, "a");
+});
+
+test("Lernpaket: Eltern bekommen nur Inhalte eigener Sets, der Betreiber alles", () => {
+  const ctx2 = vm.createContext({});
+  for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/shared/pfad-editor.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx2, { filename: f });
+  const sel = (o) => plain(vm.runInContext(`peContentDecks`, ctx2)([T("a", 1, "A1", "mein"), T("b", 2, "A2", "fremd"), T("c", 3, "B1", "premium")].map(t => ({ ...t, steps: [{ deck: "mein", unit: "1" }, { deck: "fremd", unit: "1" }, { deck: "premium", unit: "1" }] })).slice(0, 1),
+    [{ id: "mein", owner_account: "k1" }, { id: "fremd", owner_account: "k2", visibility: "shared" }, { id: "premium", owner_account: "k2", visibility: "premium" }], o));
+  assert.deepEqual(sel({ accountId: "k1" }), ["mein"]);
+  assert.deepEqual(sel({ operator: true }), ["mein", "fremd", "premium"]);
+  // Betreiber: auch ein Set, das in der Set-Liste der Seite fehlt (privat, nicht geteilt)
+  assert.deepEqual(plain(vm.runInContext(`peContentDecks`, ctx2)([{ steps: [{ deck: "privat", unit: "1" }] }], [], { operator: true })), ["privat"]);
+  assert.deepEqual(plain(vm.runInContext(`peContentDecks`, ctx2)([{ steps: [{ deck: "privat", unit: "1" }] }], [], { accountId: "k1" })), []);
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null, steps: [{ deck: "it-a1", unit: "1" }, { deck: "it-a2", unit: "1" }] });
+  const d = plain(R.pathExportBuild(null, [tpl], decks, null, { "it-a1": { words: [{ id: "w", unit: "1", en: "a", de: "b" }], sentences: [], stories: [], unitMeta: [] } }));
+  assert.equal(d.sets[0].woerter.length, 1); assert.ok(!d.sets[0].ohne_inhalt);
+  assert.equal(d.sets[1].ohne_inhalt, true); assert.ok(!("woerter" in d.sets[1])); assert.deepEqual(d.sets[1].units, ["1"]);
+});

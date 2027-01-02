@@ -92,3 +92,14 @@ Ein Lernpfad oder ein großer Pfad mit allen Etappen lässt sich als Datei laden
 Format `vokabelheft-lernpfad`, Version 1 (`pathExportBuild`, `pathExportParse`, `pathExportName` in rules.js; Download `peDownload` in pfad-editor.js): `{ format, version, exportiert, serie: {id,title,lang,goal,description} | null, pfade: [Pfad-Datei …], sets: [{id,name,lang,lang_name,units}] }`. Jeder Eintrag in `pfade` ist auch allein eine gültige Pfad-Datei (wie bisher `pathTemplateCheck`); bei einer Serie fehlt `next_id` (kommt aus der Reihenfolge), bei Einzelpfaden steht es mit. `sets` sagt, welche Sets und Units der Pfad braucht. **Grundlage für F183 (Lernpaket):** Wörter und Geschichten kommen als weitere Felder dazu, die Version bleibt 1, Unbekanntes wird beim Einlesen ignoriert.
 
 Einlesen (betreiber-pfade.html, „Pfad-Datei einlesen“): nimmt die Export-Datei und weiter eine einzelne Pfad-Datei. Unbekannte Set-Ids werden über den Namen in `sets` (oder den Set-Namen selbst) gefunden, wenn er eindeutig ist. Bei einer Serie: `path_series` anlegen/ersetzen, Pfade upserten, dann `set_series_order` mit der Reihenfolge der Datei (Etappen, die nicht in der Datei stehen, werden aus der Serie genommen). Eltern lesen keine Dateien ein (F184 folgt). Tests: `tests/pfad-export.test.js`.
+
+## F183: Lernpaket exportieren (0.156.2)
+
+Die Export-Knöpfe aus F182 laden jetzt ein **Lernpaket**: Pfad oder großer Pfad plus alle Inhalte der benutzten Units, in einer Datei. Format bleibt `vokabelheft-lernpfad` Version 1, je Eintrag in `sets` kommen dazu (`pathExportContent` in rules.js, Laden `peLoadContent` in pfad-editor.js, Downloads `peDownload` ist jetzt async):
+
+- `unit_namen`: `[{unit, name}]` aus `deck_units`.
+- `woerter`: nur Wörter der benutzten Units, in Pfad-Reihenfolge, je Wort `id, unit, en, de, hint, example, example_de` (+ `past`/`participle`, `cloze` wenn vorhanden) und `luecken` wie im JSON-Download F174 (`satzpaketLuecken`: fehlende Sätze, Übersetzung, Verbformen). Die Wort-Id ist der stabile Schlüssel für F184 (Import mit Vorschau).
+- `saetze`: `[{text, text_de, word_ids}]` (Satz-Vorrat); Sätze ohne Wort der benutzten Units entfallen.
+- `geschichten`: alle Status (`draft`/`approved`) mit `id, unit, title, text, text_de, summary, questions`; die Id ordnet sie beim Import wieder zu.
+
+**Wer darf Inhalt laden:** Eltern nur aus Sets ihres eigenen Kontos (`peContentDecks`, `decks.owner_account`); Premium-, Starter- und geteilte Sets anderer (auch unfreigegebene Geschichten) bleiben beim Verweis in `sets` mit `ohne_inhalt: true`. Der Betreiber (betreiber-pfade.html) lädt alles. Fehlt eine Spalte oder Tabelle (Migration nicht gelaufen), wird sie weggelassen. Einlesen (F182) ignoriert die neuen Felder, bis F184 sie verarbeitet. Keine Migration, keine Function. Tests: `tests/pfad-export.test.js`. Noch nicht im Paket: Dialoge (eigener Inhaltstyp, später).

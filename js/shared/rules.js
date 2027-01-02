@@ -2208,10 +2208,38 @@ function pathTemplateCheck(t, deckIds, opts){
 }
 // F182: Lernpfad-Datei zum Herunterladen und wieder Einlesen. Format "vokabelheft-lernpfad", Version 1:
 // { format, version, exportiert, serie: {id,title,lang,goal,description} | null, pfade: [Pfad-Datei wie bei pathTemplateCheck, in Etappen-Reihenfolge],
-//   sets: [{id,name,lang,lang_name,units:[…]}] }. Jeder Eintrag in "pfade" ist auch allein eine gültige Pfad-Datei. F183 hängt Wörter und Geschichten
-//   als weitere Felder an (Version bleibt 1, unbekannte Felder werden beim Einlesen ignoriert). Bei einer Serie fehlt next_id (ergibt sich aus der Reihenfolge).
+//   sets: [{id,name,lang,lang_name,units:[…]}] }. Jeder Eintrag in "pfade" ist auch allein eine gültige Pfad-Datei. F183 hängt Wörter, Sätze und Geschichten
+//   je Set an (woerter, saetze, geschichten, unit_namen; siehe pathExportContent) (Version bleibt 1, unbekannte Felder werden beim Einlesen ignoriert). Bei einer Serie fehlt next_id (ergibt sich aus der Reihenfolge).
 const PATH_EXPORT_FORMAT = "vokabelheft-lernpfad", PATH_EXPORT_VERSION = 1;
-function pathExportBuild(series, templates, decks, today){
+// F183: content (optional) = { [deckId]: { words, sentences: [{text,text_de,word_ids}], stories, unitMeta: [{unit,title}] } } (roh aus der Datenbank).
+// Je Set kommen dann dazu: unit_namen, woerter (nur Wörter der benutzten Units, in Pfad- und Buchreihenfolge, mit "luecken" wie bei satzpaketExport),
+// saetze (mit word_ids, so lassen sich Wörter und Sätze beim Einlesen wieder zuordnen) und geschichten (alle Status, mit Fragen).
+function pathExportContent(set, deck, c){
+  const units = set.units.map(String), rank = new Map(units.map((u, i) => [u, i]));
+  const words = (c.words || []).filter(w => rank.has(String(w.unit))).sort((a, b) => rank.get(String(a.unit)) - rank.get(String(b.unit)) || (a.sort || 0) - (b.sort || 0));
+  const ids = new Set(words.map(w => w.id)), byWord = {}, sentences = [];
+  for (const s of c.sentences || []) {
+    const wid = (s.word_ids || []).filter(i => ids.has(i));
+    if (!wid.length) continue;
+    const o = { text: s.text, text_de: s.text_de || "", word_ids: wid };
+    sentences.push(o);
+    for (const i of wid) (byWord[i] = byWord[i] || []).push(s.text);
+  }
+  const verbList = verbListFor(set.lang || (deck && deck.lang)), dk = deck || { lang: set.lang };
+  set.unit_namen = (c.unitMeta || []).filter(m => rank.has(String(m.unit)) && m.title).map(m => ({ unit: String(m.unit), name: m.title }));
+  set.woerter = words.map(w => {
+    const o = { id: w.id, unit: String(w.unit), en: w.en, de: w.de, hint: w.hint || "", example: w.example || "", example_de: w.example_de || "" };
+    if (w.past || w.participle) { o.past = w.past || ""; o.participle = w.participle || ""; }
+    if (w.cloze) o.cloze = w.cloze;
+    o.luecken = satzpaketLuecken(dk, w, byWord[w.id], verbList);
+    return o;
+  });
+  set.saetze = sentences;
+  set.geschichten = (c.stories || []).filter(x => rank.has(String(x.unit))).sort((a, b) => rank.get(String(a.unit)) - rank.get(String(b.unit)) || String(a.created_at || "").localeCompare(String(b.created_at || "")))
+    .map(x => { const o = { id: x.id, unit: String(x.unit), title: x.title, text: x.text, text_de: x.text_de || "", status: x.status || "draft" }; if (x.summary) o.summary = x.summary; if (x.questions) o.questions = x.questions; return o; });
+  return set;
+}
+function pathExportBuild(series, templates, decks, today, content){
   const list = (templates || []).slice();
   if (series) list.sort((a, b) => (a.stage_no || 0) - (b.stage_no || 0));
   const pfade = list.map(t => {
@@ -2223,7 +2251,12 @@ function pathExportBuild(series, templates, decks, today){
   });
   const used = new Map();
   for (const p of pfade) for (const s of p.steps) { if (!used.has(s.deck)) used.set(s.deck, []); const u = used.get(s.deck); if (!u.includes(s.unit)) u.push(s.unit); }
-  const sets = [...used].map(([id, units]) => { const d = (decks || []).find(x => x.id === id) || {}; return { id, name: d.name || id, lang: d.lang || null, lang_name: d.lang_name || null, units }; });
+  const sets = [...used].map(([id, units]) => {
+    const d = (decks || []).find(x => x.id === id) || {}, set = { id, name: d.name || id, lang: d.lang || null, lang_name: d.lang_name || null, units };
+    if (!content) return set;
+    if (!content[id]) { set.ohne_inhalt = true; return set; }   // nur Verweis: Inhalt dieses Sets gehört nicht dem Konto
+    return pathExportContent(set, d, content[id]);
+  });
   return {
     format: PATH_EXPORT_FORMAT, version: PATH_EXPORT_VERSION, exportiert: today || null,
     serie: series ? { id: series.id, title: series.title, lang: series.lang, goal: series.goal || null, description: series.description || null } : null,

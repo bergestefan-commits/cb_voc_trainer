@@ -2,7 +2,7 @@
 // dazu die Pfad-Datei einlesen (F87a). Den Editor liefert js/shared/pfad-editor.js. Eigene Pfade der Familien sieht der Betreiber nicht.
 // Braucht vorher: js/shared/parent.js, pfad-editor.js und js/operator/common.js.
 
-let peD = null, centralRows = [], usage = new Map(), seriesRows = [], hasSeries = false;
+let peAllDecks = [], peD = null, centralRows = [], usage = new Map(), seriesRows = [], hasSeries = false;
 const pmsg = t => { $("pathMsg").textContent = t; };
 
 function loadError(msg){ pmsg(msg); }
@@ -20,6 +20,7 @@ async function loadPaths(){
   centralRows = t.data;
   try {
     peD = await peLoadData();
+    peAllDecks = peD.decks;   // F183: der Export braucht auch Name und Sprache privater Sets
     // zentrale Pfade nur mit Sets, die alle sehen können oder die Premium sind
     peD = { ...peD, decks: peD.decks.filter(d => d.visibility === "shared" || d.visibility === "premium") };
   } catch (e) { pmsg("Sets konnten nicht geladen werden: " + e.message); return; }
@@ -77,9 +78,12 @@ async function moveCentral(singles, i, dir){
 }
 
 // F182: Export als Datei (Pfad oder großer Pfad mit allen Etappen); die Datei lässt sich unten wieder einlesen
-function exportPaths(series, list){
-  const r = peDownload(series, list, peD ? peD.decks : []);
-  pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units).");
+async function exportPaths(series, list){
+  pmsg("Lädt …");
+  try {
+    const r = await peDownload(series, list, peAllDecks, { operator: true });
+    pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units, " + r.woerter + " Wörter, " + r.geschichten + " Geschichten).");
+  } catch (e) { pmsg("Export fehlgeschlagen: " + (e.message || e)); }
 }
 
 /* ---------- Große Pfade mit Etappen (F140) ---------- */
