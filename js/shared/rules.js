@@ -3185,7 +3185,9 @@ function satzpaketSummary(r){
 // "editable" false = Sperre (Starter/Premium/freigegeben) oder nicht das eigene Set: solche Sets werden nur gemeldet.
 const PKG_WORD_FIELDS = ["unit", "en", "de", "hint", "example", "example_de", "past", "participle", "cloze"];
 const PKG_STORY_FIELDS = ["unit", "title", "text", "text_de", "status", "summary", "questions"];
-const pkgN = v => v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v).trim();
+// Stabile Schreibweise: Schlüssel sortiert, damit die Reihenfolge der Felder (von Hand oder von Claude geschrieben) nichts ändert
+const pkgStable = v => Array.isArray(v) ? "[" + v.map(pkgStable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + pkgStable(v[k])).join(",") + "}" : JSON.stringify(v);
+const pkgN = v => v == null ? "" : typeof v === "object" ? pkgStable(v) : String(v).trim();
 const pkgKey = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
 function packageDiff(file, cur){
   const out = { sets: [], paths: { neu: [], aendern: [], gleich: 0 }, series: null, removed: [], totals: { neu: 0, aendern: 0 } };
@@ -3239,18 +3241,26 @@ function packageDiff(file, cur){
       else set.units.gleich++;
     }
     // Sätze: gleicher Text = derselbe Satz. Es kommen nur Übersetzung und Wort-Verknüpfungen dazu, nichts wird entfernt.
-    const sByText = new Map((c.sentences || []).map(x => [pkgKey(x.text), x])), sSeen = new Set(), sIn = new Set();
+    // Zuordnung: gleicher Text und dasselbe Wort zuerst (der Satz kann mehrfach vorkommen, je an einem anderen Wort), danach übrige Sätze gleichen Textes
+    const sByText = new Map(), sIn = new Set();
+    for (const x of c.sentences || []) { const k = pkgKey(x.text); if (!sByText.has(k)) sByText.set(k, []); sByText.get(k).push(x); }
+    const fs = [];
     for (const x of Array.isArray(s.saetze) ? s.saetze : []) {
-      const text = String(x && x.text || "").trim(), key = pkgKey(text);
-      const wid = [...new Set((x && x.word_ids || []).map(i => idMap.get(i)).filter(Boolean))];
-      if (!text || text.length > 200 || !wid.length || sSeen.has(key) || (x.text_de && String(x.text_de).length > 200)) { set.sentences.blockiert++; continue; }
-      sSeen.add(key);
-      const de = String(x.text_de || "").trim(), o = sByText.get(key);
-      if (!o) { set.sentences.neu.push({ text, text_de: de || null, word_ids: wid }); continue; }
-      sIn.add(o.id);
-      const addLinks = wid.filter(i => !(o.word_ids || []).includes(i)), newDe = de && de !== pkgN(o.text_de);
+      const text = String(x && x.text || "").trim(), wid = [...new Set((x && x.word_ids || []).map(i => idMap.get(i)).filter(Boolean))].sort();
+      const key = pkgKey(text), sig = key + "|" + wid.join(",");
+      if (!text || text.length > 200 || !wid.length || fs.some(y => y.sig === sig) || (x.text_de && String(x.text_de).length > 200)) { set.sentences.blockiert++; continue; }
+      fs.push({ text, key, sig, wid, de: String(x.text_de || "").trim(), old: null });
+    }
+    const take = (f, ok) => { const o = (sByText.get(f.key) || []).find(y => !sIn.has(y.id) && ok(y)); if (o) { f.old = o; sIn.add(o.id); } };
+    for (const f of fs) take(f, y => { const l = y.word_ids || []; return l.length === f.wid.length && f.wid.every(i => l.includes(i)); });
+    for (const f of fs) if (!f.old) take(f, y => (y.word_ids || []).some(i => f.wid.includes(i)));
+    for (const f of fs) if (!f.old) take(f, () => true);
+    for (const f of fs) {
+      const o = f.old;
+      if (!o) { set.sentences.neu.push({ text: f.text, text_de: f.de || null, word_ids: f.wid }); continue; }
+      const addLinks = f.wid.filter(i => !(o.word_ids || []).includes(i)), newDe = f.de && f.de !== pkgN(o.text_de);
       if (!addLinks.length && !newDe) { set.sentences.gleich++; continue; }
-      set.sentences.aendern.push({ id: o.id, text, old: o, text_de: newDe ? de : undefined, addLinks });
+      set.sentences.aendern.push({ id: o.id, text: f.text, old: o, text_de: newDe ? f.de : undefined, addLinks });
     }
     set.sentences.bleiben = (c.sentences || []).filter(x => !sIn.has(x.id) && (x.word_ids || []).some(i => fileIds.has(i))).length;
     // Geschichten: gleiche Id, sonst gleiche Unit und gleicher Titel

@@ -97,3 +97,18 @@ test("piApplyContent schreibt in der richtigen Reihenfolge, ohne zu löschen", a
   assert.ok(!calls.some(x => x.op === "delete"));
   assert.equal(calls[1].arg.id, undefined);
 });
+
+test("Derselbe Satztext an zwei Wörtern: unveränderter Export zeigt keine Änderung", () => {
+  const c = cur(); c.decks.d1.sentences = [{ id: "s1", text: "Parlo un po' di italiano.", text_de: "Ich spreche ein bisschen Italienisch.", word_ids: ["w1"] }, { id: "s2", text: "Parlo un po' di italiano.", text_de: "Ich spreche ein bisschen Italienisch.", word_ids: ["w2"] }];
+  const f = file({ woerter: [{ id: "w1", unit: "1", en: "ciao", de: "hallo" }, { id: "w2", unit: "1", en: "grazie", de: "danke", hint: "Dank" }],
+    saetze: [{ text: "Parlo un po' di italiano.", text_de: "Ich spreche ein bisschen Italienisch.", word_ids: ["w2"] }, { text: "Parlo un po' di italiano.", text_de: "Ich spreche ein bisschen Italienisch.", word_ids: ["w1"] }] });
+  const s = diff(f, c).sets[0].sentences;
+  assert.equal(s.gleich, 2); assert.equal(s.aendern.length, 0); assert.equal(s.neu.length, 0); assert.equal(s.blockiert, 0);
+});
+test("Geschichten: Fragen in anderer Schlüssel-Reihenfolge gelten als gleich", () => {
+  const c = cur(); c.decks.d1.stories[0].questions = [{ q: "Wo?", options: ["a", "b", "c"], answer: 1 }];
+  const f = file({ geschichten: [{ id: "g1", unit: "1", title: "Am Bahnhof", text: "Testo", questions: [{ answer: 1, options: ["a", "b", "c"], q: "Wo?" }] }] });
+  assert.equal(diff(f, c).sets[0].stories.gleich, 1);
+  const g = file({ geschichten: [{ id: "g1", unit: "1", title: "Am Bahnhof", text: "Testo", questions: [{ answer: 2, options: ["a", "b", "c"], q: "Wo?" }] }] });
+  assert.equal(diff(g, c).sets[0].stories.aendern.length, 1);
+});
