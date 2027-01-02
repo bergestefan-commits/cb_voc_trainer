@@ -2463,12 +2463,79 @@ function pathPerDay(o){
   if ((o.answers || 0) >= PATH_ERR_MIN && (o.errRate || 0) > PATH_ERR) n = Math.max(1, Math.floor(n / 2));
   return Math.min(n, remaining);
 }
+/* ---------- F187: Zeitbudget fürs tägliche Lernen ----------
+   Ein Wert je Person: 5, 10 oder 15 Minuten (profiles.daily_minutes, null = nicht eingestellt, gerechnet wird mit 10). Die App schätzt die
+   Zeit nicht aus Antwortzeiten (das wäre F146 Schritt 2), sondern rechnet mit festen Sekunden je Karte. timeBudgetPlan() teilt die Zeit
+   in drei Blöcke; F188 setzt die Tageseinheit daraus zusammen. Reine Regeln, kein DOM, kein Datum.
+   Vorrang (von oben nach unten):
+   1. Fällige Wiederholungen. Bleiben nach dem Aufwärmen Karten fällig, nimmt der Hauptteil sie auch noch, und es gibt heute keine neuen Wörter
+      ("neue Wörter erst, wenn die alten sitzen").
+   2. Das Limit der Eltern für neue Wörter (deck_access.new_per_day) und eine Pause des Pfads: harte Obergrenze, das Budget hebt sie nie an.
+   3. Das Zeitbudget deckelt die neuen Wörter (timeBudgetNewCap). Ist die Tagesportion aus Zieldatum oder Tempo größer, wird sie gekürzt
+      (cut = true) und das Zieldatum kann knapp werden; pathReach rechnet dafür mit perDayMax.
+   4. Zieldatum und Tempo bestimmen nur die Portion (pathPerDay), sie verlängern den Tag nie.
+   5. Die Tagesaufgabe (DAY_MIN_WORDS gewertete Antworten) ist unabhängig vom Budget und schon mit 5 Minuten zu schaffen. */
+const TIME_BUDGETS = [5, 10, 15];
+const TIME_BUDGET_DEFAULT = 10;
+// Anteile der Zeit: Aufwärmen 30 %, Hauptteil 50 %, Abschluss 20 % (bei 10 Minuten 3 / 5 / 2)
+const TIME_SPLIT = { warmup: 0.3, main: 0.5, closing: 0.2 };
+// Feste Sekunden je Karte (Schätzung für Kinder und Erwachsene, keine Messung)
+const CARD_SECONDS = { recognize: 8, recall: 15, dictate: 20, puzzle: 30, intro: 12 };
+const TIME_NEW_SHARE = 0.4;        // so viel vom Hauptteil darf das Kennenlernen neuer Wörter höchstens belegen (Rest: Üben und Wiederholen)
+const TIME_NEW_MAX_WRONG = 0.2;    // nach dem Aufwärmen: höchstens jede fünfte Karte falsch, sonst heute keine neuen Wörter
+function timeBudgetOk(m){ return TIME_BUDGETS.includes(m); }
+// Wert einer Person (null/ungültig = Standard)
+function timeBudgetOf(m){ return timeBudgetOk(Number(m)) ? Number(m) : TIME_BUDGET_DEFAULT; }
+function timeBudgetText(m){ return timeBudgetOf(m) + " Minuten am Tag"; }
+// Wie viele neue Wörter passen in das Budget? 5 Min = 5, 10 Min = 10, 15 Min = 15 (wie die Tempos locker, normal, intensiv)
+function timeBudgetNewCap(m){
+  const main = timeBudgetOf(m) * 60 * TIME_SPLIT.main;
+  return Math.floor(main * TIME_NEW_SHARE / CARD_SECONDS.intro);
+}
+// Höchste Tagesportion für pathReach; nur bei ausdrücklich eingestelltem Budget (null = wie früher)
+function timeBudgetPerDayMax(m){ return timeBudgetOk(Number(m)) ? Math.min(PATH_PER_DAY_MAX, timeBudgetNewCap(Number(m))) : PATH_PER_DAY_MAX; }
+// Die Tagesportion des Pfads, gedeckelt durch das Budget. Ohne eingestelltes Budget (null) bleibt sie unverändert.
+function timeBudgetPerDay(perDay, m){ return timeBudgetOk(Number(m)) ? Math.min(perDay, timeBudgetNewCap(Number(m))) : perDay; }
+// Die Einheit für heute. o = { minutes, due (fällige Karten), newLeft (neue Wörter, die Pfad und Limit heute noch erlauben, null = ohne Grenze),
+// newAvail (neue Wörter, die es überhaupt gibt) }. Ergebnis:
+// { minutes, seconds, warmup: {sec, cards}, main: {sec, dueCards, newWords, newSec, practiceSec}, closing: {sec}, backlog, cut, scored }
+// backlog = nach dem Aufwärmen bleibt Fälliges; cut = das Budget kürzt die Portion; scored = geschätzte gewertete Antworten (Aufwärmen + Neues)
+function timeBudgetPlan(o){
+  o = o || {};
+  const minutes = timeBudgetOf(o.minutes), seconds = minutes * 60;
+  const sec = k => Math.round(seconds * TIME_SPLIT[k]);
+  const due = Math.max(0, Math.floor(o.due || 0));
+  const warmCap = Math.floor(sec("warmup") / CARD_SECONDS.recall);
+  const warmCards = Math.min(due, warmCap);
+  const dueLeft = due - warmCards;
+  const mainSec = sec("main");
+  const backlog = dueLeft > 0;
+  const dueMain = backlog ? Math.min(dueLeft, Math.floor(mainSec / CARD_SECONDS.recall)) : 0;
+  let newWords = 0, cut = false;
+  if (!backlog) {
+    const want = Math.max(0, Math.min(o.newAvail || 0, o.newLeft == null ? Infinity : o.newLeft));
+    const cap = timeBudgetNewCap(minutes);
+    newWords = Math.min(want, cap);
+    cut = want > cap;
+  }
+  const newSec = newWords * CARD_SECONDS.intro;
+  const practiceSec = Math.max(0, mainSec - dueMain * CARD_SECONDS.recall - newSec);
+  return { minutes, seconds, warmup: { sec: sec("warmup"), cards: warmCards }, main: { sec: mainSec, dueCards: dueMain, newWords, newSec, practiceSec }, closing: { sec: sec("closing") }, backlog, cut, scored: warmCards + dueMain + newWords };
+}
+// Nach dem Aufwärmen: dürfen heute neue Wörter kommen? asked/wrong = Karten und Fehler im Aufwärmen, left = noch fällige Karten.
+function warmupAllowsNew(o){
+  o = o || {};
+  if ((o.left || 0) > 0) return false;
+  const asked = o.asked || 0;
+  return asked === 0 || (o.wrong || 0) / asked <= TIME_NEW_MAX_WRONG;
+}
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
-function pathReach(stats, daysLeft, gate){
+// perDayMax (F187, freiwillig) = höchste Tagesportion, die das Zeitbudget erlaubt
+function pathReach(stats, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
-  let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), steps = 0;
   for (const s of stats) { const need = Math.max(0, s.total - s.intro), cost = need > 0 ? need + (gate || 0) * PATH_PER_DAY_MAX : 0; if (cost > cap) break; cap -= cost; steps++; }
   return { steps, of: stats.length, all: steps === stats.length };
 }
@@ -2530,9 +2597,9 @@ function pathSeriesNeeds(m, curRemaining, perUnit){
 // Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
 const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
 // Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
-function pathSeriesReach(needs, daysLeft, gate){
+function pathSeriesReach(needs, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
-  let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), n = 0, label = "";
   for (const x of needs) { const cost = x.words + (x.words > 0 ? (gate || 0) * PATH_PER_DAY_MAX * Math.max(1, x.units || 1) : 0); if (cost > cap) break; cap -= cost; n++; label = x.label; }
   return { all: n === needs.length, done: n, of: needs.length, label };
 }
