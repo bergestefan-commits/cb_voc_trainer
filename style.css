@@ -269,6 +269,7 @@ td.actions .btn{margin:2px 6px 2px 0}
 .pathHead{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .pathNow{margin:0;font-weight:600}
 .pathExplain{background:var(--paper);border-radius:var(--r-sm);padding:10px 14px;margin:8px 0}.pathExplain p{margin:4px 0 0}
+.pathGoal{background:var(--paper);border-radius:var(--r-sm);padding:10px 14px;margin:8px 0}.pathGoal p{margin:4px 0 0}.pathGoal ul{margin:4px 0 0;padding-left:20px}
 .pathCard p{margin:0}
 .pathStages{list-style:none;margin:6px 0;padding:0;display:flex;gap:6px;flex-wrap:wrap}
 .pathStages .stage{flex:1 1 70px;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:var(--r-md);background:var(--sheet);font-size:.85rem}

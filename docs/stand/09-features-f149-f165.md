@@ -115,3 +115,14 @@ Auf betreiber-pfade.html („Pfad-Datei einlesen“) gibt es jetzt zwei Schritte
 - **Sperre (F133):** gesperrte Sets und Pfade (`ciLocked`) und Sets außerhalb des eigenen Kontos werden nur gemeldet, nicht geändert (zusätzlich lehnt die Datenbank ab). Sets mit `ohne_inhalt: true` zeigen nichts als fehlend oder geändert. Private Betreiber-Sets werden über `peAllDecks` gefunden.
 - Bricht das Schreiben ab, steht in der Meldung, was schon gespeichert ist; erneutes Einlesen holt den Rest nach. Keine Migration, keine Function. Nur auf der Betreiberseite; Eltern-Import folgt bei Bedarf.
 
+
+## F186: Unit mit Situation und Kann-Sätzen (0.158.0)
+
+Jede Pfad-Unit darf drei freiwillige Angaben haben: `titel` (höchstens 60 Zeichen, z. B. „Ein Zimmer buchen“), `situation` (höchstens 240, worum es geht) und `kann` (bis zu 5 Sätze à höchstens 100 Zeichen, „Ich kann ein Zimmer buchen.“). Sie stehen je Schritt im JSON `path_templates.steps` (keine neue Tabelle). Ohne Angaben läuft jeder Pfad wie bisher, auch für Kinder.
+
+- **Anzeige:** Die Pfad-Karte zeigt für die aktuelle Unit den Kasten „Darum geht es“ (`pathGoalHtml` in pfad.js): Titel, Situation, „Am Ende willst du das können“. Das ist das **Ziel**, kein Erreichtes; „Das kannst du jetzt“ kommt erst mit dem Nachweis (M3).
+- **Pflege:** Im Pfad-Editor (Betreiber und Eltern; `pathEditorSteps` lädt alle Angaben, 0.158.1 Fix) hat jeder Schritt eine aufklappbare Zeile „Situation und Kann-Sätze“ (`pfad-editor.js`, Kann-Sätze einer pro Zeile).
+- **Regeln (rules.js):** `pathStepExtrasCheck` (in `pathTemplateCheck`), `pathStepExtrasOf`, `pathMergeSteps`, `pathExtrasChanged`, Grenzen `PATH_STEP_TITLE_MAX`, `PATH_SITUATION_MAX`, `PATH_KANN_MAX`, `PATH_KANN_LEN`.
+- **Export/Import (F182–F184):** `pathExportBuild` schreibt die Felder in die Schritte. Beim Einlesen behält ein Schritt ohne das jeweilige Feld den vorhandenen Wert (`pathMergeSteps` in `pkgApply`), ältere Dateien löschen also nichts. Die Vorschau zeigt „Situationen“ als Änderung, wenn sich eine Angabe wirklich unterscheidet.
+- **Migration:** `supabase/migration-pfad-situation.sql` (nach migration-pfad-grammatik.sql, wiederholbar, am Ende von `supabase/deploy/manifest.txt`): `path_step_extras_ok(jsonb)` und eine Ergänzung in `path_templates_guard()`. Ohne die Migration speichert die Datenbank die Angaben trotzdem, prüft sie aber nicht. Tests: `tests/pfad-situation.test.js`, `supabase/tests/pfad-situation.sql`.
+- **Radreise:** `italienisch/radreise/radreise-lernpaket-situationen.json` im Projektordner = `radreise-lernpaket.json` (unverändert an Wörtern, Sätzen, Units) plus Titel, Situation und 3 Kann-Sätze für alle 21 Units von `it-radreise`. Einlesen auf betreiber-pfade.html; die Vorschau zeigt nur „ändert sich: Situationen“, wenn Units 39–41 schon live sind.
