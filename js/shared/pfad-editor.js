@@ -202,6 +202,19 @@ function peOpen(o){
         ex.oninput = () => { if (ex.value.trim()) s.erklaerung = ex.value; else delete s.erklaerung; };
         li.append(ex);
       }
+      // F186: Titel, Situation und Kann-Sätze der Unit (alles freiwillig; die Pfad-Karte zeigt sie als „Darum geht es“)
+      const sd = document.createElement("details"); sd.className = "note"; sd.style.cssText = "margin-top:4px"; sd.open = !!(s.titel || s.situation || (s.kann && s.kann.length));
+      const sm = document.createElement("summary"); sm.textContent = "Situation und Kann-Sätze" + (s.titel || s.situation || (s.kann && s.kann.length) ? " ✓" : ""); sd.append(sm);
+      const field = (tag, id, label, ph, val, max, set, rows) => {
+        const lab = document.createElement("label"); lab.className = "note"; lab.style.display = "block"; lab.append(label);
+        const f = document.createElement(tag); f.id = id + "-" + i; if (tag === "input") f.type = "text"; else f.rows = rows || 2;
+        f.className = tag === "input" ? "" : "textIn"; f.maxLength = max; f.placeholder = ph; f.value = val; f.oninput = () => set(f.value);
+        lab.append(f); sd.append(lab);
+      };
+      field("input", "peTitel", "Titel der Situation", "z. B. Ein Zimmer buchen", s.titel || "", PATH_STEP_TITLE_MAX, v => { if (v.trim()) s.titel = v; else delete s.titel; });
+      field("textarea", "peSit", "Situation (worum geht es?)", "z. B. Du kommst abends an und brauchst ein Bett für die Nacht.", s.situation || "", PATH_SITUATION_MAX, v => { if (v.trim()) s.situation = v; else delete s.situation; });
+      field("textarea", "peKann", "Kann-Sätze (einer pro Zeile, höchstens " + PATH_KANN_MAX + ")", "Ich kann ein Zimmer buchen.\nIch kann nach dem Preis fragen.", (s.kann || []).join("\n"), PATH_KANN_MAX * (PATH_KANN_LEN + 1), v => { const k = v.split("\n").map(x => x.trim()).filter(Boolean); if (k.length) s.kann = k; else delete s.kann; }, 4);
+      li.append(sd);
       list.append(li);
     });
   }

@@ -2775,6 +2775,15 @@ alter table public.learning_paths add column if not exists review_templates text
 
 -- Prüfung beim Speichern wie bisher (Form der Schritte, eigene Pfade, Id-Präfix, höchstens 20) plus für "Danach weiter mit":
 -- gleiche Sprache, zentrale Pfade zeigen nur auf zentrale, eigene auf zentrale oder auf Pfade derselben Familie, kein Kreis.
+-- F186: Titel, Situation und Kann-Sätze je Pfad-Schritt (identisch mit migration-pfad-situation.sql)
+create or replace function public.path_step_extras_ok(s jsonb)
+returns boolean language sql immutable as $$
+  select (not (s ? 'titel') or (jsonb_typeof(s->'titel') = 'string' and char_length(s->>'titel') <= 60))
+     and (not (s ? 'situation') or (jsonb_typeof(s->'situation') = 'string' and char_length(s->>'situation') <= 240))
+     and (not (s ? 'kann') or (jsonb_typeof(s->'kann') = 'array' and jsonb_array_length(s->'kann') <= 5
+          and not exists (select 1 from jsonb_array_elements(s->'kann') k where jsonb_typeof(k) <> 'string' or char_length(k #>> '{}') > 100)))
+$$;
+
 create or replace function public.path_templates_guard()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare s jsonb; seen text[] := '{}'; k text; prefix text; nx public.path_templates; cur text; hops int := 0;
@@ -2788,7 +2797,8 @@ begin
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
        or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
-       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600))
+       or not public.path_step_extras_ok(s) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');

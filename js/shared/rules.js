@@ -2194,7 +2194,9 @@ function pathTemplateCheck(t, deckIds, opts){
     if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
     if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
     seen.add(deck + "|" + unit);
-    steps.push(explain ? { deck, unit, typ, erklaerung: explain } : { deck, unit, typ });
+    const ex = pathStepExtrasCheck(s, i);
+    if (ex.problem) return bad(ex.problem);
+    steps.push({ deck, unit, typ, ...(explain ? { erklaerung: explain } : {}), ...ex.value });
   }
   const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
   // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
@@ -2246,7 +2248,7 @@ function pathExportBuild(series, templates, decks, today, content){
     const o = { id: t.id, title: t.title, lang: t.lang, level: t.level || null, goal: t.goal || null };
     if (t.focus && !pathFocusIsNormal(pathFocusOf(t))) o.focus = pathFocusOf(t);
     if (!series && t.next_id) o.next_id = t.next_id;
-    o.steps = pathSteps(t).map(s => { const x = { deck: s.deck, unit: String(s.unit) }; if (s.typ && s.typ !== "vokabeln") x.typ = s.typ; if (s.erklaerung) x.erklaerung = s.erklaerung; return x; });
+    o.steps = pathSteps(t).map(s => { const x = { deck: s.deck, unit: String(s.unit) }; if (s.typ && s.typ !== "vokabeln") x.typ = s.typ; if (s.erklaerung) x.erklaerung = s.erklaerung; Object.assign(x, pathStepExtrasOf(s)); return x; });
     return o;
   });
   const used = new Map();
@@ -2306,6 +2308,59 @@ function pathExportParse(obj, deckIds, deckList){
 const PATH_STEP_TYPES = ["vokabeln", "grammatik"];
 const PATH_EXPLAIN_MAX = 600;
 const pathIsGrammar = s => !!s && s.typ === "grammatik";
+// F186: Eine Pfad-Unit darf einen Titel, eine Situation und Kann-Sätze haben (alles freiwillig, Teil des Schritts in path_templates.steps).
+// titel = Name der Situation ("Ein Zimmer buchen"), situation = ein bis zwei Sätze, worum es geht, kann = bis zu 5 Sätze "Ich kann ein Zimmer buchen".
+// Sie zeigen auf der Pfad-Karte das Ziel ("Darum geht es"), nicht das Erreichte (das kommt mit dem Nachweis in M3). Ohne die Angaben läuft jeder Pfad wie bisher.
+// Dieselben Grenzen prüft die Datenbank (migration-pfad-situation.sql).
+const PATH_STEP_TITLE_MAX = 60, PATH_SITUATION_MAX = 240, PATH_KANN_MAX = 5, PATH_KANN_LEN = 100;
+// Prüft und bereinigt die drei Felder eines Schritts (Rohwert aus Datei oder Editor). Rückgabe { problem, value: { titel?, situation?, kann? } }.
+function pathStepExtrasCheck(s, i){
+  const where = "Schritt " + ((i || 0) + 1) + ": ", value = {};
+  if (s.titel != null) {
+    if (typeof s.titel !== "string") return { problem: where + "Der Titel muss ein Text sein." };
+    const t = s.titel.trim();
+    if (t.length > PATH_STEP_TITLE_MAX) return { problem: where + "Der Titel ist zu lang (höchstens " + PATH_STEP_TITLE_MAX + " Zeichen)." };
+    if (t) value.titel = t;
+  }
+  if (s.situation != null) {
+    if (typeof s.situation !== "string") return { problem: where + "Die Situation muss ein Text sein." };
+    const t = s.situation.trim();
+    if (t.length > PATH_SITUATION_MAX) return { problem: where + "Die Situation ist zu lang (höchstens " + PATH_SITUATION_MAX + " Zeichen)." };
+    if (t) value.situation = t;
+  }
+  if (s.kann != null) {
+    if (!Array.isArray(s.kann) || s.kann.some(x => typeof x !== "string")) return { problem: where + "Die Kann-Sätze müssen eine Liste von Texten sein." };
+    const k = s.kann.map(x => x.trim()).filter(Boolean);
+    if (k.length > PATH_KANN_MAX) return { problem: where + "Höchstens " + PATH_KANN_MAX + " Kann-Sätze." };
+    if (k.some(x => x.length > PATH_KANN_LEN)) return { problem: where + "Ein Kann-Satz ist zu lang (höchstens " + PATH_KANN_LEN + " Zeichen)." };
+    if (k.length) value.kann = k;
+  }
+  return { problem: null, value };
+}
+// Nur die Felder, die wirklich gefüllt sind (für Export und Vergleich).
+function pathStepExtrasOf(s){
+  const o = {};
+  if (s && s.titel) o.titel = s.titel;
+  if (s && s.situation) o.situation = s.situation;
+  if (s && Array.isArray(s.kann) && s.kann.length) o.kann = s.kann.slice();
+  return o;
+}
+// Ältere Dateien kennen die Felder nicht: Schritte der Datei ohne das jeweilige Feld behalten die vorhandene Angabe (nichts wird gelöscht).
+function pathMergeSteps(oldSteps, newSteps){
+  const byKey = new Map((oldSteps || []).map(x => [x.deck + "|" + x.unit, x]));
+  return (newSteps || []).map(n => {
+    const o = byKey.get(n.deck + "|" + n.unit);
+    if (!o) return n;
+    const x = { ...n }, old = pathStepExtrasOf(o);
+    for (const f of ["titel", "situation", "kann"]) if (x[f] == null && old[f] != null) x[f] = old[f];
+    return x;
+  });
+}
+const pathStepExtrasSig = x => JSON.stringify(pathStepExtrasOf(x));
+function pathExtrasChanged(oldSteps, newSteps){
+  const byKey = new Map((oldSteps || []).map(x => [x.deck + "|" + x.unit, x]));
+  return pathMergeSteps(oldSteps, newSteps).some(n => { const o = byKey.get(n.deck + "|" + n.unit); return o && pathStepExtrasSig(n) !== pathStepExtrasSig(o); });
+}
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || PATH_STEP_TYPES.includes(s.typ));
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
@@ -3293,6 +3348,8 @@ function packageDiff(file, cur){
     const ch = [];
     if (o.title !== p.title) ch.push("Titel"); if (o.lang !== p.lang) ch.push("Sprache"); if ((o.level || null) !== (p.level || null)) ch.push("Niveau"); if ((o.goal || null) !== (p.goal || null)) ch.push("Ziel");
     if (JSON.stringify((o.steps || []).map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""])) !== JSON.stringify(p.steps.map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""]))) ch.push("Units");
+    // F186: Titel, Situation und Kann-Sätze; fehlen sie in der Datei, bleibt der vorhandene Wert (das ist keine Änderung)
+    if (pathExtrasChanged(o.steps, p.steps)) ch.push("Situationen");
     if (JSON.stringify(pathFocusOf(o)) !== JSON.stringify(pathFocusOf(p))) ch.push("Gewichtung");
     if (p.next_id !== undefined && (o.next_id || null) !== (p.next_id || null)) ch.push("Folgepfad");
     if (ch.length) out.paths.aendern.push({ path: p, old: o, changes: ch }); else out.paths.gleich++;

@@ -232,7 +232,7 @@ $("pkgApply").onclick = async () => {
   const skip = new Set(d.lockedPaths.length ? r.pfade.filter(t => ciLocked("path", t.id)).map(t => t.id) : []);
   const todo = r.pfade.filter(t => !skip.has(t.id) && (d.paths.neu.some(x => x.id === t.id) || d.paths.aendern.some(x => x.path.id === t.id)));
   let nextSort = centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0);
-  const rows = todo.map(t => { const old = centralRows.find(x => x.id === t.id); return { ...t, owner_account: null, sort: old ? old.sort : ++nextSort }; });
+  const rows = todo.map(t => { const old = centralRows.find(x => x.id === t.id); return { ...t, steps: old ? pathMergeSteps(old.steps, t.steps) : t.steps, owner_account: null, sort: old ? old.sort : ++nextSort }; });
   if (r.serie && d.series && d.series.status !== "gleich") {
     const sOld = seriesRows.find(x => x.id === r.serie.id);
     const sr = await sb.from("path_series").upsert({ ...r.serie, sort: sOld ? sOld.sort : seriesRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
