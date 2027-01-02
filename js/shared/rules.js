@@ -2536,18 +2536,20 @@ function warmupAllowsNew(o){
    bekannten (Wiederholen, neue Wörter, Geschichte mit Fragen, Diktat/Puzzle/Check); jede zählt für Punkte, Stufen, Tagesaufgabe und Antwortverlauf
    wie sonst. Was es für die Unit nicht gibt, wird übersprungen. Spätere Schritte (Dialog, Lückensätze, Sprechen) kommen als neue Schritt-Namen dazu.
    Der Abschluss fasst zusammen, was gut lief und was wackelt; „Das kannst du jetzt“ gehört nicht hierher (M3). */
-const DAY_UNIT_STEPS = ["warm", "backlog", "new", "story", "part"];   // Reihenfolge; danach kommt der Abschluss ("closing")
+const DAY_UNIT_STEPS = ["warm", "backlog", "new", "story", "part", "drill"];   // Reihenfolge; danach kommt der Abschluss ("closing")
 const DAY_UNIT_GOOD = 0.8;   // ab diesem Anteil richtiger Antworten lief ein Schritt gut
 const DAY_UNIT_SHAKY_MAX = 6;
-const DAY_UNIT_NAMES = { warm: "Aufwärmen", backlog: "Wiederholen", new: "Neue Wörter", story: "Geschichte lesen", part: "Üben", closing: "Abschluss" };
+const DAY_UNIT_DRILL_MIN = 4, DAY_UNIT_STORY_SEC = 60;   // Festigen lohnt ab 4 Karten; Geschichte mit Fragen grob 1 Minute
+const DAY_UNIT_NAMES = { warm: "Aufwärmen", backlog: "Wiederholen", new: "Neue Wörter", story: "Geschichte lesen", part: "Üben", drill: "Festigen", closing: "Abschluss" };
 // Der Plan für den Tag, einmal beim Start gerechnet und dann gemerkt (so bleibt er beim Weitermachen gleich).
 // o = { minutes, due, newLeft, newAvail } wie timeBudgetPlan. Ergebnis: { minutes, warmCap, dueCap, newWords }
 function dayUnitPlanOf(o){
   const p = timeBudgetPlan(o);
-  return { minutes: p.minutes, warmCap: p.warmup.cards, dueCap: p.main.dueCards, newWords: p.main.newWords };
+  return { minutes: p.minutes, warmCap: p.warmup.cards, dueCap: p.main.dueCards, newWords: p.main.newWords, practiceCards: p.main.practiceCards };
 }
 // Der nächste Schritt. o = { done: {schritt: true}, plan, dueNow (jetzt fällige Karten), warm: {asked, wrong} (Aufwärmen),
-// newAllowed (so viele neue Wörter erlauben Pfad und Limit jetzt), storyOk, partOk }. Ergebnis: { step, n } (n = Karten, nur warm/backlog/new)
+// newAllowed (so viele neue Wörter erlauben Pfad und Limit jetzt), storyOk, partOk, drillN (Karten zum Festigen, 0 = nichts Sinnvolles) }.
+// Ergebnis: { step, n } (n = Karten, nur warm/backlog/new/drill)
 function dayUnitNext(o){
   const done = o.done || {}, plan = o.plan || {}, due = Math.max(0, o.dueNow || 0), w = o.warm || {};
   if (!done.warm && due > 0 && plan.warmCap > 0) return { step: "warm", n: Math.min(due, plan.warmCap) };
@@ -2557,7 +2559,26 @@ function dayUnitNext(o){
   if (!done.new && due === 0 && n > 0 && warmupAllowsNew({ left: due, asked: w.asked, wrong: w.wrong })) return { step: "new", n };
   if (!done.story && o.storyOk) return { step: "story", n: 0 };
   if (!done.part && due === 0 && o.partOk) return { step: "part", n: 0 };
+  // freie Zeit: heutige und letzte Wörter noch einmal üben (ändert keine Stufen), nur wenn sinnvoll viel übrig ist
+  if (!done.drill && due === 0 && (o.drillN || 0) >= DAY_UNIT_DRILL_MIN) return { step: "drill", n: o.drillN };
   return { step: "closing", n: 0 };
+}
+// Festigen: freie Zeit der Tageseinheit füllen mit den heute eingeführten und den zuletzt gelernten Wörtern. Es ändert nichts an den Stufen
+// (Runde „check“ im Auffrischmodus). entries = [{w, today (heute eingeführt), last (Zeit der letzten Antwort), recall (Schreiben schon offen)}].
+// Erst Erkennen aller Wörter, dann Schreiben (noch nicht offen: Erkennen), dann das noch einmal in neuer Reihenfolge (höchstens n Karten). Unter DAY_UNIT_DRILL_MIN: leer.
+function drillCardsOf(entries, n, rnd){
+  n = Math.max(0, Math.floor(n || 0));
+  const sh = a => { const l = a.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const es = (entries || []).slice().sort((a, b) => (b.today - a.today) || ((b.last || 0) - (a.last || 0))).slice(0, n);
+  const again = () => sh(es).map(e => ({ w: e.w, dir: e.recall ? "recall" : "recognize" }));   // Schreiben, solange es offen ist, sonst noch einmal Erkennen
+  const cards = [...sh(es).map(e => ({ w: e.w, dir: "recognize" })), ...again(), ...again()].slice(0, n);
+  return cards.length >= DAY_UNIT_DRILL_MIN ? cards : [];
+}
+// Grobe Dauer in Sekunden aus den Ergebnissen res (wie dayUnitSummary) mit den festen Sekunden je Karte
+function dayUnitSeconds(res){
+  res = res || {}; const n = k => (res[k] && res[k].n) || 0;
+  const part = res.part ? n("part") * (res.part.label === "Satz-Puzzle" ? CARD_SECONDS.puzzle : res.part.label === "Hör-Diktat" ? CARD_SECONDS.dictate : CARD_SECONDS.recall) : 0;
+  return (n("warm") + n("backlog")) * CARD_SECONDS.recall + n("new") * CARD_SECONDS.intro + (res.story ? DAY_UNIT_STORY_SEC : 0) + part + n("drill") * 12;
 }
 // Ergebnis eines Schritts für den Abschluss: results = [{res: "ok"|"near"|"wrong", w: {en, de}}] -> { n, ok, miss: [{en, de}] } (miss höchstens DAY_UNIT_SHAKY_MAX)
 function dayUnitResult(results){

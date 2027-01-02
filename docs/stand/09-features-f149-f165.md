@@ -144,6 +144,7 @@ Mit eingestelltem Zeitbudget (F187) heißt der Knopf auf der Pfad-Karte „Tages
 - **Abbrechen und Fortsetzen:** Gemerkt wird je Tag nur, welche Schritte fertig sind (`u.<uid>.dayunit`: `day`, `pathId`, `plan`, `done`, `res`, `closed`). Jede Runde ist eine normale Runde (`S.dayStep` markiert sie): Punkte, Stufen, Tagesaufgabe und Antwortverlauf werden wie sonst beim Beantworten gebucht, beim Fortsetzen sind beantwortete Karten nicht mehr fällig, also zählt nichts doppelt. Ein abgebrochener Schritt gilt nicht als fertig und wird neu berechnet.
 - **Ablauf in der App (pfad.js, Abschnitt F188):** `unitContinue()` startet den nächsten Schritt (Knopf und „Weiter: …“ auf jeder Ergebnisseite), `unitClose()` zeigt den Abschluss auf der Ergebnisseite. Die Fälligen-Runde kennt dafür `path.limit`. Die Geschichte läuft über `openStory` (`unitStoryId`); Kapitel-Reihen nur mit offenem Kapitel der Unit.
 - Hilfetext „So funktioniert’s“ (Lernpfad) beschreibt die Tageseinheit. Keine Migration.
+- **Festigen (0.160.1):** Bleibt Übungszeit (`plan.practiceCards` minus Übungsteil), üben heutige und zuletzt gelernte Wörter noch einmal (`drillCardsOf`: Erkennen, dann Schreiben bzw. Erkennen, dann noch einmal; höchstens die freie Zeit, ab 4 Karten). Läuft als Check im Auffrischmodus: **ändert keine Stufen**, keine Punkte. Ohne sinnvollen Rest endet die Einheit früher. `dayUnitSeconds` schätzt die Dauer. Knopf heißt „fortsetzen“, sobald heute eine Einheit begonnen wurde.
 
 ## F189: Erst hören, dann Wörter antippen (0.161.1)
 

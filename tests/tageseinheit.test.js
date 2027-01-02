@@ -8,7 +8,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ dayUnitPlanOf, dayUnitNext, dayUnitResult, dayUnitSummary, textStageStart, textStageNext, textStageShowsText, textStageGloss })`, ctx);
+const R = vm.runInContext(`({ dayUnitPlanOf, dayUnitNext, dayUnitResult, dayUnitSummary, textStageStart, textStageNext, textStageShowsText, textStageGloss, drillCardsOf, dayUnitSeconds })`, ctx);
 const plan = o => R.dayUnitPlanOf({ minutes: 10, due: 0, newLeft: 5, newAvail: 5, ...o });
 const next = (o, done = {}) => { const r = R.dayUnitNext({ done, plan: o.plan, dueNow: 0, warm: { asked: 0, wrong: 0 }, newAllowed: 0, storyOk: false, partOk: false, ...o }); return { ...r }; };
 
@@ -117,4 +117,26 @@ test("F189: überspringen geht von jeder Stufe, nie zurück", () => {
   assert.equal(R.textStageNext("read", "hear"), "read");
   assert.equal(R.textStageNext("after", "read"), "after");
   assert.equal(R.textStageGloss(false, "read"), true); assert.equal(R.textStageShowsText(false, "guess"), true);
+});
+test("Festigen: freie Zeit wird mit heutigen und letzten Wörtern gefüllt, nur ab 4 Karten, ohne Stufen", () => {
+  const es = Array.from({ length: 7 }, (_, k) => ({ w: { id: "w" + k }, today: k < 3, last: k, recall: k !== 6 }));
+  const c = R.drillCardsOf(es, 30, () => 0.5);
+  assert.equal(c.length, 21);
+  assert.equal(c.filter(x => x.dir === "recall").length, 12);
+  assert.deepEqual([...c.slice(0, 7).map(x => x.dir)].every(d => d === "recognize"), true);
+  const few = R.drillCardsOf(es, 5, () => 0.5);
+  assert.equal(few.length, 5);
+  assert.ok(few.every(x => ["w0", "w1", "w2", "w6", "w5"].includes(x.w.id)));   // heutige zuerst, dann die zuletzt gelernten
+  assert.deepEqual([...R.drillCardsOf(es.slice(0, 1), 30, () => 0.5)], []);   // nichts Sinnvolles übrig
+  assert.equal(next({ plan: plan({}), drillN: 12 }).step, "drill");
+  assert.equal(next({ plan: plan({}), drillN: 3 }).step, "closing");
+  assert.equal(next({ plan: plan({}), drillN: 12, dueNow: 2 }, { warm: true, backlog: true }).step, "closing");
+  assert.equal(next({ plan: plan({}), drillN: 12 }, { drill: true }).step, "closing");
+});
+
+test("Plan gibt die Übungskarten mit; Dauer-Schätzung aus den Ergebnissen", () => {
+  const p = plan({ minutes: 15, due: 12, newLeft: 7, newAvail: 7 });
+  assert.ok(p.practiceCards > 10);
+  const sec = R.dayUnitSeconds({ warm: { n: 12 }, new: { n: 7 }, story: { n: 3 }, drill: { n: 21 } });
+  assert.equal(sec, 12 * 15 + 7 * 12 + 60 + 21 * 12);
 });
