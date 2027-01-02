@@ -61,7 +61,8 @@
 }</pre></details>
         <label class="note" for="pathJson">Pfad-Datei</label>
         <textarea id="pathJson" spellcheck="false" placeholder='{ "id": "…", "title": "…", … }'></textarea>
-        <div class="row"><button class="btn green small" type="button" id="pathSave">Prüfen und speichern</button><span class="note" id="pathFileMsg" aria-live="polite"></span></div>
+        <div class="row"><button class="btn green small" type="button" id="pathSave">Prüfen</button><button class="btn green small" type="button" id="pkgApply" hidden>Übernehmen</button><span class="note" id="pathFileMsg" aria-live="polite"></span></div>
+        <div id="pkgPreview" class="sheet" hidden></div>
       </details>
     </section>
   </div>
@@ -76,6 +77,7 @@
 <script src="js/shared/parent.js"></script>
 <script src="js/shared/inhalt.js"></script>
 <script src="js/shared/pfad-editor.js"></script>
+<script src="js/shared/pfad-import.js"></script>
 <script src="js/operator/common.js"></script>
 <script src="js/operator/pfade.js"></script>
 </body>

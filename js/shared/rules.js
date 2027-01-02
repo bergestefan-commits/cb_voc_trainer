@@ -3175,3 +3175,136 @@ function satzpaketSummary(r){
   if (sk.badQuestions) p.push("bei " + sk.badQuestions + (sk.badQuestions === 1 ? " Geschichte waren" : " Geschichten waren") + " die Fragen unbrauchbar (genau 3 verschiedene Antworten und eine richtige nötig)");
   return p.join(", ") + ".";
 }
+
+/* ---------- F184: Lernpaket einlesen mit Vorschau ---------- */
+// Vergleicht eine Lernpaket-Datei (Format wie pathExportBuild) mit dem, was in der Datenbank steht, und sagt, was neu ist, was sich ändert und was gleich bleibt.
+// Nichts wird gelöscht: Wörter, Sätze, Geschichten und Units, die in der Datei fehlen, bleiben (nur gezählt). Der Lernstand hängt an der Wort-Id: ein Wort, das es im Set
+// schon gibt (gleiche Id, sonst gleiche Unit und gleiches Fremdwort), behält seine Id. Rein, ohne DOM.
+// file = geprüfte Datei { serie, pfade (von pathExportParse), sets: [Rohdaten aus der Datei] } (file.pfade/serie wie pathExportParse sie liefert),
+// cur = { decks: { [id]: { editable, why, words, sentences: [{id,text,text_de,word_ids}], stories, unitMeta: [{unit,title}], foreignWords: [Id], foreignStories: [Id] } }, templates: [Zeilen], series: [Zeilen] }.
+// "editable" false = Sperre (Starter/Premium/freigegeben) oder nicht das eigene Set: solche Sets werden nur gemeldet.
+const PKG_WORD_FIELDS = ["unit", "en", "de", "hint", "example", "example_de", "past", "participle", "cloze"];
+const PKG_STORY_FIELDS = ["unit", "title", "text", "text_de", "status", "summary", "questions"];
+// Stabile Schreibweise: Schlüssel sortiert, damit die Reihenfolge der Felder (von Hand oder von Claude geschrieben) nichts ändert
+const pkgStable = v => Array.isArray(v) ? "[" + v.map(pkgStable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + pkgStable(v[k])).join(",") + "}" : JSON.stringify(v);
+const pkgN = v => v == null ? "" : typeof v === "object" ? pkgStable(v) : String(v).trim();
+const pkgKey = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
+function packageDiff(file, cur){
+  const out = { sets: [], paths: { neu: [], aendern: [], gleich: 0 }, series: null, removed: [], totals: { neu: 0, aendern: 0 } };
+  const raw = (file && Array.isArray(file.sets)) ? file.sets : [];
+  for (const s of raw) {
+    if (!s || !s.id) continue;
+    const id = String(s.id), c = (cur.decks || {})[id];
+    const set = { id, name: s.name || id, state: "ok", why: "", words: { neu: [], aendern: [], gleich: 0, bleiben: 0, blockiert: [] }, units: { neu: [], aendern: [], gleich: 0 }, sentences: { neu: [], aendern: [], gleich: 0, bleiben: 0, blockiert: 0 }, stories: { neu: [], aendern: [], gleich: 0, bleiben: 0 } };
+    out.sets.push(set);
+    if (s.ohne_inhalt) { set.state = "verweis"; set.why = "Nur ein Verweis in der Datei, der Inhalt wurde nicht exportiert. Hier ändert sich nichts."; continue; }
+    const hasContent = ["woerter", "saetze", "geschichten", "unit_namen"].some(k => Array.isArray(s[k]));
+    if (!hasContent) { set.state = "leer"; set.why = "Die Datei enthält für dieses Set keine Wörter, Sätze oder Geschichten."; continue; }
+    if (!c) { set.state = "fehlt"; set.why = "Das Set gibt es nicht (oder du siehst es nicht). Es wird nichts geändert."; continue; }
+    if (!c.editable) { set.state = "gesperrt"; set.why = c.why || "Du darfst dieses Set nicht ändern. Es wird nichts geändert."; continue; }
+    const inUnits = new Set((s.units || []).map(String));
+    const byId = new Map(c.words.map(w => [w.id, w])), byUe = new Map(c.words.map(w => [pkgKey(w.unit) + "|" + pkgKey(w.en), w]));
+    const foreign = new Set(c.foreignWords || []), taken = new Set([...byId.keys(), ...foreign]), idMap = new Map(), seen = new Set();
+    let sort = c.words.reduce((m, w) => Math.max(m, w.sort || 0), 0);
+    for (const w of Array.isArray(s.woerter) ? s.woerter : []) {
+      if (!w || !w.id || !String(w.en || "").trim() || !String(w.de || "").trim() || w.unit == null) { set.words.blockiert.push({ w, why: "Angaben fehlen (id, unit, en, de)" }); continue; }
+      const ue = pkgKey(w.unit) + "|" + pkgKey(w.en);
+      if (seen.has(ue)) { set.words.blockiert.push({ w, why: "steht in der Datei zweimal" }); continue; }
+      seen.add(ue);
+      const old = byId.get(w.id) || byUe.get(ue);
+      if (old) {
+        idMap.set(w.id, old.id);
+        const ch = PKG_WORD_FIELDS.filter(f => w[f] !== undefined && pkgN(w[f]) !== pkgN(old[f]) && !(["unit", "en", "de"].includes(f) && !pkgN(w[f])));
+        const back = !!old.archived_at;
+        if (!ch.length && !back) { set.words.gleich++; continue; }
+        const row = { id: old.id }; for (const f of ch) row[f] = pkgN(w[f]) === "" ? null : String(w[f]).trim();
+        if (back) row.archived_at = null;
+        set.words.aendern.push({ id: old.id, old, row, changes: ch, back });
+      } else if (foreign.has(w.id)) {
+        set.words.blockiert.push({ w, why: "die Id gehört zu einem Wort in einem anderen Set" });
+      } else {
+        idMap.set(w.id, w.id); taken.add(w.id);
+        const row = { id: w.id, deck: id, unit: String(w.unit), en: String(w.en).trim(), de: String(w.de).trim(), hint: pkgN(w.hint) || null, sort: ++sort };
+        for (const f of ["example", "example_de", "past", "participle", "cloze"]) if (pkgN(w[f])) row[f] = String(w[f]).trim();
+        set.words.neu.push({ id: w.id, row, newUnit: !c.words.some(x => String(x.unit) === String(w.unit)) });
+      }
+    }
+    const fileIds = new Set([...idMap.values()]);
+    set.words.bleiben = c.words.filter(w => inUnits.has(String(w.unit)) && !fileIds.has(w.id) && !w.archived_at).length;
+    // Unit-Namen
+    const meta = new Map((c.unitMeta || []).map(m => [String(m.unit), m]));
+    for (const m of Array.isArray(s.unit_namen) ? s.unit_namen : []) {
+      if (!m || m.unit == null || !pkgN(m.name)) continue;
+      const u = String(m.unit), o = meta.get(u);
+      if (!o || !pkgN(o.title)) set.units.neu.push({ unit: u, name: String(m.name).trim(), old: o ? o.title : null });
+      else if (pkgN(o.title) !== pkgN(m.name)) set.units.aendern.push({ unit: u, name: String(m.name).trim(), old: o.title });
+      else set.units.gleich++;
+    }
+    // Sätze: gleicher Text = derselbe Satz. Es kommen nur Übersetzung und Wort-Verknüpfungen dazu, nichts wird entfernt.
+    // Zuordnung: gleicher Text und dasselbe Wort zuerst (der Satz kann mehrfach vorkommen, je an einem anderen Wort), danach übrige Sätze gleichen Textes
+    const sByText = new Map(), sIn = new Set();
+    for (const x of c.sentences || []) { const k = pkgKey(x.text); if (!sByText.has(k)) sByText.set(k, []); sByText.get(k).push(x); }
+    const fs = [];
+    for (const x of Array.isArray(s.saetze) ? s.saetze : []) {
+      const text = String(x && x.text || "").trim(), wid = [...new Set((x && x.word_ids || []).map(i => idMap.get(i)).filter(Boolean))].sort();
+      const key = pkgKey(text), sig = key + "|" + wid.join(",");
+      if (!text || text.length > 200 || !wid.length || fs.some(y => y.sig === sig) || (x.text_de && String(x.text_de).length > 200)) { set.sentences.blockiert++; continue; }
+      fs.push({ text, key, sig, wid, de: String(x.text_de || "").trim(), old: null });
+    }
+    const take = (f, ok) => { const o = (sByText.get(f.key) || []).find(y => !sIn.has(y.id) && ok(y)); if (o) { f.old = o; sIn.add(o.id); } };
+    for (const f of fs) take(f, y => { const l = y.word_ids || []; return l.length === f.wid.length && f.wid.every(i => l.includes(i)); });
+    for (const f of fs) if (!f.old) take(f, y => (y.word_ids || []).some(i => f.wid.includes(i)));
+    for (const f of fs) if (!f.old) take(f, () => true);
+    for (const f of fs) {
+      const o = f.old;
+      if (!o) { set.sentences.neu.push({ text: f.text, text_de: f.de || null, word_ids: f.wid }); continue; }
+      const addLinks = f.wid.filter(i => !(o.word_ids || []).includes(i)), newDe = f.de && f.de !== pkgN(o.text_de);
+      if (!addLinks.length && !newDe) { set.sentences.gleich++; continue; }
+      set.sentences.aendern.push({ id: o.id, text: f.text, old: o, text_de: newDe ? f.de : undefined, addLinks });
+    }
+    set.sentences.bleiben = (c.sentences || []).filter(x => !sIn.has(x.id) && (x.word_ids || []).some(i => fileIds.has(i))).length;
+    // Geschichten: gleiche Id, sonst gleiche Unit und gleicher Titel
+    const stById = new Map((c.stories || []).map(x => [x.id, x])), stByUt = new Map((c.stories || []).map(x => [pkgKey(x.unit) + "|" + pkgKey(x.title), x])), stForeign = new Set(c.foreignStories || []), stIn = new Set();
+    for (const g of Array.isArray(s.geschichten) ? s.geschichten : []) {
+      if (!g || g.unit == null || !pkgN(g.title) || !pkgN(g.text)) continue;
+      const old = (g.id && stById.get(g.id)) || stByUt.get(pkgKey(g.unit) + "|" + pkgKey(g.title));
+      if (!old) {
+        const row = { deck_id: id, unit: String(g.unit), title: String(g.title).trim(), text: String(g.text).trim(), text_de: pkgN(g.text_de) || null, status: g.status === "approved" ? "approved" : "draft" };
+        if (g.id && !stForeign.has(g.id)) row.id = g.id;
+        if (g.summary) row.summary = g.summary; if (g.questions) row.questions = g.questions;
+        set.stories.neu.push({ row }); continue;
+      }
+      stIn.add(old.id);
+      const ch = PKG_STORY_FIELDS.filter(f => g[f] !== undefined && pkgN(g[f]) !== pkgN(old[f]));
+      if (!ch.length) { set.stories.gleich++; continue; }
+      const row = {}; for (const f of ch) row[f] = f === "status" ? (g[f] === "approved" ? "approved" : "draft") : (g[f] == null || pkgN(g[f]) === "" ? null : g[f]);
+      set.stories.aendern.push({ id: old.id, old, row, changes: ch });
+    }
+    set.stories.bleiben = (c.stories || []).filter(x => inUnits.has(String(x.unit)) && !stIn.has(x.id)).length;
+  }
+  for (const set of out.sets) out.totals.neu += set.words.neu.length + set.sentences.neu.length + set.stories.neu.length + set.units.neu.length;
+  for (const set of out.sets) out.totals.aendern += set.words.aendern.length + set.sentences.aendern.length + set.stories.aendern.length + set.units.aendern.length;
+  // Pfade
+  const sig = t => JSON.stringify([t.title, t.lang, t.level || null, t.goal || null, (t.steps || []).map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""]), JSON.stringify(pathFocusOf(t))]);
+  const curT = new Map((cur.templates || []).map(t => [t.id, t]));
+  for (const p of (file && file.pfade) || []) {
+    const o = curT.get(p.id);
+    if (!o) { out.paths.neu.push(p); continue; }
+    const ch = [];
+    if (o.title !== p.title) ch.push("Titel"); if (o.lang !== p.lang) ch.push("Sprache"); if ((o.level || null) !== (p.level || null)) ch.push("Niveau"); if ((o.goal || null) !== (p.goal || null)) ch.push("Ziel");
+    if (JSON.stringify((o.steps || []).map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""])) !== JSON.stringify(p.steps.map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""]))) ch.push("Units");
+    if (JSON.stringify(pathFocusOf(o)) !== JSON.stringify(pathFocusOf(p))) ch.push("Gewichtung");
+    if (p.next_id !== undefined && (o.next_id || null) !== (p.next_id || null)) ch.push("Folgepfad");
+    if (ch.length) out.paths.aendern.push({ path: p, old: o, changes: ch }); else out.paths.gleich++;
+  }
+  const sr = file && file.serie;
+  if (sr) {
+    const o = (cur.series || []).find(x => x.id === sr.id);
+    const ch = o ? ["title", "lang", "goal", "description"].filter(f => pkgN(o[f]) !== pkgN(sr[f])) : [];
+    out.series = { serie: sr, status: !o ? "neu" : ch.length ? "ändern" : "gleich", changes: ch };
+    const ids = new Set((file.pfade || []).map(p => p.id));
+    out.removed = (cur.templates || []).filter(t => t.series_id === sr.id && !ids.has(t.id));
+  }
+  return out;
+}
+const packageHasChanges = d => !!d && (d.totals.neu + d.totals.aendern > 0 || d.paths.neu.length + d.paths.aendern.length > 0 || (d.series && d.series.status !== "gleich") || d.removed.length > 0);

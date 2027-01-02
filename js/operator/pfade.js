@@ -186,8 +186,11 @@ function openEditor(tpl){
 $("newCentral").onclick = () => openEditor(null);
 
 /* ---------- Pfad-Datei einlesen (F87a, F182: auch die Export-Datei, mit großem Pfad und allen Etappen) ---------- */
+// F184: erst prüfen und Vorschau zeigen, gespeichert wird erst nach „Übernehmen“
+let pkgPlan = null, pkgState = { removedOk: false };
 $("pathSave").onclick = async () => {
   const msg = $("pathFileMsg");
+  pkgPlan = null; $("pkgPreview").hidden = true; $("pkgApply").hidden = true;
   let raw = $("pathJson").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   let obj; try { obj = JSON.parse(raw); } catch (e) { msg.textContent = "Das ist kein gültiges JSON."; return; }
   // Statt der Set-Id darf der genaue Name des Sets stehen (ohne Groß-/Kleinschreibung), wenn er eindeutig ist.
@@ -200,26 +203,52 @@ $("pathSave").onclick = async () => {
   const r = pathExportParse(obj, decks.map(d => d.id), decks);
   if (!r.ok) { msg.textContent = r.problem; return; }
   if (r.serie && !hasSeries) { msg.textContent = "Große Pfade gibt es noch nicht. Führe zuerst migration-pfad-serien.sql aus."; return; }
-  const shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
+  msg.textContent = "Vergleicht …"; $("pathSave").disabled = true;
+  try {
+    const file = { serie: r.serie, pfade: r.pfade, sets: Array.isArray(obj.sets) ? obj.sets : [] };
+    // F184: alle Sets des Betreibers (auch private), nicht nur die für Pfade anbietbaren
+    const cur = await piLoadCurrent(file, { operator: true, decks: peAllDecks, locked: id => ciLocked("deck", id) });
+    cur.templates = centralRows; cur.series = seriesRows;
+    const d = packageDiff(file, cur);
+    d.lockedPaths = [...d.paths.aendern.filter(x => ciLocked("path", x.old.id)).map(x => x.path.title)];
+    d.paths.aendern = d.paths.aendern.filter(x => !ciLocked("path", x.old.id));
+    pkgPlan = { file, diff: d }; pkgState = { removedOk: false };
+    piRender($("pkgPreview"), d, pkgState);
+    $("pkgApply").hidden = !packageHasChanges(d);
+    msg.textContent = packageHasChanges(d) ? "Prüfe die Vorschau und tippe dann auf „Übernehmen“." : "";
+  } catch (e) { msg.textContent = "Konnte die Datei nicht vergleichen: " + (e.message || e); }
+  $("pathSave").disabled = false;
+};
+$("pkgApply").onclick = async () => {
+  if (!pkgPlan) return;
+  const msg = $("pathFileMsg"), { file, diff: d } = pkgPlan, r = { serie: file.serie, pfade: file.pfade };
+  const fail = text => { $("pkgApply").disabled = false; $("pathSave").disabled = false; msg.textContent = text; };
+  $("pkgApply").disabled = true; $("pathSave").disabled = true;
+  const c = await piApplyContent(d, t => { msg.textContent = t; });
+  if (!c.ok) return fail(c.text);
+  const shared = new Set(decks.filter(x => x.visibility !== "private" || x.starter).map(x => x.id));
   const hidden = [...new Set(r.pfade.flatMap(t => t.steps.map(s => s.deck)))].filter(id => !shared.has(id));
-  $("pathSave").disabled = true;
-  const fail = text => { $("pathSave").disabled = false; msg.textContent = text; };
+  // Pfade: gesperrte und unveränderte lässt die Vorschau weg
+  const skip = new Set(d.lockedPaths.length ? r.pfade.filter(t => ciLocked("path", t.id)).map(t => t.id) : []);
+  const todo = r.pfade.filter(t => !skip.has(t.id) && (d.paths.neu.some(x => x.id === t.id) || d.paths.aendern.some(x => x.path.id === t.id)));
   let nextSort = centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0);
-  const rows = r.pfade.map(t => { const old = centralRows.find(x => x.id === t.id); return { ...t, owner_account: null, sort: old ? old.sort : ++nextSort }; });
-  if (r.serie) {   // die Reihenfolge der Etappen kommt aus der Datei (set_series_order), next_id ergibt sich daraus
+  const rows = todo.map(t => { const old = centralRows.find(x => x.id === t.id); return { ...t, owner_account: null, sort: old ? old.sort : ++nextSort }; });
+  if (r.serie && d.series && d.series.status !== "gleich") {
     const sOld = seriesRows.find(x => x.id === r.serie.id);
     const sr = await sb.from("path_series").upsert({ ...r.serie, sort: sOld ? sOld.sort : seriesRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
-    if (sr.error) return fail("Konnte den großen Pfad nicht speichern: " + contentErrorText(sr.error));
+    if (sr.error) return fail("Die Inhalte sind gespeichert, aber der große Pfad nicht: " + contentErrorText(sr.error));
   }
-  const { error } = await sb.from("path_templates").upsert(rows, { onConflict: "id" });
-  if (error) return fail("Konnte nicht speichern: " + contentErrorText(error) + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""));
-  if (r.serie) {
-    const o = await sb.rpc("set_series_order", { p_series: r.serie.id, p_ids: r.pfade.map(t => t.id) });
+  if (rows.length) {
+    const { error } = await sb.from("path_templates").upsert(rows, { onConflict: "id" });
+    if (error) return fail("Die Inhalte sind gespeichert, aber die Pfade nicht: " + contentErrorText(error) + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""));
+  }
+  if (r.serie) {   // Reihenfolge aus der Datei; Etappen, die fehlen, bleiben am Ende, solange nicht bestätigt
+    const ids = r.pfade.map(t => t.id).concat(pkgState.removedOk ? [] : d.removed.map(t => t.id));
+    const o = await sb.rpc("set_series_order", { p_series: r.serie.id, p_ids: ids });
     if (o.error) return fail("Die Pfade sind gespeichert, aber die Reihenfolge der Etappen nicht: " + contentErrorText(o.error));
   }
-  $("pathSave").disabled = false;
-  const units = r.pfade.reduce((n, t) => n + t.steps.length, 0);
-  msg.textContent = (r.serie ? "Großer Pfad „" + r.serie.title + "“ mit " + r.pfade.length + " Etappen" : "„" + r.pfade[0].title + "“") + " gespeichert (" + units + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
+  $("pkgApply").disabled = false; $("pathSave").disabled = false; $("pkgApply").hidden = true; $("pkgPreview").hidden = true; pkgPlan = null;
+  msg.textContent = c.text + (rows.length ? " " + rows.length + (rows.length === 1 ? " Pfad" : " Pfade") + " gespeichert." : "") + (r.serie && pkgState.removedOk && d.removed.length ? " " + d.removed.length + " Etappen herausgenommen." : "") + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
   await loadPaths();
 };
 
