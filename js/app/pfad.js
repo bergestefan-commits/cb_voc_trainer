@@ -325,6 +325,7 @@ function renderPath(){
     if (uMode) h += '<p class="note">Tageseinheit · ' + timeBudgetText(dailyMinutes) + ": erst wiederholen, dann Neues und Üben. Am Ende siehst du, was gut lief." +
       (uRun && Object.keys(uRun.done).length ? " Schon geschafft: " + DAY_UNIT_STEPS.filter(k => uRun.done[k] && uRun.res[k]).map(k => DAY_UNIT_NAMES[k]).join(", ") + "." : "") + "</p>";
     else if (uDone) h += '<p class="note">Die Tageseinheit ist für heute geschafft.</p>';
+    if (uMode) { const fr = uRun || unitFreshRun(i); if (fr.feel) h += '<p class="note">' + esc(dayFeelNote(fr.feel)) + "</p>"; }   // F190
     const canStart = uMode ? uNext.step !== "closing" : i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
       (uMode ? (uRun && Object.keys(uRun.done).length ? "Tageseinheit fortsetzen" : "Tageseinheit starten")
@@ -649,8 +650,13 @@ function pathGoalHtml(c){
 // macht mit „Tageseinheit fortsetzen“ weiter, beantwortete Karten sind nicht mehr fällig und zählen so nicht doppelt.
 let unitStoryId = null, unitStoryRes = null;   // Geschichte, die gerade als Schritt der Tageseinheit läuft
 const unitLSKey = () => "u." + user.id + ".dayunit";
+const feelLSKey = () => "u." + user.id + ".dayfeel", feelHistKey = () => "u." + user.id + ".dayfeelhist";   // F190: nur auf dem Gerät
 function unitRun(i){ const r = user ? LS.get(unitLSKey(), null) : null; return r && r.day === isoDay() && r.pathId === i.p.id ? r : null; }
-function unitSave(r){ if (user) LS.set(unitLSKey(), r); }
+function unitSave(r){
+  if (!user) return;
+  LS.set(unitLSKey(), r);
+  if (r.feel) { const p = LS.get(feelLSKey(), null); if (p && p.day !== r.day) LS.set(feelLSKey(), { ...p, feel: null }); }   // F190: gebraucht, wirkt nicht noch einmal
+}
 function unitMode(i){
   if (!user || !timeBudgetOk(Number(dailyMinutes)) || !i || !i.ready || i.finished || i.paused || i.blocked || i.cur.hidden) return false;
   const r = unitRun(i); return !(r && r.closed);
@@ -659,7 +665,10 @@ function unitMode(i){
 function unitNewLeft(i){ const c = i.cur; return i.paused ? 0 : Math.min(i.recLeft, newLeftOf(newLimit(c.deck), newToday(c.deck)), pathNewPool(c.deck).length); }
 function unitFreshRun(i){
   const left = unitNewLeft(i);
-  return { day: isoDay(), pathId: i.p.id, plan: dayUnitPlanOf({ minutes: dailyMinutes, due: i.due, newLeft: left, newAvail: left }), done: {}, res: {}, warm: { asked: 0, wrong: 0 }, closed: false };
+  let plan = dayUnitPlanOf({ minutes: dailyMinutes, due: i.due, newLeft: left, newAvail: left });
+  const feel = dayFeelPending(LS.get(feelLSKey(), null), i.p.id, isoDay());   // F190: gestrige Rückmeldung wirkt genau einmal
+  if (feel && feel !== "fit") plan = dayFeelPlan(plan, feel);
+  return { day: isoDay(), pathId: i.p.id, plan, feel: feel && feel !== "fit" ? feel : null, done: {}, res: {}, warm: { asked: 0, wrong: 0 }, closed: false };
 }
 // Geschichte zur aktuellen Unit, die noch nicht gelesen ist (bei Kapitel-Reihen nur ein offenes Kapitel)
 function unitStoryFor(i){
@@ -752,5 +761,50 @@ function unitClose(i, run){
   const st = streak();
   $("resultRewards").innerHTML = st ? '<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>" : "";
   $("again").hidden = true; resultAgain = null;
+  let q = { n: 0, ok: 0 }; for (const k of Object.keys(run.res)) if (k !== "new" && run.res[k].n) { q.n += run.res[k].n; q.ok += run.res[k].ok; }
+  run.quote = q; unitSave(run);
+  paintDayFeel(i, run);
   flush(); show("result");
+}
+
+// ---------- F190: „Zu leicht / passt / zu schwer“ am Ende der Tageseinheit ----------
+// Freiwillig. Die Antworten der Einheit bleiben die eigentliche Rückmeldung (Abschluss oben); die Auswahl ändert nur die nächste Einheit ein wenig
+// (Regeln: dayFeelEffect/dayFeelPlan in rules.js). Gespeichert wird nur auf dem Gerät. Dreimal dasselbe bietet die Meldung an den Pfad an (F122).
+function paintDayFeel(i, run){
+  const box = $("dayFeel"); if (!box) return;
+  box.hidden = false; box.innerHTML = "";
+  const say = (t, cls) => { const p = document.createElement("p"); p.className = cls || "note"; p.textContent = t; box.append(p); return p; };
+  const offer = () => {
+    const rep = dayFeelRepeat(LS.get(feelHistKey(), []));
+    if (!rep) return;
+    say("Das sagst du jetzt schon zum dritten Mal: " + PATH_FEEDBACK_NAMES[rep] + ". Soll dein Pfad angepasst werden?");
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Meinen Eltern melden";
+    const out = document.createElement("p"); out.className = "note";
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await sb.rpc("set_path_feedback", { p_path: i.p.id, p_feedback: rep });
+        if (r.error) throw r.error;
+        const x = r.data || {};
+        out.textContent = x.ok || x.reason === "pending" ? "Gemeldet. Dort wird entschieden, ob der Pfad angepasst wird." : x.reason === "cooldown" ? "Das habt ihr gerade erst besprochen. Versuch es in ein paar Tagen noch einmal." : "Das geht bei diesem Pfad nicht.";
+        if (x.ok) { LS.set(feelHistKey(), []); if (pathData && pathData.path) { pathData.path = { ...pathData.path, feedback: rep, feedback_at: new Date().toISOString() }; LS.set("u." + user.id + ".path", pathData); } }
+      } catch (e) { b.disabled = false; out.textContent = "Das geht nur mit Internet. Versuch es gleich noch einmal."; }
+    };
+    box.append(b, out);
+  };
+  if (run.feelGiven) { say(dayFeelEffect(run.feelGiven, run.quote).text); offer(); return; }
+  say("Wie war die Tageseinheit für dich? (freiwillig)");
+  const row = document.createElement("div"); row.className = "row";
+  for (const f of DAY_FEELS) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = DAY_FEEL_NAMES[f];
+    b.onclick = () => {
+      const ef = dayFeelEffect(f, run.quote);
+      run.feelGiven = f; unitSave(run);
+      LS.set(feelHistKey(), dayFeelAdd(LS.get(feelHistKey(), []), run.day, f));
+      LS.set(feelLSKey(), { day: run.day, feel: ef.applies ? f : null, path: run.pathId });
+      paintDayFeel(i, run);
+    };
+    row.append(b);
+  }
+  box.append(row);
 }

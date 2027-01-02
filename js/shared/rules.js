@@ -2599,6 +2599,63 @@ function textStageNext(stage, action){
 // Ist der Text in dieser Stufe sichtbar? Bedeutung beim Antippen erlaubt? guided = false: immer sichtbar, immer mit Bedeutung.
 const textStageShowsText = (guided, stage) => !guided || (stage !== "guess" && stage !== "hear");
 const textStageGloss = (guided, stage) => !guided || stage === "after";
+/* ---------- F190: Rückmeldung „zu leicht / passt / zu schwer“ am Ende der Tageseinheit ----------
+   Freiwillig. Gespeichert wird nur auf dem Gerät (letzte Antworten, je Tag eine). Die Wirkung ist klein und gilt genau für die nächste Tageseinheit:
+   „zu schwer“ = zwei neue Wörter weniger (mindestens eins), „zu leicht“ = zwei Karten weniger Aufwärmen (mindestens eine), mehr Zeit zum Üben.
+   Zeitbudget, Limit der Eltern und „neue Wörter erst, wenn die alten sitzen“ bleiben darüber: die Rückmeldung macht den Plan nie größer.
+   „Zu leicht“ zählt nur, wenn die Antworten heute dazu passen (mindestens DAY_FEEL_EASY_MIN richtig, sonst bleibt der Plan).
+   Dreimal an verschiedenen Tagen dasselbe („zu leicht“ oder „zu schwer“) bietet die Meldung an den Pfad an (F122, entscheiden Eltern bzw. die Person selbst). */
+const DAY_FEELS = ["easy", "fit", "hard"];
+const DAY_FEEL_NAMES = { easy: "Zu leicht", fit: "Passt", hard: "Zu schwer" };
+const DAY_FEEL_STEP = 2;          // so viele Karten/Wörter ändert eine Rückmeldung
+const DAY_FEEL_EASY_MIN = 0.7;    // „zu leicht“ gilt nur, wenn heute mindestens so viel richtig war …
+const DAY_FEEL_MIN_ANSWERS = 5;   // … und es mindestens so viele gewertete Antworten gab (sonst zählt die Auswahl)
+const DAY_FEEL_KEEP_DAYS = 7;     // eine Rückmeldung wirkt nur auf die nächste Einheit in so vielen Tagen
+const DAY_FEEL_REPEAT = 3;        // so oft dasselbe (verschiedene Tage) bietet die Meldung an den Pfad an
+const DAY_FEEL_HIST = 6;          // so viele Antworten merkt sich das Gerät
+// Was ändert sich? feel = "easy"|"fit"|"hard", q = { n, ok } (Antworten der Einheit ohne neue Wörter) -> { feel, applies, text }
+function dayFeelEffect(feel, q){
+  if (feel === "hard") return { feel, applies: true, text: "Danke! Morgen gibt es zwei neue Wörter weniger, dafür mehr Zeit zum Üben." };
+  if (feel === "easy") {
+    const n = (q && q.n) || 0, ok = (q && q.ok) || 0;
+    if (n >= DAY_FEEL_MIN_ANSWERS && ok / n < DAY_FEEL_EASY_MIN)
+      return { feel, applies: false, text: "Danke! Heute waren noch einige Antworten falsch, deshalb bleibt morgen alles wie geplant." };
+    return { feel, applies: true, text: "Danke! Morgen wiederholst du etwas kürzer und übst dafür mehr." };
+  }
+  return { feel: "fit", applies: false, text: "Schön, dann bleibt alles wie geplant." };
+}
+// Plan für die nächste Einheit anpassen: plan = { minutes, warmCap, dueCap, newWords } -> neuer Plan (nie größer als der alte bei neuen Wörtern)
+function dayFeelPlan(plan, feel){
+  const p = { ...plan };
+  if (feel === "hard" && p.newWords > 0) p.newWords = Math.max(1, p.newWords - DAY_FEEL_STEP);
+  if (feel === "easy" && p.warmCap > 0) p.warmCap = Math.max(1, p.warmCap - DAY_FEEL_STEP);
+  return p;
+}
+// Satz für die Pfad-Karte, wenn eine Rückmeldung heute wirkt
+function dayFeelNote(feel){
+  return feel === "hard" ? "Weil es gestern zu schwer war: heute zwei neue Wörter weniger."
+    : feel === "easy" ? "Weil es gestern zu leicht war: heute kürzer wiederholen, mehr üben." : "";
+}
+// Gemerkte Rückmeldung (pend = { day, feel, path }) für heute, null wenn keine gilt: andere Person/Pfad, heute selbst gegeben oder zu alt
+function dayFeelPending(pend, pathId, today){
+  if (!pend || !pend.feel || pend.path !== pathId || pend.day === today) return null;
+  const age = dayNum(today + "T12:00:00") - dayNum(pend.day + "T12:00:00");
+  return age >= 1 && age <= DAY_FEEL_KEEP_DAYS ? pend.feel : null;
+}
+// Antworten-Verlauf ergänzen (je Tag eine, die letzte zählt), hist = [{ day, feel }]
+function dayFeelAdd(hist, day, feel){
+  const l = (hist || []).filter(h => h.day !== day);
+  l.push({ day, feel });
+  return l.slice(-DAY_FEEL_HIST);
+}
+// Dreimal an verschiedenen Tagen dasselbe in Folge -> "easy" | "hard", sonst null
+function dayFeelRepeat(hist){
+  const l = (hist || []).slice(-DAY_FEEL_REPEAT);
+  if (l.length < DAY_FEEL_REPEAT) return null;
+  const f = l[0].feel;
+  return (f === "easy" || f === "hard") && l.every(h => h.feel === f) ? f : null;
+}
+
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
