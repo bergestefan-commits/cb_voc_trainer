@@ -327,7 +327,7 @@ function renderPath(){
     else if (uDone) h += '<p class="note">Die Tageseinheit ist für heute geschafft.</p>';
     const canStart = uMode ? uNext.step !== "closing" : i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (uMode ? (uRun && Object.keys(uRun.done).length ? "Tageseinheit fortsetzen" : "Tageseinheit starten")
+      (uMode ? (uRun ? "Tageseinheit fortsetzen" : "Tageseinheit starten")
         : !i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
   // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
@@ -676,10 +676,18 @@ function unitStoryFor(i){
 function unitCtx(i, run){
   const c = i.cur;
   return { done: run.done, plan: run.plan, dueNow: i.due, warm: run.warm, newAllowed: unitNewLeft(i),
-    storyOk: !c.hidden && !!unitStoryFor(i), partOk: !i.paused && !i.blocked && !!pathStageKind(c.stage) };
+    storyOk: !c.hidden && !!unitStoryFor(i), partOk: !i.paused && !i.blocked && !!pathStageKind(c.stage), drillN: unitDrillCards(i, run).length };
+}
+// Festigen: so viele Karten, wie die geplante Übungszeit noch hergibt (ohne Übungsteil der Unit), aus heute eingeführten und letzten Wörtern
+function unitDrillCards(i, run){
+  const c = i.cur, left = (run.plan.practiceCards || 0) - ((run.res.part && run.res.part.n) || 0);
+  if (left < DAY_UNIT_DRILL_MIN || i.paused || c.hidden) return [];
+  const today = new Set(newLog().ids), ws = i.stats.slice(0, i.cap).filter(s => s.deck === c.deck && !s.skipped && !s.hidden).flatMap(s => s.ws);
+  const entries = ws.filter(w => boxOf(w, "recognize") >= 1).map(w => { const r = row(w, "recognize"); return { w, today: today.has(w.id), last: r && r.last_seen ? new Date(r.last_seen).getTime() : 0, recall: i.focus.schreiben > 0 && recallOpen(w) }; });
+  return drillCardsOf(entries, left, Math.random);
 }
 // Startet den nächsten Schritt; false, wenn er keine Karten hat (dann wird er übersprungen)
-function unitRunStep(i, nx){
+function unitRunStep(i, nx, run){
   const c = i.cur;
   if (nx.step === "story") {
     const st = unitStoryFor(i); if (!st) return false;
@@ -698,6 +706,10 @@ function unitRunStep(i, nx){
   } else if (nx.step === "new") {
     if (deckId !== c.deck) selectDeck(c.deck);
     start("new", null, { deck: c.deck, off: i.openOff[c.deck], newPath: true, max: nx.n });
+  } else if (nx.step === "drill") {
+    const cards = unitDrillCards(i, run);
+    if (deckId !== c.deck) selectDeck(c.deck);
+    start("check", null, { deck: c.deck, cards, check: "refresh", refresh: true });
   } else if (nx.step === "part") {
     const k = pathStageKind(c.stage);
     if (k === "check") startPathCheck(i, c);
@@ -713,7 +725,7 @@ function unitContinue(){
   for (let g = 0; g < 8; g++) {
     const nx = dayUnitNext(unitCtx(i, run));
     if (nx.step === "closing") return unitClose(i, run);
-    if (unitRunStep(i, nx)) { unitSave(run); return; }
+    if (unitRunStep(i, nx, run)) { unitSave(run); return; }
     run.done[nx.step] = true;   // nichts zu tun: Schritt überspringen
   }
   unitClose(i, run);
