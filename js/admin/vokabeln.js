@@ -22,7 +22,7 @@ function decksLoaded(){
   // ohne eigenes Set gibt es nichts zu zeigen außer dem Anlegen
   if (!decks.some(isMine) && $("tabSets").hidden) showTab("sets", true);
 }
-function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addExample").hidden = !hasExample; $("addExampleDe").hidden = !hasExampleDe; $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
+function vocabLoaded(){ paintFormsLabels(); ciLoadLocks().then(paintLock); renderArchiveCount(); $("addForms").hidden = !hasForms; $("addCloze").hidden = !hasCloze; renderFilter(); renderVocab(); }
 function vocabLoadError(msg){ $("vocabBody").innerHTML = '<tr><td colspan="6">Konnte nicht geladen werden: ' + esc(msg) + "</td></tr>"; }
 
 /* ---------- Reiter: Liste und Import ---------- */
@@ -253,7 +253,7 @@ function renderVocab(){
   paintDetailsAll(); paintMoveBar();
 }
 // F172: Alle Sätze eines Worts aus dem Satz-Vorrat (vocab_sentences) in den Details. Lesen darf, wer das Set sieht; ändern/löschen nur, wer es bearbeiten darf (RLS, wie der Import).
-// Ein Satz kann mehrere Wörter abdecken: Änderungen und Löschen wirken dann für alle diese Wörter (steht dabei). Der Hauptsatz (example) oben bleibt eigenes Feld.
+// Ein Satz kann mehrere Wörter abdecken: Änderungen und Löschen wirken dann für alle diese Wörter (steht dabei). F173: Der Hauptsatz (example) ist der erste Satz dieser Liste, kein eigenes Feld mehr.
 let sentByDeck = {};   // deckId -> { byWord: { wordId: [satz] }, missing: bool } oder Promise
 const sentBoxes = {};  // wordId -> Container (zum Neuzeichnen, wenn ein geteilter Satz geändert wurde)
 function sentLoad(deckId){
@@ -278,11 +278,30 @@ function sentBox(w, canEdit){
   sentLoad(deckId).then(d => { if (d.failed) { sentByDeck[deckId] = null; return; } sentPaint(w, box, d, canEdit); });
   return box;
 }
+// F173: Der Hauptsatz (vocab.example) ist der erste Satz der Liste. Steht er nicht im Satz-Vorrat (altes Wort, Tabelle fehlt), zeigt die Liste ihn trotzdem ({ main: true }).
+// Ändern und Löschen gelten am Wort und im Vorrat zugleich, damit nichts auseinanderläuft.
+function sentList(w, d){
+  const list = ((d && !d.missing && d.byWord[w.id]) || []).slice();
+  const ex = String(w.example || "").trim();
+  if (ex && !list.some(x => String(x.text).trim().toLowerCase() === ex.toLowerCase())) list.unshift({ id: null, text: ex, text_de: w.example_de || "", words: [w.id], main: true });
+  return list;
+}
+async function sentSaveMain(ids, oldText, upd){   // Hauptsatz an allen genannten Wörtern ändern, die genau diesen Satz als Hauptsatz haben
+  if (!hasExample) return null;
+  for (const id of ids) {
+    const v = vocab.find(x => x.id === id);
+    if (!v || String(v.example || "").trim() !== oldText) continue;
+    const { error } = await sb.from("vocab").update(upd).eq("id", id);
+    if (error) return error;
+    Object.assign(v, upd); refreshMarks(v);
+  }
+  return null;
+}
 function sentPaint(w, box, d, canEdit){
-  const list = d.byWord[w.id] || [];
-  box.innerHTML = ""; box.hidden = d.missing || !list.length;
+  const list = sentList(w, d);
+  box.innerHTML = ""; box.hidden = !list.length;
   if (box.hidden) return;
-  const head = document.createElement("div"); head.className = "note"; head.textContent = "Alle Sätze zu diesem Wort (" + list.length + ")" + (canEdit ? " – ändern speichert beim Verlassen des Felds" : "");
+  const head = document.createElement("div"); head.className = "note"; head.textContent = "Sätze zu diesem Wort (" + list.length + "), der erste ist der Hauptsatz" + (canEdit ? " – ändern speichert beim Verlassen des Felds" : "");
   box.append(head);
   const byId = id => vocab.find(x => x.id === id);
   for (const st of list) {
@@ -293,10 +312,18 @@ function sentPaint(w, box, d, canEdit){
       inp.onchange = async () => {
         const v = inp.value.trim();
         if (key === "text" && !v) { inp.value = st.text; flash(inp, "failed"); alertMsg("Der Satz darf nicht leer sein. Zum Entfernen nimm „Satz löschen“."); return; }
-        const { error } = await sb.from("vocab_sentences").update({ [key]: v || null }).eq("id", st.id);
-        if (error) { inp.value = st[key] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); return; }
+        const oldText = st.text;
+        if (st.id) {
+          const { error } = await sb.from("vocab_sentences").update({ [key]: v || null }).eq("id", st.id);
+          if (error) { inp.value = st[key] || ""; flash(inp, "failed"); alertMsg("Konnte nicht speichern: " + contentErrorText(error)); return; }
+        }
+        const mainUpd = key === "text" ? { example: v } : hasExampleDe ? { example_de: v || null } : null;
+        if (mainUpd && st.words.some(id => { const x = vocab.find(y => y.id === id); return x && String(x.example || "").trim() === oldText; })) {
+          const e2 = await sentSaveMain(st.words, oldText, mainUpd);
+          if (e2) { st[key] = v; inp.value = v; flash(inp, "failed"); alertMsg("Der Satz steht im Vorrat, aber der Hauptsatz am Wort ließ sich nicht ändern: " + contentErrorText(e2)); return; }
+        }
         st[key] = v; inp.value = v; flash(inp, "saved"); alertMsg("Satz gespeichert.");
-        if (st.words.length > 1) sentRepaint(st.words, d);
+        if (st.words.length > 1 || st.main) sentRepaint(st.words, d);
       };
       return inp;
     };
@@ -306,8 +333,12 @@ function sentPaint(w, box, d, canEdit){
       let ask = false;
       del.onclick = async () => {
         if (!ask) { ask = true; del.textContent = "Wirklich?"; setTimeout(() => { ask = false; del.textContent = "Satz löschen"; }, 4000); return; }
-        const { error } = await sb.from("vocab_sentences").delete().eq("id", st.id);
-        if (error) { alertMsg("Konnte nicht löschen: " + contentErrorText(error)); return; }
+        if (st.id) {
+          const { error } = await sb.from("vocab_sentences").delete().eq("id", st.id);
+          if (error) { alertMsg("Konnte nicht löschen: " + contentErrorText(error)); return; }
+        }
+        const e2 = await sentSaveMain(st.words, st.text, hasExampleDe ? { example: null, example_de: null } : { example: null });
+        if (e2) { alertMsg("Der Satz ist gelöscht, aber der Hauptsatz am Wort ließ sich nicht entfernen: " + contentErrorText(e2)); }
         for (const id of st.words) if (d.byWord[id]) d.byWord[id] = d.byWord[id].filter(x => x !== st);
         alertMsg("Satz gelöscht."); sentRepaint(st.words.concat(w.id), d);
       };
@@ -335,7 +366,8 @@ function paintFormsLabels(){
   $("addForms").placeholder = "Verb: " + vi.example + " (optional)";
   $("fhLabel").textContent = "Verb: " + vi.short; $("fhBase").textContent = vi.base; $("fhEx").textContent = vi.example;
 }
-function detailFields(){ return ["hint"].concat(hasExample ? ["example"] : [], hasExampleDe ? ["example_de"] : [], hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : []); }
+// F173: Beispielsatz und Satz auf Deutsch sind keine eigenen Felder mehr; die Sätze stehen in der Liste darunter (der erste ist der Hauptsatz)
+function detailFields(){ return ["hint"].concat(hasForms ? ["forms"] : [], hasCloze ? ["cloze"] : []); }
 function marksHtml(w){
   const m = [];
   if (w.hint) m.push('<span class="mark">Hinweis</span>');
@@ -419,19 +451,17 @@ $("addForm").onsubmit = async e => {
   if (forms === undefined) { alertMsg("Schreib die beiden Formen so: " + formsInfo().example + " (mit Bindestrich dazwischen)."); return; }
   const cloze = hasCloze ? $("addCloze").value.trim() || null : null;
   if (cloze && clozeProblem(cloze)) { alertMsg(clozeProblem(cloze)); return; }
-  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null, example = $("addExample").value.trim() || null, exampleDe = $("addExampleDe").value.trim() || null;
+  const unit = $("addUnit").value.trim(), en = $("addEn").value.trim(), de = $("addDe").value.trim(), hint = $("addHint").value.trim() || null;
   const deck = $("deckFilter").value;
   if (!deck) { alertMsg("Leg zuerst über „+ Neues Set“ ein Vokabelset an."); return; }
   if (!unit || !en || !de) return;
   const taken = new Set(vocab.concat(vocabArchived).map(v => v.id));
   const row = { id: newId(unit, en, taken, deck), deck, unit, en, de, hint, sort: nextSort() };
-  if (hasExample) row.example = example;
-  if (hasExampleDe) row.example_de = example && exampleDe ? exampleDe : null;
   if (hasForms) { row.past = forms ? forms.past : null; row.participle = forms ? forms.participle : null; }
   if (hasCloze) row.cloze = cloze;
   const { error } = await sb.from("vocab").insert(row);
   if (error) { alertMsg("Konnte nicht hinzufügen: " + contentErrorText(error)); return; }
-  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addExample").value = ""; $("addExampleDe").value = ""; $("addForms").value = ""; $("addCloze").value = ""; $("addEn").focus();
+  vocab.push(row); $("addEn").value = ""; $("addDe").value = ""; $("addHint").value = ""; $("addForms").value = ""; $("addCloze").value = ""; $("addEn").focus();
   alertMsg("„" + en + "“ hinzugefügt."); renderFilter(); renderVocab();
 };
 function nextSort(){ return vocab.reduce((m, v) => Math.max(m, v.sort || 0), 0) + 1; }
@@ -592,6 +622,14 @@ function autoVerb(w, existing, list){
   if (hasExample && m.example && blank(w.example) && !(existing && (existing.example || "").trim())) { f.example = m.example; if (hasExampleDe) f.example_de = m.example_de; }
   return f;
 }
+// F173: Sätze, die ein vorhandenes Wort schon hat (Hauptsatz und Satz-Vorrat), klein geschrieben. importBank = Satz-Vorrat des gewählten Sets (beim Klick auf „Vorschau“ geladen).
+let importBank = null;
+function importKnownSentences(w){
+  const out = new Set(), ex = String(w.example || "").trim().toLowerCase();
+  if (ex) out.add(ex);
+  for (const st of (importBank && importBank.byWord[w.id]) || []) out.add(String(st.text).trim().toLowerCase());
+  return out;
+}
 function parseImport(){
   let raw = $("importText").value.trim();
   raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -628,15 +666,21 @@ function parseImport(){
     // Hinweis optional. Fehlt das Feld, bleibt ein vorhandener Hinweis erhalten; "" löscht ihn.
     const hasHint = w.hint !== undefined && w.hint !== null;
     const newHint = hasHint ? (String(w.hint).trim() || null) : undefined;
-    // Beispielsatz (F57) genauso: fehlt das Feld, bleibt der vorhandene Satz; "" löscht ihn.
-    const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
-    // Übersetzung (F91a): fehlt das Feld, bleibt die vorhandene nur, solange der Satz derselbe ist; "" löscht sie.
-    const newExampleDe = hasExampleDe ? importText(w.example_de, undefined, EXAMPLE_MAX) : null;
     if (hasForms && importForms(w, null) === undefined) throw new Error("Für „" + en + "“ gehören past und participle zusammen (beide ausfüllen oder beide weglassen).");
     if (hasCloze && importCloze(w.cloze, null) === undefined) throw new Error("Für „" + en + "“: " + clozeProblem(w.cloze));
     if (seen.has(key)) { importSkipped.push("„" + (clozeIn || en) + "“ (steht doppelt in der Liste)"); continue; } // z. B. zwei Fotos überlappen
     seen.add(key);
     const existing = (w.id && byId.get(w.id)) || byKey.get(key);
+    // F173: bis zu drei Sätze je Wort (`sentences`, das alte `example` zählt als einer). Der erste wird Hauptsatz (example), wenn das Wort noch keinen hat;
+    // alle neuen kommen in den Satz-Vorrat, aber insgesamt höchstens drei je Wort (schon vorhandene zählen mit).
+    const sl = importSentences(w);
+    if (sl.length && (w.example === undefined || w.example === null) && !(existing && (existing.example || "").trim())) w = Object.assign({}, w, { example: sl[0].text, example_de: sl[0].text_de });
+    // Beispielsatz (F57) genauso: fehlt das Feld, bleibt der vorhandene Satz; "" löscht ihn.
+    const newExample = hasExample ? importText(w.example, undefined, EXAMPLE_MAX) : null;
+    // Übersetzung (F91a): fehlt das Feld, bleibt die vorhandene nur, solange der Satz derselbe ist; "" löscht sie.
+    const newExampleDe = hasExampleDe ? importText(w.example_de, undefined, EXAMPLE_MAX) : null;
+    const known = new Set(existing ? importKnownSentences(existing) : []);
+    const addSl = sl.filter(x => !known.has(x.text.toLowerCase())).slice(0, Math.max(0, IMPORT_SENTENCES - known.size));
     if (existing) {
       const hint = hasHint ? newHint : (existing.hint || null);
       const example = hasExample ? importText(w.example, existing.example || null, EXAMPLE_MAX) : null;
@@ -651,7 +695,8 @@ function parseImport(){
       if (hasCloze) row.cloze = importCloze(w.cloze, existing.cloze);
       if (hasExample) row.example = example;
       if (hasExampleDe) row.example_de = exampleDe;
-      out.push({ status: same ? "gleich" : "ändern", use: !same, old: same ? null : existing, row, auto: !!auto && !same });
+      const stat = same && !addSl.length ? "gleich" : "ändern";
+      out.push({ status: stat, use: stat !== "gleich", old: stat === "gleich" ? null : existing, row, auto: !!auto && stat !== "gleich", sentences: addSl, known: known.size, knownSet: known });
       continue;
     }
     const elsewhere = clozeIn ? null : byEn.get(en.toLowerCase());
@@ -661,7 +706,7 @@ function parseImport(){
     if (hasExampleDe) row.example_de = newExample ? newExampleDe || null : null;
     if (hasForms) { const f = importForms(w, null); row.past = f ? f.past : null; row.participle = f ? f.participle : null; }
     if (hasCloze) row.cloze = importCloze(w.cloze, null);
-    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row, auto: !!auto });
+    out.push({ status: elsewhere ? "anderswo" : "neu", use: !elsewhere, old: elsewhere || null, row, auto: !!auto, sentences: addSl, known: 0, knownSet: known });
   }
   return out;
 }
@@ -675,7 +720,7 @@ function renderPreview(){
         (p.old.example ? "<br>Satz vorher: " + esc(p.old.example) + (p.old.example_de ? " – " + esc(p.old.example_de) : "") : "") + "</div>"
       : p.old ? '<div class="note">steht schon in Unit ' + esc(p.old.unit) + ": " + esc(p.old.en) + " – " + esc(p.old.de) + "</div>" : "";
     tr.innerHTML = '<td></td><td><span class="tag ' + esc(p.status) + '">' + esc(STATUS[p.status]) + "</span></td><td>" + esc(p.row.unit) + (isNewUnit(p.row) ? ' <span class="note">(neue Unit)</span>' : "") +
-      "</td><td>" + esc(p.row.en) + (p.row.past ? ' <span class="note">· ' + esc(formsText(p.row)) + (p.auto ? " (Verb erkannt, ergänzt)" : "") + "</span>" : "") + (p.row.cloze ? '<div class="note">' + esc(p.row.cloze) + "</div>" : "") + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
+      "</td><td>" + esc(p.row.en) + (p.row.past ? ' <span class="note">· ' + esc(formsText(p.row)) + (p.auto ? " (Verb erkannt, ergänzt)" : "") + "</span>" : "") + (p.row.cloze ? '<div class="note">' + esc(p.row.cloze) + "</div>" : "") + was + "</td><td>" + esc(p.row.de) + "</td><td>" + esc(p.row.hint || "") + "</td><td>" + esc(p.row.example || "") + ((p.sentences || []).length ? '<div class="note">+ ' + p.sentences.length + (p.sentences.length === 1 ? " Satz" : " Sätze") + " im Satz-Vorrat</div>" : "") + (p.row.example_de ? '<div class="note">' + esc(p.row.example_de) + "</div>" : "") + "</td>";
     if (p.status !== "gleich") {
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.use;
       cb.setAttribute("aria-label", "„" + p.row.en + "“ übernehmen");
@@ -690,25 +735,68 @@ function updateImportBtn(){
   $("importBtn").disabled = !n;
   $("importBtn").textContent = n ? n + " importieren" : "Importieren";
 }
-$("previewBtn").onclick = () => {
+// F173: Fehlen einem Wort noch Sätze bis drei, ergänzt Claude sie schon in der Vorschau (vokabeln-saetze, Modus „mehr“; Konten mit KI-Freigabe). Ohne Freigabe bleibt es bei dem, was in der Datei steht.
+// importAi merkt sich die Antworten je Wort, damit ein zweiter Klick auf „Vorschau“ nicht nochmal bezahlt wird. Gibt einen Hinweistext zurück.
+const importAi = new Map();   // "Set|Unit|en" -> [{text, text_de}]
+const importNeed = p => Math.max(0, IMPORT_SENTENCES - p.known - (p.sentences || []).length);
+async function importFill(list){
+  const deck = decks.find(d => d.id === importDeckId());
+  const todo = list.filter(p => p.status !== "anderswo" && !p.row.cloze && importNeed(p) > 0);
+  if (!deck || !todo.length) return "";
+  if (!aiAllowed()) return " " + todo.length + (todo.length === 1 ? " Wort hat" : " Wörter haben") + " weniger als drei Sätze. Claude ist für dein Konto nicht freigeschaltet, deshalb kommen nur die Sätze aus der Datei (Feld sentences).";
+  const kOf = p => deck.id + "|" + p.row.unit + "|" + p.row.en.toLowerCase();
+  const fresh = todo.filter(p => !importAi.has(kOf(p)));
+  let problem = "";
+  for (let i = 0; i < fresh.length && !problem; i += BANK_BATCH) {
+    const part = fresh.slice(i, i + BANK_BATCH), byId = new Map(part.map(p => [p.row.id, p]));
+    $("importMsg").textContent = "Claude ergänzt Sätze: Paket " + (Math.floor(i / BANK_BATCH) + 1) + " von " + Math.ceil(fresh.length / BANK_BATCH) + " …";
+    try {
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(p => ({ id: p.row.id, en: p.row.en, de: p.row.de, hint: p.row.hint || "", have: [...p.knownSet].slice(0, 5) })) } });
+      if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
+      for (const p of part) importAi.set(kOf(p), []);
+      for (const x of data.sentences || []) for (const id of x.word_ids || []) { const p = byId.get(id); if (p) importAi.get(kOf(p)).push({ text: x.text, text_de: x.text_de }); }
+    } catch (e) { problem = e.message || String(e); }
+  }
+  paintFeatures();   // Verbrauch im Tarif neu anzeigen
+  let added = 0;
+  for (const p of todo) {
+    for (const x of importAi.get(kOf(p)) || []) {
+      if (importNeed(p) <= 0) break;
+      const k = x.text.toLowerCase();
+      if (p.knownSet.has(k) || p.sentences.some(y => y.text.toLowerCase() === k)) continue;
+      p.sentences.push({ text: x.text, text_de: x.text_de || "" }); added++;
+      if (p.status === "gleich") { p.status = "ändern"; p.use = true; }
+    }
+    // F173: hat das neue Wort keinen Hauptsatz, wird der erste Satz sein Hauptsatz
+    if (hasExample && p.status !== "gleich" && !(p.row.example || "").trim() && !(p.old && (p.old.example || "").trim()) && p.sentences.length) {
+      p.row.example = p.sentences[0].text; if (hasExampleDe) p.row.example_de = p.sentences[0].text_de || null;
+    }
+  }
+  return (added ? " Claude hat " + added + (added === 1 ? " Satz" : " Sätze") + " ergänzt (siehe Vorschau)." : "") + (problem ? " Achtung: " + problem : "");
+}
+$("previewBtn").onclick = async () => {
   const msg = $("importMsg");
   try {
+    importBank = null;
+    const dk = importDeckId();
+    if (dk) { try { const d = await sentLoad(dk); if (d.failed) sentByDeck[dk] = null; else if (!d.missing) importBank = d; } catch (e) {} }
     pendingImport = parseImport();
+    const fillNote = await importFill(pendingImport);
     renderPreview();
     const n = s => pendingImport.filter(p => p.status === s).length;
     msg.className = "feedback info"; msg.hidden = false;
     msg.textContent = n("neu") + " neu, " + n("ändern") + " geändert, " + n("gleich") + " unverändert" +
       (pendingImport.some(p => p.auto) ? ", bei " + pendingImport.filter(p => p.auto).length + (pendingImport.filter(p => p.auto).length === 1 ? " unregelmäßigen Verb" : " unregelmäßigen Verben") + " wurden Formen ergänzt" : "") + (n("anderswo") ? ", " + n("anderswo") + " stehen schon in einer anderen Unit (nicht angehakt)" : "") + "." +
-      (importSkipped.length ? " Übersprungen (" + importSkipped.length + "): " + importSkipped.slice(0, 8).join(", ") + (importSkipped.length > 8 ? " …" : "") + "." : "");
+      fillNote + (importSkipped.length ? " Übersprungen (" + importSkipped.length + "): " + importSkipped.slice(0, 8).join(", ") + (importSkipped.length > 8 ? " …" : "") + "." : "");
     $("previewWrap").hidden = !pendingImport.length;
     updateImportBtn();
   } catch (e) {
     pendingImport = []; $("importBtn").disabled = true; $("previewWrap").hidden = true;
     msg.className = "feedback no"; msg.hidden = false;
-    msg.textContent = "Das konnte ich nicht lesen: " + String(e.message || e).replace(/[.\s]+$/, "") + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint, example (Beispielsatz), example_de (deutsche Übersetzung des Satzes), past und participle (beide zusammen, für Verben) und cloze (Lückensatz mit ___).";
+    msg.textContent = "Das konnte ich nicht lesen: " + String(e.message || e).replace(/[.\s]+$/, "") + ". Erwartet wird eine JSON-Liste mit en (Fremdsprache) und de, optional unit, hint, sentences (bis zu drei Sätze, je {text, text_de}; das alte example/example_de zählt als einer davon), past und participle (beide zusammen, für Verben) und cloze (Lückensatz mit ___).";
   }
 };
-$("importText").oninput = $("importUnit").oninput = () => { $("importBtn").disabled = true; };
+$("importText").oninput = $("importUnit").oninput = () => { $("importBtn").disabled = true; importAi.clear(); };
 $("importBtn").onclick = async () => {
   const rows = pendingImport.filter(p => p.use).map(p => p.row);
   if (!rows.length) return;
@@ -717,6 +805,13 @@ $("importBtn").onclick = async () => {
   const msg = $("importMsg"); msg.hidden = false;
   if (error) { msg.className = "feedback no"; msg.textContent = "Import fehlgeschlagen: " + contentErrorText(error); $("importBtn").disabled = false; return; }
   msg.className = "feedback ok"; msg.textContent = rows.length + " Vokabeln gespeichert. Die Kinder sehen sie beim nächsten Öffnen der App.";
+  // F173: die Sätze (bis zu drei je Wort) in den Satz-Vorrat; klappt das nicht, bleibt der Hauptsatz am Wort
+  const bankRows = [];
+  for (const p of pendingImport.filter(p => p.use)) for (const x of p.sentences || []) bankRows.push({ text: x.text, text_de: x.text_de || null, word_ids: [p.row.id] });
+  if (bankRows.length) {
+    try { await saveBankRows(rows[0].deck, bankRows); msg.textContent += " Dazu " + bankRows.length + (bankRows.length === 1 ? " Satz" : " Sätze") + " im Satz-Vorrat."; }
+    catch (e) { msg.className = "feedback no"; msg.textContent += " Die Sätze konnten nicht gespeichert werden (" + contentErrorText(e) + "). Der erste Satz steht am Wort."; }
+  }
   $("importText").value = ""; $("previewWrap").hidden = true; pendingImport = []; updateImportBtn();
   loadVocab();
 };
@@ -759,7 +854,9 @@ $("photoIn").onchange = async () => {
       for (const w of r.words || []) {
         const o = r.unit ? { unit: r.unit, en: w.en, de: w.de } : { en: w.en, de: w.de };
         if (w.past && w.participle && verbInfoFor(deck.lang)) { o.past = w.past; o.participle = w.participle; }   // F160: Verb außerhalb der Liste, von Claude erkannt (Vorschau zeigt es)
-        if (w.example) { o.example = w.example; if (w.example_de) o.example_de = w.example_de; }   // leere Sätze weglassen, damit sie vorhandene nicht löschen (F57)
+        // F173: drei Sätze je Wort (Liste); nur die alte Antwort mit einem Satz (example) gilt weiter als einer. Leere Sätze weglassen, damit sie vorhandene nicht löschen (F57)
+        if (w.sentences && w.sentences.length) o.sentences = w.sentences;
+        else if (w.example) { o.example = w.example; if (w.example_de) o.example_de = w.example_de; }
         words.push(o);
       }
     } catch (e) { problems.push("Foto " + (i + 1) + ": " + (e.message || e)); }
@@ -792,7 +889,6 @@ async function askExamples(langName, words, mode){
 let genBank = null, genTok = 0, genNote = "";   // genNote = Ergebnis des letzten Speicherns, bleibt stehen, bis neu ergänzt oder verworfen wird
    // genBank = { deckId, byWord }: Vorratssätze je Wort (nur Betreiber)
 async function genBankOf(deckId, fresh){
-  if (!me.is_operator) return {};
   if (fresh || !genBank || genBank.deckId !== deckId) genBank = { deckId, byWord: (await packExistingSentences(deckId)).byWord };
   return genBank.byWord;
 }
@@ -841,7 +937,7 @@ const aiAllowed = () => { const f = $("genFeat"); return !!f && !f.hidden && !f.
 // F167: Konzept nur, wenn es gespeichert und vollständig ist (mit gespeichertem Serientitel); unitOrder = alle Units des Sets in Lesereihenfolge
 const genConcept = () => conceptRow && !storyConceptProblem(conceptRow, seriesSaved) ? conceptRow : null;
 const genUnitOrder = () => { const d = $("deckFilter").value; return unitsOrdered(vocab.filter(v => v.deck === d).map(v => String(v.unit)), unitMetaOf(d)); };
-const genOpts = () => ({ conceptOk: conceptOk && !!me.is_operator, concept: genConcept(), audienceOk: storyAudienceOk(deckAudience, conceptRow && conceptRow.audience), unitOrder: genUnitOrder(), hasExample, hasExampleDe, hasForms, bank: !!me.is_operator, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
+const genOpts = () => ({ conceptOk: conceptOk && !!me.is_operator, concept: genConcept(), audienceOk: storyAudienceOk(deckAudience, conceptRow && conceptRow.audience), unitOrder: genUnitOrder(), hasExample, hasExampleDe, hasForms, bank: true, ai: aiAllowed(), storyOk: !!me.is_operator, stories: storyRows, storyQ: hasStoryQ, glossOk: !!me.is_operator && genGloss.ok === true, glossMissing: genGloss.list });
 const genPlanOf = (words, by) => datenPlan(words, by, genOpts(), verbListFor((curDeck() || {}).lang));
 async function genRefresh(){
   const tok = ++genTok, el = $("genPlan"), { deckId, deck, words } = packDeckWords();
@@ -876,7 +972,7 @@ function genPaint(){
     ["Kapitel der Geschichte (als Entwurf, du gibst sie auf dem Reiter Geschichten frei)", genProp.stories || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + "): " + esc(r.text) + ' <span class="muted">' + esc(r.text_de) + "</span>" + (r.summary ? '<br><i class="muted">Kurzfassung: ' + esc(r.summary) + "</i>" : "") + storyQHtml(r.questions)],
     ["Fragen zu vorhandenen Geschichten", genProp.storyQ || [], r => "<b>" + esc(r.title) + "</b> (Unit " + esc(r.unit) + ")" + storyQHtml(r.questions)],
     ["Wörterbuch (Bedeutung beim Antippen, für alle Sets dieser Sprache)", genProp.gloss || [], r => "<b>" + esc(r.form) + "</b> = " + esc(r.de)],
-    ["Satz-Vorrat", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
+    ["Sätze zu den Wörtern (bis zu drei je Wort)", genProp.bank, r => "<b>" + esc(r.text) + "</b> · " + esc(r.text_de) + " <i>(" + esc(r.word_ids.map(name).join(", ")) + ")</i>"],
   ] : [];
   let any = 0;
   for (const [title, rows, fmt] of groups) {
@@ -922,11 +1018,11 @@ $("genBtn").onclick = async () => {
     for (const r of await ask(part, "uebersetzen")) { const v = by.get(r.id); if (v && r.example_de) prop.tr.push({ v, example: v.example, example_de: r.example_de, use: true }); }
   });
   if (plan.bank.length) {
-    const seen = new Set();
-    await batch(plan.bank, BANK_BATCH, "Satz-Vorrat", async part => {
-      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "" })) } });
+    const seen = new Set(), needOf = new Map(plan.bank.map(v => [v.id, satzNeed(v, by0[v.id])])), knownOf = new Map(plan.bank.map(v => [v.id, satzKnownSet(v, by0[v.id])]));   // F173: höchstens so viele neue Sätze, wie bis drei fehlen
+    await batch(plan.bank, BANK_BATCH, "Sätze", async part => {
+      const { data, error } = await sb.functions.invoke("vokabeln-saetze", { body: { lang_name: deck.lang_name, mode: "mehr", words: part.map(v => ({ id: v.id, en: v.en, de: v.de, hint: v.hint || "", have: [...knownOf.get(v.id)].slice(0, 5) })) } });   // F173: vorhandene Sätze mitgeben, damit wirklich neue kommen
       if (error) { let m = ""; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Die Funktion vokabeln-saetze ist nicht erreichbar."); }
-      for (const s of data.sentences || []) { const key = s.text.toLowerCase(); if (seen.has(key)) continue; seen.add(key); prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true }); }
+      for (const s of satzAccept(data.sentences, needOf, knownOf, seen)) prop.bank.push({ text: s.text, text_de: s.text_de, word_ids: s.word_ids, use: true });   // F173: dieselbe Prüfung wie beim Import
     });
   }
   if (plan.needConcept) {   // F167: erst das Konzept; die Kapitel folgen im nächsten Lauf, wenn der Betreiber es geprüft und gespeichert hat
@@ -972,15 +1068,14 @@ $("genBtn").onclick = async () => {
   genProp = prop; genPaint();
   const c = (n, one, many) => n + " " + (n === 1 ? one : many), bits = [];
   if (prop.verbs.length) bits.push(c(prop.verbs.length, "Verb", "Verben") + " mit Formen");
-  if (prop.main.length) bits.push(c(prop.main.length, "Hauptsatz", "Hauptsätze") + " mit Übersetzung");
   if (prop.tr.length) bits.push(c(prop.tr.length, "Übersetzung", "Übersetzungen"));
-  if (prop.bank.length) bits.push(c(prop.bank.length, "Vorratssatz", "Vorratssätze"));
+  if (prop.bank.length) bits.push(c(prop.bank.length, "Satz", "Sätze"));
   if (prop.stories.length) bits.push(c(prop.stories.length, "Kapitel", "Kapitel"));
   if (conceptAsked) bits.push("ein Konzept-Vorschlag (steht unter „Fortsetzungsgeschichte“, prüfen, ändern und speichern; danach „Daten ergänzen“ nochmal für die Kapitel)");
   if (prop.storyQ.length) bits.push("Fragen zu " + c(prop.storyQ.length, "Geschichte", "Geschichten"));
   if (prop.gloss.length) bits.push(c(prop.gloss.length, "Wörterbuch-Eintrag", "Wörterbuch-Einträge"));
   let text = bits.length ? "Ergänzt: " + bits.join(", ") + "." + (prop.stories.length || prop.verbs.length || prop.main.length || prop.tr.length || prop.bank.length || prop.storyQ.length || prop.gloss.length ? " Prüfe die Vorschau und speichere." : "") : "Claude hat nichts geliefert.";
-  if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Vorratssätzen.";
+  if (prop.bank.length) text += " Als versorgt gilt ein Wort ab " + SATZ_VORRAT_MIN + " Sätzen (der Hauptsatz zählt mit).";
   if (plan.aiMissing) text += " Weitere Sätze (" + plan.aiMissing + ") braucht Claude, das ist für dein Konto nicht freigeschaltet.";
   if (problem) text += " Achtung: " + problem + " Starte „Daten ergänzen“ später nochmal, es wird nur ergänzt, was noch fehlt.";
   msg.textContent = text;
@@ -1026,6 +1121,30 @@ async function saveAddRow(r){
   if (!res.data || !res.data.length) throw new Error("Es wurde nichts gespeichert (keine Berechtigung?).");
   Object.assign(cur, upd);
 }
+// F173: viele Sätze auf einmal (Import). Ids werden hier vergeben, damit Sätze und Wort-Verknüpfungen je in einem Aufruf gehen.
+async function saveBankRows(deckId, list){
+  sentByDeck[deckId] = null;
+  const mk = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
+  if (!mk()) { for (const r of list) await saveBankRow(deckId, r); return; }
+  for (let i = 0; i < list.length; i += 100) {
+    const part = list.slice(i, i + 100).map(r => ({ ...r, id: mk() }));
+    const ins = await sb.from("vocab_sentences").insert(part.map(r => ({ id: r.id, deck_id: deckId, text: r.text, text_de: r.text_de })));
+    if (ins.error) throw ins.error;
+    const lk = await sb.from("sentence_words").insert(part.flatMap(r => r.word_ids.map(w => ({ sentence_id: r.id, word_id: w }))));
+    if (lk.error) throw lk.error;
+  }
+}
+// F173: Hat ein Wort noch keinen Hauptsatz, wird der erste gespeicherte Satz sein Hauptsatz (Karte, Wörterliste, Puzzle lesen ihn dort)
+async function setMainFromBank(r){
+  if (!hasExample) return;
+  for (const id of r.word_ids) {
+    const v = vocab.find(x => x.id === id);
+    if (!v || String(v.example || "").trim()) continue;
+    const upd = { example: r.text, ...(hasExampleDe ? { example_de: r.text_de || null } : {}) };
+    const res = await sb.from("vocab").update(upd).eq("id", id).select("id");
+    if (!res.error && res.data && res.data.length) Object.assign(v, upd);
+  }
+}
 async function saveBankRow(deckId, r){
   sentByDeck[deckId] = null;   // F172: Anzeige in den Details neu laden
   const ins = await sb.from("vocab_sentences").insert({ deck_id: deckId, text: r.text, text_de: r.text_de }).select("id").single();
@@ -1049,7 +1168,7 @@ $("genApply").onclick = async () => {
   for (const { r, kind } of sel) {
     r.err = "";
     try {
-      if (kind === "bank") await saveBankRow(prop.deckId, r);
+      if (kind === "bank") { await saveBankRow(prop.deckId, r); await setMainFromBank(r); }
       else if (kind === "verb") await saveVerbRow(r.m, have, vstate);
       else if (kind === "add") await saveAddRow(r);
       else if (kind === "story") await saveStoryRow(prop.deckId, r);

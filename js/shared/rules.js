@@ -224,18 +224,41 @@ function puzzleTokens(sentence){
   return tokens.length >= PUZZLE_MIN_TOKENS && tokens.length <= PUZZLE_MAX_TOKENS ? { tokens, end } : null;
 }
 // Hat das Wort einen Satz mit Übersetzung, den man als Puzzle legen kann?
-// F153: ein Knopf „Sätze erzeugen“. Was fehlt, wird je Wort gezählt: Hauptsatz, Übersetzung, (nur Betreiber) Satz-Vorrat.
-// Ein Wort gilt als mit Vorrat versorgt, wenn mindestens SATZ_VORRAT_MIN Vorratssätze mit ihm verknüpft sind (so viele schreibt die Funktion je Wort).
+// F153/F173: „Daten ergänzen“ zählt Sätze je Wort an EINER Stelle: Hauptsatz (vocab.example) und Satz-Vorrat zusammen, ohne Doppelte. Ein Wort bekommt so viele neue Sätze,
+// wie ihm bis SATZ_VORRAT_MIN (3) fehlen (`satzNeed`). Einen eigenen „Hauptsatz erzeugen“ gibt es nicht mehr (p.main bleibt leer): Hat ein Wort keinen Hauptsatz,
+// wird der erste gespeicherte Satz sein Hauptsatz. Übersetzungen zu vorhandenen Hauptsätzen ohne Übersetzung zählt p.tr.
 const SATZ_VORRAT_MIN = 3;
-// words = [{id, example, example_de}], bankByWord = { wordId: [Satz, …] }, opts = { hasExample, hasExampleDe, bank }
+// Anzahl verschiedener Sätze eines Worts: Hauptsatz plus Vorratssätze (texts = Texte), Groß-/Kleinschreibung und Leerzeichen am Rand egal
+function satzKnownSet(w, texts){
+  const set = new Set((texts || []).map(t => String(t == null ? "" : t).trim().toLowerCase()).filter(Boolean));
+  const ex = String((w && w.example) || "").trim().toLowerCase();
+  if (ex) set.add(ex);
+  return set;
+}
+function satzKnown(w, texts){ return satzKnownSet(w, texts).size; }
+// Nimmt von den Sätzen der KI nur die neuen: nicht doppelt (seen, über Pakete hinweg), nicht, was das Wort schon hat (knownOf: id → Set klein), und je Wort nur so viele, wie fehlen (needOf: id → Zahl).
+// Ändert needOf und knownOf und gibt [{text, text_de, word_ids}] zurück (word_ids nur die Wörter, die den Satz noch brauchen).
+function satzAccept(sentences, needOf, knownOf, seen){
+  const sn = seen || new Set(), out = [];
+  for (const s of sentences || []) {
+    const text = String((s && s.text) || "").trim(), key = text.toLowerCase();
+    const ids = ((s && s.word_ids) || []).filter(id => (needOf.get(id) || 0) > 0 && !(knownOf.get(id) && knownOf.get(id).has(key)));
+    if (!text || sn.has(key) || !ids.length) continue;
+    sn.add(key);
+    for (const id of ids) { needOf.set(id, needOf.get(id) - 1); if (!knownOf.has(id)) knownOf.set(id, new Set()); knownOf.get(id).add(key); }
+    out.push({ text, text_de: (s && s.text_de) || "", word_ids: ids });
+  }
+  return out;
+}
+function satzNeed(w, texts){ return Math.max(0, SATZ_VORRAT_MIN - satzKnown(w, texts)); }
+// words = [{id, example, example_de}], bankByWord = { wordId: [Text, …] }, opts = { hasExample, hasExampleDe, bank }
 function satzPlan(words, bankByWord, opts){
   const o = opts || {}, by = bankByWord || {};
   const p = { main: [], tr: [], bank: [] };
   for (const w of words || []) {
     const ex = String(w.example || "").trim(), de = String(w.example_de || "").trim();
-    if (!ex) { if (o.hasExample) p.main.push(w); }
-    else if (!de && o.hasExampleDe) p.tr.push(w);
-    if (o.bank && (by[w.id] || []).length < SATZ_VORRAT_MIN) p.bank.push(w);
+    if (ex && !de && o.hasExampleDe) p.tr.push(w);
+    if (o.bank && satzNeed(w, by[w.id]) > 0) p.bank.push(w);
   }
   p.total = p.main.length + p.tr.length + p.bank.length;
   return p;
@@ -243,11 +266,10 @@ function satzPlan(words, bankByWord, opts){
 function satzPlanText(p, opts){
   const n = (k, one, many) => k + " " + (k === 1 ? one : many);
   const parts = [];
-  if (p.main.length) parts.push(n(p.main.length, "Hauptsatz", "Hauptsätze"));
   if (p.tr.length) parts.push(n(p.tr.length, "Übersetzung", "Übersetzungen"));
-  if (p.bank.length) parts.push("Vorrat für " + n(p.bank.length, "Wort", "Wörter") + " (je " + SATZ_VORRAT_MIN + " Sätze)");
+  if (p.bank.length) parts.push("Sätze für " + n(p.bank.length, "Wort", "Wörter") + " (bis zu " + SATZ_VORRAT_MIN + " je Wort)");
   if (parts.length) return "Wird erzeugt: " + parts.join(", ") + ".";
-  return "Nichts zu erzeugen: Alle Wörter haben Satz und Übersetzung" + (opts && opts.bank ? " und mindestens " + SATZ_VORRAT_MIN + " Vorratssätze" : "") + ".";
+  return "Nichts zu erzeugen: Alle Wörter haben " + SATZ_VORRAT_MIN + " Sätze mit Übersetzung.";
 }
 // F160: Verbformen je Sprache, EINE Stelle. Der Sprachcode ist der Anfang von decks.lang („en-GB“ → „en“). Die Felder past und participle heißen in der Datenbank
 // für alle Sprachen so; was sie bedeuten, steht hier (Englisch: Simple Past und Past Participle). Eine Sprache ohne Eintrag hat keine Liste, keine Formen
@@ -392,7 +414,7 @@ function storyConceptBrief(deckName, units, words, meta, audience){
 function datenPlan(words, bankByWord, opts, list){
   const o = opts || {}, p = satzPlan(words, bankByWord, o);
   p.verbs = o.hasForms && list ? verbMatches(words, list).matches : [];
-  if (o.hasExample) { const own = new Set(p.verbs.filter(m => m.example && !String(m.w.example || "").trim()).map(m => m.w.id)); p.main = p.main.filter(w => !own.has(w.id)); }
+  if (o.hasExample) { const own = new Set(p.verbs.filter(m => m.example && !String(m.w.example || "").trim()).map(m => m.w.id)); p.main = p.main.filter(w => !own.has(w.id)); p.bank = p.bank.filter(w => !own.has(w.id)); }   // Verb aus der Liste bringt seine zwei Sätze selbst mit
   // F167: mit Story-Tabelle (o.conceptOk) schreibt Claude Kapitel zu einem Konzept; fehlt das Konzept, kommt zuerst ein Vorschlag dafür (p.needConcept) und noch kein Kapitel
   let sp = o.storyOk && o.ai ? (o.conceptOk && o.concept ? storyChapterPlan(words, o.stories, o.unitOrder) : storyPlan(words, o.stories)) : { todo: [], few: 0 };
   p.chapters = !!(o.conceptOk && o.concept); p.needConcept = false; p.storyInserted = sp.inserted || 0; p.storyMore = sp.more || 0;
@@ -438,7 +460,7 @@ function pickSentence(list, n, needDe){
 function sentencesOfWord(w, bank){
   const out = ((bank && bank[w.id]) || []).slice();
   const ex = String(w.example || "").trim();
-  if (ex && !out.some(s => s.text === ex)) out.unshift({ text: ex, text_de: w.example_de || "" });
+  if (ex && !out.some(s => String(s.text || "").trim().toLowerCase() === ex.toLowerCase())) out.unshift({ text: ex, text_de: w.example_de || "" });
   return out;
 }
 // F97: welche freigegebene Geschichte als Nächstes kommt: erst die noch nicht gelesenen, dann die am längsten nicht gelesene.
@@ -1074,6 +1096,26 @@ const EXAMPLE_MAX = 200;
 function exampleVisible(kind, dir, answered){
   if (answered) return true;
   return kind === "new" && dir === "recognize";
+}
+// F173: Import und Foto-Auslese liefern bis zu IMPORT_SENTENCES (3) Sätze je Wort. Quellen: `sentences` (Liste aus Texten oder {text, text_de}) und das alte
+// Feld `example`/`example_de` (zählt als einer der drei, steht vorn). Gibt eine Liste [{text, text_de}] ohne Doppelte (Groß-/Kleinschreibung egal), getrimmt, höchstens EXAMPLE_MAX Zeichen.
+const IMPORT_SENTENCES = 3;
+function importSentences(w, max){
+  const lim = max || IMPORT_SENTENCES, out = [], seen = new Set();
+  const add = (t, d) => {
+    const text = String(t == null ? "" : t).replace(/\s+/g, " ").trim().slice(0, EXAMPLE_MAX), k = text.toLowerCase();
+    if (!text || seen.has(k) || out.length >= lim) return;
+    seen.add(k);
+    const de = String(d == null ? "" : d).replace(/\s+/g, " ").trim().slice(0, EXAMPLE_MAX);
+    out.push({ text, text_de: de });
+  };
+  if (!w) return out;
+  add(w.example, w.example_de);
+  for (const x of Array.isArray(w.sentences) ? w.sentences : []) {
+    if (typeof x === "string") add(x, "");
+    else if (x && typeof x === "object") add(x.text, x.text_de);
+  }
+  return out;
 }
 // Neuer Wert für Hinweis oder Beispielsatz beim Import. undefined/null = Feld fehlt: alter Wert bleibt;
 // "" oder nur Leerzeichen = löschen (null); sonst getrimmter Text, auf max Zeichen gekürzt.

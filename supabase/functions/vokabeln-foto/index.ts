@@ -28,12 +28,23 @@ const SCHEMA = {
         properties: {
           en: { type: "string", description: "Wort oder Ausdruck in der Fremdsprache" },
           de: { type: "string", description: "Deutsche Bedeutung" },
-          example: { type: "string", description: "Beispielsatz in der Fremdsprache, sonst leer" },
-          example_de: { type: "string", description: "Der Beispielsatz auf Deutsch, sonst leer" },
+          sentences: {
+            type: "array",
+            description: "Genau drei verschiedene Beispielsätze zum Wort (bei Wendungen, die selbst schon ein Satz sind, eine leere Liste)",
+            items: {
+              type: "object",
+              properties: {
+                text: { type: "string", description: "Satz in der Fremdsprache" },
+                text_de: { type: "string", description: "Der Satz auf Deutsch" },
+              },
+              required: ["text", "text_de"],
+              additionalProperties: false,
+            },
+          },
           past: { type: "string", description: "Nur bei unregelmäßigen Verben: Simple Past, sonst leer" },
           participle: { type: "string", description: "Nur bei unregelmäßigen Verben: Past Participle, sonst leer" },
         },
-        required: ["en", "de", "example", "example_de", "past", "participle"],
+        required: ["en", "de", "sentences", "past", "participle"],
         additionalProperties: false,
       },
     },
@@ -49,8 +60,8 @@ Regeln:
 - "en" ist immer das Wort auf ${lang}, so geschrieben wie gedruckt (inklusive Artikel, z. B. "le chat" oder "to go"). Kurze Formen wie "sb./sth." darfst du so lassen.
 - "de" ist die deutsche Bedeutung. Stehen mehrere Bedeutungen da, trenne sie mit ", ".
 - Gibt es auf ${lang} mehrere gleichwertige Wörter (z. B. "grandad, grandfather"), trenne sie mit " / ".
-- "example": Steht auf der Seite ein Beispielsatz zum Wort, übernimm ihn. Sonst schreibe einen kurzen, einfachen Satz (höchstens 12 Wörter, Wortschatz der Klassenstufe), in dem das Wort genau so vorkommt, wie du es in "en" einträgst (bei Alternativen das erste). Kein Satz (leerer String) bei Wendungen, die selbst schon ein Satz sind.
-- "example_de": die natürliche deutsche Übersetzung des Satzes aus "example" (kein Wort-für-Wort, höchstens 200 Zeichen). Steht auf der Seite eine Übersetzung des Satzes, übernimm sie. Ist "example" leer, bleibt auch "example_de" leer.
+- "sentences": Genau drei verschiedene, kurze, einfache Sätze (höchstens 12 Wörter, Wortschatz der Klassenstufe) in ${lang}, in denen das Wort genau so vorkommt, wie du es in "en" einträgst (bei Alternativen das erste). Steht auf der Seite ein Beispielsatz zum Wort, übernimm ihn als ersten der drei. Die Sätze sollen verschiedene Situationen zeigen, nicht nur andere Personen. Bei Wendungen, die selbst schon ein Satz sind, eine leere Liste.
+- "text_de" zu jedem Satz: die natürliche deutsche Übersetzung (kein Wort-für-Wort, höchstens 200 Zeichen). Steht auf der Seite eine Übersetzung, übernimm sie.
 ${formen ? `- "past" und "participle": Ist "en" ein unregelmäßiges Verb (Grundform, z. B. "to go" oder "go"), trage ein: past = ${formen.split(" und ")[0]}, participle = ${formen.split(" und ")[1] ?? ""}. Bei Alternativen trenne mit " / ". Bei regelmäßigen Verben, anderen Wortarten, Wendungen und Sätzen beide leer lassen. Nur eintragen, wenn du sicher bist; nicht raten. Stehen die Formen auf der Seite, übernimm sie.` : `- "past" und "participle" bleiben immer leer.`}
 - Lass Lautschrift, Seitenzahlen, Abkürzungen für Wortarten und Überschriften weg.
 - Ergänze keine Wörter, die nicht auf dem Foto stehen. Ist etwas unleserlich, lass das Paar weg.
@@ -125,12 +136,22 @@ Deno.serve(withCors(async (req) => {
     if (!text) return json({ error: "Keine Antwort von Claude." }, 502);
     const out = JSON.parse(text.text);
     const words = (Array.isArray(out.words) ? out.words : [])
-      .map((w: { en?: unknown; de?: unknown; example?: unknown; example_de?: unknown; past?: unknown; participle?: unknown }) => ({
-        en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim(), example: String(w.example ?? "").trim().slice(0, 200),
-        example_de: String(w.example_de ?? "").trim().slice(0, 200),
+      .map((w: { en?: unknown; de?: unknown; sentences?: unknown; past?: unknown; participle?: unknown }) => {
+        // F173: bis zu drei Sätze, ohne Doppelte; example/example_de = erster Satz (Rückfall für ältere Oberflächen)
+        const seen = new Set<string>();
+        const sentences: { text: string; text_de: string }[] = [];
+        for (const x of Array.isArray(w.sentences) ? w.sentences as { text?: unknown; text_de?: unknown }[] : []) {
+          const text = String(x?.text ?? "").trim().slice(0, 200), k = text.toLowerCase();
+          if (!text || seen.has(k) || sentences.length >= 3) continue;
+          seen.add(k); sentences.push({ text, text_de: String(x?.text_de ?? "").trim().slice(0, 200) });
+        }
+        return {
+        en: String(w.en ?? "").trim(), de: String(w.de ?? "").trim(), sentences,
+        example: sentences[0]?.text ?? "", example_de: sentences[0]?.text_de ?? "",
         // Formen nur, wenn beide da sind (die Spalten verlangen beides oder nichts)
         ...(formen && String(w.past ?? "").trim() && String(w.participle ?? "").trim() ? { past: String(w.past).trim().slice(0, 60), participle: String(w.participle).trim().slice(0, 60) } : { past: "", participle: "" }),
-      }))
+        };
+      })
       .filter((w: { en: string; de: string }) => w.en && w.de);
     done = true;
     return json({ unit: String(out.unit ?? "").trim(), words });

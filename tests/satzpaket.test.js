@@ -91,10 +91,10 @@ test("Import: alte Antwortdatei (nur sentences) liest weiter, additions leer", (
 });
 test("datenPlan: Verb-Treffer ohne KI, Satz aus der Liste ersetzt den Hauptsatz, ohne KI-Recht nur Verben", () => {
   const ws = [{ id: "a", en: "go", de: "gehen" }, { id: "b", en: "table", de: "Tisch" }, { id: "c", en: "see", de: "sehen", past: "saw", participle: "seen" }];
-  const o = { hasExample: true, hasExampleDe: true, hasForms: true, bank: false, ai: true };
+  const o = { hasExample: true, hasExampleDe: true, hasForms: true, bank: true, ai: true };
   let p = R.datenPlan(ws, {}, o, R.IRREGULAR_VERBS);
-  assert.equal(p.verbs.length, 1); assert.deepEqual(J(p.main.map(w => w.id)), ["b", "c"]);
-  assert.match(R.datenPlanText(p, o), /^Wird ergänzt: 1 unregelmäßiges Verb .*ohne KI.*; 2 Hauptsätze.*\(Claude\)/);
+  assert.equal(p.verbs.length, 1); assert.equal(p.main.length, 0); assert.deepEqual(J(p.bank.map(w => w.id)), ["b", "c"]);   // F173: kein eigener Hauptsatz; das Verb aus der Liste bringt seine Sätze selbst mit
+  assert.match(R.datenPlanText(p, o), /^Wird ergänzt: 1 unregelmäßiges Verb .*ohne KI.*; Sätze für 2 Wörter.*\(Claude\)/);
   p = R.datenPlan(ws, {}, Object.assign({}, o, { ai: false }), R.IRREGULAR_VERBS);
   assert.equal(p.verbs.length, 1); assert.equal(p.main.length, 0); assert.equal(p.total, 1); assert.match(R.datenPlanText(p, o), /nicht freigeschaltet/);
   p = R.datenPlan(ws, {}, Object.assign({}, o, { hasForms: false }), R.IRREGULAR_VERBS);
