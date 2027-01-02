@@ -1139,8 +1139,8 @@ async function setMainFromBank(r){
   if (!hasExample) return;
   for (const id of r.word_ids) {
     const v = vocab.find(x => x.id === id);
-    if (!v || String(v.example || "").trim()) continue;
-    const upd = { example: r.text, ...(hasExampleDe ? { example_de: r.text_de || null } : {}) };
+    const upd = mainFromBank(v, r, hasExampleDe);
+    if (!upd) continue;
     const res = await sb.from("vocab").update(upd).eq("id", id).select("id");
     if (!res.error && res.data && res.data.length) Object.assign(v, upd);
   }
@@ -1242,6 +1242,7 @@ $("bankApply").onclick = async () => {
   try {
     for (const r of rows) {
       await saveBankRow(bankProp.deckId, r);
+      await setMainFromBank(r);   // F174: wie „Daten ergänzen“: erster Satz wird Hauptsatz, vorhandene bleiben
       n++;
     }
     if (kon) await saveConceptRow(bankProp.deckId, kon);   // vor den Kapiteln, damit der Titel steht
