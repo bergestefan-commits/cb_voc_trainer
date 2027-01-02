@@ -26,6 +26,21 @@ function paintPersonGroups(){
     const a = document.createElement("a"); a.href = "ranglisten.html"; a.textContent = names.length ? "In Ranglisten: " + names.join(", ") : "In keiner Rangliste"; el.append(a);
   }
 }
+// F187: Zeitbudget je Person (5, 10, 15 Minuten; leer = nicht eingestellt, die App verhält sich wie früher). Gespeichert über set_daily_minutes().
+let dailyMap = null;   // Person -> Minuten oder null; null insgesamt = Migration fehlt
+function dailyMinutesSel(uid, say){
+  const s = document.createElement("select"); s.id = "dailyMin-" + uid;
+  s.add(new Option("nicht festgelegt", ""));
+  for (const m of TIME_BUDGETS) s.add(new Option(timeBudgetText(m), String(m)));
+  s.value = timeBudgetOk(dailyMap.get(uid)) ? String(dailyMap.get(uid)) : "";
+  s.onchange = async () => {
+    const v = s.value ? Number(s.value) : null;
+    const { error } = await sb.rpc("set_daily_minutes", { p_profile: uid, p_minutes: v });
+    if (error) { say("Konnte nicht speichern: " + error.message); s.value = timeBudgetOk(dailyMap.get(uid)) ? String(dailyMap.get(uid)) : ""; return; }
+    dailyMap.set(uid, v); say(v ? "Zeit pro Tag gespeichert. Die neuen Wörter pro Tag richten sich danach." : "Zeit pro Tag nicht mehr festgelegt.");
+  };
+  return s;
+}
 // Übersicht aller Lernenden: zuerst die Kinder, darunter abgesetzt die Erwachsenen (Eltern).
 // Alle Karten werden mit derselben Funktion gebaut (personCard), also mit denselben Regeln.
 // Quelle ist profiles (Eltern lesen die Personen des eigenen Kontos).
@@ -35,6 +50,9 @@ async function loadKids(){
   let logCols = true, res = await sb.from("profiles").select("id,username,display_name,role,log_answers").eq("account_id", me.account_id).order("display_name");
   if (res.error && res.error.code === "42703") { logCols = false; res = await sb.from("profiles").select("id,username,display_name,role").eq("account_id", me.account_id).order("display_name"); }
   const { data: people, error } = res;
+  // F187: Zeitbudget je Person; fehlt die Migration (Fehler 42703), entfällt die Zeile
+  dailyMap = null;
+  if (!error) { try { const r = await sb.from("profiles").select("id,daily_minutes").eq("account_id", me.account_id); if (!r.error) dailyMap = new Map(r.data.map(x => [x.id, x.daily_minutes])); } catch (e) {} }
   let logConfirmed = false;
   if (logCols && !error) {
     try { const r = await sb.from("profiles").select("consent_version").eq("id", me.id).maybeSingle(); logConfirmed = !!(r.data && r.data.consent_version && r.data.consent_version >= ANSWER_LOG_FROM); } catch (e) {}
@@ -388,6 +406,7 @@ function pathBlock(k, isAdult, ctx){
       if (error) { say("Konnte nicht speichern: " + error.message); return; } cur.tempo = t.value; say("Tempo gespeichert.");
     };
     row(tpl && tpl.series_id ? "Zieldatum (ganzer Weg, alle Etappen)" : "Zieldatum", d); row("Tempo", t);
+    if (dailyMap) row("Zeit pro Tag", dailyMinutesSel(k.user_id, say));
     const pause = document.createElement("button"); pause.type = "button"; pause.className = "btn ghost small"; pause.id = "pathPause-" + k.user_id;
     pause.textContent = cur.status === "paused" ? "Pause beenden" : "Pause (keine neuen Wörter)";
     pause.onclick = async () => {

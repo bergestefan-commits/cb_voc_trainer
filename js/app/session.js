@@ -12,7 +12,8 @@ function pickRound(kind, dir, path){
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
     const cards = dueFor(dir || "mixed", null, path && path.off ? path.off : unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
-    for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, dir: cardDirFor(c.w, c.dir), rep: 0 }); }   // F158: bei Verben ggf. die Formen-Karte
+    const cap = path && path.limit ? Math.min(DUE_ROUND, path.limit) : DUE_ROUND;   // F188: Aufwärmen/Wiederholen der Tageseinheit nimmt nur einen Teil
+    for (const c of cards) { if (list.length >= cap) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, dir: cardDirFor(c.w, c.dir), rep: 0 }); }   // F158: bei Verben ggf. die Formen-Karte
     return shuffle(list);
   }
   if (kind === "new") {   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde; im Pfad aus den freigegebenen Units, höchstens path.max
@@ -577,6 +578,7 @@ function finish(){
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
   if (S.kind === "check") return finishCheck();   // F145
+  if (S.dayStep) unitStepDone(S.dayStep, S.results, S.path);   // F188: Schritt der Tageseinheit geschafft
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
   let tempoLine = "";
@@ -633,6 +635,7 @@ function finish(){
   const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  if (S.dayStep) { $("again").hidden = false; $("again").textContent = unitNextLabel(); resultAgain = unitContinue; }   // F188: weiter im Ablauf
   flush(); show("result");
 }
 let resultAgain = null;   // F145: eigene Folgerunde (Auffrischrunde nach dem Etappen-Check), wird bei jedem Start gelöscht
@@ -662,7 +665,7 @@ function speak(text, whole, rate){
 /* ---------- Geschichte lesen (F97), mit Verständnisfragen (F165) ---------- */
 // Freigegebene Geschichte lesen: Wörter antippen und hören, vorlesen lassen. Hat sie Fragen, beantwortet das Kind sie bei sichtbarem Text,
 // danach kommt die deutsche Übersetzung. Keine Stufen; Punkte nur für Fragen (siehe startStoryQuiz). Lesen zählt wie freies Üben (Weg c).
-let curStory = null, storyQ = null;   // storyQ = { qs: [gemischte Fragen], i, right, pay, locked }
+let curStory = null, storyQ = null, storyStage = "read", storyGuided = false;   // F189: Stufe des Textes (rules.js TEXT_STAGES), guided = Schritt der Tageseinheit   // storyQ = { qs: [gemischte Fragen], i, right, pay, locked }
 // F166: Kapitel einer Fortsetzungsgeschichte (nur mit Serientitel am Set), sonst null
 function unitBegun(u){ const ws = words().filter(w => unitKey(w) === u); return !ws.length || ws.some(w => boxOf(w, "recognize") >= 1); }
 const storySeries = () => storySeriesClean(curDeck().story_series);
@@ -723,17 +726,53 @@ function openStory(st){
     if (prev) { rc.textContent = "Zuletzt: „" + storyLastSentence(prev.story.text) + "“"; rc.hidden = false; }
   }
   $("storyTitle").textContent = me ? "Kapitel " + me.n + " · " + st.title : st.title;
-  fillExample($("storyText"), st.text, true);
+  storyGuided = unitStoryId === st.id;   // F189: nur in der Tageseinheit erst raten und hören, dann lesen
+  storyStage = textStageStart(storyGuided, canSpeak);
+  openStoryBody(st); paintStoryStage();
+  show("story");
+}
+// F189: zeigt die aktuelle Stufe: raten (nur Titel), hören (ohne Text), lesen (Tippen = nur hören), danach mit Bedeutung.
+function paintStoryStage(){
+  const st = curStory, hasQ = storyHasQuestions(st), st8 = storyStage;
+  const seen = textStageShowsText(storyGuided, st8);
+  fillExample($("storyText"), st.text, textStageGloss(storyGuided, st8));
+  $("storyText").hidden = !seen;
+  $("storyRead").hidden = seen;
+  $("storyLookup").hidden = !(storyGuided && st8 === "read");   // F189: wer den Text nicht versteht, schlägt Wörter nach, bevor die Fragen kommen
+  $("storyListen").hidden = !canSpeak;
+  if (!seen) {
+    $("storyAsk").hidden = true; $("storyShowDe").hidden = true; $("storyDone").hidden = true;
+    $("storyDe").hidden = true; $("storyQuiz").hidden = true; $("storyResult").hidden = true;
+    $("storyListen").textContent = st8 === "guess" ? "▶ Text anhören" : "▶ Noch einmal anhören";
+    $("storyRead").textContent = st8 === "guess" ? "Gleich lesen" : "Jetzt lesen";
+    $("storyHint").textContent = st8 === "guess"
+      ? "Worum könnte es gehen? Der Titel verrät schon etwas. Überlege kurz, dann hörst du den Text. Du musst nicht alles verstehen."
+      : "Hör gut zu. Du kannst den Text so oft anhören, wie du willst. Wenn du bereit bist, liest du ihn.";
+    return;
+  }
+  $("storyListen").textContent = "▶ Vorlesen";
+  if (storyGuided && st8 === "read" && !storyQ) {
+    $("storyHint").textContent = "Lies den Text. Tipp auf ein Wort, dann hörst du es. Was es auf Deutsch heißt, siehst du " + (hasQ ? "nach den Fragen – oder gleich mit „Wörter nachschlagen“." : "danach – oder gleich mit „Wörter nachschlagen“.");
+  }
+}
+function openStoryBody(st){
   const hasQ = storyHasQuestions(st);
   $("storyDe").textContent = st.text_de || ""; $("storyDe").hidden = true;
   $("storyQuiz").hidden = true; $("storyResult").hidden = true;
   $("storyAsk").hidden = !hasQ;
   $("storyShowDe").hidden = hasQ || !st.text_de; $("storyDone").hidden = hasQ || !!st.text_de;
   $("storyHint").textContent = hasQ ? "Lies die Geschichte. Tipp auf ein Wort, dann hörst du es. Danach kommen " + storyQuestionsClean(st.questions, st.text).length + " Fragen dazu." : "Lies die Geschichte. Tipp auf ein Wort, dann hörst du es.";
-  $("storyListen").hidden = !canSpeak;
-  show("story");
 }
-$("storyListen").onclick = () => speak(curStory.text, true);
+$("storyListen").onclick = () => {
+  speak(curStory.text, true);
+  if (storyGuided && (storyStage === "guess" || storyStage === "hear")) { storyStage = textStageNext(storyStage, "hear"); paintStoryStage(); }
+};
+$("storyRead").onclick = () => {   // F189: überspringen geht immer, wer nichts versteht, liest einfach
+  if (!curStory) return;
+  try{ speechSynthesis.cancel(); }catch(e){}
+  storyStage = textStageNext(storyStage, "read");
+  openStoryBody(curStory); paintStoryStage();
+};
 $("storyAsk").onclick = () => {
   if (!curStory) return;
   const qs = storyQuestionsClean(curStory.questions, curStory.text).map(q => storyDeal(q, Math.random));
@@ -768,19 +807,37 @@ function answerStoryQ(i){
   $("storyQNext").textContent = Q.i + 1 < Q.qs.length ? "Weiter" : "Fertig mit den Fragen"; $("storyQNext").hidden = false;
   saveLocal(); updateSync(); scheduleFlush();
 }
+// F189: nach den Fragen (oder nach „auf Deutsch zeigen“) dürfen Wörter ihre Bedeutung zeigen
+function storyReveal(){
+  if (!storyGuided || !curStory) return;
+  storyStage = textStageNext(storyStage, "done");
+  fillExample($("storyText"), curStory.text, textStageGloss(storyGuided, storyStage));
+  $("storyLookup").hidden = true;
+}
+$("storyLookup").onclick = () => {
+  if (!curStory || storyStage !== "read") return;
+  storyReveal();
+  if (!storyQ) $("storyHint").textContent = "Tipp auf ein Wort: Du hörst es und siehst, was es auf Deutsch heißt. Wenn du bereit bist, kommen die Fragen.";
+};
 $("storyQNext").onclick = () => {
   const Q = storyQ; if (!Q) return;
   if (Q.i + 1 < Q.qs.length) { Q.i++; paintStoryQ(); return; }
+  if (unitStoryId === curStory.id) unitStoryRes = { n: Q.qs.length, ok: Q.right, miss: [] };   // F188
   const done = storyQuizDone(); done[curStory.id] = Math.max(done[curStory.id] || 0, Q.right); LS.set("u." + user.id + ".storyquiz", done);
   $("storyQuiz").hidden = true;
   const r = $("storyResult"); r.textContent = storyResultText(Q.right, Q.qs.length, Q.pts || 0) + (!Q.pay && !Q.pts ? " Für diese Geschichte gibt es keine Punkte mehr (nur beim ersten Mal, höchstens " + STORY_POINTS_DAY + " am Tag)." : ""); r.hidden = false;
-  $("storyDe").hidden = !curStory.text_de; $("storyDone").hidden = false; storyQ = null;
+  $("storyDe").hidden = !curStory.text_de; $("storyDone").hidden = false; storyQ = null; storyReveal();
   saveLocal(); updateSync(); scheduleFlush();
 };
-$("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
+$("storyShowDe").onclick = () => { storyReveal(); $("storyDe").hidden = false; $("storyShowDe").hidden = true; $("storyDone").hidden = false; };
 $("storyDone").onclick = () => {
   const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
   if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); queueStoryRead(curStory.id); countFree(); }
+  if (curStory && unitStoryId === curStory.id) {   // F188: Geschichte als Schritt der Tageseinheit, weiter mit dem nächsten
+    const res = unitStoryRes || { n: 0, ok: 0, miss: [], read: true };
+    unitStoryId = null; unitStoryRes = null; curStory = null; storyQ = null;
+    return unitStoryDone(res);
+  }
   const wasChapter = curStory && storyChaptersNow();
   curStory = null; storyQ = null;
   if (wasChapter && wasChapter.length) { chaptersOpen = false; showChapters(storyChaptersNow()); } else show("practice");   // F166: Kapitel → zurück zur Übersicht, dort steht das nächste

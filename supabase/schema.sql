@@ -4142,3 +4142,23 @@ revoke all on public.story_concepts from anon;
 alter table public.stories add column if not exists summary text;
 alter table public.stories drop constraint if exists stories_summary_len;
 alter table public.stories add constraint stories_summary_len check (summary is null or char_length(summary) <= 400);
+
+-- ========== F187: Zeitbudget fürs tägliche Lernen (identisch mit migration-zeitbudget.sql) ==========
+alter table public.profiles add column if not exists daily_minutes smallint;
+alter table public.profiles drop constraint if exists profiles_daily_minutes_check;
+alter table public.profiles add constraint profiles_daily_minutes_check check (daily_minutes is null or daily_minutes in (5, 10, 15));
+
+create or replace function public.set_daily_minutes(p_profile uuid, p_minutes integer)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_minutes is not null and p_minutes not in (5, 10, 15) then
+    raise exception 'Das sind keine gültigen Minuten.' using errcode = '22023';
+  end if;
+  if p_profile is distinct from auth.uid() and not public.can_manage(p_profile) then
+    raise exception 'Das ist nicht deine Person.' using errcode = '42501';
+  end if;
+  update public.profiles set daily_minutes = p_minutes where id = p_profile;
+  if not found then raise exception 'Diese Person gibt es nicht.' using errcode = '42501'; end if;
+end $$;
+revoke all on function public.set_daily_minutes(uuid, integer) from public, anon;
+grant execute on function public.set_daily_minutes(uuid, integer) to authenticated;

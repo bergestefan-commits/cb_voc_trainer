@@ -203,9 +203,10 @@ function pathInfo(){
   }
   const wholeRemaining = wholeNeeds ? pathSeriesRemaining(wholeNeeds) + introducedToday : remaining;
   const perDay0 = pathPerDay({ remaining: wholeRemaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
-  const perDay = wholeNeeds ? Math.min(perDay0, remaining) : perDay0;
-  const reach = pathReach(within, daysLeft, pathGateDays(focus.schreiben > 0));
-  const seriesReach = wholeNeeds ? pathSeriesReach(wholeNeeds, daysLeft, pathGateDays(focus.schreiben > 0)) : null;
+  const perDay1 = wholeNeeds ? Math.min(perDay0, remaining) : perDay0;
+  const perDay = timeBudgetPerDay(perDay1, dailyMinutes);   // F187: das Zeitbudget deckelt die Portion (nur wenn eingestellt)
+  const reach = pathReach(within, daysLeft, pathGateDays(focus.schreiben > 0), timeBudgetPerDayMax(dailyMinutes));
+  const seriesReach = wholeNeeds ? pathSeriesReach(wholeNeeds, daysLeft, pathGateDays(focus.schreiben > 0), timeBudgetPerDayMax(dailyMinutes)) : null;
   const pdecks = [...new Set(steps.map(s => s.deck))];   // (nicht "decks": so heißen die sichtbaren Sets in model.js)
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
@@ -319,9 +320,16 @@ function renderPath(){
       h += '<p class="feedback info">' + esc(pathBlockedText(parent ? "parent" : "kid", pathData.payments)) + "</p>";
       if (parent && pathData.payments) h += '<a class="btn ghost" href="konto.html" style="text-decoration:none">Tarif ansehen</a>';
     }
-    const canStart = i.due > 0 || left > 0 || more > 0 || !!part;
+    // F188: Tageseinheit (nur mit eingestelltem Zeitbudget): fester Ablauf Aufwärmen, Hauptteil, Abschluss
+    const uMode = unitMode(i), uRun = uMode ? unitRun(i) : null, uNext = uMode ? dayUnitNext(unitCtx(i, uRun || unitFreshRun(i))) : null, uDone = unitRun(i) && unitRun(i).closed;
+    if (uMode) h += '<p class="note">Tageseinheit · ' + timeBudgetText(dailyMinutes) + ": erst wiederholen, dann Neues und Üben. Am Ende siehst du, was gut lief." +
+      (uRun && Object.keys(uRun.done).length ? " Schon geschafft: " + DAY_UNIT_STEPS.filter(k => uRun.done[k] && uRun.res[k]).map(k => DAY_UNIT_NAMES[k]).join(", ") + "." : "") + "</p>";
+    else if (uDone) h += '<p class="note">Die Tageseinheit ist für heute geschafft.</p>';
+    if (uMode) { const fr = uRun || unitFreshRun(i); if (fr.feel) h += '<p class="note">' + esc(dayFeelNote(fr.feel)) + "</p>"; }   // F190
+    const canStart = uMode ? uNext.step !== "closing" : i.due > 0 || left > 0 || more > 0 || !!part;
     h += '<button type="button" class="btn green" id="pathStart"' + (canStart ? "" : " disabled") + ">" +
-      (!i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
+      (uMode ? (uRun ? "Tageseinheit fortsetzen" : "Tageseinheit starten")
+        : !i.due && part ? pathPartButton(part) : !i.due && !left && more ? "Noch mehr lernen" : "Heute lernen") + "</button>";
   }
   // F122: „Zu leicht oder zu schwer?“ (nicht bei geschafftem oder pausiertem Pfad; nach einer Entscheidung der Eltern erst nach 7 Tagen wieder)
   if (state === "lern" && !i.blocked) {
@@ -431,6 +439,7 @@ async function pathSendFeedback(v){
 // "Heute lernen": erst wiederholen, was fällig ist, danach die neuen Wörter der Tagesportion.
 function startPathToday(){
   const i = pathInfo(); if (!i || !i.ready) return;
+  if (unitMode(i)) return unitContinue();   // F188: mit Zeitbudget läuft die Tageseinheit
   applyPath();
   // Set mit Fälligem zuerst, sonst das Set der aktuellen Unit
   const variants = pathDueVariants(i.focus);   // F106: Schreiben aus/normal/viel
@@ -440,6 +449,10 @@ function startPathToday(){
   // Pfad-Runden nehmen die freigegebenen Units des Pfads, nicht die eigene Auswahl
   const pr = { deck: target, off: i.openOff[target], newPath: true };
   for (const v of variants) if (dueFor(v, null, pr.off).length) return start("due", v, pr);
+  return startPathRest(i, target, pr);
+}
+// Nach dem Fälligen: Übungsteil der Unit, danach neue Wörter (gemeinsam für „Heute lernen“ und die Tageseinheit)
+function startPathRest(i, target, pr){
   // F87c: erst der Übungsteil der aktuellen Unit (Hör-Diktat, dann Satz-Puzzle), danach neue Wörter
   const cur = i.stats[i.curIdx];
   if (!i.paused && !i.blocked && pathStageKind(cur.stage) === "check") return startPathCheck(i, cur);
@@ -605,6 +618,7 @@ function finishCheck(){
   const P = S.path, ok = S.results.filter(r => r.res === "ok").length, n = S.results.length, miss = S.results.filter(r => r.res !== "ok");
   const stage = P.check === "stage", refresh = P.check === "refresh", pass = stage ? stageCheckPassed(ok, n) : true;
   if (P.pathId) pathMarkDone(P);   // F145: Check ist zu Ende gespielt (gespeichert wie Diktat und Puzzle)
+  if (S.dayStep) unitStepDone(S.dayStep, S.results, P);   // F188
   $("score").textContent = ok + " / " + n;
   $("resultTitle").textContent = refresh ? "Gut gemacht!" : !miss.length ? "Alles sitzt!" : stage ? (pass ? "Die Etappe sitzt gut!" : "Ein paar Wörter wackeln noch") : "Fast alles sitzt";
   $("resultRewards").innerHTML = "";
@@ -613,10 +627,11 @@ function finishCheck(){
     : miss.length ? "Diese Wörter kommen ab morgen wieder dran: " + list + "." + (stage && !pass ? "<br>Du kannst sie gleich noch einmal üben." : "")
     : "Keine Fehler. Der Check hat nichts verändert.";
   const again = stage && !pass && miss.length;
-  const deck = P.deck, cards = miss.map(r => ({ w: r.w, dir: r.dir }));
+  const deck = P.deck, cards = miss.map(r => ({ w: r.w, dir: r.dir })), dayStep = S.dayStep;
   S = null;
   $("again").hidden = !again; $("again").textContent = "Auffrischrunde";
   resultAgain = again ? () => start("check", null, { deck, cards, check: "refresh", refresh: true }) : null;
+  if (dayStep && !again) { $("again").hidden = false; $("again").textContent = unitNextLabel(); resultAgain = unitContinue; }   // F188
   flush(); show("result");
 }
 
@@ -626,4 +641,187 @@ function pathGoalHtml(c){
   if (c.situation) h += "<p>" + esc(c.situation) + "</p>";
   if (c.kann && c.kann.length) h += '<p class="note">Am Ende willst du das können:</p><ul>' + c.kann.map(k => "<li>" + esc(k) + "</li>").join("") + "</ul>";
   return h + "</div>";
+}
+
+// ---------- F188: Tageseinheit ----------
+// Mit eingestelltem Zeitbudget (F187) ersetzt die Tageseinheit „Heute lernen“: Aufwärmen (fällige Wörter), Hauptteil (mehr Fälliges, neue Wörter,
+// Geschichte mit Fragen, Diktat/Puzzle/Check der Unit) und Abschluss mit Zusammenfassung. Jede Runde ist eine der bekannten Runden und zählt wie
+// sonst (Punkte, Stufen, Tagesaufgabe, Antwortverlauf). Gemerkt wird je Tag nur, welche Schritte fertig sind (u.<uid>.dayunit); wer abbricht,
+// macht mit „Tageseinheit fortsetzen“ weiter, beantwortete Karten sind nicht mehr fällig und zählen so nicht doppelt.
+let unitStoryId = null, unitStoryRes = null;   // Geschichte, die gerade als Schritt der Tageseinheit läuft
+const unitLSKey = () => "u." + user.id + ".dayunit";
+const feelLSKey = () => "u." + user.id + ".dayfeel", feelHistKey = () => "u." + user.id + ".dayfeelhist";   // F190: nur auf dem Gerät
+function unitRun(i){ const r = user ? LS.get(unitLSKey(), null) : null; return r && r.day === isoDay() && r.pathId === i.p.id ? r : null; }
+function unitSave(r){
+  if (!user) return;
+  LS.set(unitLSKey(), r);
+  if (r.feel) { const p = LS.get(feelLSKey(), null); if (p && p.day !== r.day) LS.set(feelLSKey(), { ...p, feel: null }); }   // F190: gebraucht, wirkt nicht noch einmal
+}
+function unitMode(i){
+  if (!user || !timeBudgetOk(Number(dailyMinutes)) || !i || !i.ready || i.finished || i.paused || i.blocked || i.cur.hidden) return false;
+  const r = unitRun(i); return !(r && r.closed);
+}
+// Wie viele neue Wörter Pfad und Limit der Eltern heute noch erlauben (wie „left“ auf der Pfad-Karte)
+function unitNewLeft(i){ const c = i.cur; return i.paused ? 0 : Math.min(i.recLeft, newLeftOf(newLimit(c.deck), newToday(c.deck)), pathNewPool(c.deck).length); }
+function unitFreshRun(i){
+  const left = unitNewLeft(i);
+  let plan = dayUnitPlanOf({ minutes: dailyMinutes, due: i.due, newLeft: left, newAvail: left });
+  const feel = dayFeelPending(LS.get(feelLSKey(), null), i.p.id, isoDay());   // F190: gestrige Rückmeldung wirkt genau einmal
+  if (feel && feel !== "fit") plan = dayFeelPlan(plan, feel);
+  return { day: isoDay(), pathId: i.p.id, plan, feel: feel && feel !== "fit" ? feel : null, done: {}, res: {}, warm: { asked: 0, wrong: 0 }, closed: false };
+}
+// Geschichte zur aktuellen Unit, die noch nicht gelesen ist (bei Kapitel-Reihen nur ein offenes Kapitel)
+function unitStoryFor(i){
+  const c = i.cur, seen = LS.get("u." + user.id + ".storyseen", {}), quiz = storyQuizDone(), d = decks.find(x => x.id === c.deck);
+  if (!d) return null;
+  if (storySeriesClean(d.story_series)) {
+    const chs = storyChapters(stories, c.deck, seen, quiz, { meta: unitMetaOf(c.deck), off: new Set(i.openOff[c.deck] || []), begun: u => { const ws = wordsOf(c.deck).filter(w => unitKey(w) === u); return !ws.length || ws.some(w => boxOf(w, "recognize") >= 1); } });
+    const it = (chs || []).find(x => x.state === "open" && String(x.story.unit) === c.unit);
+    return it ? it.story : null;
+  }
+  const it = storyList(stories, c.deck, seen, quiz).find(x => String(x.story.unit) === c.unit && !x.read && !x.quizDone);
+  return it ? it.story : null;
+}
+function unitCtx(i, run){
+  const c = i.cur;
+  return { done: run.done, plan: run.plan, dueNow: i.due, warm: run.warm, newAllowed: unitNewLeft(i),
+    storyOk: !c.hidden && !!unitStoryFor(i), partOk: !i.paused && !i.blocked && !!pathStageKind(c.stage), drillN: unitDrillCards(i, run).length };
+}
+// Festigen: so viele Karten, wie die geplante Übungszeit noch hergibt (ohne Übungsteil der Unit), aus heute eingeführten und letzten Wörtern
+function unitDrillCards(i, run){
+  const c = i.cur, left = (run.plan.practiceCards || 0) - ((run.res.part && run.res.part.n) || 0);
+  if (left < DAY_UNIT_DRILL_MIN || i.paused || c.hidden) return [];
+  const today = new Set(newLog().ids), ws = i.stats.slice(0, i.cap).filter(s => s.deck === c.deck && !s.skipped && !s.hidden).flatMap(s => s.ws);
+  const entries = ws.filter(w => boxOf(w, "recognize") >= 1).map(w => { const r = row(w, "recognize"); return { w, today: today.has(w.id), last: r && r.last_seen ? new Date(r.last_seen).getTime() : 0, recall: i.focus.schreiben > 0 && recallOpen(w) }; });
+  return drillCardsOf(entries, left, Math.random);
+}
+// Startet den nächsten Schritt; false, wenn er keine Karten hat (dann wird er übersprungen)
+function unitRunStep(i, nx, run){
+  const c = i.cur;
+  if (nx.step === "story") {
+    const st = unitStoryFor(i); if (!st) return false;
+    if (deckId !== c.deck) selectDeck(c.deck);
+    unitStoryId = st.id; unitStoryRes = null; openStory(st); return true;
+  }
+  applyPath();
+  const before = S;
+  if (nx.step === "warm" || nx.step === "backlog") {
+    const variants = pathDueVariants(i.focus);
+    const withDue = [...i.stats.slice(0, i.cap), ...i.reviewStats].find(s => variants.some(v => dueCardsOf(dueEntries(s.ws), v).length));
+    const target = withDue ? withDue.deck : c.deck;
+    if (deckId !== target) selectDeck(target);
+    const pr = { deck: target, off: i.openOff[target], newPath: true, limit: nx.n };
+    for (const v of variants) if (dueFor(v, null, pr.off).length) { start("due", v, pr); break; }
+  } else if (nx.step === "new") {
+    if (deckId !== c.deck) selectDeck(c.deck);
+    start("new", null, { deck: c.deck, off: i.openOff[c.deck], newPath: true, max: nx.n });
+  } else if (nx.step === "drill") {
+    const cards = unitDrillCards(i, run);
+    if (deckId !== c.deck) selectDeck(c.deck);
+    start("check", null, { deck: c.deck, cards, check: "refresh", refresh: true });
+  } else if (nx.step === "part") {
+    const k = pathStageKind(c.stage);
+    if (k === "check") startPathCheck(i, c);
+    else start(k, null, { deck: c.deck, unit: c.unit, kind: k, part: c.stage, pool: k === "dictate" ? c.dictPool : c.puzzlePool, pathId: i.p.id });
+  }
+  if (S && S !== before) { S.dayStep = nx.step; return true; }
+  return false;
+}
+// Weiter mit dem nächsten Schritt (Knopf auf der Pfad-Karte und auf jeder Ergebnisseite der Tageseinheit)
+function unitContinue(){
+  const i = pathInfo(); if (!i || !i.ready) return show("practice");
+  const run = unitRun(i) || unitFreshRun(i);
+  for (let g = 0; g < 8; g++) {
+    const nx = dayUnitNext(unitCtx(i, run));
+    if (nx.step === "closing") return unitClose(i, run);
+    if (unitRunStep(i, nx, run)) { unitSave(run); return; }
+    run.done[nx.step] = true;   // nichts zu tun: Schritt überspringen
+  }
+  unitClose(i, run);
+}
+// Ergebnis eines Schritts merken (S = die beendete Runde)
+function unitStepDone(step, results, path){
+  const r = user ? LS.get(unitLSKey(), null) : null; if (!r || r.day !== isoDay()) return;
+  r.done[step] = true; r.res[step] = dayUnitResult(results);
+  if (step === "part" && path) r.res[step].label = path.kind === "dictate" ? "Hör-Diktat" : path.kind === "puzzle" ? "Satz-Puzzle" : "Check";
+  if (step === "warm") r.warm = { asked: r.res.warm.n, wrong: r.res.warm.n - r.res.warm.ok };
+  unitSave(r);
+}
+function unitStoryDone(res){
+  const r = user ? LS.get(unitLSKey(), null) : null;
+  if (r && r.day === isoDay()) { r.done.story = true; r.res.story = res; unitSave(r); }
+  unitContinue();
+}
+// Text für den Weiter-Knopf auf der Ergebnisseite
+function unitNextLabel(){
+  const i = pathInfo(); if (!i || !i.ready) return "Weiter";
+  const nx = dayUnitNext(unitCtx(i, unitRun(i) || unitFreshRun(i)));
+  return nx.step === "closing" ? "Zum Abschluss" : "Weiter: " + DAY_UNIT_NAMES[nx.step];
+}
+function unitClose(i, run){
+  run.closed = true; unitSave(run);
+  const sm = dayUnitSummary(run.res, i.introducedToday);
+  let ok = 0, n = 0;
+  for (const k of Object.keys(run.res)) if (k !== "new" && run.res[k].n) { ok += run.res[k].ok; n += run.res[k].n; }
+  $("score").textContent = n ? ok + " / " + n : "–";
+  $("resultTitle").textContent = sm.any ? "Tageseinheit geschafft!" : "Heute war nichts mehr zu tun.";
+  let h = sm.good.map(t => "✓ " + esc(t)).join("<br>");
+  if (sm.shaky.length) h += (h ? "<br>" : "") + "Das wackelt noch: " + sm.shaky.map(esc).join(", ");
+  if (sm.words.length) h += "<br>Diese Wörter kommen bald wieder dran: " + sm.words.map(w => "<b>" + esc(w.en) + "</b> (" + esc(w.de) + ")").join(", ") + ".";
+  const dueLeft = (pathInfo() || {}).due || 0;   // neue Wörter erst, wenn die alten sitzen: bleibt Fälliges, sagt der Abschluss das
+  $("resultList").innerHTML = (h || "Du hast alles erledigt.") + (dueLeft ? "<br>Es sind noch " + dueLeft + (dueLeft === 1 ? " Wort" : " Wörter") + " fällig. Neue Wörter gibt es erst, wenn die alten sitzen." : "") + "<br>Morgen geht es weiter.";
+  const st = streak();
+  $("resultRewards").innerHTML = st ? '<span class="pill flamePill">' + FLAME_SVG + st + (st === 1 ? " Tag" : " Tage") + " Serie</span>" : "";
+  $("again").hidden = true; resultAgain = null;
+  let q = { n: 0, ok: 0 }; for (const k of Object.keys(run.res)) if (k !== "new" && run.res[k].n) { q.n += run.res[k].n; q.ok += run.res[k].ok; }
+  run.quote = q; unitSave(run);
+  paintDayFeel(i, run);
+  flush(); show("result");
+}
+
+// ---------- F190: „Zu leicht / passt / zu schwer“ am Ende der Tageseinheit ----------
+// Freiwillig. Die Antworten der Einheit bleiben die eigentliche Rückmeldung (Abschluss oben); die Auswahl ändert nur die nächste Einheit ein wenig
+// (Regeln: dayFeelEffect/dayFeelPlan in rules.js). Gespeichert wird nur auf dem Gerät. Dreimal dasselbe bietet die Meldung an den Pfad an (F122).
+function paintDayFeel(i, run){
+  const box = $("dayFeel"); if (!box) return;
+  box.hidden = false; box.innerHTML = "";
+  const say = (t, cls) => { const p = document.createElement("p"); p.className = cls || "note"; p.textContent = t; box.append(p); return p; };
+  const offer = () => {
+    const rep = dayFeelRepeat(LS.get(feelHistKey(), []));
+    if (!rep) return;
+    if (user && isParentRole(user.role)) {   // Erwachsene entscheiden selbst: kein Melden, stattdessen der Weg zu Zeit und Tempo
+      say("Das sagst du jetzt schon zum dritten Mal: " + PATH_FEEDBACK_NAMES[rep] + ". " + (rep === "hard" ? "Stell auf der Seite „Lernende“ eine kürzere Zeit pro Tag oder ein ruhigeres Tempo ein." : "Stell auf der Seite „Lernende“ eine längere Zeit pro Tag oder ein schnelleres Tempo ein."));
+      const a = document.createElement("a"); a.className = "btn ghost small"; a.href = "admin.html"; a.textContent = "Zu „Lernende“"; a.style.textDecoration = "none"; box.append(a);
+      return;
+    }
+    say("Das sagst du jetzt schon zum dritten Mal: " + PATH_FEEDBACK_NAMES[rep] + ". Soll dein Pfad angepasst werden?");
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Meinen Eltern melden";
+    const out = document.createElement("p"); out.className = "note";
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await sb.rpc("set_path_feedback", { p_path: i.p.id, p_feedback: rep });
+        if (r.error) throw r.error;
+        const x = r.data || {};
+        out.textContent = x.ok || x.reason === "pending" ? "Gemeldet. Dort wird entschieden, ob der Pfad angepasst wird." : x.reason === "cooldown" ? "Das habt ihr gerade erst besprochen. Versuch es in ein paar Tagen noch einmal." : "Das geht bei diesem Pfad nicht.";
+        if (x.ok) { LS.set(feelHistKey(), []); if (pathData && pathData.path) { pathData.path = { ...pathData.path, feedback: rep, feedback_at: new Date().toISOString() }; LS.set("u." + user.id + ".path", pathData); } }
+      } catch (e) { b.disabled = false; out.textContent = "Das geht nur mit Internet. Versuch es gleich noch einmal."; }
+    };
+    box.append(b, out);
+  };
+  if (run.feelGiven) { say(dayFeelEffect(run.feelGiven, run.quote).text); offer(); return; }
+  say("Wie war die Tageseinheit für dich? (freiwillig)");
+  const row = document.createElement("div"); row.className = "row";
+  for (const f of DAY_FEELS) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = DAY_FEEL_NAMES[f];
+    b.onclick = () => {
+      const ef = dayFeelEffect(f, run.quote);
+      run.feelGiven = f; unitSave(run);
+      LS.set(feelHistKey(), dayFeelAdd(LS.get(feelHistKey(), []), run.day, f));
+      LS.set(feelLSKey(), { day: run.day, feel: ef.applies ? f : null, path: run.pathId });
+      paintDayFeel(i, run);
+    };
+    row.append(b);
+  }
+  box.append(row);
 }
