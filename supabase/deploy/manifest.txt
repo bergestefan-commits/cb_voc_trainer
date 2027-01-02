@@ -62,3 +62,4 @@ migration-geschichten-fragen.sql
 migration-geschichten-kapitel.sql
 migration-geschichten-konzept.sql
 migration-pfad-situation.sql
+migration-zeitbudget.sql

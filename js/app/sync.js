@@ -198,12 +198,14 @@ function pendingCount(){ return Object.keys(queue).filter(k => !(noFormsDir && i
 // Noch nicht hochgeladene Einträge gewinnen; bei Abzeichen gilt das Datum vom Server.
 async function refreshRewards(){
   const uid = user.id;
-  const [pd, dd, bg, lk] = await Promise.all([
+  const [pd, dd, bg, lk, dm] = await Promise.all([
     fetchPracticeDays().catch(e => ({ error: e })),
     fetchAll(() => sb.from("deck_days").select("datum,deck_id,words,points").eq("profile_id", uid).order("datum").order("deck_id")).catch(e => ({ error: e })),
     fetchAll(() => sb.from("badges").select("badge_key,deck_id,earned_at").eq("profile_id", uid).order("badge_key")).catch(e => ({ error: e })),
     // F31: eigene Auswahl (Avatar, Farbe, Titel). Fehlt die Migration, bleibt die Auswahl nur im Gerät.
-    sb.from("profiles").select("avatar,theme,title").eq("id", uid).maybeSingle().then(r => r, e => ({ error: e }))
+    sb.from("profiles").select("avatar,theme,title").eq("id", uid).maybeSingle().then(r => r, e => ({ error: e })),
+    // F187: Zeitbudget; fehlt die Migration, bleibt der Wert im Gerät oder leer
+    sb.from("profiles").select("daily_minutes").eq("id", uid).maybeSingle().then(r => r, e => ({ error: e }))
   ]);
   if (!pd.error) {
     const fresh = {};
@@ -224,6 +226,7 @@ async function refreshRewards(){
     for (const [k, x] of Object.entries(badgeQueue)) { if (fresh[k]) delete badgeQueue[k]; else fresh[k] = x; }
     badges = fresh;
   }
+  if (!dm.error && dm.data) { dailyMinutes = timeBudgetOk(dm.data.daily_minutes) ? dm.data.daily_minutes : null; LS.set("u." + uid + ".minutes", dailyMinutes); }
   if (!lk.error && lk.data && !lookDirty) { look = { avatar: lk.data.avatar, theme: lk.data.theme, title: lk.data.title }; saveLook(); }
   saveLocal();
 }

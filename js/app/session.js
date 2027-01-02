@@ -12,7 +12,8 @@ function pickRound(kind, dir, path){
     // dasselbe Wort kommt in einer Runde nur in einer Richtung
     const cards = dueFor(dir || "mixed", null, path && path.off ? path.off : unitsOff).sort((a, b) => dueDayOf(row(a.w, a.dir)) - dueDayOf(row(b.w, b.dir)) || boxOf(a.w, a.dir) - boxOf(b.w, b.dir));
     const seen = new Set(), list = [];
-    for (const c of cards) { if (list.length >= DUE_ROUND) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, dir: cardDirFor(c.w, c.dir), rep: 0 }); }   // F158: bei Verben ggf. die Formen-Karte
+    const cap = path && path.limit ? Math.min(DUE_ROUND, path.limit) : DUE_ROUND;   // F188: Aufwärmen/Wiederholen der Tageseinheit nimmt nur einen Teil
+    for (const c of cards) { if (list.length >= cap) break; if (seen.has(c.w.id)) continue; seen.add(c.w.id); list.push({ ...c, dir: cardDirFor(c.w, c.dir), rep: 0 }); }   // F158: bei Verben ggf. die Formen-Karte
     return shuffle(list);
   }
   if (kind === "new") {   // in Buch-Reihenfolge, höchstens NEW_ROUND pro Runde; im Pfad aus den freigegebenen Units, höchstens path.max
@@ -577,6 +578,7 @@ function finish(){
   if (S.kind === "jump") return finishJump();   // F123
   if (S.kind === "placement") return placementBlockDone();   // F103
   if (S.kind === "check") return finishCheck();   // F145
+  if (S.dayStep) unitStepDone(S.dayStep, S.results, S.path);   // F188: Schritt der Tageseinheit geschafft
   const ok = S.results.filter(r => r.res === "ok").length, n = S.results.length;
   $("score").textContent = ok + " / " + n;
   let tempoLine = "";
@@ -633,6 +635,7 @@ function finish(){
   const more = S.path ? 0 : pickRound(S.kind, S.dir).length;   // Pfad-Runden: zurück zur Pfad-Karte, dort geht es weiter
   $("again").hidden = !more;
   $("again").textContent = S.kind === "due" ? "Weiter wiederholen (" + dueFor(S.dir, null, unitsOff).length + ")" : S.kind === "new" ? "Noch mehr neue Wörter" : "Noch eine Runde";
+  if (S.dayStep) { $("again").hidden = false; $("again").textContent = unitNextLabel(); resultAgain = unitContinue; }   // F188: weiter im Ablauf
   flush(); show("result");
 }
 let resultAgain = null;   // F145: eigene Folgerunde (Auffrischrunde nach dem Etappen-Check), wird bei jedem Start gelöscht
@@ -771,6 +774,7 @@ function answerStoryQ(i){
 $("storyQNext").onclick = () => {
   const Q = storyQ; if (!Q) return;
   if (Q.i + 1 < Q.qs.length) { Q.i++; paintStoryQ(); return; }
+  if (unitStoryId === curStory.id) unitStoryRes = { n: Q.qs.length, ok: Q.right, miss: [] };   // F188
   const done = storyQuizDone(); done[curStory.id] = Math.max(done[curStory.id] || 0, Q.right); LS.set("u." + user.id + ".storyquiz", done);
   $("storyQuiz").hidden = true;
   const r = $("storyResult"); r.textContent = storyResultText(Q.right, Q.qs.length, Q.pts || 0) + (!Q.pay && !Q.pts ? " Für diese Geschichte gibt es keine Punkte mehr (nur beim ersten Mal, höchstens " + STORY_POINTS_DAY + " am Tag)." : ""); r.hidden = false;
@@ -781,6 +785,11 @@ $("storyShowDe").onclick = () => { $("storyDe").hidden = false; $("storyShowDe")
 $("storyDone").onclick = () => {
   const k = "u." + user.id + ".storyseen", seen = LS.get(k, {});
   if (curStory) { seen[curStory.id] = Date.now(); LS.set(k, seen); queueStoryRead(curStory.id); countFree(); }
+  if (curStory && unitStoryId === curStory.id) {   // F188: Geschichte als Schritt der Tageseinheit, weiter mit dem nächsten
+    const res = unitStoryRes || { n: 0, ok: 0, miss: [], read: true };
+    unitStoryId = null; unitStoryRes = null; curStory = null; storyQ = null;
+    return unitStoryDone(res);
+  }
   const wasChapter = curStory && storyChaptersNow();
   curStory = null; storyQ = null;
   if (wasChapter && wasChapter.length) { chaptersOpen = false; showChapters(storyChaptersNow()); } else show("practice");   // F166: Kapitel → zurück zur Übersicht, dort steht das nächste
