@@ -2206,6 +2206,69 @@ function pathTemplateCheck(t, deckIds, opts){
   }
   return { ok: true, problem: null, value };
 }
+// F182: Lernpfad-Datei zum Herunterladen und wieder Einlesen. Format "vokabelheft-lernpfad", Version 1:
+// { format, version, exportiert, serie: {id,title,lang,goal,description} | null, pfade: [Pfad-Datei wie bei pathTemplateCheck, in Etappen-Reihenfolge],
+//   sets: [{id,name,lang,lang_name,units:[…]}] }. Jeder Eintrag in "pfade" ist auch allein eine gültige Pfad-Datei. F183 hängt Wörter und Geschichten
+//   als weitere Felder an (Version bleibt 1, unbekannte Felder werden beim Einlesen ignoriert). Bei einer Serie fehlt next_id (ergibt sich aus der Reihenfolge).
+const PATH_EXPORT_FORMAT = "vokabelheft-lernpfad", PATH_EXPORT_VERSION = 1;
+function pathExportBuild(series, templates, decks, today){
+  const list = (templates || []).slice();
+  if (series) list.sort((a, b) => (a.stage_no || 0) - (b.stage_no || 0));
+  const pfade = list.map(t => {
+    const o = { id: t.id, title: t.title, lang: t.lang, level: t.level || null, goal: t.goal || null };
+    if (t.focus && !pathFocusIsNormal(pathFocusOf(t))) o.focus = pathFocusOf(t);
+    if (!series && t.next_id) o.next_id = t.next_id;
+    o.steps = pathSteps(t).map(s => { const x = { deck: s.deck, unit: String(s.unit) }; if (s.typ && s.typ !== "vokabeln") x.typ = s.typ; if (s.erklaerung) x.erklaerung = s.erklaerung; return x; });
+    return o;
+  });
+  const used = new Map();
+  for (const p of pfade) for (const s of p.steps) { if (!used.has(s.deck)) used.set(s.deck, []); const u = used.get(s.deck); if (!u.includes(s.unit)) u.push(s.unit); }
+  const sets = [...used].map(([id, units]) => { const d = (decks || []).find(x => x.id === id) || {}; return { id, name: d.name || id, lang: d.lang || null, lang_name: d.lang_name || null, units }; });
+  return {
+    format: PATH_EXPORT_FORMAT, version: PATH_EXPORT_VERSION, exportiert: today || null,
+    serie: series ? { id: series.id, title: series.title, lang: series.lang, goal: series.goal || null, description: series.description || null } : null,
+    pfade, sets
+  };
+}
+// Dateiname zum Herunterladen: "lernpfad-it-reise.json"
+const pathExportName = (series, templates) => "lernpfad-" + String((series && series.id) || (templates && templates[0] && templates[0].id) || "pfad").replace(/[^a-z0-9_-]/gi, "") + ".json";
+// Liest eine Lernpfad-Datei (Export oder eine einzelne Pfad-Datei wie bisher). deckIds: vorhandene Sets (optional). Fehlt ein Set, dessen Name in "sets" steht
+// und genau ein vorhandenes Set heißt so, wird er ersetzt (deckList: [{id,name}]). Rückgabe { ok, problem, serie, pfade: [geprüfte Werte] }.
+function pathExportParse(obj, deckIds, deckList){
+  const bad = problem => ({ ok: false, problem, serie: null, pfade: [] });
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return bad("Das ist keine Pfad-Datei.");
+  const isExport = obj.format === PATH_EXPORT_FORMAT;
+  if (obj.format != null && !isExport) return bad("Das ist keine Lernpfad-Datei dieser App.");
+  if (isExport && obj.version !== PATH_EXPORT_VERSION) return bad("Diese Lernpfad-Datei hat eine Version, die diese App nicht kennt.");
+  const raw = isExport ? obj.pfade : [obj];
+  if (!Array.isArray(raw) || !raw.length) return bad("Die Datei enthält keinen Pfad.");
+  const names = new Map(((isExport && Array.isArray(obj.sets)) ? obj.sets : []).filter(x => x && x.id && x.name).map(x => [String(x.id), String(x.name)]));
+  const known = new Set(deckIds || []), out = [], ids = new Set();
+  for (const r of raw) {
+    const t = r && typeof r === "object" ? JSON.parse(JSON.stringify(r)) : r;
+    if (t && Array.isArray(t.steps)) for (const st of t.steps) {
+      if (!st || typeof st.deck !== "string" || !deckIds || known.has(st.deck)) continue;
+      const nm = (names.get(st.deck) || st.deck).trim().toLowerCase(), hit = (deckList || []).filter(d => String(d.name).trim().toLowerCase() === nm);
+      if (hit.length === 1) st.deck = hit[0].id;
+    }
+    const c = pathTemplateCheck(t, deckIds);
+    if (!c.ok) return bad((raw.length > 1 ? "„" + ((t && t.title) || (t && t.id) || "?") + "“: " : "") + c.problem);
+    if (ids.has(c.value.id)) return bad("Die Id „" + c.value.id + "“ kommt zweimal vor.");
+    ids.add(c.value.id); out.push(c.value);
+  }
+  let serie = null;
+  if (isExport && obj.serie) {
+    const s = obj.serie, sid = String(s.id == null ? "" : s.id).trim(), title = String(s.title == null ? "" : s.title).trim();
+    if (!/^[a-z0-9-]{1,40}$/.test(sid)) return bad("Die Id des großen Pfads ist ungültig.");
+    if (!title || title.length > 60) return bad("Der Titel des großen Pfads braucht 1 bis 60 Zeichen.");
+    if (!/^[a-z]{2}$/.test(String(s.lang || ""))) return bad("Die Sprache des großen Pfads ist ungültig.");
+    if (out.some(p => p.lang !== s.lang)) return bad("Alle Etappen brauchen die Sprache des großen Pfads.");
+    const desc = s.description == null || s.description === "" ? null : String(s.description).trim().slice(0, 300);
+    serie = { id: sid, title, lang: s.lang, goal: s.goal && PATH_GOALS[s.goal] ? s.goal : "reise", description: desc };
+    out.forEach(p => { delete p.next_id; });
+  }
+  return { ok: true, problem: null, serie, pfade: out };
+}
 // F102: Schritt-Typen. "grammatik" = Unit mit Verben oder Lückensätzen (F06/F18), dazu eine kurze Erklärung (erklaerung); Hör-Diktat und Satz-Puzzle entfallen dort.
 const PATH_STEP_TYPES = ["vokabeln", "grammatik"];
 const PATH_EXPLAIN_MAX = 600;

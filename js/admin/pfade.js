@@ -53,6 +53,7 @@ function pfadeCard(t, own){
   const btn = (label, id, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + (cls || "ghost") + " small"; b.id = id; b.textContent = label; b.onclick = fn; bar.append(b); return b; };
   if (own) {
     btn("Bearbeiten", "pfadEdit-" + t.id, () => openPfadEditor(t, false));
+    btn("Exportieren", "pfadExport-" + t.id, () => { const r = peDownload(null, [t], peD.decks); pfadeSay("„" + t.title + "“ als " + r.name + " geladen (" + r.units + " Units)."); });
     const del = btn("Löschen", "pfadDel-" + t.id, async () => {
       if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "Löschen"; }, 4000); return; }
       const { error } = await sb.from("path_templates").delete().eq("id", t.id);
