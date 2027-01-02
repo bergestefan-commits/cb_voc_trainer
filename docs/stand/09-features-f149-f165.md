@@ -103,3 +103,15 @@ Die Export-Knöpfe aus F182 laden jetzt ein **Lernpaket**: Pfad oder großer Pfa
 - `geschichten`: alle Status (`draft`/`approved`) mit `id, unit, title, text, text_de, summary, questions`; die Id ordnet sie beim Import wieder zu.
 
 **Wer darf Inhalt laden:** Eltern nur aus Sets ihres eigenen Kontos (`peContentDecks`, `decks.owner_account`); Premium-, Starter- und geteilte Sets anderer (auch unfreigegebene Geschichten) bleiben beim Verweis in `sets` mit `ohne_inhalt: true`. Der Betreiber (betreiber-pfade.html) lädt alles. Fehlt eine Spalte oder Tabelle (Migration nicht gelaufen), wird sie weggelassen. Einlesen (F182) ignoriert die neuen Felder, bis F184 sie verarbeitet. Keine Migration, keine Function. Tests: `tests/pfad-export.test.js`. Noch nicht im Paket: Dialoge (eigener Inhaltstyp, später).
+
+## F184: Lernpaket einlesen mit Vorschau (0.157.0)
+
+Auf betreiber-pfade.html („Pfad-Datei einlesen“) gibt es jetzt zwei Schritte: **Prüfen** zeigt eine Vorschau, **Übernehmen** speichert erst danach. Vergleich rein in `packageDiff` (rules.js, Tests `tests/pfad-import.test.js`), Laden/Anzeigen/Schreiben in `js/shared/pfad-import.js` (`piLoadCurrent`, `piRender`, `piApplyContent`).
+
+- **Wörter:** Zuordnung über die Wort-Id, sonst über Unit + Fremdwort (gleiche Schreibweise ohne Groß-/Kleinschreibung); ein vorhandenes Wort behält immer seine Id, Lernstand und Sätze bleiben. Gezeigt getrennt: neu, ändert sich (mit „vorher → nachher“ je Feld, auch „kommt aus dem Archiv zurück“), gleich (nur gezählt). Felder, die in der Datei fehlen, bleiben unberührt; `""` leert ein Feld. Leere Pflichtfelder und Ids, die zu einem Wort in einem anderen Set gehören, werden übersprungen und genannt. `luecken` wird ignoriert.
+- **Was in der Datei fehlt, bleibt** (Wörter, Sätze, Geschichten, Unit-Namen): es wird nur gezählt, nichts gelöscht.
+- **Sätze:** gleicher Text = derselbe Satz; Übersetzung und fehlende Wort-Verknüpfungen kommen dazu, nichts wird entfernt. **Geschichten:** Id, sonst Unit + Titel; Status-Änderungen (Entwurf → freigegeben) stehen in der Vorschau. **Unit-Namen** aus `unit_namen`.
+- **Pfade/großer Pfad:** neu / ändert sich (welche Angaben) / gleich. Etappen, die in der Datei fehlen, zeigt die Vorschau in einem roten Kasten; sie werden nur mit angehaktem „Ja, herausnehmen“ aus dem großen Pfad genommen, sonst bleiben sie hinten als Etappen (`set_series_order` mit allen Ids).
+- **Sperre (F133):** gesperrte Sets und Pfade (`ciLocked`) und Sets außerhalb des eigenen Kontos werden nur gemeldet, nicht geändert (zusätzlich lehnt die Datenbank ab). Sets mit `ohne_inhalt: true` zeigen nichts als fehlend oder geändert. Private Betreiber-Sets werden über `peAllDecks` gefunden.
+- Bricht das Schreiben ab, steht in der Meldung, was schon gespeichert ist; erneutes Einlesen holt den Rest nach. Keine Migration, keine Function. Nur auf der Betreiberseite; Eltern-Import folgt bei Bedarf.
+
