@@ -777,6 +777,11 @@ function paintDayFeel(i, run){
   const offer = () => {
     const rep = dayFeelRepeat(LS.get(feelHistKey(), []));
     if (!rep) return;
+    if (user && isParentRole(user.role)) {   // Erwachsene entscheiden selbst: kein Melden, stattdessen der Weg zu Zeit und Tempo
+      say("Das sagst du jetzt schon zum dritten Mal: " + PATH_FEEDBACK_NAMES[rep] + ". " + (rep === "hard" ? "Stell auf der Seite „Lernende“ eine kürzere Zeit pro Tag oder ein ruhigeres Tempo ein." : "Stell auf der Seite „Lernende“ eine längere Zeit pro Tag oder ein schnelleres Tempo ein."));
+      const a = document.createElement("a"); a.className = "btn ghost small"; a.href = "admin.html"; a.textContent = "Zu „Lernende“"; a.style.textDecoration = "none"; box.append(a);
+      return;
+    }
     say("Das sagst du jetzt schon zum dritten Mal: " + PATH_FEEDBACK_NAMES[rep] + ". Soll dein Pfad angepasst werden?");
     const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost small"; b.textContent = "Meinen Eltern melden";
     const out = document.createElement("p"); out.className = "note";
