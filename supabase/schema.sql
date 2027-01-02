@@ -2775,6 +2775,15 @@ alter table public.learning_paths add column if not exists review_templates text
 
 -- Prüfung beim Speichern wie bisher (Form der Schritte, eigene Pfade, Id-Präfix, höchstens 20) plus für "Danach weiter mit":
 -- gleiche Sprache, zentrale Pfade zeigen nur auf zentrale, eigene auf zentrale oder auf Pfade derselben Familie, kein Kreis.
+-- F186: Titel, Situation und Kann-Sätze je Pfad-Schritt (identisch mit migration-pfad-situation.sql)
+create or replace function public.path_step_extras_ok(s jsonb)
+returns boolean language sql immutable as $$
+  select (not (s ? 'titel') or (jsonb_typeof(s->'titel') = 'string' and char_length(s->>'titel') <= 60))
+     and (not (s ? 'situation') or (jsonb_typeof(s->'situation') = 'string' and char_length(s->>'situation') <= 240))
+     and (not (s ? 'kann') or (jsonb_typeof(s->'kann') = 'array' and jsonb_array_length(s->'kann') <= 5
+          and not exists (select 1 from jsonb_array_elements(s->'kann') k where jsonb_typeof(k) <> 'string' or char_length(k #>> '{}') > 100)))
+$$;
+
 create or replace function public.path_templates_guard()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare s jsonb; seen text[] := '{}'; k text; prefix text; nx public.path_templates; cur text; hops int := 0;
@@ -2788,7 +2797,8 @@ begin
   for s in select * from jsonb_array_elements(new.steps) loop
     if jsonb_typeof(s) <> 'object' or coalesce(s->>'deck', '') = '' or coalesce(s->>'unit', '') = ''
        or coalesce(s->>'typ', 'vokabeln') not in ('vokabeln', 'grammatik')
-       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600)) then
+       or (s ? 'erklaerung' and (jsonb_typeof(s->'erklaerung') <> 'string' or char_length(s->>'erklaerung') > 600))
+       or not public.path_step_extras_ok(s) then
       raise exception 'Jeder Schritt braucht ein Set und eine Unit.' using errcode = '23514';
     end if;
     k := (s->>'deck') || '|' || (s->>'unit');
@@ -4132,3 +4142,23 @@ revoke all on public.story_concepts from anon;
 alter table public.stories add column if not exists summary text;
 alter table public.stories drop constraint if exists stories_summary_len;
 alter table public.stories add constraint stories_summary_len check (summary is null or char_length(summary) <= 400);
+
+-- ========== F187: Zeitbudget fürs tägliche Lernen (identisch mit migration-zeitbudget.sql) ==========
+alter table public.profiles add column if not exists daily_minutes smallint;
+alter table public.profiles drop constraint if exists profiles_daily_minutes_check;
+alter table public.profiles add constraint profiles_daily_minutes_check check (daily_minutes is null or daily_minutes in (5, 10, 15));
+
+create or replace function public.set_daily_minutes(p_profile uuid, p_minutes integer)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_minutes is not null and p_minutes not in (5, 10, 15) then
+    raise exception 'Das sind keine gültigen Minuten.' using errcode = '22023';
+  end if;
+  if p_profile is distinct from auth.uid() and not public.can_manage(p_profile) then
+    raise exception 'Das ist nicht deine Person.' using errcode = '42501';
+  end if;
+  update public.profiles set daily_minutes = p_minutes where id = p_profile;
+  if not found then raise exception 'Diese Person gibt es nicht.' using errcode = '42501'; end if;
+end $$;
+revoke all on function public.set_daily_minutes(uuid, integer) from public, anon;
+grant execute on function public.set_daily_minutes(uuid, integer) to authenticated;

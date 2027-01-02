@@ -2194,7 +2194,9 @@ function pathTemplateCheck(t, deckIds, opts){
     if (known && !known.has(deck)) return bad("Schritt " + (i + 1) + ": Das Set „" + deck + "“ gibt es nicht.");
     if (seen.has(deck + "|" + unit)) return bad("Schritt " + (i + 1) + ": Die Unit steht schon im Pfad.");
     seen.add(deck + "|" + unit);
-    steps.push(explain ? { deck, unit, typ, erklaerung: explain } : { deck, unit, typ });
+    const ex = pathStepExtrasCheck(s, i);
+    if (ex.problem) return bad(ex.problem);
+    steps.push({ deck, unit, typ, ...(explain ? { erklaerung: explain } : {}), ...ex.value });
   }
   const value = { id, title, lang: t.lang, level: t.level || null, goal: t.goal || null, steps, focus };
   // Aufbauende Pfade: next_id nur, wenn der Aufrufer es mitgibt (undefined = Spalte gibt es noch nicht, dann bleibt es weg)
@@ -2246,7 +2248,7 @@ function pathExportBuild(series, templates, decks, today, content){
     const o = { id: t.id, title: t.title, lang: t.lang, level: t.level || null, goal: t.goal || null };
     if (t.focus && !pathFocusIsNormal(pathFocusOf(t))) o.focus = pathFocusOf(t);
     if (!series && t.next_id) o.next_id = t.next_id;
-    o.steps = pathSteps(t).map(s => { const x = { deck: s.deck, unit: String(s.unit) }; if (s.typ && s.typ !== "vokabeln") x.typ = s.typ; if (s.erklaerung) x.erklaerung = s.erklaerung; return x; });
+    o.steps = pathSteps(t).map(s => { const x = { deck: s.deck, unit: String(s.unit) }; if (s.typ && s.typ !== "vokabeln") x.typ = s.typ; if (s.erklaerung) x.erklaerung = s.erklaerung; Object.assign(x, pathStepExtrasOf(s)); return x; });
     return o;
   });
   const used = new Map();
@@ -2306,6 +2308,61 @@ function pathExportParse(obj, deckIds, deckList){
 const PATH_STEP_TYPES = ["vokabeln", "grammatik"];
 const PATH_EXPLAIN_MAX = 600;
 const pathIsGrammar = s => !!s && s.typ === "grammatik";
+// F186: Eine Pfad-Unit darf einen Titel, eine Situation und Kann-Sätze haben (alles freiwillig, Teil des Schritts in path_templates.steps).
+// titel = Name der Situation ("Ein Zimmer buchen"), situation = ein bis zwei Sätze, worum es geht, kann = bis zu 5 Sätze "Ich kann ein Zimmer buchen".
+// Sie zeigen auf der Pfad-Karte das Ziel ("Darum geht es"), nicht das Erreichte (das kommt mit dem Nachweis in M3). Ohne die Angaben läuft jeder Pfad wie bisher.
+// Dieselben Grenzen prüft die Datenbank (migration-pfad-situation.sql).
+const PATH_STEP_TITLE_MAX = 60, PATH_SITUATION_MAX = 240, PATH_KANN_MAX = 5, PATH_KANN_LEN = 100;
+// Prüft und bereinigt die drei Felder eines Schritts (Rohwert aus Datei oder Editor). Rückgabe { problem, value: { titel?, situation?, kann? } }.
+function pathStepExtrasCheck(s, i){
+  const where = "Schritt " + ((i || 0) + 1) + ": ", value = {};
+  if (s.titel != null) {
+    if (typeof s.titel !== "string") return { problem: where + "Der Titel muss ein Text sein." };
+    const t = s.titel.trim();
+    if (t.length > PATH_STEP_TITLE_MAX) return { problem: where + "Der Titel ist zu lang (höchstens " + PATH_STEP_TITLE_MAX + " Zeichen)." };
+    if (t) value.titel = t;
+  }
+  if (s.situation != null) {
+    if (typeof s.situation !== "string") return { problem: where + "Die Situation muss ein Text sein." };
+    const t = s.situation.trim();
+    if (t.length > PATH_SITUATION_MAX) return { problem: where + "Die Situation ist zu lang (höchstens " + PATH_SITUATION_MAX + " Zeichen)." };
+    if (t) value.situation = t;
+  }
+  if (s.kann != null) {
+    if (!Array.isArray(s.kann) || s.kann.some(x => typeof x !== "string")) return { problem: where + "Die Kann-Sätze müssen eine Liste von Texten sein." };
+    const k = s.kann.map(x => x.trim()).filter(Boolean);
+    if (k.length > PATH_KANN_MAX) return { problem: where + "Höchstens " + PATH_KANN_MAX + " Kann-Sätze." };
+    if (k.some(x => x.length > PATH_KANN_LEN)) return { problem: where + "Ein Kann-Satz ist zu lang (höchstens " + PATH_KANN_LEN + " Zeichen)." };
+    if (k.length) value.kann = k;
+  }
+  return { problem: null, value };
+}
+// Nur die Felder, die wirklich gefüllt sind (für Export und Vergleich).
+function pathStepExtrasOf(s){
+  const o = {};
+  if (s && s.titel) o.titel = s.titel;
+  if (s && s.situation) o.situation = s.situation;
+  if (s && Array.isArray(s.kann) && s.kann.length) o.kann = s.kann.slice();
+  return o;
+}
+// Ältere Dateien kennen die Felder nicht: Schritte der Datei ohne das jeweilige Feld behalten die vorhandene Angabe (nichts wird gelöscht).
+function pathMergeSteps(oldSteps, newSteps){
+  const byKey = new Map((oldSteps || []).map(x => [x.deck + "|" + x.unit, x]));
+  return (newSteps || []).map(n => {
+    const o = byKey.get(n.deck + "|" + n.unit);
+    if (!o) return n;
+    const x = { ...n }, old = pathStepExtrasOf(o);
+    for (const f of ["titel", "situation", "kann"]) if (x[f] == null && old[f] != null) x[f] = old[f];
+    return x;
+  });
+}
+// Schritte eines Pfads so, wie der Editor sie bearbeitet (Set, Unit, Typ, Erklärung, Titel, Situation, Kann-Sätze; nichts darf hier verloren gehen).
+const pathEditorSteps = tpl => pathSteps(tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: s.typ || "vokabeln", ...(s.erklaerung ? { erklaerung: s.erklaerung } : {}), ...pathStepExtrasOf(s) }));
+const pathStepExtrasSig = x => JSON.stringify(pathStepExtrasOf(x));
+function pathExtrasChanged(oldSteps, newSteps){
+  const byKey = new Map((oldSteps || []).map(x => [x.deck + "|" + x.unit, x]));
+  return pathMergeSteps(oldSteps, newSteps).some(n => { const o = byKey.get(n.deck + "|" + n.unit); return o && pathStepExtrasSig(n) !== pathStepExtrasSig(o); });
+}
 const pathSteps = tpl => ((tpl && tpl.steps) || []).filter(s => !s.typ || PATH_STEP_TYPES.includes(s.typ));
 // Wie viele Schritte sind offen? stats je Schritt: { total, ok } (ok = Wörter mit Erkennen >= PATH_UNLOCK_BOX).
 // Eine leere Unit zählt als geschafft, damit sie den Pfad nicht blockiert.
@@ -2408,12 +2465,79 @@ function pathPerDay(o){
   if ((o.answers || 0) >= PATH_ERR_MIN && (o.errRate || 0) > PATH_ERR) n = Math.max(1, Math.floor(n / 2));
   return Math.min(n, remaining);
 }
+/* ---------- F187: Zeitbudget fürs tägliche Lernen ----------
+   Ein Wert je Person: 5, 10 oder 15 Minuten (profiles.daily_minutes, null = nicht eingestellt, gerechnet wird mit 10). Die App schätzt die
+   Zeit nicht aus Antwortzeiten (das wäre F146 Schritt 2), sondern rechnet mit festen Sekunden je Karte. timeBudgetPlan() teilt die Zeit
+   in drei Blöcke; F188 setzt die Tageseinheit daraus zusammen. Reine Regeln, kein DOM, kein Datum.
+   Vorrang (von oben nach unten):
+   1. Fällige Wiederholungen. Bleiben nach dem Aufwärmen Karten fällig, nimmt der Hauptteil sie auch noch, und es gibt heute keine neuen Wörter
+      ("neue Wörter erst, wenn die alten sitzen").
+   2. Das Limit der Eltern für neue Wörter (deck_access.new_per_day) und eine Pause des Pfads: harte Obergrenze, das Budget hebt sie nie an.
+   3. Das Zeitbudget deckelt die neuen Wörter (timeBudgetNewCap). Ist die Tagesportion aus Zieldatum oder Tempo größer, wird sie gekürzt
+      (cut = true) und das Zieldatum kann knapp werden; pathReach rechnet dafür mit perDayMax.
+   4. Zieldatum und Tempo bestimmen nur die Portion (pathPerDay), sie verlängern den Tag nie.
+   5. Die Tagesaufgabe (DAY_MIN_WORDS gewertete Antworten) ist unabhängig vom Budget und schon mit 5 Minuten zu schaffen. */
+const TIME_BUDGETS = [5, 10, 15];
+const TIME_BUDGET_DEFAULT = 10;
+// Anteile der Zeit: Aufwärmen 30 %, Hauptteil 50 %, Abschluss 20 % (bei 10 Minuten 3 / 5 / 2)
+const TIME_SPLIT = { warmup: 0.3, main: 0.5, closing: 0.2 };
+// Feste Sekunden je Karte (Schätzung für Kinder und Erwachsene, keine Messung)
+const CARD_SECONDS = { recognize: 8, recall: 15, dictate: 20, puzzle: 30, intro: 12 };
+// Neue Wörter je Einführungstag (Konzept Abschnitt 9: Mission = Unit mit etwa 20 Wörtern in etwa 7 Tagen, 3 davon Einführung; 10 Min = 5, 15 Min = 7 neue Wörter,
+// 5 Min = 3). Der Rest der Zeit gehört dem Wiederholen und Üben, alte Wörter sollen sitzen, bevor neue kommen.
+const TIME_NEW_WORDS = { 5: 3, 10: 5, 15: 7 };
+const TIME_NEW_MAX_WRONG = 0.2;    // nach dem Aufwärmen: höchstens jede fünfte Karte falsch, sonst heute keine neuen Wörter
+function timeBudgetOk(m){ return TIME_BUDGETS.includes(m); }
+// Wert einer Person (null/ungültig = Standard)
+function timeBudgetOf(m){ return timeBudgetOk(Number(m)) ? Number(m) : TIME_BUDGET_DEFAULT; }
+function timeBudgetText(m){ return timeBudgetOf(m) + " Minuten am Tag"; }
+// Wie viele neue Wörter am Tag erlaubt das Budget? 5 Min = 3, 10 Min = 5, 15 Min = 7
+function timeBudgetNewCap(m){ return TIME_NEW_WORDS[timeBudgetOf(m)]; }
+// Höchste Tagesportion für pathReach; nur bei ausdrücklich eingestelltem Budget (null = wie früher)
+function timeBudgetPerDayMax(m){ return timeBudgetOk(Number(m)) ? Math.min(PATH_PER_DAY_MAX, timeBudgetNewCap(Number(m))) : PATH_PER_DAY_MAX; }
+// Die Tagesportion des Pfads, gedeckelt durch das Budget. Ohne eingestelltes Budget (null) bleibt sie unverändert.
+function timeBudgetPerDay(perDay, m){ return timeBudgetOk(Number(m)) ? Math.min(perDay, timeBudgetNewCap(Number(m))) : perDay; }
+// Die Einheit für heute. o = { minutes, due (fällige Karten), newLeft (neue Wörter, die Pfad und Limit heute noch erlauben, null = ohne Grenze),
+// newAvail (neue Wörter, die es überhaupt gibt) }. Ergebnis:
+// { minutes, seconds, warmup: {sec, cards}, main: {sec, dueCards, newWords, newSec, practiceSec, practiceCards}, closing: {sec}, backlog, cut, scored }
+// backlog = nach dem Aufwärmen bleibt Fälliges; cut = das Budget kürzt die Portion; scored = geschätzte Antworten (Aufwärmen, Fälliges, Neues, Übungskarten)
+function timeBudgetPlan(o){
+  o = o || {};
+  const minutes = timeBudgetOf(o.minutes), seconds = minutes * 60;
+  const sec = k => Math.round(seconds * TIME_SPLIT[k]);
+  const due = Math.max(0, Math.floor(o.due || 0));
+  const warmCap = Math.floor(sec("warmup") / CARD_SECONDS.recall);
+  const warmCards = Math.min(due, warmCap);
+  const dueLeft = due - warmCards;
+  const mainSec = sec("main");
+  const backlog = dueLeft > 0;
+  const dueMain = backlog ? Math.min(dueLeft, Math.floor(mainSec / CARD_SECONDS.recall)) : 0;
+  let newWords = 0, cut = false;
+  if (!backlog) {
+    const want = Math.max(0, Math.min(o.newAvail || 0, o.newLeft == null ? Infinity : o.newLeft));
+    const cap = timeBudgetNewCap(minutes);
+    newWords = Math.min(want, cap);
+    cut = want > cap;
+  }
+  const newSec = newWords * CARD_SECONDS.intro;
+  const practiceSec = Math.max(0, mainSec - dueMain * CARD_SECONDS.recall - newSec);
+  const practiceCards = Math.floor(practiceSec / CARD_SECONDS.recall);   // grobe Schätzung: Übungskarten zu je CARD_SECONDS.recall
+  return { minutes, seconds, warmup: { sec: sec("warmup"), cards: warmCards }, main: { sec: mainSec, dueCards: dueMain, newWords, newSec, practiceSec, practiceCards }, closing: { sec: sec("closing") }, backlog, cut, scored: warmCards + dueMain + newWords + practiceCards };
+}
+// Nach dem Aufwärmen: dürfen heute neue Wörter kommen? asked/wrong = Karten und Fehler im Aufwärmen, left = noch fällige Karten.
+function warmupAllowsNew(o){
+  o = o || {};
+  if ((o.left || 0) > 0) return false;
+  const asked = o.asked || 0;
+  return asked === 0 || (o.wrong || 0) / asked <= TIME_NEW_MAX_WRONG;
+}
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher
-function pathReach(stats, daysLeft, gate){
+// perDayMax (F187, freiwillig) = höchste Tagesportion, die das Zeitbudget erlaubt
+function pathReach(stats, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { steps: stats.length, of: stats.length, all: true };
-  let cap = daysLeft * PATH_PER_DAY_MAX, steps = 0;
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), steps = 0;
   for (const s of stats) { const need = Math.max(0, s.total - s.intro), cost = need > 0 ? need + (gate || 0) * PATH_PER_DAY_MAX : 0; if (cost > cap) break; cap -= cost; steps++; }
   return { steps, of: stats.length, all: steps === stats.length };
 }
@@ -2475,9 +2599,9 @@ function pathSeriesNeeds(m, curRemaining, perUnit){
 // Wörter, die bis zum Datum noch eingeführt werden müssen (ganzer Weg).
 const pathSeriesRemaining = needs => needs.reduce((n, x) => n + x.words, 0);
 // Reicht die Zeit für den ganzen Weg? Gibt { all, done: Zahl ganz geschaffter Etappen, of, label (letzte erreichbare Etappe oder "") } zurück.
-function pathSeriesReach(needs, daysLeft, gate){
+function pathSeriesReach(needs, daysLeft, gate, perDayMax){
   if (daysLeft == null) return { all: true, done: needs.length, of: needs.length, label: needs.length ? needs[needs.length - 1].label : "" };
-  let cap = daysLeft * PATH_PER_DAY_MAX, n = 0, label = "";
+  let cap = daysLeft * (perDayMax || PATH_PER_DAY_MAX), n = 0, label = "";
   for (const x of needs) { const cost = x.words + (x.words > 0 ? (gate || 0) * PATH_PER_DAY_MAX * Math.max(1, x.units || 1) : 0); if (cost > cap) break; cap -= cost; n++; label = x.label; }
   return { all: n === needs.length, done: n, of: needs.length, label };
 }
@@ -3293,6 +3417,8 @@ function packageDiff(file, cur){
     const ch = [];
     if (o.title !== p.title) ch.push("Titel"); if (o.lang !== p.lang) ch.push("Sprache"); if ((o.level || null) !== (p.level || null)) ch.push("Niveau"); if ((o.goal || null) !== (p.goal || null)) ch.push("Ziel");
     if (JSON.stringify((o.steps || []).map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""])) !== JSON.stringify(p.steps.map(x => [x.deck, String(x.unit), x.typ || "vokabeln", x.erklaerung || ""]))) ch.push("Units");
+    // F186: Titel, Situation und Kann-Sätze; fehlen sie in der Datei, bleibt der vorhandene Wert (das ist keine Änderung)
+    if (pathExtrasChanged(o.steps, p.steps)) ch.push("Situationen");
     if (JSON.stringify(pathFocusOf(o)) !== JSON.stringify(pathFocusOf(p))) ch.push("Gewichtung");
     if (p.next_id !== undefined && (o.next_id || null) !== (p.next_id || null)) ch.push("Folgepfad");
     if (ch.length) out.paths.aendern.push({ path: p, old: o, changes: ch }); else out.paths.gleich++;

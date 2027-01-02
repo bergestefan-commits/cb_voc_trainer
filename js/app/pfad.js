@@ -203,9 +203,10 @@ function pathInfo(){
   }
   const wholeRemaining = wholeNeeds ? pathSeriesRemaining(wholeNeeds) + introducedToday : remaining;
   const perDay0 = pathPerDay({ remaining: wholeRemaining, daysLeft, tempo: p.tempo, errRate: answers ? wrong / answers : 0, answers, paused: p.status === "paused", absentDays, due });
-  const perDay = wholeNeeds ? Math.min(perDay0, remaining) : perDay0;
-  const reach = pathReach(within, daysLeft, pathGateDays(focus.schreiben > 0));
-  const seriesReach = wholeNeeds ? pathSeriesReach(wholeNeeds, daysLeft, pathGateDays(focus.schreiben > 0)) : null;
+  const perDay1 = wholeNeeds ? Math.min(perDay0, remaining) : perDay0;
+  const perDay = timeBudgetPerDay(perDay1, dailyMinutes);   // F187: das Zeitbudget deckelt die Portion (nur wenn eingestellt)
+  const reach = pathReach(within, daysLeft, pathGateDays(focus.schreiben > 0), timeBudgetPerDayMax(dailyMinutes));
+  const seriesReach = wholeNeeds ? pathSeriesReach(wholeNeeds, daysLeft, pathGateDays(focus.schreiben > 0), timeBudgetPerDayMax(dailyMinutes)) : null;
   const pdecks = [...new Set(steps.map(s => s.deck))];   // (nicht "decks": so heißen die sichtbaren Sets in model.js)
   // Die Tagesportion ist eine Empfehlung: recLeft = was von der Empfehlung heute noch offen ist (0 = geschafft, mehr geht trotzdem).
   const recLeft = Math.max(0, perDay - introducedToday);
@@ -293,6 +294,8 @@ function renderPath(){
     h += i.blocked ? '<p class="pathNow">Geschafft: Unit 1 bis ' + i.cap + " von " + i.steps.length + "</p>"
       : '<p class="pathNow">Jetzt: ' + esc(label) + " · " + (c.hidden ? "Set nicht freigeschaltet" : PATH_STAGE_NAMES[c.stage === "done" ? "words" : c.stage]) + " (Schritt " + (i.curIdx + 1) + " von " + i.steps.length + ")</p>";
     // F102: Grammatik-Schritt: kurze Erklärung der Eltern bzw. des Betreibers, dazu der Hinweis, dass hier Formen geübt werden
+    // F186: Situation und Kann-Sätze der Unit als Ziel („Darum geht es“), nicht als Erreichtes; ohne Angaben bleibt die Karte wie bisher
+    if (!i.blocked && !c.hidden && (c.titel || c.situation || (c.kann && c.kann.length))) h += pathGoalHtml(c);
     if (!i.blocked && !c.hidden && c.stage === "words" && c.total) h += pathMissingHtml(c, i.focus.schreiben > 0);
     if (!i.blocked && pathIsGrammar(c)) h += '<div class="pathExplain"><b>Grammatik</b>' + (c.erklaerung ? "<p>" + esc(c.erklaerung).replace(/\n/g, "<br>") + "</p>" : "") + "</div>";
     if (!pathFocusIsNormal(i.focus)) h += '<p class="note">Schwerpunkte: ' + esc(pathFocusText(i.focus)) + "</p>";
@@ -616,4 +619,12 @@ function finishCheck(){
   $("again").hidden = !again; $("again").textContent = "Auffrischrunde";
   resultAgain = again ? () => start("check", null, { deck, cards, check: "refresh", refresh: true }) : null;
   flush(); show("result");
+}
+
+// F186: Kasten „Darum geht es“ für die aktuelle Unit: Titel, Situation und Kann-Sätze des Pfad-Schritts (alle freiwillig).
+function pathGoalHtml(c){
+  let h = '<div class="pathGoal"><b>Darum geht es' + (c.titel ? ": " + esc(c.titel) : "") + "</b>";
+  if (c.situation) h += "<p>" + esc(c.situation) + "</p>";
+  if (c.kann && c.kann.length) h += '<p class="note">Am Ende willst du das können:</p><ul>' + c.kann.map(k => "<li>" + esc(k) + "</li>").join("") + "</ul>";
+  return h + "</div>";
 }

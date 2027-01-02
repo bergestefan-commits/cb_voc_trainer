@@ -33,6 +33,6 @@ Dieses Dokument ist nur noch die Übersicht. Den Inhalt tragen die Dateien unter
 | [stand/06-schwaechen-kennzahlen.md](stand/06-schwaechen-kennzahlen.md) | Bekannte Schwächen, Kennzahlen, „Neu seit …“-Nachträge F42 bis F30 |
 | [stand/07-features-f76-f10.md](stand/07-features-f76-f10.md) | Features F76 bis F10 (Konten, Verwaltung, Tarife, Bezahlung, Sätze, 0.54 bis 0.75) |
 | [stand/08-features-f108-f140.md](stand/08-features-f108-f140.md) | Features F108 bis F140 und Design (Üben, Inhalte, Lernpfade, Menüs, 0.88 bis 0.103) |
-| [stand/09-features-f149-f165.md](stand/09-features-f149-f165.md) | Features F149 bis F165 (JSON-Weg, Challenges, Verben, Konjugieren, Antippen, 0.129 bis 0.147) |
+| [stand/09-features-f149-f165.md](stand/09-features-f149-f165.md) | Features F149 bis F165 und F182 bis F187 (JSON-Weg, Challenges, Verben, Konjugieren, Antippen, Lernpaket, Unit-Situation, Zeitbudget, 0.129 bis 0.159) |
 
 Dateien und Migrationen je Feature: `docs/DATEIEN.md`. Konzept der Phasen: `KONZEPT.md`.
