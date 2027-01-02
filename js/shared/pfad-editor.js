@@ -43,7 +43,7 @@ const peUnitLabel = (data, deck, unit) => unitText(unit, data.meta.filter(r => r
 //   onSave(row, isNew) -> Promise<string|null> (Fehlertext oder null), onCancel() }
 function peOpen(o){
   const host = o.host, data = o.data, central = !!o.central, isNew = !o.tpl || !!o.copy;
-  let steps = o.tpl ? pathSteps(o.tpl).map(s => ({ deck: s.deck, unit: s.unit, typ: s.typ || "vokabeln", ...(s.erklaerung ? { erklaerung: s.erklaerung } : {}) })) : [];
+  let steps = o.tpl ? pathEditorSteps(o.tpl) : [];
   host.innerHTML = "";
   const box = document.createElement("div"); box.className = "sheet pathEditor";
   const h = document.createElement("h3"); h.textContent = isNew ? (o.copy ? "Kopie als eigener Pfad" : "Neuer Pfad") : "Pfad bearbeiten";
@@ -245,7 +245,7 @@ function peOpen(o){
     const r = pathSuggest({ goal: goal.value, level: level.value, size: Number(sugSize.value), lang: sugLang.value || null, units: sugUnits });
     if (steps.length && !sugArmed) { sugArmed = true; sugBtn.textContent = "Units ersetzen?"; sugMsg.textContent = "Der Vorschlag ersetzt die " + steps.length + " Units oben. Tippe noch einmal."; setTimeout(() => { sugArmed = false; sugBtn.textContent = "Vorschlag machen"; }, 4000); return; }
     sugArmed = false; sugBtn.textContent = "Vorschlag machen";
-    if (r.steps.length) { steps = r.steps; paintAll(); }
+    if (r.steps.length) { steps = pathMergeSteps(steps, r.steps); paintAll(); }
     sugMsg.textContent = pathSuggestText(r) + (r.steps.length ? " Du kannst die Units oben noch ändern." : "");
     gapMissing = r.missing; gapBox.hidden = !(o.central && r.missing.length);
   };

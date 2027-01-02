@@ -9,7 +9,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ pathTemplateCheck, pathExportBuild, pathExportParse, pathMergeSteps, pathExtrasChanged, PATH_KANN_MAX })`, ctx);
+const R = vm.runInContext(`({ pathTemplateCheck, pathExportBuild, pathExportParse, pathMergeSteps, pathExtrasChanged, pathEditorSteps, PATH_KANN_MAX })`, ctx);
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const tpl = steps => ({ id: "it-x", title: "X", lang: "it", level: "A1", goal: "reise", steps });
 
@@ -60,4 +60,24 @@ test("die Radreise-Datei im Projektordner bleibt gültig (wenn vorhanden)", () =
   assert.equal(r.ok, true, r.problem);
   assert.equal(r.pfade[0].steps.length, 21);
   assert.ok(r.pfade[0].steps.every(s => s.titel && s.situation && s.kann.length >= 3));
+});
+test("Editor: laden, eine Situation ändern, speichern – alle übrigen Angaben bleiben (auch bei Grammatik und Kopie)", () => {
+  const stored = tpl([
+    { deck: "d", unit: "1", titel: "Eins", situation: "S1", kann: ["A1", "B1"] },
+    { deck: "d", unit: "2", typ: "grammatik", erklaerung: "Regel", titel: "Zwei", kann: ["A2"] },
+    { deck: "d", unit: "3", situation: "S3" },
+    { deck: "d", unit: "4" }]);
+  const steps = R.pathEditorSteps(stored);          // so öffnet peOpen den Pfad (auch als Kopie)
+  same(steps[0].kann, ["A1", "B1"]); assert.equal(steps[1].erklaerung, "Regel");
+  steps[2].situation = "S3 neu";                     // eine Angabe im Editor ändern
+  const r = R.pathTemplateCheck({ ...stored, steps }, ["d"]);
+  assert.equal(r.ok, true, r.problem);
+  same(r.value.steps, [
+    { deck: "d", unit: "1", typ: "vokabeln", titel: "Eins", situation: "S1", kann: ["A1", "B1"] },
+    { deck: "d", unit: "2", typ: "grammatik", erklaerung: "Regel", titel: "Zwei", kann: ["A2"] },
+    { deck: "d", unit: "3", typ: "vokabeln", situation: "S3 neu" },
+    { deck: "d", unit: "4", typ: "vokabeln" }]);
+  // Vorschlag „Units ersetzen“: Units, die bleiben, behalten ihre Angaben
+  const merged = R.pathMergeSteps(steps, [{ deck: "d", unit: "3", typ: "vokabeln" }, { deck: "d", unit: "9", typ: "vokabeln" }]);
+  assert.equal(merged[0].situation, "S3 neu"); assert.equal(merged[1].situation, undefined);
 });
