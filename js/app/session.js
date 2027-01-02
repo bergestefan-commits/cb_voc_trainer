@@ -738,6 +738,7 @@ function paintStoryStage(){
   fillExample($("storyText"), st.text, textStageGloss(storyGuided, st8));
   $("storyText").hidden = !seen;
   $("storyRead").hidden = seen;
+  $("storyLookup").hidden = !(storyGuided && st8 === "read");   // F189: wer den Text nicht versteht, schlägt Wörter nach, bevor die Fragen kommen
   $("storyListen").hidden = !canSpeak;
   if (!seen) {
     $("storyAsk").hidden = true; $("storyShowDe").hidden = true; $("storyDone").hidden = true;
@@ -751,7 +752,7 @@ function paintStoryStage(){
   }
   $("storyListen").textContent = "▶ Vorlesen";
   if (storyGuided && st8 === "read" && !storyQ) {
-    $("storyHint").textContent = "Lies den Text. Tipp auf ein Wort, dann hörst du es. Was es auf Deutsch heißt, siehst du " + (hasQ ? "nach den Fragen." : "danach.");
+    $("storyHint").textContent = "Lies den Text. Tipp auf ein Wort, dann hörst du es. Was es auf Deutsch heißt, siehst du " + (hasQ ? "nach den Fragen – oder gleich mit „Wörter nachschlagen“." : "danach – oder gleich mit „Wörter nachschlagen“.");
   }
 }
 function openStoryBody(st){
@@ -811,7 +812,13 @@ function storyReveal(){
   if (!storyGuided || !curStory) return;
   storyStage = textStageNext(storyStage, "done");
   fillExample($("storyText"), curStory.text, textStageGloss(storyGuided, storyStage));
+  $("storyLookup").hidden = true;
 }
+$("storyLookup").onclick = () => {
+  if (!curStory || storyStage !== "read") return;
+  storyReveal();
+  if (!storyQ) $("storyHint").textContent = "Tipp auf ein Wort: Du hörst es und siehst, was es auf Deutsch heißt. Wenn du bereit bist, kommen die Fragen.";
+};
 $("storyQNext").onclick = () => {
   const Q = storyQ; if (!Q) return;
   if (Q.i + 1 < Q.qs.length) { Q.i++; paintStoryQ(); return; }

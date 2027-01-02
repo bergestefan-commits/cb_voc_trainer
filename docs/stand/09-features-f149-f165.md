@@ -145,10 +145,11 @@ Mit eingestelltem Zeitbudget (F187) heißt der Knopf auf der Pfad-Karte „Tages
 - **Ablauf in der App (pfad.js, Abschnitt F188):** `unitContinue()` startet den nächsten Schritt (Knopf und „Weiter: …“ auf jeder Ergebnisseite), `unitClose()` zeigt den Abschluss auf der Ergebnisseite. Die Fälligen-Runde kennt dafür `path.limit`. Die Geschichte läuft über `openStory` (`unitStoryId`); Kapitel-Reihen nur mit offenem Kapitel der Unit.
 - Hilfetext „So funktioniert’s“ (Lernpfad) beschreibt die Tageseinheit. Keine Migration.
 
-## F189: Erst hören, dann Wörter antippen (0.161.0)
+## F189: Erst hören, dann Wörter antippen (0.161.1)
 
 Die Geschichte der Unit läuft **als Schritt der Tageseinheit** (F188) in Stufen: **raten** (nur der Titel: „Worum könnte es gehen?“) → **hören** (Text anhören, noch ohne Text) → **lesen** (Wörter antippen = nur anhören, keine Bedeutung) → **nach den Fragen** (oder nach „auf Deutsch zeigen“, wenn es keine Fragen gibt) zeigt ein Tipp auch die deutsche Bedeutung (F165). Außerhalb der Tageseinheit (Knopf „Geschichte lesen“, Kinder ohne Zeitbudget) bleibt alles wie bisher: gleich lesen, Bedeutung beim Antippen.
 
+- **Nachschlagen vor den Fragen:** Der Knopf „Wörter nachschlagen“ (`#storyLookup`, nur in der Tageseinheit, nur in der Lesestufe) schaltet die Bedeutungen sofort frei (`storyReveal()`), auch mitten in den Fragen; wer es ohne schafft, geht direkt zu den Fragen.
 - **Nie festsitzen:** Anhören geht beliebig oft, „Gleich lesen“/„Jetzt lesen“ überspringt raten und hören. Ohne Sprachausgabe auf dem Gerät beginnt der Ablauf beim Lesen.
 - **Regeln (rules.js, Abschnitt F189, rein):** `TEXT_STAGES`, `textStageStart(guided, canSpeak)`, `textStageNext(stage, action)` (hear/read/done, nie zurück), `textStageShowsText`, `textStageGloss`. Dieselben Stufen sollen später Dialoge (M5) und Audiodateien (M6) nutzen; nur die Quelle des Vorlesens ändert sich.
 - **App (session.js, Abschnitt Geschichte lesen):** `storyStage`/`storyGuided`, `paintStoryStage()`, `storyReveal()`; neuer Knopf `#storyRead` in index.html. Keine Migration, keine Function. Hilfetext „So funktioniert’s“ (Lernpfad) angepasst. Tests: `tests/tageseinheit.test.js`.
