@@ -2581,6 +2581,24 @@ function dayUnitSummary(res, newWords){
   }
   return { any: good.length + shaky.length > 0, good, shaky, words };
 }
+
+/* ---------- F189: Erst hören, dann Wörter antippen ----------
+   Ein Text in der Tageseinheit (heute die Geschichte der Unit, später Dialog M5 und Audiodatei M6) läuft in Stufen:
+   "guess" (nur der Titel: worum könnte es gehen?) → "hear" (Text anhören, noch ohne Text) → "read" (lesen, Wörter antippen = nur hören)
+   → "after" (nach den Fragen: Bedeutungen antippen). Jede Stufe lässt sich überspringen; ohne Sprachausgabe beginnt es bei "read".
+   Außerhalb der Tageseinheit (guided = false) bleibt alles wie bisher: gleich lesen, Bedeutung beim Antippen. */
+const TEXT_STAGES = ["guess", "hear", "read", "after"];
+function textStageStart(guided, canSpeak){ return guided && canSpeak ? "guess" : "read"; }
+// action: "hear" (anhören starten), "read" (jetzt lesen / überspringen), "done" (Fragen oder Übersetzung fertig)
+function textStageNext(stage, action){
+  if (action === "hear") return stage === "guess" || stage === "hear" ? "hear" : stage;
+  if (action === "read") return stage === "guess" || stage === "hear" ? "read" : stage;
+  if (action === "done") return stage === "read" ? "after" : stage;
+  return stage;
+}
+// Ist der Text in dieser Stufe sichtbar? Bedeutung beim Antippen erlaubt? guided = false: immer sichtbar, immer mit Bedeutung.
+const textStageShowsText = (guided, stage) => !guided || (stage !== "guess" && stage !== "hear");
+const textStageGloss = (guided, stage) => !guided || stage === "after";
 // Reicht die Zeit? stats je freigegebenem Schritt: { total, intro }. Zählt, wie viele Schritte bis zum Datum
 // bei höchster Portion ganz eingeführt werden können.
 // gate (F145) = Tage je Unit mit neuen Wörtern, bevor die nächste aufgeht (Wiedersehen zum Erkennen und Schreiben, siehe PATH_GATE_DAYS); 0 = wie früher

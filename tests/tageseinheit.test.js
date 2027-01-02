@@ -8,7 +8,7 @@ const path = require("node:path");
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/rules.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ dayUnitPlanOf, dayUnitNext, dayUnitResult, dayUnitSummary })`, ctx);
+const R = vm.runInContext(`({ dayUnitPlanOf, dayUnitNext, dayUnitResult, dayUnitSummary, textStageStart, textStageNext, textStageShowsText, textStageGloss })`, ctx);
 const plan = o => R.dayUnitPlanOf({ minutes: 10, due: 0, newLeft: 5, newAvail: 5, ...o });
 const next = (o, done = {}) => { const r = R.dayUnitNext({ done, plan: o.plan, dueNow: 0, warm: { asked: 0, wrong: 0 }, newAllowed: 0, storyOk: false, partOk: false, ...o }); return { ...r }; };
 
@@ -95,4 +95,26 @@ test("Neue Wörter erst, wenn die alten sitzen: bleibt nach Aufwärmen und Wiede
   assert.deepEqual([...small.steps], ["warm", "new", "closing"]);
   const shaky = simulate({ minutes: 10, due: 5, wrong: 3 });   // Aufwärmen zu fehlerhaft
   assert.ok(!shaky.steps.includes("new"));
+});
+
+test("F189: in der Tageseinheit erst raten, hören, lesen; Bedeutung erst danach", () => {
+  assert.equal(R.textStageStart(true, true), "guess");
+  assert.equal(R.textStageStart(true, false), "read");   // ohne Stimme beginnt es beim Lesen
+  assert.equal(R.textStageStart(false, true), "read");   // außerhalb der Tageseinheit wie bisher
+  let st = "guess";
+  assert.equal(R.textStageShowsText(true, st), false);
+  st = R.textStageNext(st, "hear"); assert.equal(st, "hear");
+  st = R.textStageNext(st, "hear"); assert.equal(st, "hear");   // Wiederholen geht beliebig oft
+  assert.equal(R.textStageShowsText(true, st), false);
+  st = R.textStageNext(st, "read"); assert.equal(st, "read");
+  assert.equal(R.textStageShowsText(true, st), true); assert.equal(R.textStageGloss(true, st), false);
+  st = R.textStageNext(st, "done"); assert.equal(st, "after"); assert.equal(R.textStageGloss(true, st), true);
+});
+
+test("F189: überspringen geht von jeder Stufe, nie zurück", () => {
+  assert.equal(R.textStageNext("guess", "read"), "read");
+  assert.equal(R.textStageNext("guess", "done"), "guess");   // Fragen gibt es erst beim Lesen
+  assert.equal(R.textStageNext("read", "hear"), "read");
+  assert.equal(R.textStageNext("after", "read"), "after");
+  assert.equal(R.textStageGloss(false, "read"), true); assert.equal(R.textStageShowsText(false, "guess"), true);
 });
