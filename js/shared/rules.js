@@ -250,6 +250,11 @@ function satzAccept(sentences, needOf, knownOf, seen){
   }
   return out;
 }
+// F174: Hat das Wort noch keinen Hauptsatz, wird der erste gespeicherte Satz sein Hauptsatz (Puzzle, Wörterliste und Karte lesen ihn dort). Gibt die Felder zum Setzen oder null (vorhandener Hauptsatz bleibt).
+function mainFromBank(w, r, withDe){
+  if (!w || String(w.example || "").trim() || !r || !String(r.text || "").trim()) return null;
+  return { example: r.text, ...(withDe ? { example_de: r.text_de || null } : {}) };
+}
 function satzNeed(w, texts){ return Math.max(0, SATZ_VORRAT_MIN - satzKnown(w, texts)); }
 // words = [{id, example, example_de}], bankByWord = { wordId: [Text, …] }, opts = { hasExample, hasExampleDe, bank }
 function satzPlan(words, bankByWord, opts){

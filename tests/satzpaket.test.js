@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const ctx = vm.createContext({});
 for (const f of ["js/shared/dates.js", "js/shared/verben.js", "js/shared/rules.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
-const R = vm.runInContext(`({ storyPlan, STORY_MIN_WORDS, verbListFor, verbInfoFor, datenPlan, datenPlanText, verbMatches, IRREGULAR_VERBS, satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
+const R = vm.runInContext(`({ storyPlan, STORY_MIN_WORDS, verbListFor, verbInfoFor, datenPlan, datenPlanText, verbMatches, IRREGULAR_VERBS, mainFromBank, satzpaketExport, satzpaketImport, satzpaketSummary, SATZPAKET_FORMAT })`, ctx);
 const deck = { id: "it", name: "Italienisch", lang: "it-IT", lang_name: "Italienisch" };
 const words = [
   { id: "u1-ciao", unit: "1", en: "ciao", de: "hallo", hint: "", example: "Ciao, Anna!" },
@@ -142,4 +142,12 @@ test("F174: Export nimmt alle Wörter mit, markiert je Wort die Lücken", () => 
   assert.ok(e.anweisung.some(t => t.includes("luecken")));
   const v = R.satzpaketExport({ id: "en", name: "E", lang: "en-GB", lang_name: "Englisch" }, [{ id: "g", unit: "1", en: "go", de: "gehen", example: "", example_de: "" }], { g: ["a", "b", "c"] });
   assert.equal(v.woerter[0].luecken.verbformen, true);
+});
+
+test("F174: Einlesen setzt den ersten Satz als Hauptsatz, überschreibt aber keinen vorhandenen", () => {
+  const r = { text: "A dog.", text_de: "Ein Hund." };
+  assert.equal(JSON.stringify(R.mainFromBank({ id: "a", example: "" }, r, true)), JSON.stringify({ example: "A dog.", example_de: "Ein Hund." }));
+  assert.equal(JSON.stringify(R.mainFromBank({ id: "a" }, r, false)), JSON.stringify({ example: "A dog." }));
+  assert.equal(R.mainFromBank({ id: "a", example: "Mein Satz." }, r, true), null);
+  assert.equal(R.mainFromBank({ id: "a", example: "" }, { text: " " }, true), null);
 });

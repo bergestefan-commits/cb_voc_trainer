@@ -82,3 +82,5 @@ Tests: `tests/rules.test.js`, `tests/saetze-erzeugen.test.js`, `tests/satzpaket.
 ## F174: Lücken im JSON-Download markieren (0.154.0)
 
 „Wörter als JSON laden“ (Satz-Vorrat) nimmt weiter **alle** Wörter mit, damit Claude den Zusammenhang für Geschichten kennt. Je Wort steht `luecken` (`satzpaketLuecken` in rules.js): `saetze` (wie viele Sätze bis drei fehlen, `satzNeed`), `uebersetzung` (Hauptsatz ohne Übersetzung), `verbformen` (unregelmäßiges Verb ohne Formen, `verbMatches`). Leer `{}` = nichts fehlt. Die Anweisung in der Datei verlangt Sätze und Ergänzungen nur für das, was in `luecken` steht. Das Einlesen ist unverändert (nichts wird überschrieben, Doppelte werden übersprungen). Tests: `tests/satzpaket.test.js`.
+
+Antwortdatei einlesen (0.154.1): Wie bei „Daten ergänzen“ wird der erste gespeicherte Satz eines Worts ohne Hauptsatz sein Hauptsatz (`mainFromBank` in rules.js, `setMainFromBank` in vokabeln.js); vorhandene Hauptsätze bleiben. Grund: Satz-Puzzle (`puzzleOk`) und Wörterliste lesen nur `vocab.example`.
