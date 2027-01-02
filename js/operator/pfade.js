@@ -80,7 +80,7 @@ async function moveCentral(singles, i, dir){
 async function exportPaths(series, list){
   pmsg("Lädt …");
   try {
-    const r = await peDownload(series, list, peD ? peD.decks : []);
+    const r = await peDownload(series, list, peD ? peD.decks : [], { operator: true });
     pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units, " + r.woerter + " Wörter, " + r.geschichten + " Geschichten).");
   } catch (e) { pmsg("Export fehlgeschlagen: " + (e.message || e)); }
 }

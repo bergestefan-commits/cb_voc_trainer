@@ -4,7 +4,8 @@
 
 // Sets, Units (mit Anzahl Wörter) und Unit-Namen laden, soweit die angemeldete Person sie sehen darf (RLS).
 async function peLoadData(){
-  const d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");
+  let d = await sb.from("decks").select("id,name,lang,lang_name,visibility,owner_account").order("sort").order("name");
+  if (d.error && d.error.code === "42703") d = await sb.from("decks").select("id,name,lang,lang_name,visibility").order("sort").order("name");   // vor F42 ohne Eigentümer
   if (d.error) throw d.error;
   let v = await fetchAll(() => sb.from("vocab").select("id,deck,unit,archived_at").order("id"));   // F133: archivierte Wörter zählen nicht
   if (v.error && v.error.code === "42703") v = await fetchAll(() => sb.from("vocab").select("id,deck,unit").order("id"));
@@ -259,8 +260,14 @@ function peOpen(o){
 }
 
 // F183: Wörter, Sätze, Geschichten und Unit-Namen der Sets, die die Pfade benutzen. Fehlt eine Spalte oder Tabelle (Migration nicht gelaufen), wird sie weggelassen.
-async function peLoadContent(templates){
-  const deckIds = [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))], out = {};
+// F183: Eltern bekommen nur Inhalte ihrer eigenen Sets (Premium-, Starter- und geteilte Sets anderer bleiben beim Verweis, auch unfreigegebene Geschichten);
+// der Betreiber darf alles. opts = { operator, accountId }; deck.owner_account fehlt = Stand vor F42, dann gehört alles dem Konto.
+function peContentDecks(templates, decks, opts){
+  const ids = [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))], o = opts || {};
+  return ids.filter(id => { const d = (decks || []).find(x => x.id === id); return !!d && (!!o.operator || d.owner_account == null || d.owner_account === o.accountId); });
+}
+async function peLoadContent(templates, deckIds){
+  deckIds = deckIds || [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))]; const out = {};
   const soft = async (cols, fn) => { for (const c of cols) { const r = await fn(c); if (!r.error) return r.data || []; if (!["42703", "42P01", "PGRST204", "PGRST205"].includes(r.error.code)) throw new Error(r.error.message); } return []; };
   for (const id of deckIds) {
     const words = await soft(["id,unit,en,de,hint,example,example_de,past,participle,cloze,sort", "id,unit,en,de,hint,example,example_de,past,participle,sort", "id,unit,en,de,hint,sort"], c => fetchAll(() => sb.from("vocab").select(c).eq("deck", id).order("sort").order("id")));
@@ -273,8 +280,8 @@ async function peLoadContent(templates){
 }
 // F182/F183: Lernpaket (Pfad oder großer Pfad mit allen Etappen, dazu Wörter, Sätze und Geschichten der benutzten Units) als Datei laden.
 // series = Zeile aus path_series oder null, templates = die Pfade (bei Serie alle Etappen). Rückgabe { name, pfade, units, woerter, geschichten }
-async function peDownload(series, templates, decks){
-  const content = await peLoadContent(templates);
+async function peDownload(series, templates, decks, opts){
+  const content = await peLoadContent(templates, peContentDecks(templates, decks, opts));
   const data = pathExportBuild(series, templates, decks, isoDay(), content);
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const a = document.createElement("a"), name = pathExportName(series, templates);

@@ -2253,7 +2253,9 @@ function pathExportBuild(series, templates, decks, today, content){
   for (const p of pfade) for (const s of p.steps) { if (!used.has(s.deck)) used.set(s.deck, []); const u = used.get(s.deck); if (!u.includes(s.unit)) u.push(s.unit); }
   const sets = [...used].map(([id, units]) => {
     const d = (decks || []).find(x => x.id === id) || {}, set = { id, name: d.name || id, lang: d.lang || null, lang_name: d.lang_name || null, units };
-    return content && content[id] ? pathExportContent(set, d, content[id]) : set;
+    if (!content) return set;
+    if (!content[id]) { set.ohne_inhalt = true; return set; }   // nur Verweis: Inhalt dieses Sets gehört nicht dem Konto
+    return pathExportContent(set, d, content[id]);
   });
   return {
     format: PATH_EXPORT_FORMAT, version: PATH_EXPORT_VERSION, exportiert: today || null,

@@ -99,3 +99,16 @@ test("Lernpaket: ohne Inhalt bleibt das Format wie F182, mit Inhalt wird es weit
   const r = plain(R.pathExportParse(d, ["it-a1"], decks));
   assert.ok(r.ok, r.problem); assert.equal(r.pfade[0].id, "a");
 });
+
+test("Lernpaket: Eltern bekommen nur Inhalte eigener Sets, der Betreiber alles", () => {
+  const ctx2 = vm.createContext({});
+  for (const f of ["js/shared/dates.js", "js/shared/rules.js", "js/shared/pfad-editor.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx2, { filename: f });
+  const sel = (o) => plain(vm.runInContext(`peContentDecks`, ctx2)([T("a", 1, "A1", "mein"), T("b", 2, "A2", "fremd"), T("c", 3, "B1", "premium")].map(t => ({ ...t, steps: [{ deck: "mein", unit: "1" }, { deck: "fremd", unit: "1" }, { deck: "premium", unit: "1" }] })).slice(0, 1),
+    [{ id: "mein", owner_account: "k1" }, { id: "fremd", owner_account: "k2", visibility: "shared" }, { id: "premium", owner_account: "k2", visibility: "premium" }], o));
+  assert.deepEqual(sel({ accountId: "k1" }), ["mein"]);
+  assert.deepEqual(sel({ operator: true }), ["mein", "fremd", "premium"]);
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null, steps: [{ deck: "it-a1", unit: "1" }, { deck: "it-a2", unit: "1" }] });
+  const d = plain(R.pathExportBuild(null, [tpl], decks, null, { "it-a1": { words: [{ id: "w", unit: "1", en: "a", de: "b" }], sentences: [], stories: [], unitMeta: [] } }));
+  assert.equal(d.sets[0].woerter.length, 1); assert.ok(!d.sets[0].ohne_inhalt);
+  assert.equal(d.sets[1].ohne_inhalt, true); assert.ok(!("woerter" in d.sets[1])); assert.deepEqual(d.sets[1].units, ["1"]);
+});

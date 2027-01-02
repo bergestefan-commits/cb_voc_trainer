@@ -55,7 +55,7 @@ function pfadeCard(t, own){
     btn("Bearbeiten", "pfadEdit-" + t.id, () => openPfadEditor(t, false));
     btn("Exportieren", "pfadExport-" + t.id, async () => {
       pfadeSay("Lädt …");
-      try { const r = await peDownload(null, [t], peD.decks); pfadeSay("„" + t.title + "“ als " + r.name + " geladen (" + r.units + " Units, " + r.woerter + " Wörter, " + r.geschichten + " Geschichten)."); }
+      try { const r = await peDownload(null, [t], peD.decks, { accountId: me.account_id, operator: !!me.is_operator }); pfadeSay("„" + t.title + "“ als " + r.name + " geladen (" + r.units + " Units, " + r.woerter + " Wörter, " + r.geschichten + " Geschichten)."); }
       catch (e) { pfadeSay("Export fehlgeschlagen: " + (e.message || e)); }
     });
     const del = btn("Löschen", "pfadDel-" + t.id, async () => {
