@@ -107,6 +107,9 @@ test("Lernpaket: Eltern bekommen nur Inhalte eigener Sets, der Betreiber alles",
     [{ id: "mein", owner_account: "k1" }, { id: "fremd", owner_account: "k2", visibility: "shared" }, { id: "premium", owner_account: "k2", visibility: "premium" }], o));
   assert.deepEqual(sel({ accountId: "k1" }), ["mein"]);
   assert.deepEqual(sel({ operator: true }), ["mein", "fremd", "premium"]);
+  // Betreiber: auch ein Set, das in der Set-Liste der Seite fehlt (privat, nicht geteilt)
+  assert.deepEqual(plain(vm.runInContext(`peContentDecks`, ctx2)([{ steps: [{ deck: "privat", unit: "1" }] }], [], { operator: true })), ["privat"]);
+  assert.deepEqual(plain(vm.runInContext(`peContentDecks`, ctx2)([{ steps: [{ deck: "privat", unit: "1" }] }], [], { accountId: "k1" })), []);
   const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null, steps: [{ deck: "it-a1", unit: "1" }, { deck: "it-a2", unit: "1" }] });
   const d = plain(R.pathExportBuild(null, [tpl], decks, null, { "it-a1": { words: [{ id: "w", unit: "1", en: "a", de: "b" }], sentences: [], stories: [], unitMeta: [] } }));
   assert.equal(d.sets[0].woerter.length, 1); assert.ok(!d.sets[0].ohne_inhalt);

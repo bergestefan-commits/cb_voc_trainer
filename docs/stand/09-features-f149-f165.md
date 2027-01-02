@@ -93,7 +93,7 @@ Format `vokabelheft-lernpfad`, Version 1 (`pathExportBuild`, `pathExportParse`, 
 
 Einlesen (betreiber-pfade.html, „Pfad-Datei einlesen“): nimmt die Export-Datei und weiter eine einzelne Pfad-Datei. Unbekannte Set-Ids werden über den Namen in `sets` (oder den Set-Namen selbst) gefunden, wenn er eindeutig ist. Bei einer Serie: `path_series` anlegen/ersetzen, Pfade upserten, dann `set_series_order` mit der Reihenfolge der Datei (Etappen, die nicht in der Datei stehen, werden aus der Serie genommen). Eltern lesen keine Dateien ein (F184 folgt). Tests: `tests/pfad-export.test.js`.
 
-## F183: Lernpaket exportieren (0.156.1)
+## F183: Lernpaket exportieren (0.156.2)
 
 Die Export-Knöpfe aus F182 laden jetzt ein **Lernpaket**: Pfad oder großer Pfad plus alle Inhalte der benutzten Units, in einer Datei. Format bleibt `vokabelheft-lernpfad` Version 1, je Eintrag in `sets` kommen dazu (`pathExportContent` in rules.js, Laden `peLoadContent` in pfad-editor.js, Downloads `peDownload` ist jetzt async):
 

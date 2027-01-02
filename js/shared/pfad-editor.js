@@ -264,6 +264,7 @@ function peOpen(o){
 // der Betreiber darf alles. opts = { operator, accountId }; deck.owner_account fehlt = Stand vor F42, dann gehört alles dem Konto.
 function peContentDecks(templates, decks, opts){
   const ids = [...new Set((templates || []).flatMap(t => pathSteps(t).map(x => x.deck)))], o = opts || {};
+  if (o.operator) return ids;   // der Betreiber darf alles, auch Sets, die der Editor nicht anbietet
   return ids.filter(id => { const d = (decks || []).find(x => x.id === id); return !!d && (!!o.operator || d.owner_account == null || d.owner_account === o.accountId); });
 }
 async function peLoadContent(templates, deckIds){
