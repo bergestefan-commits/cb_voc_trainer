@@ -257,3 +257,13 @@ function peOpen(o){
   };
   paintAll();
 }
+
+// F182: Lernpfad (oder großen Pfad mit allen Etappen) als Datei laden. series = Zeile aus path_series oder null, templates = die Pfade (bei Serie alle Etappen).
+function peDownload(series, templates, decks){
+  const data = pathExportBuild(series, templates, decks, isoDay());
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"), name = pathExportName(series, templates);
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return { name, pfade: data.pfade.length, units: data.pfade.reduce((n, p) => n + p.steps.length, 0) };
+}

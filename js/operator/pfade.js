@@ -52,6 +52,7 @@ function renderCentral(){
     btn("↑", "centralUp-" + t.id, () => moveCentral(singles, i, -1), "ghost", i === 0);
     btn("↓", "centralDown-" + t.id, () => moveCentral(singles, i, 1), "ghost", i === singles.length - 1);
     btn("Bearbeiten", "centralEdit-" + t.id, () => openEditor(t));
+    btn("Exportieren", "centralExport-" + t.id, () => exportPaths(null, [t]));
     const del = btn("Löschen", "centralDel-" + t.id, async () => {
       if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Wirklich löschen?"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "Löschen"; }, 4000); return; }
       const { error } = await sb.from("path_templates").delete().eq("id", t.id);
@@ -73,6 +74,12 @@ async function moveCentral(singles, i, dir){
   const bad = results.find(r => r.error);
   pmsg(bad ? "Konnte die Reihenfolge nicht speichern: " + contentErrorText(bad.error) : "");
   await loadPaths();
+}
+
+// F182: Export als Datei (Pfad oder großer Pfad mit allen Etappen); die Datei lässt sich unten wieder einlesen
+function exportPaths(series, list){
+  const r = peDownload(series, list, peD ? peD.decks : []);
+  pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units).");
 }
 
 /* ---------- Große Pfade mit Etappen (F140) ---------- */
@@ -116,6 +123,7 @@ function renderSeries(){
     addRow.append(sel, add); if (!free.length) { sel.hidden = true; addRow.append(Object.assign(document.createElement("span"), { className: "note", textContent: "Kein freier zentraler Pfad in dieser Sprache." })); }
     det.append(addRow); card.append(det);
     const bar = document.createElement("div"); bar.className = "row";
+    const xb = document.createElement("button"); xb.type = "button"; xb.className = "btn ghost small"; xb.id = "seriesExport-" + s.id; xb.textContent = "Ganzen Pfad exportieren"; xb.disabled = !stg.length; xb.onclick = () => exportPaths(s, stg);
     const eb = document.createElement("button"); eb.type = "button"; eb.className = "btn ghost small"; eb.id = "seriesEdit-" + s.id; eb.textContent = "Titel bearbeiten"; eb.onclick = () => openSeriesForm(s);
     const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost small danger"; del.id = "seriesDel-" + s.id; del.textContent = "Löschen";
     del.onclick = async () => {
@@ -124,7 +132,7 @@ function renderSeries(){
       pmsg(error ? "Konnte nicht löschen: " + contentErrorText(error) : "„" + s.title + "“ gelöscht. Die Etappen sind wieder einzelne Pfade.");
       await loadPaths();
     };
-    bar.append(eb, del); card.append(bar); box.append(card);
+    bar.append(xb, eb, del); card.append(bar); box.append(card);
   }
   const form = document.createElement("div"); form.id = "seriesForm"; box.append(form);
 }
@@ -173,27 +181,41 @@ function openEditor(tpl){
 }
 $("newCentral").onclick = () => openEditor(null);
 
-/* ---------- Pfad-Datei einlesen (F87a) ---------- */
+/* ---------- Pfad-Datei einlesen (F87a, F182: auch die Export-Datei, mit großem Pfad und allen Etappen) ---------- */
 $("pathSave").onclick = async () => {
   const msg = $("pathFileMsg");
   let raw = $("pathJson").value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   let obj; try { obj = JSON.parse(raw); } catch (e) { msg.textContent = "Das ist kein gültiges JSON."; return; }
   // Statt der Set-Id darf der genaue Name des Sets stehen (ohne Groß-/Kleinschreibung), wenn er eindeutig ist.
-  if (obj && Array.isArray(obj.steps)) for (const st of obj.steps) {
+  const one = o => { if (o && Array.isArray(o.steps)) for (const st of o.steps) {
     if (!st || typeof st.deck !== "string" || decks.some(d => d.id === st.deck)) continue;
     const hit = decks.filter(d => d.name.trim().toLowerCase() === st.deck.trim().toLowerCase());
     if (hit.length === 1) st.deck = hit[0].id;
-  }
-  const r = pathTemplateCheck(obj, decks.map(d => d.id));
+  } };
+  if (obj && Array.isArray(obj.pfade)) obj.pfade.forEach(one); else one(obj);
+  const r = pathExportParse(obj, decks.map(d => d.id), decks);
   if (!r.ok) { msg.textContent = r.problem; return; }
-  const t = r.value, shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
-  const hidden = [...new Set(t.steps.map(s => s.deck))].filter(id => !shared.has(id));
+  if (r.serie && !hasSeries) { msg.textContent = "Große Pfade gibt es noch nicht. Führe zuerst migration-pfad-serien.sql aus."; return; }
+  const shared = new Set(decks.filter(d => d.visibility !== "private" || d.starter).map(d => d.id));
+  const hidden = [...new Set(r.pfade.flatMap(t => t.steps.map(s => s.deck)))].filter(id => !shared.has(id));
   $("pathSave").disabled = true;
-  const old = centralRows.find(x => x.id === t.id);
-  const { error } = await sb.from("path_templates").upsert({ ...t, owner_account: null, sort: old ? old.sort : centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
+  const fail = text => { $("pathSave").disabled = false; msg.textContent = text; };
+  let nextSort = centralRows.reduce((m, x) => Math.max(m, x.sort || 0), 0);
+  const rows = r.pfade.map(t => { const old = centralRows.find(x => x.id === t.id); return { ...t, owner_account: null, sort: old ? old.sort : ++nextSort }; });
+  if (r.serie) {   // die Reihenfolge der Etappen kommt aus der Datei (set_series_order), next_id ergibt sich daraus
+    const sOld = seriesRows.find(x => x.id === r.serie.id);
+    const sr = await sb.from("path_series").upsert({ ...r.serie, sort: sOld ? sOld.sort : seriesRows.reduce((m, x) => Math.max(m, x.sort || 0), 0) + 1 }, { onConflict: "id" });
+    if (sr.error) return fail("Konnte den großen Pfad nicht speichern: " + contentErrorText(sr.error));
+  }
+  const { error } = await sb.from("path_templates").upsert(rows, { onConflict: "id" });
+  if (error) return fail("Konnte nicht speichern: " + contentErrorText(error) + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""));
+  if (r.serie) {
+    const o = await sb.rpc("set_series_order", { p_series: r.serie.id, p_ids: r.pfade.map(t => t.id) });
+    if (o.error) return fail("Die Pfade sind gespeichert, aber die Reihenfolge der Etappen nicht: " + contentErrorText(o.error));
+  }
   $("pathSave").disabled = false;
-  if (error) { msg.textContent = "Konnte nicht speichern: " + contentErrorText(error) + (error.code === "42P01" ? " Führe zuerst migration-lernpfad.sql aus." : ""); return; }
-  msg.textContent = "„" + t.title + "“ gespeichert (" + t.steps.length + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
+  const units = r.pfade.reduce((n, t) => n + t.steps.length, 0);
+  msg.textContent = (r.serie ? "Großer Pfad „" + r.serie.title + "“ mit " + r.pfade.length + " Etappen" : "„" + r.pfade[0].title + "“") + " gespeichert (" + units + " Units)." + (hidden.length ? " Achtung: " + hidden.join(", ") + (hidden.length === 1 ? " ist" : " sind") + " nicht für alle sichtbar. Gib das Set zuerst frei oder mach es zum Starter-Set." : "");
   await loadPaths();
 };
 
