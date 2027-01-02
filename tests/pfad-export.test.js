@@ -65,3 +65,37 @@ test("Einlesen: Serie mit anderer Sprache einer Etappe wird abgelehnt", () => {
   const d = plain(R.pathExportBuild(series, stages, decks, null)); d.pfade[0].lang = "es";
   assert.match(R.pathExportParse(d, ["it-a1", "it-a2"], decks).problem, /Sprache/);
 });
+
+// F183: Lernpaket mit Wörtern, Sätzen und Geschichten
+test("Lernpaket: Wörter, Sätze, Geschichten nur der benutzten Units, in Pfad-Reihenfolge, mit Lücken", () => {
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null, steps: [{ deck: "it-a1", unit: "2" }, { deck: "it-a1", unit: "1" }] });
+  const content = { "it-a1": {
+    words: [
+      { id: "u1-ciao", unit: "1", en: "ciao", de: "hallo", hint: null, example: "Ciao!", example_de: null, sort: 1 },
+      { id: "u2-casa", unit: "2", en: "casa", de: "Haus", sort: 1, past: null, participle: null },
+      { id: "u3-x", unit: "3", en: "x", de: "y", sort: 1 },
+    ],
+    sentences: [{ text: "Ciao a tutti", text_de: "Hallo zusammen", word_ids: ["u1-ciao", "u3-x"] }, { text: "nur fremd", word_ids: ["u3-x"] }],
+    stories: [{ id: "s1", unit: "2", title: "Haus", text: "La casa.", text_de: "Das Haus.", status: "approved", questions: [{ q: "?" }] }, { id: "s2", unit: "3", title: "weg", text: "x" }],
+    unitMeta: [{ unit: "1", title: "Begrüßen" }, { unit: "3", title: "weg" }],
+  } };
+  const d = plain(R.pathExportBuild(null, [tpl], decks, "2027-01-02", content));
+  const s = d.sets[0];
+  assert.deepEqual(s.woerter.map(w => w.id), ["u2-casa", "u1-ciao"]);
+  assert.deepEqual(s.saetze, [{ text: "Ciao a tutti", text_de: "Hallo zusammen", word_ids: ["u1-ciao"] }]);
+  assert.deepEqual(s.geschichten.map(g => [g.id, g.status, g.questions.length]), [["s1", "approved", 1]]);
+  assert.deepEqual(s.unit_namen, [{ unit: "1", name: "Begrüßen" }]);
+  const ciao = s.woerter[1];
+  assert.equal(ciao.luecken.uebersetzung, true);      // Hauptsatz ohne Übersetzung
+  assert.ok(ciao.luecken.saetze > 0);                   // Satz-Vorrat noch nicht voll
+  assert.ok(!("past" in s.woerter[0]));
+});
+
+test("Lernpaket: ohne Inhalt bleibt das Format wie F182, mit Inhalt wird es weiter eingelesen", () => {
+  const tpl = T("a", 1, "A1", "it-a1", { series_id: null, stage_no: null });
+  assert.ok(!("woerter" in plain(R.pathExportBuild(null, [tpl], decks, null)).sets[0]));
+  const d = plain(R.pathExportBuild(null, [tpl], decks, null, { "it-a1": { words: [{ id: "w", unit: "1", en: "a", de: "b" }], sentences: [], stories: [], unitMeta: [] } }));
+  assert.equal(d.sets[0].woerter.length, 1);
+  const r = plain(R.pathExportParse(d, ["it-a1"], decks));
+  assert.ok(r.ok, r.problem); assert.equal(r.pfade[0].id, "a");
+});

@@ -77,9 +77,12 @@ async function moveCentral(singles, i, dir){
 }
 
 // F182: Export als Datei (Pfad oder großer Pfad mit allen Etappen); die Datei lässt sich unten wieder einlesen
-function exportPaths(series, list){
-  const r = peDownload(series, list, peD ? peD.decks : []);
-  pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units).");
+async function exportPaths(series, list){
+  pmsg("Lädt …");
+  try {
+    const r = await peDownload(series, list, peD ? peD.decks : []);
+    pmsg("„" + (series ? series.title : list[0].title) + "“ als " + r.name + " geladen (" + r.pfade + (r.pfade === 1 ? " Pfad, " : " Etappen, ") + r.units + " Units, " + r.woerter + " Wörter, " + r.geschichten + " Geschichten).");
+  } catch (e) { pmsg("Export fehlgeschlagen: " + (e.message || e)); }
 }
 
 /* ---------- Große Pfade mit Etappen (F140) ---------- */
